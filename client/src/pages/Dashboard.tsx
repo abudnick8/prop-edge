@@ -647,7 +647,7 @@ export default function Dashboard() {
                         <div style={{ fontSize: 16, fontWeight: 900, color: "#131A24" }}>{mlbPick.primary.pickTeam}</div>
                         <div style={{ fontSize: 10, color: "#64748b", marginTop: 1 }}>
                           {mlbPick.primary.awayTeam} @ {mlbPick.primary.homeTeam}
-                          {mlbPick.primary.pickML != null ? ` · ML ${mlbPick.primary.pickML > 0 ? "+" : ""}{mlbPick.primary.pickML}` : ""}
+                          {mlbPick.primary.pickML != null ? ` · ML ${mlbPick.primary.pickML > 0 ? "+" : ""}${mlbPick.primary.pickML}` : ""}
                         </div>
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, flexShrink: 0, marginLeft: 10 }}>
@@ -698,7 +698,7 @@ export default function Dashboard() {
                         <div style={{ fontSize: 16, fontWeight: 900, color: "#131A24" }}>{nflPick.primary.pickTeam}</div>
                         <div style={{ fontSize: 10, color: "#64748b", marginTop: 1 }}>
                           {nflPick.primary.awayTeam} @ {nflPick.primary.homeTeam}
-                          {nflPick.primary.pickML != null ? ` · ML ${nflPick.primary.pickML > 0 ? "+" : ""}{nflPick.primary.pickML}` : ""}
+                          {nflPick.primary.pickML != null ? ` · ML ${nflPick.primary.pickML > 0 ? "+" : ""}${nflPick.primary.pickML}` : ""}
                         </div>
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, flexShrink: 0, marginLeft: 10 }}>

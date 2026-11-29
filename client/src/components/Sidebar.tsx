@@ -193,8 +193,16 @@ export function DesktopSidebar() {
         </div>
       </div>
 
-      {/* Logout */}
-      <div className="px-3 pb-3">
+      {/* Owner login (signed out) / Logout (signed in) */}
+      {!user && (
+        <div className="px-3 pb-3">
+          <Link href="/owner" className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-all"
+            style={{ color: "rgba(216,204,184,0.75)", border: "1px solid rgba(255,255,255,0.1)" }} data-testid="sidebar-owner-login">
+            <span aria-hidden="true">🔑</span><span>Owner login</span>
+          </Link>
+        </div>
+      )}
+      {user && <div className="px-3 pb-3">
         <button
           onClick={logout}
           className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-all"
@@ -205,7 +213,7 @@ export function DesktopSidebar() {
           <LogOut size={14} />
           <span>Log out</span>
         </button>
-      </div>
+      </div>}
 
       {/* Attribution */}
       <div className="px-4 pb-4">

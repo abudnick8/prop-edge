@@ -1,4 +1,4 @@
-import { Switch, Route, Router as WouterRouter } from "wouter";
+import { Switch, Route, Router as WouterRouter, Link } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import Login from "@/pages/Login";
 import ResetPIN from "@/pages/ResetPIN";
+import OwnerLogin from "@/pages/OwnerLogin";
 import Dashboard from "@/pages/Dashboard";
 import AllBets from "@/pages/AllBets";
 import BetDetail from "@/pages/BetDetail";
@@ -306,8 +307,27 @@ function OwnerCodeGate() {
             {loading ? "Checking…" : "Unlock"}
           </button>
         </form>
+        <Link href="/owner" className="block mt-4 text-xs font-semibold hover:underline" style={{ color: "rgba(246,241,231,0.75)" }}>
+          Sign in with owner email &amp; PIN instead
+        </Link>
       </div>
     </div>
+  );
+}
+
+// ── Owner sign-in entry — always visible in the top bar (mobile + desktop) ──
+function OwnerHeaderButton() {
+  const { isOwner } = useAuth();
+  return (
+    <Link href="/owner" aria-label={isOwner ? "Owner account" : "Owner login"} title={isOwner ? "Owner account" : "Owner login"}
+      data-testid="button-owner-login"
+      className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition-all"
+      style={isOwner
+        ? { background: "rgba(162,59,50,0.18)", color: "#F0EAD9", border: "1px solid rgba(162,59,50,0.45)" }
+        : { background: "rgba(255,255,255,0.06)", color: "rgba(240,234,217,0.85)", border: "1px solid rgba(255,255,255,0.14)" }}>
+      <span aria-hidden="true">{isOwner ? "👑" : "🔑"}</span>
+      <span>{isOwner ? "Owner" : "Owner login"}</span>
+    </Link>
   );
 }
 
@@ -343,6 +363,7 @@ function RouteBetDetail(p: any)     { return <FeatureGuard flagKey="all_picks"><
 
 function AppInner() {
   const { isConnected } = useWebSocket();
+  const [routeLocation] = useHashLocation();
   useVersionCheck();
 
   return (
@@ -372,6 +393,7 @@ function AppInner() {
                     {isConnected ? "Live" : "···"}
                   </span>
                 </div>
+                <OwnerHeaderButton />
                 <AskDrawer />
                 <NotificationCenter />
               </div>
@@ -380,7 +402,7 @@ function AppInner() {
           </div>
 
           <div className="p-4 md:p-6 pb-28 md:pb-6">
-            <ErrorBoundary>
+            <ErrorBoundary key={routeLocation}>
             <Switch>
               <Route path="/scores"        component={RouteScores} />
               <Route path="/fantasy"       component={RouteFantasy} />
@@ -405,6 +427,8 @@ function AppInner() {
               <Route path="/intel"         component={RouteIntel} />
               <Route path="/book"          component={RouteBook} />
               <Route path="/insights"      component={RouteInsights} />
+              <Route path="/owner"         component={OwnerLogin} />
+              <Route path="/login"         component={OwnerLogin} />
               <Route component={NotFound} />
             </Switch>
             </ErrorBoundary>
