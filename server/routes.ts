@@ -1497,6 +1497,26 @@ export async function registerRoutes(httpServer: Server, app: Express) {
   // ── Auth routes ──────────────────────────────────────────────────────────────────────────
 
   // POST /api/auth/signup
+  // ── Owner auth helpers ────────────────────────────────────────────────────
+  const OWNER_EMAIL_ADDR = "adam.budnick8@gmail.com";
+  const _ownerAuthFails = new Map<string, { n: number; first: number }>();
+  const clientIp = (req: Request) => String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0].trim();
+  function ownerAuthBlocked(req: Request): number {
+    const f = _ownerAuthFails.get(clientIp(req));
+    if (!f) return 0;
+    if (Date.now() - f.first > 15 * 60 * 1000) { _ownerAuthFails.delete(clientIp(req)); return 0; }
+    return f.n >= 8 ? Math.ceil((f.first + 15 * 60 * 1000 - Date.now()) / 60000) : 0;
+  }
+  function ownerAuthFail(req: Request) {
+    const ip = clientIp(req); const f = _ownerAuthFails.get(ip);
+    if (!f || Date.now() - f.first > 15 * 60 * 1000) _ownerAuthFails.set(ip, { n: 1, first: Date.now() });
+    else f.n++;
+  }
+  async function currentOwnerCode(): Promise<string> {
+    const row = await db.queryOne(`SELECT value FROM app_settings WHERE key='dev_code'`).catch(() => null);
+    return String(row?.value ?? "ABUD").toUpperCase().trim();
+  }
+
   app.post("/api/auth/signup", async (req: Request, res: Response) => {
     try {
       const { email, pin } = req.body ?? {};
@@ -1510,17 +1530,11 @@ export async function registerRoutes(httpServer: Server, app: Express) {
 
       const pinHash = await hashPIN(pin);
 
-      // Owner bypass — always upsert, reset lockout, auto-activate as owner + pro
-      const OWNER_EMAIL = "adam.budnick8@gmail.com";
-      if (email.toLowerCase() === OWNER_EMAIL.toLowerCase()) {
-        await db.query(
-          `INSERT INTO users (email, pin_hash, pin_plain, tier, sub_status, is_owner, login_attempts, locked_until)
-           VALUES (LOWER($1), $2, $3, 'pro', 'active', TRUE, 0, NULL)
-           ON CONFLICT (email) DO UPDATE SET pin_hash=$2, pin_plain=$3, tier='pro', sub_status='active', is_owner=TRUE, login_attempts=0, locked_until=NULL, updated_at=NOW()`,
-          [email, pinHash, pin]
-        );
-        sendNewSignupNotification(email, "pro").catch(() => {});
-        return res.json({ success: true });
+      // The owner account can't be created or overwritten through public signup —
+      // anyone could otherwise type the owner email and take over. Use the
+      // Owner Login page's "Set up / reset PIN" (requires the owner access code).
+      if (email.toLowerCase() === OWNER_EMAIL_ADDR) {
+        return res.status(403).json({ error: "Use Owner Login to set up the owner account." });
       }
 
       // Check if email already exists (non-owner)
@@ -1620,6 +1634,10 @@ export async function registerRoutes(httpServer: Server, app: Express) {
   // GET /api/me — validate token + return fresh user data
   app.get("/api/me", requireAuth, async (req: Request, res: Response) => {
     try {
+      // Owner sessions from the access code have no users row — keep them signed in.
+      if (req.user!.userId === 0 && req.user!.isOwner) {
+        return res.json({ id: 0, email: req.user!.email, tier: "pro", subStatus: "active", isOwner: true });
+      }
       // Update last_active timestamp (throttled — only update if > 5 min since last)
       await db.query(
         `UPDATE users SET last_active=NOW() WHERE id=$1 AND (last_active IS NULL OR last_active < NOW() - INTERVAL '5 minutes')`,
@@ -1960,8 +1978,8 @@ export async function registerRoutes(httpServer: Server, app: Express) {
     }
   });
 
-  // ── GET /api/admin/dev-code — public, returns current dev access code ────────
-  app.get("/api/admin/dev-code", async (_req: Request, res: Response) => {
+  // ── GET /api/admin/dev-code — owner-only (was public, which exposed the code) ──
+  app.get("/api/admin/dev-code", requireOwner, async (_req: Request, res: Response) => {
     const row = await db.queryOne(`SELECT value FROM app_settings WHERE key='dev_code'`);
     res.json({ code: row?.value ?? "ABUD" });
   });
@@ -1969,16 +1987,47 @@ export async function registerRoutes(httpServer: Server, app: Express) {
   // ── POST /api/auth/dev-login — public, accepts dev code, returns real owner JWT ──
   app.post("/api/auth/dev-login", async (req: Request, res: Response) => {
     try {
+      const wait = ownerAuthBlocked(req);
+      if (wait) return res.status(429).json({ error: `Too many attempts. Try again in ${wait} minute${wait === 1 ? "" : "s"}.` });
       const { code } = req.body ?? {};
-      const row = await db.queryOne(`SELECT value FROM app_settings WHERE key='dev_code'`);
-      const serverCode: string = row?.value ?? "ABUD";
-      if (!code || String(code).toUpperCase().trim() !== serverCode) {
+      if (!code || String(code).toUpperCase().trim() !== await currentOwnerCode()) {
+        ownerAuthFail(req);
         return res.status(401).json({ error: "Invalid access code." });
       }
-      const token = signJWT({ userId: 0, email: "guest@clubhouseiq.app", tier: "pro", isOwner: true });
-      res.json({ token, user: { id: 0, email: "guest@clubhouseiq.app", tier: "pro", subStatus: "active", isOwner: true } });
+      _ownerAuthFails.delete(clientIp(req));
+      const token = signJWT({ userId: 0, email: "owner@clubhouseiq.app", tier: "pro", isOwner: true });
+      res.json({ token, user: { id: 0, email: "owner@clubhouseiq.app", tier: "pro", subStatus: "active", isOwner: true } });
     } catch (e: any) {
-      res.status(500).json({ error: "Dev login failed" });
+      res.status(500).json({ error: "Owner login failed" });
+    }
+  });
+
+  // ── POST /api/auth/owner-setup — set or reset the owner email + PIN.
+  // Requires the current owner access code, so only the owner can do it.
+  app.post("/api/auth/owner-setup", async (req: Request, res: Response) => {
+    try {
+      const wait = ownerAuthBlocked(req);
+      if (wait) return res.status(429).json({ error: `Too many attempts. Try again in ${wait} minute${wait === 1 ? "" : "s"}.` });
+      const { code, pin } = req.body ?? {};
+      if (!code || String(code).toUpperCase().trim() !== await currentOwnerCode()) {
+        ownerAuthFail(req);
+        return res.status(401).json({ error: "Invalid access code." });
+      }
+      if (!isValidPIN(pin)) return res.status(400).json({ error: "PIN must be exactly 4 letters or numbers" });
+      _ownerAuthFails.delete(clientIp(req));
+      const pinHash = await hashPIN(pin);
+      const user = await db.queryOne(
+        `INSERT INTO users (email, pin_hash, pin_plain, tier, sub_status, is_owner, login_attempts, locked_until)
+         VALUES (LOWER($1), $2, NULL, 'pro', 'active', TRUE, 0, NULL)
+         ON CONFLICT (email) DO UPDATE SET pin_hash=$2, pin_plain=NULL, tier='pro', sub_status='active', is_owner=TRUE, login_attempts=0, locked_until=NULL, updated_at=NOW()
+         RETURNING id, email`,
+        [OWNER_EMAIL_ADDR, pinHash]
+      );
+      const token = signJWT({ userId: user.id, email: user.email, tier: "pro", isOwner: true });
+      res.json({ token, user: { id: user.id, email: user.email, tier: "pro", subStatus: "active", isOwner: true } });
+    } catch (e: any) {
+      console.error("[Auth] owner-setup error:", e.message);
+      res.status(500).json({ error: "Owner setup failed" });
     }
   });
 
