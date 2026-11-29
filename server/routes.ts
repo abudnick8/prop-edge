@@ -14,6 +14,8 @@ import { loadMLWeights, applyMLWeights } from "./ml-weights";
 import { logPicks } from "./pick_logger";
 import { fetchSharpMoneyAllSports, fetchSharpMoneyBySport, fetchSharpMoneyForGame } from "./sharp_money";
 import { buildRealSnapTrends } from "./nfl_snap_data";
+import { anScoreboardLegacy, anV2Games, anLineHistory, sharpRead, SHARP_RULES } from "./an-board";
+import { espnLines, pinnacleLines, verifyLines, findExt } from "./line-verify";
 import { db } from "./db";
 import { signJWT, verifyJWT, hashPIN, checkPIN, isValidPIN, isValidEmail } from "./auth";
 import { requireAuth, requireBasic, requirePro, requireOwner } from "./middleware";
@@ -6425,12 +6427,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
 
     // 4. ActionNetwork
     try {
-      const { data } = await axios.get(
-        "https://api.actionnetwork.com/web/v1/scoreboard/nba?period=game&bookIds=15,30,76,123&date=" +
-        new Date().toISOString().slice(0, 10).replace(/-/g, ""),
-        { timeout: 10000 }
-      );
-      results.actionNetwork = { ok: true, games: data?.games?.length ?? 0 };
+      const games = await anV2Games("nba", { date: new Date().toISOString().slice(0, 10).replace(/-/g, "") });
+      results.actionNetwork = { ok: true, games: games.length, source: "Action Network v2 scoreboard" };
     } catch (e: any) {
       results.actionNetwork = { ok: false, error: e.message };
     }
@@ -6891,12 +6889,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       const ACTION_BOOK_IDS = "15,68,30";
       await Promise.allSettled(sports.map(async (slug) => {
         try {
-          const url = `https://api.actionnetwork.com/web/v1/scoreboard/publicbetting/${slug}?period=game&bookIds=${ACTION_BOOK_IDS}&date=${today}`;
-          const { data } = await axios.get(url, {
-            timeout: 8000,
-            headers: { "User-Agent": "Mozilla/5.0", "Referer": "https://www.actionnetwork.com/", "Authorization": `Bearer ${process.env.ACTION_NETWORK_KEY ?? "95d975972c05aa2f9ea5c3688ffc327c8afdbfe3dbd59f3545715d8e3bf7bee2"}` },
-          });
-          const games: any[] = data?.games ?? data?.scoreboard ?? [];
+          const games: any[] = await anScoreboardLegacy(slug, { date: today });
           for (const game of games) {
             const st = game.start_time ?? null;
             if (!st) continue;
@@ -6950,7 +6943,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   }
 
   // ── Previous-day lines: completed games only, with final score + grading ──
-  async function buildPreviousDayLines(): Promise<any[]> {
+  async function buildPreviousDayLines(override?: { slug: string; label: string; games: any[] }): Promise<any[]> {
     const nowUtc = new Date();
     const targetET = etDateStr(new Date(nowUtc.getTime() - 86400000));
     const centerUtc = new Date(nowUtc.getTime() - 86400000);
@@ -6958,7 +6951,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       new Date(centerUtc.getTime() + off * 86400000).toISOString().slice(0, 10).replace(/-/g, "")
     );
 
-    const sports = [
+    const sports = override ? [{ slug: override.slug, label: override.label }] : [
       { slug: "nba", label: "NBA" },
       { slug: "mlb", label: "MLB" },
       { slug: "nhl", label: "NHL" },
@@ -6974,12 +6967,14 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           "Referer": "https://www.actionnetwork.com/",
         };
 
+        void anHeaders;
         const seenIds = new Set<string>();
         const allGames: any[] = [];
-        for (const date of datesToCheck) {
-          const url = `https://api.actionnetwork.com/web/v1/scoreboard/${slug}?date=${date}`;
-          const { data } = await axios.get(url, { timeout: 10000, headers: anHeaders }).catch(() => ({ data: {} }));
-          for (const g of (data?.games ?? [])) {
+        if (override) allGames.push(...override.games);
+        else for (const date of datesToCheck) {
+          // v1 /scoreboard/{league} was retired by Action Network — v2 board via legacy adapter
+          const list = await anScoreboardLegacy(slug, { date }).catch(() => [] as any[]);
+          for (const g of list) {
             if (!seenIds.has(String(g.id))) { seenIds.add(String(g.id)); allGames.push(g); }
           }
         }
@@ -6989,7 +6984,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           if (status !== "complete" && status !== "closed" && status !== "final") return false;
           const st = g.start_time ? new Date(g.start_time) : null;
           if (!st) return false;
-          return etDateStr(st) === targetET;
+          return override ? true : etDateStr(st) === targetET;
         });
 
         for (const game of games) {
@@ -7078,6 +7073,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
             awayTeam,
             homeTeam,
             gameTime,
+            week: game.week ?? null,
+            sourceCheck: (game.odds ?? []).find((o: any) => o._resolved)?._resolved ?? null,
             status: "final",
             openingInserted: opening.inserted ?? null,
             currentInserted: closing.inserted ?? null,
@@ -7116,321 +7113,460 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     return results;
   }
 
+
+  // ── Shared sharp read + cross-source verification for every Line Movement game ──
+  // Same rules (SHARP_RULES) as End Zone's /api/nfl/line-movement, so both tabs agree.
+  const lmSlugOf = (sport: string) => sport.toLowerCase();
+  function lmSharp(g: any) {
+    return sharpRead({
+      awayTeam: g.awayTeam, homeTeam: g.homeTeam,
+      spreadAwayOpen: g.spread?.open ?? null, spreadAwayCur: g.spread?.current ?? null,
+      totalOpen: g.total?.open ?? null, totalCur: g.total?.current ?? null,
+      spreadAwayT: g.spread?.awayPublic, spreadAwayM: g.spread?.awayMoney, spreadHomeT: g.spread?.homePublic, spreadHomeM: g.spread?.homeMoney,
+      overT: g.total?.overPublic, overM: g.total?.overMoney, underT: g.total?.underPublic, underM: g.total?.underMoney,
+      mlAwayT: g.moneyline?.awayPublic, mlAwayM: g.moneyline?.awayMoney, mlHomeT: g.moneyline?.homePublic, mlHomeM: g.moneyline?.homeMoney,
+    });
+  }
+
+  async function enrichLmGames(games: any[], day: "previous" | "today" | "next" | "week", opts: { nflWeek?: number; season?: number } = {}): Promise<any[]> {
+    const now = Date.now();
+    const target = day === "previous" ? now - 86400000 : day === "next" ? now + 86400000 : now;
+    const etYmd = etDateStr(new Date(target)).replace(/-/g, "");
+    const sportsPresent = Array.from(new Set(games.map(g => g.sport)));
+    const ext: Record<string, { espn: any[]; pin: any[] }> = {};
+    await Promise.all(sportsPresent.map(async sp => {
+      const [espn, pin] = await Promise.all([
+        (day === "week" && sp === "NFL" ? espnLines("NFL", { week: opts.nflWeek, season: opts.season }) : espnLines(sp, { dates: [etYmd] })).catch(() => []),
+        day === "previous" ? Promise.resolve([]) : pinnacleLines(sp).catch(() => []),
+      ]);
+      ext[sp] = { espn, pin };
+    }));
+    let endZone: any[] = [];
+    if (sportsPresent.includes("NFL")) endZone = (await computeEndZoneLineMovement().catch(() => null))?.games ?? [];
+
+    for (const g of games) {
+      g.sharp = lmSharp(g);
+      const final = g.status === "final";
+      const app = { source: "Clubhouse IQ (Action Network)", awaySpread: g.spread?.current ?? null, total: g.total?.current ?? null, mlAway: g.moneyline?.awayCurrent ?? null, mlHome: g.moneyline?.homeCurrent ?? null };
+      const others: any[] = [];
+      for (const b of (g.sourceCheck?.books ?? [])) if (b.awaySpread != null || b.total != null) others.push({ source: b.book, awaySpread: b.awaySpread, total: b.total, mlAway: b.mlAway, mlHome: b.mlHome });
+      const e = findExt(ext[g.sport]?.espn ?? [], g.awayTeam, g.homeTeam);
+      if (e && (e.awaySpread != null || e.total != null)) others.push({ source: e.source, awaySpread: e.awaySpread, total: e.total, mlAway: e.mlAway, mlHome: e.mlHome });
+      const pn = final ? null : findExt(ext[g.sport]?.pin ?? [], g.awayTeam, g.homeTeam);
+      if (pn && (pn.awaySpread != null || pn.total != null)) others.push({ source: "Pinnacle (sharp)", awaySpread: pn.awaySpread, total: pn.total, mlAway: pn.mlAway, mlHome: pn.mlHome });
+      g.verify = (g.linesPending ? null : verifyLines(app, others, g.sourceCheck?.notes ?? []));
+      if (g.verify && pn) {
+        // Pinnacle vs the market: if the sharp book is shading toward the sharp-money side, that's confirmation
+        const pinSpread = pn.awaySpread;
+        if (pinSpread != null && app.awaySpread != null && Math.abs(pinSpread - app.awaySpread) >= 0.5) {
+          const pinLeans = pinSpread < app.awaySpread ? "away" : "home";
+          g.verify.pinnacleLean = pinLeans;
+          g.verify.notes.push(`Pinnacle has ${pinLeans === "away" ? g.awayTeam : g.homeTeam} ${Math.abs(pinSpread - app.awaySpread)} pt${Math.abs(pinSpread - app.awaySpread) === 1 ? "" : "s"} stronger than the market`);
+        }
+      }
+      if (g.sport === "NFL") {
+        const ez = endZone.find((z: any) => (z.awayName && z.homeName) ? (z.awayName === g.awayTeam && z.homeName === g.homeTeam) : false);
+        if (ez) {
+          const ezAway = ez.currentSpread != null ? -ez.currentSpread : null;
+          const lmSide = g.sharp.spread.side ? (g.sharp.spread.side === "away" ? g.awayTeam : g.homeTeam) : null;
+          const ezSide = ez.sharpSideName ?? null;
+          g.endZone = {
+            awaySpread: ezAway, total: ez.currentTotal ?? null, sharpSide: ezSide, rlm: !!ez.reverseLineMovement, note: ez.sharpNote || null,
+            linesMatch: ezAway === app.awaySpread && (ez.currentTotal ?? null) === app.total,
+            sharpMatch: (ezSide ?? null) === (lmSide ?? null),
+          };
+        } else g.endZone = null;
+      }
+    }
+    return games;
+  }
+
+  async function buildNflWeekLines(week: number): Promise<any> {
+    const st = await getNflWeekState().catch(() => null);
+    const games = await anScoreboardLegacy("nfl", { week });
+    const [live, finals] = await Promise.all([
+      buildLiveLines("today", { slug: "nfl", label: "NFL", games }),
+      buildPreviousDayLines({ slug: "nfl", label: "NFL", games }),
+    ]);
+    const all = [...finals, ...live];
+    // Games Action Network lists for the week but hasn't posted lines on yet
+    for (const g of games) {
+      const id = `lm-nfl-${g.id}`;
+      if (all.some(x => x.id === id)) continue;
+      const teams: any[] = g.teams ?? [];
+      const a = teams.find((t: any) => t.id === g.away_team_id) ?? {}, h = teams.find((t: any) => t.id === g.home_team_id) ?? {};
+      all.push({ id, sport: "NFL", awayTeam: a.full_name ?? "Away", homeTeam: h.full_name ?? "Home", gameTime: g.start_time ?? null, week: g.week ?? week,
+        status: g.status ?? "scheduled", linesPending: true, openingInserted: null, currentInserted: null, numBets: g.num_bets ?? null,
+        spread: { open: null, current: null, move: null, awayPublic: null, awayMoney: null, homePublic: null, homeMoney: null },
+        total: { open: null, current: null, move: null, overPublic: null, overMoney: null, underPublic: null, underMoney: null },
+        moneyline: { awayOpen: null, awayCurrent: null, homeOpen: null, homeCurrent: null, awayPublic: null, awayMoney: null, homePublic: null, homeMoney: null } });
+    }
+    all.sort((x, y) => String(x.gameTime ?? "").localeCompare(String(y.gameTime ?? "")));
+    await enrichLmGames(all, "week", { nflWeek: week, season: st?.season });
+    return { week, currentWeek: st?.currentWeek ?? null, season: st?.season ?? null, games: all, fetchedAt: new Date().toISOString(),
+      sharpRules: SHARP_RULES, sources: ["Action Network v2 (consensus + DraftKings, FanDuel, BetMGM, Caesars, BetRivers, bet365)", "ESPN", "Pinnacle"] };
+  }
+
+  /** Look a Line Movement game up in any cached view (today / next / previous / NFL weeks). */
+  function findLmGame(gameId: string): any | null {
+    for (const v of Array.from(LINE_MOVEMENT_CACHE.values())) {
+      const list = Array.isArray(v.data) ? v.data : (v.data?.games ?? []);
+      const g = list.find((x: any) => x.id === gameId);
+      if (g) return g;
+    }
+    return null;
+  }
+
+  // GET /api/line-movement/history/:gameId — full per-book line history (open → now)
+  app.get("/api/line-movement/history/:gameId", async (req, res) => {
+    try {
+      const m = String(req.params.gameId).match(/^(?:lm-[a-z]+-)?(\d+)$/);
+      if (!m) return res.status(400).json({ error: "Bad game id" });
+      res.json(await anLineHistory(m[1]));
+    } catch (e: any) {
+      res.status(502).json({ error: `Line history unavailable: ${e.message}` });
+    }
+  });
+
+  async function buildLiveLines(day: "today" | "next", override?: { slug: string; label: string; games: any[] }): Promise<any[]> {
+    const nowUtc = new Date();
+    // Check yesterday + today + tomorrow UTC to catch all timezone windows
+    const yesterdayUtc = new Date(nowUtc.getTime() - 86400000).toISOString().slice(0, 10).replace(/-/g, "");
+    const todayUtc     = nowUtc.toISOString().slice(0, 10).replace(/-/g, "");
+    const tomorrowUtc  = new Date(nowUtc.getTime() + 86400000).toISOString().slice(0, 10).replace(/-/g, "");
+    const datesToCheck = [yesterdayUtc, todayUtc, tomorrowUtc];
+
+    const targetET = day === "next" ? etDateStr(new Date(nowUtc.getTime() + 86400000)) : etDateStr(nowUtc);
+
+    const sports = override ? [{ slug: override.slug, label: override.label }] : [
+      { slug: "nba", label: "NBA" },
+      { slug: "mlb", label: "MLB" },
+      { slug: "nhl", label: "NHL" },
+      { slug: "nfl", label: "NFL" },
+    ];
+
+    const results: any[] = [];
+
+    await Promise.allSettled(sports.map(async ({ slug, label }) => {
+      try {
+        const anHeaders: Record<string, string> = {
+          "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+          "Accept": "application/json",
+          "Referer": "https://www.actionnetwork.com/",
+        };
+
+        // ── Step 1: Collect games from ActionNetwork /scoreboard (no auth needed, has public %) ──
+        const seenIds = new Set<string>();
+        const allGames: any[] = [];
+        void anHeaders;
+        if (override) allGames.push(...override.games);
+        else for (const date of datesToCheck) {
+          // v1 /scoreboard/{league} was retired by Action Network — v2 board via legacy adapter
+          const list = await anScoreboardLegacy(slug, { date }).catch(() => [] as any[]);
+          for (const g of list) {
+            if (!seenIds.has(String(g.id))) { seenIds.add(String(g.id)); allGames.push(g); }
+          }
+        }
+
+        // Only games on the target ET calendar day (or already in-progress); exclude completed
+        const games = allGames.filter((g: any) => {
+          const status = (g.status ?? "").toLowerCase();
+          if (status === "complete" || status === "closed" || status === "final") return false;
+          const st = g.start_time ? new Date(g.start_time) : null;
+          if (!st) return true;
+          return override ? true : etDateStr(st) === targetET;
+        });
+
+        // ── Step 2: For each game, build the LM entry ──
+        for (const game of games) {
+          const teams: any[] = game.teams ?? [];
+          const awayTeamObj = teams.find((t: any) => t.id === game.away_team_id) ?? teams[0] ?? {};
+          const homeTeamObj = teams.find((t: any) => t.id === game.home_team_id) ?? teams[1] ?? {};
+          const awayTeam = awayTeamObj.full_name ?? awayTeamObj.display_name ?? "Away";
+          const homeTeam = homeTeamObj.full_name ?? homeTeamObj.display_name ?? "Home";
+          const gameTime = game.start_time ?? null;
+
+          // Sort odds by inserted time
+          const oddsArr: any[] = (game.odds ?? []).sort((a: any, b: any) =>
+            (a.inserted ?? "").localeCompare(b.inserted ?? "")
+          );
+
+          // ── Defaults — used as-is when the book hasn't posted any lines yet ──
+          // (previously the whole game was dropped here; now we keep it visible
+          // as a scheduled game with a "lines not posted yet" state, and still
+          // try ESPN as a fallback source below.)
+          let openingInsertedAt: string | null = null;
+          let currentInsertedAt: string | null = null;
+          let spreadOpen: number | null = null, spreadCurrent: number | null = null, spreadMove: number | null = null;
+          let totalOpen: number | null = null, totalCurrent: number | null = null, totalMove: number | null = null;
+          let mlAwayOpen: number | null = null, mlHomeOpen: number | null = null, mlAwayCurrent: number | null = null, mlHomeCurrent: number | null = null;
+          let spreadAwayPublic: number | null = null, spreadAwayMoney: number | null = null;
+          let spreadHomePublic: number | null = null, spreadHomeMoney: number | null = null;
+          let totalOverPublic: number | null = null, totalOverMoney: number | null = null;
+          let totalUnderPublic: number | null = null, totalUnderMoney: number | null = null;
+          let mlAwayPublic: number | null = null, mlAwayMoney: number | null = null;
+          let mlHomePublic: number | null = null, mlHomeMoney: number | null = null;
+          let numBets: number | null = game.num_bets ?? null;
+
+          if (oddsArr.length > 0) {
+            // ── Filter out alt lines / F5 lines ──────────────────────────────
+            // MLB run line is always ±1.5; totals < 6 are F5/alt lines.
+            // NBA/NHL spreads are rarely > 20; NFL rarely > 30.
+            // Any entry with a suspiciously small total (< 6 for MLB, < 150 for NBA/NHL
+            // ML context) or a non-standard spread is an alt/F5 — exclude it from
+            // opening/current line calculations to prevent false steam signals.
+            // Minimum realistic full-game totals by sport
+            const MIN_TOTAL: Record<string, number> = { MLB: 6, NBA: 180, NHL: 4.5, NFL: 30 };
+            const MAX_TOTAL: Record<string, number> = { MLB: 16, NBA: 260, NHL: 9,   NFL: 65 };
+
+            const isAltLine = (o: any): boolean => {
+              const minT = MIN_TOTAL[label];
+              const maxT = MAX_TOTAL[label];
+              // Filter out F5, alt, or live-score entries that have unrealistic totals
+              if (o.total != null && minT != null && (o.total < minT || o.total > maxT)) return true;
+              if (label === "MLB") {
+                // Run line is always ±1.5 — any other spread value is an alt line
+                if (o.spread_away != null && Math.abs(Math.abs(o.spread_away) - 1.5) > 0.1) return true;
+              }
+              return false;
+            };
+            const fullGameOdds = oddsArr.filter((o: any) => !isAltLine(o));
+            const oddsForLines = fullGameOdds.length > 0 ? fullGameOdds : oddsArr;
+
+            const opening = oddsForLines[0];
+            // Current = latest entry that has at least some data
+            const withLines  = oddsForLines.filter((o: any) => o.spread_away != null || o.total != null || o.ml_away != null);
+            const withPublic = oddsArr.filter((o: any) => o.spread_away_public != null || o.ml_away_public != null || o.total_over_public != null);
+            const current = oddsForLines[oddsForLines.length - 1];
+            const bestLines  = withLines.length  > 0 ? withLines[withLines.length - 1]   : current;
+            const bestPublic = withPublic.length > 0 ? withPublic[withPublic.length - 1] : current;
+
+            openingInsertedAt = opening.inserted ?? null;
+            currentInsertedAt = current.inserted  ?? null;
+
+            // Spread
+            spreadOpen    = opening.spread_away ?? null;
+            spreadCurrent = bestLines.spread_away ?? null;
+            spreadMove    = (spreadOpen != null && spreadCurrent != null) ? +(spreadCurrent - spreadOpen).toFixed(1) : null;
+
+            // Total
+            totalOpen    = opening.total ?? null;
+            totalCurrent = bestLines.total ?? null;
+            totalMove    = (totalOpen != null && totalCurrent != null) ? +(totalCurrent - totalOpen).toFixed(1) : null;
+
+            // ML
+            mlAwayOpen    = opening.ml_away  ?? null;
+            mlHomeOpen    = opening.ml_home  ?? null;
+            mlAwayCurrent = bestLines.ml_away ?? null;
+            mlHomeCurrent = bestLines.ml_home ?? null;
+
+            // Public / sharp %
+            spreadAwayPublic = bestPublic.spread_away_public ?? null;
+            spreadAwayMoney  = bestPublic.spread_away_money  ?? null;
+            spreadHomePublic = bestPublic.spread_home_public ?? null;
+            spreadHomeMoney  = bestPublic.spread_home_money  ?? null;
+            totalOverPublic  = bestPublic.total_over_public  ?? null;
+            totalOverMoney   = bestPublic.total_over_money   ?? null;
+            totalUnderPublic = bestPublic.total_under_public ?? null;
+            totalUnderMoney  = bestPublic.total_under_money  ?? null;
+            mlAwayPublic     = bestPublic.ml_away_public     ?? null;
+            mlAwayMoney      = bestPublic.ml_away_money      ?? null;
+            mlHomePublic     = bestPublic.ml_home_public     ?? null;
+            mlHomeMoney      = bestPublic.ml_home_money      ?? null;
+            numBets          = bestPublic.num_bets ?? current.num_bets ?? game.num_bets ?? null;
+          }
+
+          // ── Step 3: If lines are missing, supplement with ESPN odds ──
+          const hasLines = spreadCurrent != null || totalCurrent != null || mlAwayCurrent != null;
+          if (!hasLines && !override) {
+            try {
+              const espnSportMap: Record<string,{sn:string;lg:string}> = {
+                nba: { sn:"basketball", lg:"nba" },
+                mlb: { sn:"baseball",   lg:"mlb" },
+                nhl: { sn:"hockey",     lg:"nhl" },
+                nfl: { sn:"football",   lg:"nfl" },
+              };
+              const esp = espnSportMap[slug];
+              if (!esp) throw new Error("no-espn-mapping");
+
+              // Find matching ESPN event by team name
+              for (const date of datesToCheck) {
+                const evUrl = `https://sports.core.api.espn.com/v2/sports/${esp.sn}/leagues/${esp.lg}/events?limit=30&dates=${date}`;
+                const { data: evListData } = await axios.get(evUrl, { timeout: 8000 }).catch(() => ({ data: {} }));
+                const evItems: any[] = evListData?.items ?? [];
+
+                let matched = false;
+                for (const evItem of evItems) {
+                  const { data: evData } = await axios.get(evItem.$ref, { timeout: 6000 }).catch(() => ({ data: {} }));
+                  const evName: string = evData.name ?? "";
+                  const atIdx = evName.lastIndexOf(" at ");
+                  if (atIdx < 0) continue;
+                  const espAway = evName.slice(0, atIdx).trim().toLowerCase();
+                  const espHome = evName.slice(atIdx + 4).trim().toLowerCase();
+                  const anAway = awayTeam.toLowerCase();
+                  const anHome = homeTeam.toLowerCase();
+                  // Match by last word of team name
+                  const awLast = anAway.split(" ").pop() ?? "";
+                  const hwLast = anHome.split(" ").pop() ?? "";
+                  if (awLast.length < 3 || hwLast.length < 3) continue;
+                  if (!espAway.includes(awLast) || !espHome.includes(hwLast)) continue;
+
+                  const comp = evData.competitions?.[0] ?? {};
+                  const oddsRef: string | undefined = comp.odds?.$ref;
+                  if (!oddsRef) { matched = true; break; }
+
+                  const { data: oddsData } = await axios.get(oddsRef, { timeout: 6000 }).catch(() => ({ data: {} }));
+                  const entry: any = (oddsData.items ?? [])[0];
+                  if (!entry) { matched = true; break; }
+
+                  // ESPN spread: entry.spread = home spread, so away = -entry.spread
+                  const homeSpreadEspn: number | null = entry.spread ?? null;
+                  spreadCurrent = homeSpreadEspn != null ? -homeSpreadEspn : null;
+                  const awSpreadOpenStr: string = entry.awayTeamOdds?.open?.pointSpread?.american ?? "";
+                  spreadOpen = awSpreadOpenStr ? parseFloat(awSpreadOpenStr) : null;
+                  spreadMove = (spreadOpen != null && spreadCurrent != null) ? +(spreadCurrent - spreadOpen).toFixed(1) : null;
+
+                  const totOpenStr: string = entry.open?.total?.american ?? "";
+                  totalOpen    = totOpenStr ? parseFloat(totOpenStr) : null;
+                  totalCurrent = entry.overUnder ?? null;
+                  totalMove    = (totalOpen != null && totalCurrent != null) ? +(totalCurrent - totalOpen).toFixed(1) : null;
+
+                  const mlAwayOpenStr: string = entry.awayTeamOdds?.open?.moneyLine?.american ?? "";
+                  const mlHomeOpenStr: string = entry.homeTeamOdds?.open?.moneyLine?.american ?? "";
+                  mlAwayOpen    = mlAwayOpenStr ? parseFloat(mlAwayOpenStr) : null;
+                  mlHomeOpen    = mlHomeOpenStr ? parseFloat(mlHomeOpenStr) : null;
+                  mlAwayCurrent = entry.awayTeamOdds?.moneyLine ?? null;
+                  mlHomeCurrent = entry.homeTeamOdds?.moneyLine ?? null;
+
+                  matched = true;
+                  break;
+                }
+                if (matched) break;
+              }
+            } catch { /* ESPN supplement failed — continue with what we have */ }
+          }
+
+          // No longer skipped when lines are missing — the game still shows on
+          // the schedule with linesPending: true so "Next Day" (and occasionally
+          // "Today") aren't left empty just because a book hasn't posted odds yet.
+          const linesPending = spreadCurrent == null && totalCurrent == null && mlAwayCurrent == null && mlHomeCurrent == null;
+
+          results.push({
+            id: `lm-${slug}-${game.id}`,
+            sport: label,
+            awayTeam,
+            homeTeam,
+            gameTime,
+            week: game.week ?? null,
+            sourceCheck: oddsArr.find((o: any) => o._resolved)?._resolved ?? null,
+            status: game.status ?? "scheduled",
+            linesPending,
+            openingInserted: openingInsertedAt,
+            currentInserted: currentInsertedAt,
+            numBets,
+            spread: {
+              open:       spreadOpen,
+              current:    spreadCurrent,
+              move:       spreadMove,
+              awayPublic: spreadAwayPublic,
+              awayMoney:  spreadAwayMoney,
+              homePublic: spreadHomePublic,
+              homeMoney:  spreadHomeMoney,
+            },
+            total: {
+              open:        totalOpen,
+              current:     totalCurrent,
+              move:        totalMove,
+              overPublic:  totalOverPublic,
+              overMoney:   totalOverMoney,
+              underPublic: totalUnderPublic,
+              underMoney:  totalUnderMoney,
+            },
+            moneyline: {
+              awayOpen:    mlAwayOpen,
+              awayCurrent: mlAwayCurrent,
+              homeOpen:    mlHomeOpen,
+              homeCurrent: mlHomeCurrent,
+              awayPublic:  mlAwayPublic,
+              awayMoney:   mlAwayMoney,
+              homePublic:  mlHomePublic,
+              homeMoney:   mlHomeMoney,
+            },
+          });
+        }
+      } catch (e: any) {
+        console.warn(`[LineMovement] ${slug} error:`, e.message);
+      }
+    }));
+
+    // ── Inject SBR MLB public pick % into MLB games ──────────────────────
+    // If the SBR cache is stale, trigger a background refresh
+    if (Date.now() - SBR_MLB_CACHE_TS > SBR_MLB_TTL) {
+      fetchSbrMlbConsensus().catch(() => {});
+    }
+    for (const game of results) {
+      if (game.sport !== "MLB") continue;
+      const sbr = matchSbrEntry(game.awayTeam, game.homeTeam);
+      if (!sbr) continue;
+      // Only fill in if ActionNetwork didn't already provide values
+      const ml = game.moneyline;
+      if (ml.awayPublic == null && sbr.mlAwayPct != null) {
+        ml.awayPublic = Math.round(sbr.mlAwayPct);
+      }
+      if (ml.homePublic == null && sbr.mlHomePct != null) {
+        ml.homePublic = Math.round(sbr.mlHomePct);
+      }
+      const tot = game.total;
+      if (tot.overPublic == null && sbr.overPct != null) {
+        tot.overPublic = Math.round(sbr.overPct);
+      }
+      if (tot.underPublic == null && sbr.underPct != null) {
+        tot.underPublic = Math.round(sbr.underPct);
+      }
+    }
+
+    // Sort: most movement first
+    results.sort((a, b) => {
+      const aMove = Math.abs(a.spread?.move ?? 0) + Math.abs(a.total?.move ?? 0);
+      const bMove = Math.abs(b.spread?.move ?? 0) + Math.abs(b.total?.move ?? 0);
+      return bMove - aMove;
+    });
+
+    return results;
+  }
+
   app.get("/api/line-movement", async (req, res) => {
     try {
       const dayParam = String(req.query.day ?? "today");
-      const day: "previous" | "today" | "next" = dayParam === "previous" ? "previous" : dayParam === "next" ? "next" : "today";
-      const cacheKey = `lm:${day}`;
+      const day: "previous" | "today" | "next" | "week" =
+        dayParam === "previous" ? "previous" : dayParam === "next" ? "next" : dayParam === "week" ? "week" : "today";
+      // NFL week view: ?day=week&week=13 (defaults to the current NFL week)
+      let weekParam = 0;
+      if (day === "week") {
+        const st = await getNflWeekState().catch(() => null);
+        const cur = st?.currentWeek ?? 1;
+        const wq = String(req.query.week ?? "current");
+        weekParam = wq === "next" ? cur + 1 : wq === "current" ? cur : Math.max(1, Math.min(22, parseInt(wq, 10) || cur));
+      }
+      const cacheKey = day === "week" ? `lm:week:${weekParam}` : `lm:${day}`;
       const cached = LINE_MOVEMENT_CACHE.get(cacheKey);
       if (cached && Date.now() - cached.ts < LM_TTL) {
         return res.json(cached.data);
       }
 
       if (day === "previous") {
-        const data = await buildPreviousDayLines();
+        const data = await enrichLmGames(await buildPreviousDayLines(), day);
         LINE_MOVEMENT_CACHE.set(cacheKey, { data, ts: Date.now() });
         return res.json(data);
       }
 
-      const nowUtc = new Date();
-      // Check yesterday + today + tomorrow UTC to catch all timezone windows
-      const yesterdayUtc = new Date(nowUtc.getTime() - 86400000).toISOString().slice(0, 10).replace(/-/g, "");
-      const todayUtc     = nowUtc.toISOString().slice(0, 10).replace(/-/g, "");
-      const tomorrowUtc  = new Date(nowUtc.getTime() + 86400000).toISOString().slice(0, 10).replace(/-/g, "");
-      const datesToCheck = [yesterdayUtc, todayUtc, tomorrowUtc];
-
-      const targetET = day === "next" ? etDateStr(new Date(nowUtc.getTime() + 86400000)) : etDateStr(nowUtc);
-
-      const sports = [
-        { slug: "nba", label: "NBA" },
-        { slug: "mlb", label: "MLB" },
-        { slug: "nhl", label: "NHL" },
-        { slug: "nfl", label: "NFL" },
-      ];
-
-      const results: any[] = [];
-
-      await Promise.allSettled(sports.map(async ({ slug, label }) => {
-        try {
-          const anHeaders: Record<string, string> = {
-            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
-            "Accept": "application/json",
-            "Referer": "https://www.actionnetwork.com/",
-          };
-
-          // ── Step 1: Collect games from ActionNetwork /scoreboard (no auth needed, has public %) ──
-          const seenIds = new Set<string>();
-          const allGames: any[] = [];
-          for (const date of datesToCheck) {
-            const url = `https://api.actionnetwork.com/web/v1/scoreboard/${slug}?date=${date}`;
-            const { data } = await axios.get(url, { timeout: 10000, headers: anHeaders }).catch(() => ({ data: {} }));
-            for (const g of (data?.games ?? [])) {
-              if (!seenIds.has(String(g.id))) { seenIds.add(String(g.id)); allGames.push(g); }
-            }
-          }
-
-          // Only games on the target ET calendar day (or already in-progress); exclude completed
-          const games = allGames.filter((g: any) => {
-            const status = (g.status ?? "").toLowerCase();
-            if (status === "complete" || status === "closed" || status === "final") return false;
-            const st = g.start_time ? new Date(g.start_time) : null;
-            if (!st) return true;
-            return etDateStr(st) === targetET;
-          });
-
-          // ── Step 2: For each game, build the LM entry ──
-          for (const game of games) {
-            const teams: any[] = game.teams ?? [];
-            const awayTeamObj = teams.find((t: any) => t.id === game.away_team_id) ?? teams[0] ?? {};
-            const homeTeamObj = teams.find((t: any) => t.id === game.home_team_id) ?? teams[1] ?? {};
-            const awayTeam = awayTeamObj.full_name ?? awayTeamObj.display_name ?? "Away";
-            const homeTeam = homeTeamObj.full_name ?? homeTeamObj.display_name ?? "Home";
-            const gameTime = game.start_time ?? null;
-
-            // Sort odds by inserted time
-            const oddsArr: any[] = (game.odds ?? []).sort((a: any, b: any) =>
-              (a.inserted ?? "").localeCompare(b.inserted ?? "")
-            );
-
-            // ── Defaults — used as-is when the book hasn't posted any lines yet ──
-            // (previously the whole game was dropped here; now we keep it visible
-            // as a scheduled game with a "lines not posted yet" state, and still
-            // try ESPN as a fallback source below.)
-            let openingInsertedAt: string | null = null;
-            let currentInsertedAt: string | null = null;
-            let spreadOpen: number | null = null, spreadCurrent: number | null = null, spreadMove: number | null = null;
-            let totalOpen: number | null = null, totalCurrent: number | null = null, totalMove: number | null = null;
-            let mlAwayOpen: number | null = null, mlHomeOpen: number | null = null, mlAwayCurrent: number | null = null, mlHomeCurrent: number | null = null;
-            let spreadAwayPublic: number | null = null, spreadAwayMoney: number | null = null;
-            let spreadHomePublic: number | null = null, spreadHomeMoney: number | null = null;
-            let totalOverPublic: number | null = null, totalOverMoney: number | null = null;
-            let totalUnderPublic: number | null = null, totalUnderMoney: number | null = null;
-            let mlAwayPublic: number | null = null, mlAwayMoney: number | null = null;
-            let mlHomePublic: number | null = null, mlHomeMoney: number | null = null;
-            let numBets: number | null = game.num_bets ?? null;
-
-            if (oddsArr.length > 0) {
-              // ── Filter out alt lines / F5 lines ──────────────────────────────
-              // MLB run line is always ±1.5; totals < 6 are F5/alt lines.
-              // NBA/NHL spreads are rarely > 20; NFL rarely > 30.
-              // Any entry with a suspiciously small total (< 6 for MLB, < 150 for NBA/NHL
-              // ML context) or a non-standard spread is an alt/F5 — exclude it from
-              // opening/current line calculations to prevent false steam signals.
-              // Minimum realistic full-game totals by sport
-              const MIN_TOTAL: Record<string, number> = { MLB: 6, NBA: 180, NHL: 4.5, NFL: 30 };
-              const MAX_TOTAL: Record<string, number> = { MLB: 16, NBA: 260, NHL: 9,   NFL: 65 };
-
-              const isAltLine = (o: any): boolean => {
-                const minT = MIN_TOTAL[label];
-                const maxT = MAX_TOTAL[label];
-                // Filter out F5, alt, or live-score entries that have unrealistic totals
-                if (o.total != null && minT != null && (o.total < minT || o.total > maxT)) return true;
-                if (label === "MLB") {
-                  // Run line is always ±1.5 — any other spread value is an alt line
-                  if (o.spread_away != null && Math.abs(Math.abs(o.spread_away) - 1.5) > 0.1) return true;
-                }
-                return false;
-              };
-              const fullGameOdds = oddsArr.filter((o: any) => !isAltLine(o));
-              const oddsForLines = fullGameOdds.length > 0 ? fullGameOdds : oddsArr;
-
-              const opening = oddsForLines[0];
-              // Current = latest entry that has at least some data
-              const withLines  = oddsForLines.filter((o: any) => o.spread_away != null || o.total != null || o.ml_away != null);
-              const withPublic = oddsArr.filter((o: any) => o.spread_away_public != null || o.ml_away_public != null || o.total_over_public != null);
-              const current = oddsForLines[oddsForLines.length - 1];
-              const bestLines  = withLines.length  > 0 ? withLines[withLines.length - 1]   : current;
-              const bestPublic = withPublic.length > 0 ? withPublic[withPublic.length - 1] : current;
-
-              openingInsertedAt = opening.inserted ?? null;
-              currentInsertedAt = current.inserted  ?? null;
-
-              // Spread
-              spreadOpen    = opening.spread_away ?? null;
-              spreadCurrent = bestLines.spread_away ?? null;
-              spreadMove    = (spreadOpen != null && spreadCurrent != null) ? +(spreadCurrent - spreadOpen).toFixed(1) : null;
-
-              // Total
-              totalOpen    = opening.total ?? null;
-              totalCurrent = bestLines.total ?? null;
-              totalMove    = (totalOpen != null && totalCurrent != null) ? +(totalCurrent - totalOpen).toFixed(1) : null;
-
-              // ML
-              mlAwayOpen    = opening.ml_away  ?? null;
-              mlHomeOpen    = opening.ml_home  ?? null;
-              mlAwayCurrent = bestLines.ml_away ?? null;
-              mlHomeCurrent = bestLines.ml_home ?? null;
-
-              // Public / sharp %
-              spreadAwayPublic = bestPublic.spread_away_public ?? null;
-              spreadAwayMoney  = bestPublic.spread_away_money  ?? null;
-              spreadHomePublic = bestPublic.spread_home_public ?? null;
-              spreadHomeMoney  = bestPublic.spread_home_money  ?? null;
-              totalOverPublic  = bestPublic.total_over_public  ?? null;
-              totalOverMoney   = bestPublic.total_over_money   ?? null;
-              totalUnderPublic = bestPublic.total_under_public ?? null;
-              totalUnderMoney  = bestPublic.total_under_money  ?? null;
-              mlAwayPublic     = bestPublic.ml_away_public     ?? null;
-              mlAwayMoney      = bestPublic.ml_away_money      ?? null;
-              mlHomePublic     = bestPublic.ml_home_public     ?? null;
-              mlHomeMoney      = bestPublic.ml_home_money      ?? null;
-              numBets          = bestPublic.num_bets ?? current.num_bets ?? game.num_bets ?? null;
-            }
-
-            // ── Step 3: If lines are missing, supplement with ESPN odds ──
-            const hasLines = spreadCurrent != null || totalCurrent != null || mlAwayCurrent != null;
-            if (!hasLines) {
-              try {
-                const espnSportMap: Record<string,{sn:string;lg:string}> = {
-                  nba: { sn:"basketball", lg:"nba" },
-                  mlb: { sn:"baseball",   lg:"mlb" },
-                  nhl: { sn:"hockey",     lg:"nhl" },
-                  nfl: { sn:"football",   lg:"nfl" },
-                };
-                const esp = espnSportMap[slug];
-                if (!esp) throw new Error("no-espn-mapping");
-
-                // Find matching ESPN event by team name
-                for (const date of datesToCheck) {
-                  const evUrl = `https://sports.core.api.espn.com/v2/sports/${esp.sn}/leagues/${esp.lg}/events?limit=30&dates=${date}`;
-                  const { data: evListData } = await axios.get(evUrl, { timeout: 8000 }).catch(() => ({ data: {} }));
-                  const evItems: any[] = evListData?.items ?? [];
-
-                  let matched = false;
-                  for (const evItem of evItems) {
-                    const { data: evData } = await axios.get(evItem.$ref, { timeout: 6000 }).catch(() => ({ data: {} }));
-                    const evName: string = evData.name ?? "";
-                    const atIdx = evName.lastIndexOf(" at ");
-                    if (atIdx < 0) continue;
-                    const espAway = evName.slice(0, atIdx).trim().toLowerCase();
-                    const espHome = evName.slice(atIdx + 4).trim().toLowerCase();
-                    const anAway = awayTeam.toLowerCase();
-                    const anHome = homeTeam.toLowerCase();
-                    // Match by last word of team name
-                    const awLast = anAway.split(" ").pop() ?? "";
-                    const hwLast = anHome.split(" ").pop() ?? "";
-                    if (awLast.length < 3 || hwLast.length < 3) continue;
-                    if (!espAway.includes(awLast) || !espHome.includes(hwLast)) continue;
-
-                    const comp = evData.competitions?.[0] ?? {};
-                    const oddsRef: string | undefined = comp.odds?.$ref;
-                    if (!oddsRef) { matched = true; break; }
-
-                    const { data: oddsData } = await axios.get(oddsRef, { timeout: 6000 }).catch(() => ({ data: {} }));
-                    const entry: any = (oddsData.items ?? [])[0];
-                    if (!entry) { matched = true; break; }
-
-                    // ESPN spread: entry.spread = home spread, so away = -entry.spread
-                    const homeSpreadEspn: number | null = entry.spread ?? null;
-                    spreadCurrent = homeSpreadEspn != null ? -homeSpreadEspn : null;
-                    const awSpreadOpenStr: string = entry.awayTeamOdds?.open?.pointSpread?.american ?? "";
-                    spreadOpen = awSpreadOpenStr ? parseFloat(awSpreadOpenStr) : null;
-                    spreadMove = (spreadOpen != null && spreadCurrent != null) ? +(spreadCurrent - spreadOpen).toFixed(1) : null;
-
-                    const totOpenStr: string = entry.open?.total?.american ?? "";
-                    totalOpen    = totOpenStr ? parseFloat(totOpenStr) : null;
-                    totalCurrent = entry.overUnder ?? null;
-                    totalMove    = (totalOpen != null && totalCurrent != null) ? +(totalCurrent - totalOpen).toFixed(1) : null;
-
-                    const mlAwayOpenStr: string = entry.awayTeamOdds?.open?.moneyLine?.american ?? "";
-                    const mlHomeOpenStr: string = entry.homeTeamOdds?.open?.moneyLine?.american ?? "";
-                    mlAwayOpen    = mlAwayOpenStr ? parseFloat(mlAwayOpenStr) : null;
-                    mlHomeOpen    = mlHomeOpenStr ? parseFloat(mlHomeOpenStr) : null;
-                    mlAwayCurrent = entry.awayTeamOdds?.moneyLine ?? null;
-                    mlHomeCurrent = entry.homeTeamOdds?.moneyLine ?? null;
-
-                    matched = true;
-                    break;
-                  }
-                  if (matched) break;
-                }
-              } catch { /* ESPN supplement failed — continue with what we have */ }
-            }
-
-            // No longer skipped when lines are missing — the game still shows on
-            // the schedule with linesPending: true so "Next Day" (and occasionally
-            // "Today") aren't left empty just because a book hasn't posted odds yet.
-            const linesPending = spreadCurrent == null && totalCurrent == null && mlAwayCurrent == null && mlHomeCurrent == null;
-
-            results.push({
-              id: `lm-${slug}-${game.id}`,
-              sport: label,
-              awayTeam,
-              homeTeam,
-              gameTime,
-              status: game.status ?? "scheduled",
-              linesPending,
-              openingInserted: openingInsertedAt,
-              currentInserted: currentInsertedAt,
-              numBets,
-              spread: {
-                open:       spreadOpen,
-                current:    spreadCurrent,
-                move:       spreadMove,
-                awayPublic: spreadAwayPublic,
-                awayMoney:  spreadAwayMoney,
-                homePublic: spreadHomePublic,
-                homeMoney:  spreadHomeMoney,
-              },
-              total: {
-                open:        totalOpen,
-                current:     totalCurrent,
-                move:        totalMove,
-                overPublic:  totalOverPublic,
-                overMoney:   totalOverMoney,
-                underPublic: totalUnderPublic,
-                underMoney:  totalUnderMoney,
-              },
-              moneyline: {
-                awayOpen:    mlAwayOpen,
-                awayCurrent: mlAwayCurrent,
-                homeOpen:    mlHomeOpen,
-                homeCurrent: mlHomeCurrent,
-                awayPublic:  mlAwayPublic,
-                awayMoney:   mlAwayMoney,
-                homePublic:  mlHomePublic,
-                homeMoney:   mlHomeMoney,
-              },
-            });
-          }
-        } catch (e: any) {
-          console.warn(`[LineMovement] ${slug} error:`, e.message);
-        }
-      }));
-
-      // ── Inject SBR MLB public pick % into MLB games ──────────────────────
-      // If the SBR cache is stale, trigger a background refresh
-      if (Date.now() - SBR_MLB_CACHE_TS > SBR_MLB_TTL) {
-        fetchSbrMlbConsensus().catch(() => {});
-      }
-      for (const game of results) {
-        if (game.sport !== "MLB") continue;
-        const sbr = matchSbrEntry(game.awayTeam, game.homeTeam);
-        if (!sbr) continue;
-        // Only fill in if ActionNetwork didn't already provide values
-        const ml = game.moneyline;
-        if (ml.awayPublic == null && sbr.mlAwayPct != null) {
-          ml.awayPublic = Math.round(sbr.mlAwayPct);
-        }
-        if (ml.homePublic == null && sbr.mlHomePct != null) {
-          ml.homePublic = Math.round(sbr.mlHomePct);
-        }
-        const tot = game.total;
-        if (tot.overPublic == null && sbr.overPct != null) {
-          tot.overPublic = Math.round(sbr.overPct);
-        }
-        if (tot.underPublic == null && sbr.underPct != null) {
-          tot.underPublic = Math.round(sbr.underPct);
-        }
+      if (day === "week") {
+        const data = await buildNflWeekLines(weekParam);
+        LINE_MOVEMENT_CACHE.set(cacheKey, { data, ts: Date.now() });
+        return res.json(data);
       }
 
-      // Sort: most movement first
-      results.sort((a, b) => {
-        const aMove = Math.abs(a.spread?.move ?? 0) + Math.abs(a.total?.move ?? 0);
-        const bMove = Math.abs(b.spread?.move ?? 0) + Math.abs(b.total?.move ?? 0);
-        return bMove - aMove;
-      });
-
+      const results = await enrichLmGames(await buildLiveLines(day), day);
       LINE_MOVEMENT_CACHE.set(cacheKey, { data: results, ts: Date.now() });
       res.json(results);
     } catch (e: any) {
@@ -7990,8 +8126,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       }
 
       // Find the game from the line movement cache
-      const lmCache = LINE_MOVEMENT_CACHE.get("lm:today");
-      const game = lmCache?.data?.find((g: any) => g.id === gameId);
+      const game = findLmGame(gameId);
       if (!game) {
         return res.status(404).json({ error: "Game not found in line movement cache. Refresh the page first." });
       }
@@ -8134,8 +8269,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       }
 
       // Find the game from the line movement cache
-      const lmCache = LINE_MOVEMENT_CACHE.get("lm:today");
-      const game = lmCache?.data?.find((g: any) => g.id === gameId);
+      const game = findLmGame(gameId);
       if (!game) {
         return res.status(404).json({ error: "Game not found — refresh line movement data first." });
       }
@@ -14412,7 +14546,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       odds_api:       { url: `https://api.actionnetwork.com/web/v2/scoreboard/nfl?bookIds=68,69&periods=event`, headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://www.actionnetwork.com/' } },
       espn:           { url: `https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard` },
       mlb_stats:      { url: `https://statsapi.mlb.com/api/v1/schedule?sportId=1&date=${new Date().toISOString().split('T')[0]}` },
-      action_network: { url: `https://api.actionnetwork.com/web/v1/scoreboard/mlb?date=${new Date().toISOString().split('T')[0].replace(/-/g,'')}`, headers: { 'x-api-key': process.env.ACTION_NETWORK_KEY || '95d975972c05aa2f9ea5c3688ffc327c8afdbfe3dbd59f3545715d8e3bf7bee2', 'User-Agent': 'Mozilla/5.0 (compatible; ClubhouseIQ/1.0)', 'Referer': 'https://www.actionnetwork.com/' } },
+      action_network: { url: `https://api.actionnetwork.com/web/v2/scoreboard/mlb?bookIds=15,30&periods=event`, headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': 'https://www.actionnetwork.com/' } },
       // wttr.in blocks datacenter IPs — use json format which is more permissive
       weather:        { url: `https://wttr.in/Chicago?format=j1`, headers: { 'User-Agent': 'curl/7.68.0', 'Accept': 'application/json' } },
     };
@@ -18738,77 +18872,72 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     : "TBD";
 
   // ── GET /api/nfl/line-movement ───────────────────────────────────────────────
-  app.get("/api/nfl/line-movement", async (req: Request, res: Response) => {
-    try {
-      const TTL = 3 * 60 * 1000;
-      const now = Date.now();
-      if (_nflLineMovCache && (now - _nflLineMovCache.ts) < TTL) {
-        return res.json(_nflLineMovCache.data);
+  async function computeEndZoneLineMovement(): Promise<any> {
+    const TTL = 3 * 60 * 1000;
+    const now = Date.now();
+    if (_nflLineMovCache && (now - _nflLineMovCache.ts) < TTL) return _nflLineMovCache.data;
+    const board = await fetchActionNetworkNflBoard();
+    const games = board.filter(g => g.cur.spreadHome != null || g.cur.total != null).map(g => {
+      const { cur, open } = g;
+      const openSpread = open.spreadHome ?? cur.spreadHome;          // home-team spread
+      const currentSpread = cur.spreadHome;
+      const openTotal = open.total ?? cur.total;
+      const currentTotal = cur.total;
+      const lineMove = openSpread != null && currentSpread != null ? +(currentSpread - openSpread).toFixed(1) : 0;
+      const totalMove = openTotal != null && currentTotal != null ? +(currentTotal - openTotal).toFixed(1) : 0;
+
+      // Public side on the spread = side with the majority of tickets
+      const hT = cur.spreadHomeTickets, aT = cur.spreadAwayTickets;
+      const hasSplits = (hT ?? 0) + (aT ?? 0) > 0;
+      const publicOnHome = hasSplits && (hT ?? 0) >= (aT ?? 0);
+      const publicBetPct = hasSplits ? (publicOnHome ? hT : aT) : null;
+      const publicMoneyPct = hasSplits ? (publicOnHome ? cur.spreadHomeMoney : cur.spreadAwayMoney) : null;
+      const publicFavor = hasSplits ? (publicOnHome ? g.home : g.away) : null;
+
+      // Shared sharp rules (server/an-board.ts) — identical to the Line Movement tab
+      const sr = sharpRead({
+        awayTeam: g.away, homeTeam: g.home,
+        spreadAwayOpen: openSpread != null ? -openSpread : null, spreadAwayCur: currentSpread != null ? -currentSpread : null,
+        totalOpen: openTotal, totalCur: currentTotal,
+        spreadAwayT: cur.spreadAwayTickets, spreadAwayM: cur.spreadAwayMoney, spreadHomeT: cur.spreadHomeTickets, spreadHomeM: cur.spreadHomeMoney,
+        overT: cur.overTickets, overM: cur.overMoney, underT: cur.underTickets, underM: cur.underMoney,
+        mlAwayT: cur.mlAwayTickets, mlAwayM: cur.mlAwayMoney, mlHomeT: cur.mlHomeTickets, mlHomeM: cur.mlHomeMoney,
+      });
+      const reverseLineMovement = sr.spread.rlm;
+      const sharpMoneySide = sr.spread.side ? (sr.spread.side === "home" ? g.home : g.away) : null;
+      const sharpSideName = sr.spread.side ? (sr.spread.side === "home" ? g.homeName : g.awayName) : null;
+
+      const sideLbl = (team: string, spr: number | null) => spr == null ? "" : `${team} ${spr > 0 ? "+" : ""}${spr}`;
+      let sharpNote = sr.spread.reason ?? "";
+      if (!sharpNote && Math.abs(lineMove) >= 1.5) {
+        sharpNote = `${Math.abs(lineMove)} pt move since open (${sideLbl(g.home, openSpread)} → ${sideLbl(g.home, currentSpread)}) — check injury news`;
+      }
+      if (sr.total.side && sr.total.reason) sharpNote += (sharpNote ? " · " : "") + sr.total.reason;
+      else if (Math.abs(totalMove) >= 1.5) {
+        sharpNote += (sharpNote ? " · " : "") + `Total moved ${totalMove > 0 ? "up" : "down"} ${Math.abs(totalMove)} (${openTotal} → ${currentTotal})`;
       }
 
-      const board = await fetchActionNetworkNflBoard();
-      const games = board.filter(g => g.cur.spreadHome != null || g.cur.total != null).map(g => {
-        const { cur, open } = g;
-        const openSpread = open.spreadHome ?? cur.spreadHome;          // home-team spread
-        const currentSpread = cur.spreadHome;
-        const openTotal = open.total ?? cur.total;
-        const currentTotal = cur.total;
-        const lineMove = openSpread != null && currentSpread != null ? +(currentSpread - openSpread).toFixed(1) : 0;
-        const totalMove = openTotal != null && currentTotal != null ? +(currentTotal - openTotal).toFixed(1) : 0;
+      return {
+        away: g.away, home: g.home, awayName: g.awayName, homeName: g.homeName, gameTime: fmtNflKick(g.start), week: g.week,
+        openSpread, currentSpread, openTotal, currentTotal, lineMove, totalMove,
+        spreadTeam: g.home,
+        openMlHome: open.mlHome, openMlAway: open.mlAway, mlHome: cur.mlHome, mlAway: cur.mlAway,
+        publicBetPct, publicMoneyPct, publicFavor,
+        overTicketsPct: cur.overTickets, overMoneyPct: cur.overMoney,
+        overUnderTrend: totalMove > 0 ? "trending Over" : totalMove < 0 ? "trending Under" : "stable",
+        reverseLineMovement, sharpMoneySide, sharpSideName, sharpStrength: sr.spread.strength,
+        totalSharpSide: sr.total.side, sharpHeadline: sr.headline, sharpNote,
+      };
+    });
+    const result = { games, fetchedAt: new Date().toISOString(), liveOdds: games.length > 0, sharpRules: SHARP_RULES,
+      source: "Action Network (consensus line verified against DraftKings/FanDuel/BetMGM/Caesars, opening line, public bets & money %)" };
+    _nflLineMovCache = { data: result, ts: now };
+    return result;
+  }
 
-        // Public side on the spread = side with the majority of tickets
-        const hT = cur.spreadHomeTickets, aT = cur.spreadAwayTickets;
-        const hasSplits = (hT ?? 0) + (aT ?? 0) > 0;
-        const publicOnHome = hasSplits && (hT ?? 0) >= (aT ?? 0);
-        const publicBetPct = hasSplits ? (publicOnHome ? hT : aT) : null;
-        const publicMoneyPct = hasSplits ? (publicOnHome ? cur.spreadHomeMoney : cur.spreadAwayMoney) : null;
-        const publicFavor = hasSplits ? (publicOnHome ? g.home : g.away) : null;
-
-        // Reverse line movement: ≥60% of tickets on one side, line moves the other way.
-        // Home spread getting bigger negative (lineMove < 0) = line moved toward the home team.
-        const movedTowardHome = lineMove <= -0.5, movedTowardAway = lineMove >= 0.5;
-        const reverseLineMovement = hasSplits && (publicBetPct ?? 0) >= 60 &&
-          ((publicOnHome && movedTowardAway) || (!publicOnHome && movedTowardHome));
-        // Money vs tickets gap — bigger bettors on the less-popular side
-        // Flag only when the money majority sits on the side with FEWER tickets
-        // (≥10-pt gap) — i.e. fewer, larger bets on the unpopular side.
-        const homeGap = (cur.spreadHomeMoney ?? 0) - (cur.spreadHomeTickets ?? 0);
-        const homeMoneyMinorityTickets = (cur.spreadHomeMoney ?? 0) > 50 && (cur.spreadHomeTickets ?? 0) < 50;
-        const awayMoneyMinorityTickets = (cur.spreadAwayMoney ?? 0) > 50 && (cur.spreadAwayTickets ?? 0) < 50;
-        const sharpMoneySide = hasSplits && Math.abs(homeGap) >= 10
-          ? (homeGap > 0 && homeMoneyMinorityTickets ? g.home : homeGap < 0 && awayMoneyMinorityTickets ? g.away : null)
-          : null;
-
-        const sideLbl = (team: string, spr: number | null) => spr == null ? "" : `${team} ${spr > 0 ? "+" : ""}${spr}`;
-        let sharpNote = "";
-        if (reverseLineMovement) {
-          const sharpSide = publicOnHome ? g.away : g.home;
-          sharpNote = `Reverse line move: ${publicBetPct}% of bets on ${publicFavor}, but the line moved ${Math.abs(lineMove)} pts toward ${sharpSide}`;
-        } else if (sharpMoneySide) {
-          const isHome = sharpMoneySide === g.home;
-          sharpNote = `Money split: ${isHome ? cur.spreadHomeMoney : cur.spreadAwayMoney}% of the money on ${sharpMoneySide} from only ${isHome ? cur.spreadHomeTickets : cur.spreadAwayTickets}% of bets — bigger bettors on ${sharpMoneySide}`;
-        } else if (Math.abs(lineMove) >= 1.5) {
-          sharpNote = `${Math.abs(lineMove)} pt move since open (${sideLbl(g.home, openSpread)} → ${sideLbl(g.home, currentSpread)}) — check injury news`;
-        }
-        if (Math.abs(totalMove) >= 1.5) {
-          sharpNote += (sharpNote ? " · " : "") + `Total moved ${totalMove > 0 ? "up" : "down"} ${Math.abs(totalMove)} (${openTotal} → ${currentTotal})`;
-        }
-
-        return {
-          away: g.away, home: g.home, gameTime: fmtNflKick(g.start), week: g.week,
-          openSpread, currentSpread, openTotal, currentTotal, lineMove, totalMove,
-          spreadTeam: g.home,
-          openMlHome: open.mlHome, openMlAway: open.mlAway, mlHome: cur.mlHome, mlAway: cur.mlAway,
-          publicBetPct, publicMoneyPct, publicFavor,
-          overTicketsPct: cur.overTickets, overMoneyPct: cur.overMoney,
-          overUnderTrend: totalMove > 0 ? "trending Over" : totalMove < 0 ? "trending Under" : "stable",
-          reverseLineMovement, sharpMoneySide, sharpNote,
-        };
-      });
-
-      const result = { games, fetchedAt: new Date().toISOString(), liveOdds: games.length > 0, source: "Action Network (consensus line, opening line, public bets & money %)" };
-      _nflLineMovCache = { data: result, ts: now };
-      return res.json(result);
+  app.get("/api/nfl/line-movement", async (req: Request, res: Response) => {
+    try {
+      res.json(await computeEndZoneLineMovement());
     } catch (e: any) {
       console.error("[EndZone] /api/nfl/line-movement error:", e.message);
       res.status(500).json({ error: e.message });

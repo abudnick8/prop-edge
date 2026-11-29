@@ -8,6 +8,8 @@
  *  3. ActionNetwork        — public bet % surfacing (server-to-server via key).
  */
 
+import { fetchActionNetworkBoard } from "./nfl-live-data";
+
 // ── Constants ────────────────────────────────────────────────────────────────
 
 const PINNACLE_GUEST_BASE = "https://guest.api.arcadia.pinnacle.com/0.1";
@@ -15,8 +17,6 @@ const PINNACLE_GUEST_BASE = "https://guest.api.arcadia.pinnacle.com/0.1";
 const ODDSPAPI_BASE = "https://api.oddspapi.io/v4";
 const ODDSPAPI_KEY  = process.env.ODDSPAPI_KEY || "15c62ebc-0905-4858-87e4-87160b253149";
 
-const ACTION_BASE = "https://api.actionnetwork.com/web/v1";
-const ACTION_KEY  = process.env.ACTION_NETWORK_KEY || "95d975972c05aa2f9ea5c3688ffc327c8afdbfe3dbd59f3545715d8e3bf7bee2";
 
 // Pinnacle Guest API league IDs
 const PINNACLE_LEAGUES: Record<string, number> = {
@@ -440,55 +440,29 @@ interface ActionData {
 }
 
 async function fetchActionData(sport: string, homeTeam: string, awayTeam: string): Promise<ActionData | null> {
+  // Action Network retired /web/v1 scoreboards and stripped bet % from publicbetting;
+  // the v2 board still carries real ticket % / money % (bet_info) per market.
   try {
     const slug = ACTION_SLUGS[sport];
     if (!slug) return null;
-
-    const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-    // Try both the public scoreboard and the authenticated endpoint
-    const urls = [
-      `${ACTION_BASE}/scoreboard/publicbetting/${slug}?period=game&bookIds=15,30,76,123&date=${today}`,
-      `${ACTION_BASE}/games?sport=${slug}&date=${today}`,
-    ];
-
-    for (const url of urls) {
-      const res = await fetch(url, {
-        headers: {
-          "Authorization": `Bearer ${ACTION_KEY}`,
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-          "Referer": "https://www.actionnetwork.com/",
-          "Origin": "https://www.actionnetwork.com",
-        },
-        signal: AbortSignal.timeout(8_000),
-      });
-      if (!res.ok) continue;
-
-      const data: any = await res.json();
-      const games: any[] = data.games || data || [];
-
-      const game = games.find((g: any) => {
-        const teams: any[] = g.teams || [];
-        const names = teams.map((t: any) => t.full_name || t.display_name || t.name || "");
-        return names.some(n => teamMatch(n, homeTeam)) && names.some(n => teamMatch(n, awayTeam));
-      });
-      if (!game) continue;
-
-      const odds = (game.odds || [])[0] || {};
-      return {
-        spreadHomePct:      odds.spread_home_public != null ? Number(odds.spread_home_public) : null,
-        spreadHomeMoneyPct: odds.spread_home_money  != null ? Number(odds.spread_home_money)  : null,
-        overPct:            odds.total_over_public  != null ? Number(odds.total_over_public)   : null,
-        overMoneyPct:       odds.total_over_money   != null ? Number(odds.total_over_money)    : null,
-        mlHomePct:          odds.ml_home_public     != null ? Number(odds.ml_home_public)      : null,
-        mlHomeMoneyPct:     odds.ml_home_money      != null ? Number(odds.ml_home_money)       : null,
-        openSpread:         odds.open_spread ?? null,
-        currentSpread:      odds.spread_home ?? null,
-        openTotal:          odds.open_total  ?? null,
-        currentTotal:       odds.total       ?? null,
-        totalBets:          game.num_bets    ?? null,
-      };
-    }
-    return null;
+    const board = await fetchActionNetworkBoard(slug);
+    const game = board.find(g => teamMatch(g.homeName, homeTeam) && teamMatch(g.awayName, awayTeam))
+      ?? board.find(g => teamMatch(g.homeName, homeTeam) || teamMatch(g.awayName, awayTeam));
+    if (!game) return null;
+    const c = game.cur, o = game.open;
+    return {
+      spreadHomePct:      c.spreadHomeTickets,
+      spreadHomeMoneyPct: c.spreadHomeMoney,
+      overPct:            c.overTickets,
+      overMoneyPct:       c.overMoney,
+      mlHomePct:          c.mlHomeTickets,
+      mlHomeMoneyPct:     c.mlHomeMoney,
+      openSpread:         o.spreadHome ?? null,
+      currentSpread:      c.spreadHome ?? null,
+      openTotal:          o.total ?? null,
+      currentTotal:       c.total ?? null,
+      totalBets:          null,
+    };
   } catch (e: any) {
     console.warn(`[SharpMoney] ActionNetwork error: ${e.message}`);
     return null;
@@ -778,7 +752,7 @@ export async function fetchSharpMoneyBySport(sport: string): Promise<SharpGameDa
   // Step 2: Fetch odds + soft/action data for each game (capped at 12)
   const results: SharpGameData[] = [];
 
-  for (const mu of matchups.slice(0, 12)) {
+  for (const mu of matchups.slice(0, sport === "NFL" ? 20 : 12)) {
     const gameKey = `${sport}:${normalize(mu.homeTeam)}:${normalize(mu.awayTeam)}`;
     const cachedGame = GAME_CACHE.get(gameKey);
     if (cachedGame && Date.now() - cachedGame.ts < CACHE_TTL_MS) {
@@ -798,8 +772,7 @@ export async function fetchSharpMoneyBySport(sport: string): Promise<SharpGameDa
     let   action   = actionResult.status === "fulfilled" ? actionResult.value : null;
 
     // ── Always build synthetic public lean from ESPN/ML-implied odds ───────────
-    // ActionNetwork's free key never returns real bet% — synthetic is always primary.
-    // ActionNetwork is still used for open/current line data (which it sometimes has).
+    // Real Action Network splits (v2 bet_info) take priority; synthetic fills gaps only.
     try {
       const espnList = await fetchEspnOdds(sport);
       const espnGame = espnList.find(eg =>
@@ -808,14 +781,15 @@ export async function fetchSharpMoneyBySport(sport: string): Promise<SharpGameDa
       const synthetic = await buildSyntheticBettingData(sport, mu.homeTeam, mu.awayTeam, espnGame);
       if (synthetic) {
         if (action) {
-          // Overlay synthetic bet% onto action (which has lines but no bet%)
+          // Overlay synthetic bet% only where Action Network has no real split
+          const hadReal = action.mlHomePct != null || action.spreadHomePct != null;
           action.mlHomePct          = action.mlHomePct          ?? synthetic.impliedHomePct;
           action.spreadHomePct      = action.spreadHomePct      ?? synthetic.impliedHomePct;
           action.openSpread         = action.openSpread         ?? synthetic.openSpread;
           action.currentSpread      = action.currentSpread      ?? synthetic.currentSpread;
           action.openTotal          = action.openTotal          ?? synthetic.openTotal;
           action.currentTotal       = action.currentTotal       ?? synthetic.currentTotal;
-          (action as any).isSynthetic    = true;
+          (action as any).isSynthetic    = !hadReal;
           (action as any).bpiHomeWinPct  = synthetic.bpiHomeWinPct;
         } else {
           action = syntheticToActionData(synthetic);
@@ -1062,11 +1036,12 @@ async function fetchSharpMoneyFallback(sport: string): Promise<SharpGameData[]> 
       const synthetic = await buildSyntheticBettingData(sport, eg.homeTeam, eg.awayTeam, eg);
       if (synthetic) {
         if (action) {
+          const hadReal = action.mlHomePct != null || action.spreadHomePct != null;
           action.mlHomePct          = action.mlHomePct          ?? synthetic.impliedHomePct;
           action.spreadHomePct      = action.spreadHomePct      ?? synthetic.impliedHomePct;
           action.openSpread         = action.openSpread         ?? synthetic.openSpread;
           action.currentSpread      = action.currentSpread      ?? synthetic.currentSpread;
-          (action as any).isSynthetic    = true;
+          (action as any).isSynthetic    = !hadReal;
           (action as any).bpiHomeWinPct  = synthetic.bpiHomeWinPct;
         } else {
           action = syntheticToActionData(synthetic);
