@@ -10,6 +10,7 @@
  *   - Action Network consensus/opening lines (NFL, MLB, …)       api.actionnetwork.com
  */
 import axios from "axios";
+import { resolveMarket } from "./an-board";
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36";
 export const NFL_TEAMS = ["ARI","ATL","BAL","BUF","CAR","CHI","CIN","CLE","DAL","DEN","DET","GB","HOU","IND","JAX","KC",
@@ -346,13 +347,22 @@ function readAnSide(markets: any, book: string, period: string): AnSide {
   };
 }
 
+/** Consensus side with the spread cross-checked against real books (fixes same-sign pick'em glitches). */
+function resolvedAnSide(markets: any, period: string): AnSide {
+  const base = readAnSide(markets, "15", period);
+  const r = resolveMarket(markets, period);
+  if (!r) return base;
+  return { ...base, spreadHome: r.homeSpread ?? base.spreadHome, total: r.total ?? base.total, mlHome: r.mlHome ?? base.mlHome, mlAway: r.mlAway ?? base.mlAway };
+}
+
 /** league: nfl | mlb | nba | nhl | ncaaf | ncaab. date: YYYYMMDD (optional; NFL returns the whole week). */
 export async function fetchActionNetworkBoard(league: string, opts: { date?: string; includeFinal?: boolean } = {}): Promise<AnGame[]> {
   const key = `${league}|${opts.date ?? ""}|${opts.includeFinal ? 1 : 0}`;
   const c = _anBoards.get(key);
   if (c && Date.now() - c.ts < 3 * 60 * 1000) return c.data;
   const periods = league === "nfl" || league === "ncaaf" ? "event,firsthalf" : "event";
-  const url = `https://api.actionnetwork.com/web/v2/scoreboard/${league}?bookIds=15,30&periods=${periods}${opts.date ? `&date=${opts.date}` : ""}`;
+  // Real books are included so the consensus (15) line can be cross-checked — see resolveMarket()
+  const url = `https://api.actionnetwork.com/web/v2/scoreboard/${league}?bookIds=15,30,68,69,75,123,71,79&periods=${periods}${opts.date ? `&date=${opts.date}` : ""}`;
   const { data } = await axios.get(url, { timeout: 10000, headers: { "User-Agent": UA, Accept: "application/json", Referer: "https://www.actionnetwork.com/" } });
   const out: AnGame[] = [];
   for (const g of (data?.games ?? [])) {
@@ -363,8 +373,8 @@ export async function fetchActionNetworkBoard(league: string, opts: { date?: str
     out.push({ id: g.id, league, away: ab(g.away_team_id), home: ab(g.home_team_id),
       awayName: byId[g.away_team_id]?.full_name ?? "", homeName: byId[g.home_team_id]?.full_name ?? "",
       start: g.start_time, status, week: g.week ?? null,
-      cur: readAnSide(g.markets, "15", "event"), open: readAnSide(g.markets, "30", "event"),
-      h1Cur: readAnSide(g.markets, "15", "firsthalf"), h1Open: readAnSide(g.markets, "30", "firsthalf") });
+      cur: resolvedAnSide(g.markets, "event"), open: readAnSide(g.markets, "30", "event"),
+      h1Cur: resolvedAnSide(g.markets, "firsthalf"), h1Open: readAnSide(g.markets, "30", "firsthalf") });
   }
   out.sort((x, y) => String(x.start).localeCompare(String(y.start)));
   _anBoards.set(key, { ts: Date.now(), data: out });

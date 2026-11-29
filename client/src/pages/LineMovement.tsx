@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SteamIntelBanner } from "@/components/SteamIntelBanner";
 import { SharpMoneyPanel } from "@/components/SharpMoneyPanel";
+import { VerifyBadge, SharpHeadlineChip, SharpReadPanel, SourceCheckPanel, LineHistoryChart, type SharpReadData, type VerifyData, type EndZoneCheck } from "@/components/LineSourceCheck";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface LineData {
@@ -77,11 +78,15 @@ interface GameLine {
   moneyline: MoneylineData;
   finalScore?: { away: number; home: number } | null;
   grading?: GameGrading | null;
+  week?: number | null;
+  sharp?: SharpReadData | null;
+  verify?: VerifyData | null;
+  endZone?: EndZoneCheck | null;
 }
 
 const SPORT_EMOJI: Record<string, string> = { NBA: "🏀", MLB: "⚾", NHL: "🏒", NFL: "🏈" };
 const SPORTS = ["All", "NBA", "MLB", "NHL", "NFL"];
-type LmDay = "previous" | "today" | "next";
+type LmDay = "previous" | "today" | "next" | "week";
 
 // ── Trigger List ──────────────────────────────────────────────────────────────
 
@@ -347,9 +352,10 @@ function moveBadge(move: number | null | undefined) {
 function sharpSignal(moneyPct: number | null | undefined, publicPct: number | null | undefined): { label: string; color: string } | null {
   if (moneyPct == null || publicPct == null) return null;
   const div = moneyPct - publicPct;
-  if (moneyPct >= 65 && div >= 20) return { label: `Sharp ↑ ${moneyPct}% $`, color: "#4ade80" };
-  if (moneyPct >= 55 && div >= 15) return { label: `Lean ↑ ${moneyPct}% $`, color: "#86efac" };
-  if (moneyPct <= 35 && div <= -20) return { label: `Fade ↓ ${moneyPct}% $`, color: "#f87171" };
+  // Same thresholds as server/an-board.ts SHARP_RULES (shared with End Zone)
+  if (moneyPct >= 60 && div >= 20) return { label: `Sharp ↑ ${moneyPct}% $`, color: "#4ade80" };
+  if (moneyPct >= 50 && div >= 10) return { label: `Lean ↑ ${moneyPct}% $`, color: "#86efac" };
+  if (moneyPct <= 40 && div <= -20) return { label: `Fade ↓ ${moneyPct}% $`, color: "#f87171" };
   return null;
 }
 
@@ -372,6 +378,74 @@ function MovementBar({ open, current, move, label }: { open: number | null; curr
         >
           {badge.label}
         </span>
+      )}
+    </div>
+  );
+}
+
+// ── WeekSharpTable — public vs sharp money for every game in an NFL week ─────
+function WeekSharpTable({ games, week }: { games: GameLine[]; week: number | null }) {
+  const [open, setOpen] = useState(true);
+  const rows = [...games].sort((a, b) => (a.gameTime ?? "").localeCompare(b.gameTime ?? ""));
+  const pct = (n: number | null | undefined) => (n == null ? "—" : `${n}%`);
+  const split = (t: number | null | undefined, m: number | null | undefined) => (t == null && m == null ? <span className="text-muted-foreground">n/a yet</span> : <>{pct(t)} / {pct(m)}</>);
+  const nick = (t: string) => t.split(" ").pop() ?? t;
+  const sharpCount = rows.filter(g => g.sharp?.headline?.startsWith("Sharp")).length;
+  const leanCount = rows.filter(g => g.sharp?.headline?.startsWith("Lean")).length;
+  return (
+    <div className="rounded-xl border border-border bg-card" data-testid="week-sharp-table">
+      <button onClick={() => setOpen(o => !o)} className="w-full flex items-center justify-between px-4 py-3 text-left">
+        <div>
+          <p className="text-sm font-bold flex items-center gap-1.5"><DollarSign size={14} className="text-green-600" /> Public vs Sharp Money — Week {week ?? ""}</p>
+          <p className="text-[11px] text-muted-foreground">Bet % (tickets) vs money % on the away side &amp; the over · {sharpCount} sharp · {leanCount} lean · same rules as End Zone</p>
+        </div>
+        {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+      </button>
+      {open && (
+        <div className="overflow-x-auto border-t border-border">
+          <table className="w-full text-xs">
+            <thead className="text-[10px] uppercase text-muted-foreground">
+              <tr className="border-b border-border">
+                <th className="text-left px-3 py-2">Game</th>
+                <th className="text-right px-2 py-2">Spread</th>
+                <th className="text-right px-2 py-2">Away bets / $</th>
+                <th className="text-right px-2 py-2">Total</th>
+                <th className="text-right px-2 py-2">Over bets / $</th>
+                <th className="text-left px-3 py-2">Sharp read</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(g => {
+                const sp = g.spread, tt = g.total;
+                const move = sp.open != null && sp.current != null ? sp.current - sp.open : null;
+                const tmove = tt.open != null && tt.current != null ? tt.current - tt.open : null;
+                return (
+                  <tr key={g.id} className="border-b border-border/60 last:border-0" data-testid={`week-sharp-row-${g.id}`}>
+                    <td className="px-3 py-1.5 whitespace-nowrap">
+                      <span className="font-semibold">{nick(g.awayTeam)} @ {nick(g.homeTeam)}</span>
+                      {g.finalScore && <span className="ml-1 text-[10px] text-muted-foreground">F {g.finalScore.away}-{g.finalScore.home}</span>}
+                    </td>
+                    <td className="px-2 py-1.5 text-right font-mono whitespace-nowrap">
+                      {g.linesPending || sp.current == null ? "—" : fmtLine(sp.current)}
+                      {move ? <span className="ml-1 text-[10px] text-muted-foreground">({move > 0 ? "+" : ""}{move})</span> : null}
+                    </td>
+                    <td className="px-2 py-1.5 text-right font-mono">{split(sp.awayPublic, sp.awayMoney)}</td>
+                    <td className="px-2 py-1.5 text-right font-mono whitespace-nowrap">
+                      {g.linesPending || tt.current == null ? "—" : tt.current}
+                      {tmove ? <span className="ml-1 text-[10px] text-muted-foreground">({tmove > 0 ? "+" : ""}{tmove})</span> : null}
+                    </td>
+                    <td className="px-2 py-1.5 text-right font-mono">{split(tt.overPublic, tt.overMoney)}</td>
+                    <td className="px-3 py-1.5 whitespace-nowrap">
+                      {g.sharp?.headline
+                        ? <span className={`font-bold ${g.sharp.headline.startsWith("Sharp") ? "text-green-700" : "text-teal-700"}`}>{g.sharp.headline}</span>
+                        : <span className="text-muted-foreground">{g.linesPending ? "Lines not posted" : g.sharp?.hasSplits ? "No edge — pass" : "No splits yet"}</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );
@@ -699,6 +773,41 @@ function buildBetRec(game: GameLine): BetRec | null {
         bg:        "rgba(74,222,128,0.08)",
       };
     }
+  }
+
+  // ── SIGNAL 4b: Sharp money split (money % well ahead of ticket %) ────
+  // Uses the shared server read so Line Movement and End Zone recommend the same side.
+  const sr = game.sharp;
+  if (sr?.spread.side && sr.spread.strength === "sharp" && game.spread.current != null) {
+    const team = sr.spread.side === "away" ? away : home;
+    const line = sr.spread.side === "away" ? game.spread.current : -game.spread.current;
+    return {
+      strength:  "moderate",
+      directive: `BET ${team.split(" ").pop()?.toUpperCase()} ${fmtLine(line)}`,
+      betType:   "Spread",
+      play:      `${team} ${fmtLine(line)} — Spread`,
+      signal:    "💵 Sharp Money",
+      why:       sr.spread.reason ?? `Sharp money on ${team}.`,
+      detail:    `${sr.spread.reason}. When the share of money runs 20+ points ahead of the share of bets, fewer but much larger wagers are on that side — the classic professional footprint. Shop for the best number before kickoff.`,
+      urgency:   "👀 Sharp side — compare books for the best number",
+      color:     "#16a34a",
+      bg:        "rgba(22,163,74,0.08)",
+    };
+  }
+  if (sr?.total.side && sr.total.strength === "sharp" && game.total.current != null) {
+    const dir = sr.total.side === "over" ? "OVER" : "UNDER";
+    return {
+      strength:  "moderate",
+      directive: `BET ${dir} ${game.total.current}`,
+      betType:   "Total",
+      play:      `${dir === "OVER" ? "Over" : "Under"} ${game.total.current} — Total`,
+      signal:    "💵 Sharp Money",
+      why:       sr.total.reason ?? `Sharp money on the ${dir.toLowerCase()}.`,
+      detail:    `${sr.total.reason}. Big-money bettors are concentrated on the ${dir.toLowerCase()} relative to the ticket count.`,
+      urgency:   "👀 Sharp side — compare books for the best number",
+      color:     "#16a34a",
+      bg:        "rgba(22,163,74,0.08)",
+    };
   }
 
   // ── SIGNAL 5: Moneyline steam (≥50 points) ─────────────────────────
@@ -1616,7 +1725,11 @@ function GameCard({ game }: { game: GameLine }) {
   const [showResearch, setShowResearch] = useState(false);
   const [sharing, setSharing] = useState(false);
 
-  const rec = buildBetRec(game);
+  const baseRec = buildBetRec(game);
+  // If the books/ESPN/Pinnacle disagree on the number, say so on the recommendation itself.
+  const rec = baseRec && game.verify?.status === "conflict"
+    ? { ...baseRec, urgency: "⚠️ Sources disagree on this line — confirm your book's number first" }
+    : baseRec;
 
   // ── Lift CIQ query up so badge is available on collapsed card ──
   const ciqPostBody = {
@@ -1727,6 +1840,8 @@ function GameCard({ game }: { game: GameLine }) {
                 {game.openingInserted && (
                   <span className="text-[10px] text-foreground/70">opened {fmtRelTime(game.openingInserted)}</span>
                 )}
+                <VerifyBadge verify={game.verify} />
+                <SharpHeadlineChip sharp={game.sharp} />
               </div>
             </div>
           </div>
@@ -1898,6 +2013,15 @@ function GameCard({ game }: { game: GameLine }) {
           {/* ★ Bet Recommendation — shown first, most prominent section */}
           {rec && !game.finalScore && <RecCard rec={rec} />}
 
+          {/* Public vs sharp read (shared rules with End Zone) */}
+          {!game.linesPending && <SharpReadPanel sharp={game.sharp} awayTeam={game.awayTeam} homeTeam={game.homeTeam} />}
+
+          {/* Full line history — opening number to now, by book */}
+          {!game.linesPending && <LineHistoryChart gameId={game.id} awayTeam={game.awayTeam} homeTeam={game.homeTeam} />}
+
+          {/* Cross-source verification: books, ESPN, Pinnacle, End Zone */}
+          <SourceCheckPanel verify={game.verify} endZone={game.endZone} awayTeam={game.awayTeam} sport={game.sport} />
+
           {/* ★ Clubhouse IQ Pick — AI analysis from Edge Crew v3 grade engine */}
           {!game.finalScore && (
             <CIQPickPanel game={game} ciqData={ciqData} isLoading={ciqLoading} isFetching={ciqFetching} refetch={ciqRefetch} />
@@ -2056,6 +2180,7 @@ function GameCard({ game }: { game: GameLine }) {
 // ── Main Page ─────────────────────────────────────────────────────────────────
 export default function LineMovement() {
   const [day, setDay] = useState<LmDay>("today");
+  const [nflWeek, setNflWeek] = useState<string>("current");
   const [sport, setSport] = useState("All");
   const [showSteamOnly, setShowSteamOnly] = useState(false);
   const [showMovedOnly, setShowMovedOnly] = useState(false);
@@ -2079,12 +2204,16 @@ export default function LineMovement() {
     triggerListRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  const { data: games = [], isLoading, dataUpdatedAt, refetch, isFetching } = useQuery<GameLine[]>({
-    queryKey: ["/api/line-movement", day],
-    queryFn: () => apiRequest("GET", `/api/line-movement?day=${day}`).then(r => r.json()),
-    refetchInterval: day === "today" ? 5 * 60 * 1000 : false, // only the live "today" view needs to auto-refresh
-    staleTime: day === "today" ? 4 * 60 * 1000 : 10 * 60 * 1000,
+  const { data: lmData, isLoading, dataUpdatedAt, refetch, isFetching } = useQuery<any>({
+    queryKey: ["/api/line-movement", day, day === "week" ? nflWeek : ""],
+    queryFn: () => apiRequest("GET", day === "week" ? `/api/line-movement?day=week&week=${nflWeek}` : `/api/line-movement?day=${day}`).then(r => r.json()),
+    // live views auto-refresh; an NFL week keeps updating until its last game ends
+    refetchInterval: day === "today" || day === "week" ? 5 * 60 * 1000 : false,
+    staleTime: day === "today" || day === "week" ? 4 * 60 * 1000 : 10 * 60 * 1000,
   });
+  const games: GameLine[] = Array.isArray(lmData) ? lmData : (lmData?.games ?? []);
+  const weekInfo = day === "week" && lmData && !Array.isArray(lmData) ? { week: lmData.week as number, current: lmData.currentWeek as number | null } : null;
+
 
   const { data: bookErrors = [] } = useBookErrors(!isLoading);
 
@@ -2136,7 +2265,9 @@ export default function LineMovement() {
             {isFetching && <RefreshCw size={13} className="text-muted-foreground animate-spin" />}
           </div>
           <p className="text-xs text-muted-foreground mt-0.5 leading-snug">
-            {day === "previous"
+            {day === "week"
+              ? `NFL Week ${weekInfo?.week ?? ""} · every game, opening → current lines · public % vs sharp money · finals graded`
+              : day === "previous"
               ? "Yesterday's final scores · graded against the closing lines & sharp money"
               : day === "next"
               ? "Opening lines for tomorrow's games · spread, total & moneyline · public % + sharp money"
@@ -2190,12 +2321,13 @@ export default function LineMovement() {
           { key: "previous", label: "Previous Day", icon: "◀" },
           { key: "today", label: "Today", icon: null },
           { key: "next", label: "Next Day", icon: "▶" },
+          { key: "week", label: "🏈 NFL Week", icon: null },
         ] as { key: LmDay; label: string; icon: string | null }[]).map(opt => (
           <button
             key={opt.key}
             role="tab"
             aria-selected={day === opt.key}
-            onClick={() => setDay(opt.key)}
+            onClick={() => { setDay(opt.key); if (opt.key === "week") setSport("NFL"); }}
             data-testid={`day-toggle-${opt.key}`}
             className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-bold transition-colors ${
               day === opt.key
@@ -2210,11 +2342,35 @@ export default function LineMovement() {
         ))}
       </div>
 
+      {/* NFL week chooser — every game of the week, including next week once lines post */}
+      {day === "week" && (
+        <div className="flex items-center gap-1.5 flex-wrap" data-testid="nfl-week-chooser">
+          {weekInfo?.current != null && (
+            <>
+              <button onClick={() => setNflWeek(String(Math.max(1, (weekInfo?.week ?? weekInfo.current) - 1)))}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-border text-muted-foreground hover:text-foreground hover:bg-accent"
+                data-testid="nfl-week-prev">◀ Prev</button>
+              <button onClick={() => setNflWeek("current")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${weekInfo.week === weekInfo.current ? "bg-primary/10 text-primary border-primary/30" : "border-border text-muted-foreground hover:bg-accent"}`}
+                data-testid="nfl-week-current">This Week (Wk {weekInfo.current})</button>
+              <button onClick={() => setNflWeek("next")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${weekInfo.week === weekInfo.current + 1 ? "bg-primary/10 text-primary border-primary/30" : "border-border text-muted-foreground hover:bg-accent"}`}
+                data-testid="nfl-week-next">Next Week (Wk {weekInfo.current + 1})</button>
+            </>
+          )}
+          <select value={weekInfo?.week ?? ""} onChange={e => setNflWeek(e.target.value)}
+            className="px-2 py-1.5 rounded-lg text-xs font-semibold border border-border bg-card text-foreground" data-testid="nfl-week-select">
+            {Array.from({ length: 18 }, (_, i) => i + 1).map(w => <option key={w} value={w}>Week {w}</option>)}
+          </select>
+          <span className="text-[10px] text-muted-foreground">Lines verified against DraftKings, FanDuel, BetMGM, Caesars, BetRivers, bet365, ESPN &amp; Pinnacle</span>
+        </div>
+      )}
+
       {/* Summary stat bar */}
       {!isLoading && (games as GameLine[]).length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="bg-card border border-border rounded-xl px-4 py-3">
-            <p className="text-xs text-muted-foreground">{day === "previous" ? "Games Yesterday" : day === "next" ? "Games Tomorrow" : "Games Today"}</p>
+            <p className="text-xs text-muted-foreground">{day === "week" ? `Games in Week ${weekInfo?.week ?? ""}` : day === "previous" ? "Games Yesterday" : day === "next" ? "Games Tomorrow" : "Games Today"}</p>
             <p className="text-2xl font-bold text-foreground mt-0.5">{(games as GameLine[]).length}</p>
           </div>
           <div className="bg-card border border-red-500/20 rounded-xl px-4 py-3">
@@ -2316,7 +2472,9 @@ export default function LineMovement() {
           with an explanation instead of showing an empty panel. */}
       {day !== "previous" && (
         <div className="mt-2">
-          <SharpMoneyPanel day={day} />
+          {day === "week"
+            ? <WeekSharpTable games={games} week={weekInfo?.week ?? null} />
+            : <SharpMoneyPanel day={day} />}
         </div>
       )}
       {day === "previous" && (
@@ -2336,7 +2494,7 @@ export default function LineMovement() {
           <Activity size={32} className="mx-auto text-foreground/70 mb-3" />
           <p className="text-sm font-medium text-foreground">
             {(games as GameLine[]).length === 0
-              ? (day === "previous" ? "No completed games found for yesterday" : day === "next" ? "No games found for tomorrow yet" : "No games found for today")
+              ? (day === "week" ? `No NFL games found for week ${weekInfo?.week ?? ""}` : day === "previous" ? "No completed games found for yesterday" : day === "next" ? "No games found for tomorrow yet" : "No games found for today")
               : "No games match the current filter"}
           </p>
           <p className="text-xs text-muted-foreground mt-1">

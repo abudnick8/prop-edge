@@ -5,6 +5,7 @@
  */
 
 import axios from "axios";
+import { anScoreboardLegacy } from "./an-board";
 import { fetchFreeOdds } from "./free-odds";
 import { InsertBet } from "@shared/schema";
 import { storage } from "./storage";
@@ -1107,28 +1108,9 @@ async function fetchActionNetwork(): Promise<InsertBet[]> {
   for (const [sportLabel, sportSlug] of Object.entries(ACTION_SPORTS)) {
     for (const dateStr of dates) {
       try {
-        const url = `https://api.actionnetwork.com/web/v1/scoreboard/publicbetting/${sportSlug}?period=game&bookIds=${ACTION_BOOK_IDS}&date=${dateStr}`;
-        // Use auth key if available (unlocks public % + sharp money % data)
-        // NOTE: ActionNetwork API blocks requests with User-Agent header when auth key is used
-        // so we must set User-Agent to empty string to bypass that check.
-        const { data } = await axios.get(url, {
-          timeout: 10000,
-          headers: ACTION_API_KEY
-            ? {
-                "Authorization": `Bearer ${ACTION_API_KEY}`,
-                "Accept": "application/json",
-                "User-Agent": "",  // Must be empty — AN API blocks custom UAs with auth
-              }
-            : {
-                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-                "Accept": "application/json, text/plain, */*",
-                "Accept-Language": "en-US,en;q=0.9",
-                "Referer": "https://www.actionnetwork.com/",
-                "Origin": "https://www.actionnetwork.com",
-              },
-        });
+        // v1 scoreboard no longer carries public/money % — v2 board via legacy adapter
+        const games: any[] = await anScoreboardLegacy(sportSlug, { date: dateStr });
 
-        const games: any[] = data?.games ?? data?.scoreboard ?? [];
         for (const game of games) {
           // Skip already-finished games
           const status = game.status ?? "";
