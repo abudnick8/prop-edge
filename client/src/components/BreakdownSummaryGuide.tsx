@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BookOpen, Tv, Trophy, TrendingUp, SlidersHorizontal, HelpCircle, Sparkles, ChevronDown, ChevronUp } from "lucide-react";
+import { BookOpen, Tv, Trophy, TrendingUp, SlidersHorizontal, HelpCircle, Sparkles, ChevronDown, ChevronUp, X } from "lucide-react";
 
 export type AllBreakdownId =
   | "mlb-innings"
@@ -22,6 +22,7 @@ interface GuideSection {
 
 interface LiveInsight {
   scopeBadge: string;
+  selectionLabel?: string;
   headline: string;
   fanTakeaway: string;
   fantasyTakeaway: string;
@@ -47,6 +48,61 @@ function buildLiveInsight(moduleId: AllBreakdownId, ctx: any): LiveInsight | nul
       ctx.gameType === "regular" ? "Regular Season" : ctx.gameType === "postseason" ? "Postseason" : "All Games";
     const splitLabel = ctx.split === "home" ? "Home Only" : ctx.split === "away" ? "Road Only" : "Home + Road";
     const windowLabel = ctx.windowRange === "14d" ? "Last 14 Days" : ctx.windowRange === "30d" ? "Last 30 Days" : "Full Season";
+
+    const selectedInning: number | null = ctx.selectedInning ?? null;
+
+    // Interactive chart click: specific inning selected (either for activeTeam or league-wide)
+    if (selectedInning != null) {
+      const innLabel = ord(selectedInning);
+      if (team) {
+        const ti = team.innings?.[String(selectedInning)];
+        const runs = ti?.runs ?? 0;
+        const hits = ti?.hits ?? 0;
+        const scoreFreq = ti?.scoringFreq ?? 0;
+        const hitFreq = ti?.hitFreq ?? 0;
+        const allowed = ti?.runsAllowed ?? null;
+        return {
+          scopeBadge: `${d.meta.season} MLB · ${team.name} (${team.abbr}) · ${innLabel} Inning`,
+          selectionLabel: `${team.abbr} — ${innLabel} Inning`,
+          headline: `In the ${innLabel} inning, ${team.name} produced ${runs.toLocaleString()} runs and ${hits.toLocaleString()} hits — scoring in ${scoreFreq.toFixed(1)}% of frames and recording a hit in ${hitFreq.toFixed(1)}% of frames${allowed != null ? ` (allowing ${allowed} runs defensively)` : ""}.`,
+          fanTakeaway: `${team.peakInning === selectedInning ? `The ${innLabel} is ${team.abbr}'s single highest-scoring inning of the entire game.` : `Compare this ${innLabel}-inning output (${runs} R) against ${team.abbr}'s peak frame in the ${ord(team.peakInning)} (${team.peakInningRuns} R).`} ${team.weakestPitchInning === selectedInning ? `Defensively, the ${innLabel} is also ${team.abbr}'s most vulnerable pitching frame.` : ""}`,
+          fantasyTakeaway: `With a ${hitFreq.toFixed(1)}% ${innLabel}-inning hit frequency, ${team.abbr} hitters ${hitFreq >= 55 ? "consistently generate baserunners in this frame — a strong spot for Beat the Streak and live DFS rallies." : "produce below-average traffic in this frame compared to their peak innings."}`,
+          bettingTakeaway: `${selectedInning === 1 ? `At a ${scoreFreq.toFixed(1)}% 1st-inning scoring rate, ${team.abbr} leans ${scoreFreq >= 30 ? "YRFI (Yes Run First Inning)" : "NRFI (No Run First Inning)"}.` : selectedInning <= 5 ? `Because the ${innLabel} inning falls inside First 5 Innings (F5) markets, ${scoreFreq >= 28 ? "this frame adds upside to F5 Overs and Team Totals." : "this quieter frame supports F5 Unders."}` : `Late-inning (${innLabel}) scoring of ${runs} R (${scoreFreq.toFixed(1)}% score rate) directly impacts Full-Game Overs and live late-inning comeback spots.`}`,
+          keyStats: [
+            { label: `${innLabel} Inning Runs`, value: `${runs.toLocaleString()} R` },
+            { label: `${innLabel} Inning Hits`, value: `${hits.toLocaleString()} H` },
+            { label: "Scoring Frequency", value: `${scoreFreq.toFixed(1)}%` },
+            { label: "Hit Frequency", value: `${hitFreq.toFixed(1)}%` },
+          ],
+        };
+      }
+
+      const innObj = (d.innings ?? []).find((i: any) => i.inning === selectedInning);
+      if (innObj) {
+        const rankedTeams = [...(d.teams ?? [])].sort(
+          (a: any, b: any) => (b.innings?.[String(selectedInning)]?.runs ?? 0) - (a.innings?.[String(selectedInning)]?.runs ?? 0),
+        );
+        const topT = rankedTeams[0];
+        const lowT = rankedTeams[rankedTeams.length - 1];
+        const topRuns = innObj.topRuns ?? 0;
+        const botRuns = innObj.botRuns ?? 0;
+        const avgPerGame = d.meta.totalGames > 0 ? (innObj.runs / d.meta.totalGames).toFixed(2) : "—";
+        return {
+          scopeBadge: `${d.meta.season} MLB · ${innLabel} Inning Breakdown · ${gameTypeLabel} · ${splitLabel}`,
+          selectionLabel: `${innLabel} Inning (Chart Bar)`,
+          headline: `In the ${innLabel} inning across ${d.meta.totalGames.toLocaleString()} games, MLB teams scored ${innObj.runs.toLocaleString()} runs (${avgPerGame} R/game) and ${innObj.hits.toLocaleString()} hits, with a ${innObj.scoringFreq.toFixed(1)}% scoring rate and ${innObj.hitFreq.toFixed(1)}% hit rate.`,
+          fanTakeaway: `Top vs. Bottom split in the ${innLabel}: Road bats scored ${topRuns.toLocaleString()} runs while Home bats scored ${botRuns.toLocaleString()} runs. ${topT ? `${topT.name} (${topT.innings?.[String(selectedInning)]?.runs ?? 0} R)` : "Top offenses"} led MLB in the ${innLabel}, while ${lowT ? `${lowT.name} (${lowT.innings?.[String(selectedInning)]?.runs ?? 0} R)` : "slower lineups"} scored the fewest.`,
+          fantasyTakeaway: `A ${innObj.hitFreq.toFixed(1)}% hit frequency means ${innObj.hitFreq >= 55 ? "this is one of the highest-traffic frames in baseball — prime for stacking top-of-the-order bats." : "pitchers hold a relative edge in this frame compared to peak early/middle innings."} Target ${rankedTeams.slice(0, 3).map((t: any) => t.abbr).join(", ")} for ${innLabel}-inning offense.`,
+          bettingTakeaway: `${selectedInning === 1 ? `League-wide 1st-inning scoring is ${innObj.scoringFreq.toFixed(1)}% per half-inning — pair fast-starting clubs (${topT?.abbr ?? "top YRFI"}) for YRFI or slow starters (${lowT?.abbr ?? "low YRFI"}) for NRFI.` : selectedInning <= 5 ? `With ${avgPerGame} runs/game in the ${innLabel}, this frame is a key driver of First 5 Innings (F5) totals — especially when starting pitchers face a lineup a second time.` : `Late-inning bullpen matchups in the ${innLabel} average ${avgPerGame} runs/game (${innObj.scoringFreq.toFixed(1)}% scoring rate) — watch live Unders when elite high-leverage arms enter.`}`,
+          keyStats: [
+            { label: `${innLabel} Total Runs`, value: `${innObj.runs.toLocaleString()} (${avgPerGame}/G)` },
+            { label: "Top vs. Bottom", value: `${topRuns.toLocaleString()} vs ${botRuns.toLocaleString()} R` },
+            { label: "Score / Hit Rate", value: `${innObj.scoringFreq.toFixed(1)}% · ${innObj.hitFreq.toFixed(1)}%` },
+            { label: `#1 Team in ${innLabel}`, value: topT ? `${topT.abbr} (${topT.innings?.[String(selectedInning)]?.runs ?? 0} R)` : "—" },
+          ],
+        };
+      }
+    }
 
     if (team) {
       const inn1 = team.innings?.["1"];
@@ -100,9 +156,40 @@ function buildLiveInsight(moduleId: AllBreakdownId, ctx: any): LiveInsight | nul
   if (moduleId === "nfl-qb-betrayal" && ctx.data) {
     const d = ctx.data;
     const qbs: any[] = d.players ?? d.qbs ?? [];
+    const qbName = (q: any) => q?.player ?? q?.name ?? "—";
+
+    // Interactive chart click: specific QB selected on scatter plot
+    if (ctx.selectedQb) {
+      const q = ctx.selectedQb;
+      const epa = Number(q.qbEpaPerDropback ?? 0);
+      const defEpa = Number(q.defEpaPerGame ?? 0);
+      const bi = Number(q.betrayalIndex ?? 0);
+      const quadrant =
+        epa >= 0 && defEpa > 0
+          ? "Betrayed Star"
+          : epa >= 0 && defEpa <= 0
+            ? "Elite Contender"
+            : epa < 0 && defEpa <= 0
+              ? "Carried by Defense"
+              : "Struggling Team";
+      return {
+        scopeBadge: `${d.season} NFL · ${qbName(q)} (${q.team}) · ${quadrant}`,
+        selectionLabel: `${qbName(q)} (${q.team})`,
+        headline: `${qbName(q)} (${q.team}) sits in the ${quadrant} quadrant with ${epa >= 0 ? "+" : ""}${epa.toFixed(3)} QB EPA/dropback, ${defEpa >= 0 ? "+" : ""}${defEpa.toFixed(1)} defensive EPA allowed/game, and a ${bi >= 0 ? "+" : ""}${bi.toFixed(1)} Betrayal Index across ${q.dropbacks ?? "—"} dropbacks.`,
+        fanTakeaway: `${bi >= 4 ? `${qbName(q)} is playing well above his team's defensive support — his defense surrenders ${defEpa >= 0 ? `+${defEpa.toFixed(1)}` : defEpa.toFixed(1)} EPA/game, forcing him to carry the scoreboard.` : bi <= -4 ? `${qbName(q)} benefits from a top-tier defense (${defEpa.toFixed(1)} EPA/game allowed), taking pressure off the passing game.` : `${qbName(q)} gets roughly balanced offensive-to-defensive support (${bi >= 0 ? "+" : ""}${bi.toFixed(1)} index).`}`,
+        fantasyTakeaway: `${bi >= 3 ? `High-volume passing script alert: ${q.team}'s defense keeps ${qbName(q)} throwing late, boosting passing yards, attempts, and WR/TE stacking upside.` : `Expect more balanced or run-heavy scripts for ${qbName(q)} when ${q.team} holds a lead — target efficiency props rather than raw passing volume.`}`,
+        bettingTakeaway: `${bi >= 4 ? `Games featuring ${q.team} lean toward Game Overs and ${qbName(q)} Passing Yards/Attempts Overs because the defense struggles to get stops.` : bi <= -4 && epa < 0 ? `${q.team} is a classic 'Carried by Defense' fade candidate when laying points against efficient opposing offenses.` : `Compare ${qbName(q)}'s ${epa >= 0 ? "+" : ""}${epa.toFixed(3)} EPA/dropback against the opposing defense's pass EPA to find spread value.`}`,
+        keyStats: [
+          { label: "QB EPA / Dropback", value: `${epa >= 0 ? "+" : ""}${epa.toFixed(3)}` },
+          { label: "Def EPA Allowed/G", value: `${defEpa >= 0 ? "+" : ""}${defEpa.toFixed(1)}` },
+          { label: "Betrayal Index", value: `${bi >= 0 ? "+" : ""}${bi.toFixed(1)}` },
+          { label: "Quadrant / Dropbacks", value: `${quadrant} (${q.dropbacks ?? "—"})` },
+        ],
+      };
+    }
+
     const mostBetrayed = d.summary?.mostBetrayed ?? qbs[0];
     const mostSupported = d.summary?.mostSupported ?? qbs[qbs.length - 1];
-    const qbName = (q: any) => q?.player ?? q?.name ?? "—";
     const severelyBetrayed = qbs.filter(q => (q.tier ?? q.betrayalTier) === "Severely Betrayed").slice(0, 3);
     const carried = qbs.filter(q => (q.tier ?? q.betrayalTier) === "Carried by Defense").slice(0, 3);
     return {
@@ -152,6 +239,33 @@ function buildLiveInsight(moduleId: AllBreakdownId, ctx: any): LiveInsight | nul
   if (moduleId === "mlb-swing-profiles" && ctx.data) {
     const d = ctx.data;
     const hitters: any[] = d.hitters ?? [];
+
+    // Interactive chart click: specific hitter selected on Bat Speed vs Swing Length scatter plot
+    if (ctx.selectedHitter) {
+      const h = ctx.selectedHitter;
+      const spd = Number(h.batSpeed ?? h.avgBatSpeed ?? 0);
+      const len = Number(h.swingLength ?? 0);
+      const sq = h.squaredUpPct != null ? Number(h.squaredUpPct) : null;
+      const blast = h.blastPct != null ? Number(h.blastPct) : null;
+      const whiff = h.whiffPct != null ? Number(h.whiffPct) : null;
+      const avgSpd = Number(d.summary?.avgBatSpeed ?? 71.5);
+      const avgLen = Number(d.summary?.avgSwingLength ?? 7.3);
+      return {
+        scopeBadge: `${d.season} MLB Statcast · ${h.name} · ${h.archetype ?? "Swing Profile"}`,
+        selectionLabel: `${h.name} (${h.archetype ?? "Batter"})`,
+        headline: `${h.name} profiles as a ${h.archetype ?? "qualified"} hitter with ${spd.toFixed(1)} mph bat speed (${spd >= avgSpd ? `+${(spd - avgSpd).toFixed(1)}` : (spd - avgSpd).toFixed(1)} vs MLB avg) and a ${len.toFixed(1)} ft swing length (${len <= avgLen ? `${(len - avgLen).toFixed(1)} ft shorter/more compact` : `+${(len - avgLen).toFixed(1)} ft longer`}).`,
+        fanTakeaway: `${h.archetype === "Compact Whip" ? `${h.name} combines above-average bat speed with a short, explosive path — one of the hardest swing profiles in baseball to beat with velocity.` : h.archetype === "Power Lever" ? `${h.name} generates thunder through a longer lever (${len.toFixed(1)} ft) and ${spd.toFixed(1)} mph speed, trading extra swing-and-miss for game-changing power.` : h.archetype === "Contact Precision" ? `${h.name} prioritizes a short, controlled barrel (${len.toFixed(1)} ft) to put balls in play and avoid strikeouts.` : `${h.name} carries a balanced swing path (${spd.toFixed(1)} mph, ${len.toFixed(1)} ft).`}`,
+        fantasyTakeaway: `${blast != null && blast >= 15 ? `Elite ${blast.toFixed(1)}% Blast rate makes ${h.name} a prime Home Run & ISO upside play in DFS.` : sq != null && sq >= 30 ? `High ${sq.toFixed(1)}% Squared-Up rate gives ${h.name} a strong Beat the Streak and batting-average floor.` : `Monitor matchup handedness for ${h.name}${whiff != null ? ` (${whiff.toFixed(1)}% whiff rate)` : ""}.`}`,
+        bettingTakeaway: `${blast != null && blast >= 14 ? `Target ${h.name} Total Bases and Home Run Overs against pitch-to-contact starters.` : len >= 7.6 ? `With a ${len.toFixed(1)} ft swing length, ${h.name} is vulnerable to high-IVB fastballs up in the zone — check Hitter Strikeout Overs against high-whiff arms.` : `With a compact ${len.toFixed(1)} ft path${sq != null ? ` and ${sq.toFixed(1)}% squared-up rate` : ""}, ${h.name} is a stronger 1+ Hit / Hits+Runs+RBIs candidate than a K-Over fade.`}`,
+        keyStats: [
+          { label: "Bat Speed", value: `${spd.toFixed(1)} mph` },
+          { label: "Swing Length", value: `${len.toFixed(1)} ft` },
+          { label: "Squared-Up / Blast", value: `${sq != null ? `${sq.toFixed(1)}%` : "—"} · ${blast != null ? `${blast.toFixed(1)}%` : "—"}` },
+          { label: "Archetype / Whiff", value: `${h.archetype ?? "—"}${whiff != null ? ` (${whiff.toFixed(1)}%)` : ""}` },
+        ],
+      };
+    }
+
     const fastest = d.summary?.fastestSwing ?? d.summary?.fastestBat ?? hitters[0];
     const topBlast = d.summary?.topBlast ?? d.summary?.highestBlast ?? hitters[0];
     const activeArchetype = ctx.archetype && ctx.archetype !== "All" ? ctx.archetype : null;
@@ -179,6 +293,30 @@ function buildLiveInsight(moduleId: AllBreakdownId, ctx: any): LiveInsight | nul
   if (moduleId === "mlb-pitch-movement" && ctx.data) {
     const d = ctx.data;
     const active = ctx.activePitcher ?? d.pitchers?.[0];
+
+    // Interactive chart click: specific pitch bubble clicked in Movement Plot
+    if (active && ctx.selectedPitch) {
+      const pt = ctx.selectedPitch;
+      const diffZ = Number(pt.diffZ ?? 0);
+      const diffX = Number(pt.diffX ?? 0);
+      const ivb = Number(pt.ivb ?? 0);
+      const hb = Number(pt.horizBreak ?? 0);
+      return {
+        scopeBadge: `${d.season} MLB Statcast · ${active.name} (${active.team}) · ${pt.pitchName}`,
+        selectionLabel: `${active.name} — ${pt.pitchName} (${pt.pitchType})`,
+        headline: `${active.name}'s ${pt.pitchName} (${pt.pitchType}) is thrown ${pt.usagePct.toFixed(1)}% of the time at ${pt.avgSpeed.toFixed(1)} mph, with ${ivb >= 0 ? "+" : ""}${ivb}" induced vertical break (${diffZ >= 0 ? "+" : ""}${diffZ}" vs MLB avg) and ${hb >= 0 ? "+" : ""}${hb}" horizontal break (${diffX >= 0 ? "+" : ""}${diffX}" vs MLB avg).`,
+        fanTakeaway: `${Math.abs(diffZ) >= 2 || Math.abs(diffX) >= 2 ? `Outlier movement alert: this ${pt.pitchName} breaks significantly more than the average MLB ${pt.pitchName}, making it one of ${active.name}'s signature weapons.` : `This ${pt.pitchName} sits close to MLB average movement, relying on tunneling off ${active.name}'s ${active.arsenalScore}" overall arsenal spread and command.`}`,
+        fantasyTakeaway: `${ivb >= 16 || Math.abs(hb) >= 14 ? `High-whiff shape (${ivb >= 16 ? "elite carry up in the zone" : "sharp horizontal sweep"}) boosts ${active.name}'s strikeout ceiling in DFS and season-long formats.` : `Solid pitch-mix piece at ${pt.usagePct.toFixed(1)}% usage — look for ${active.name} to use it to induce weak contact and pitch deeper into games.`}`,
+        bettingTakeaway: `${ivb >= 16 && diffZ >= 1.5 ? `High-carry fastball/heater shape (+${ivb}" IVB) pairs especially well for Pitcher Strikeout Overs against Power Lever lineups with long swing lengths (>7.5 ft).` : Math.abs(hb) >= 14 ? `Wide horizontal sweep (${hb >= 0 ? "+" : ""}${hb}" HB) creates platoon advantages for K-prop Overs and NRFI spots against same-handed hitters.` : `Check how ${active.name}'s ${pt.pitchName} (${pt.avgSpeed.toFixed(1)} mph) plays off his other ${active.pitchCount - 1} offerings when evaluating Strikeout & Outs Recorded props.`}`,
+        keyStats: [
+          { label: "Pitch / Usage", value: `${pt.pitchName} (${pt.usagePct.toFixed(1)}%)` },
+          { label: "Avg Velocity", value: `${pt.avgSpeed.toFixed(1)} mph` },
+          { label: "Vertical Break (IVB)", value: `${ivb >= 0 ? "+" : ""}${ivb}" (${diffZ >= 0 ? "+" : ""}${diffZ}" vs avg)` },
+          { label: "Horizontal Break (HB)", value: `${hb >= 0 ? "+" : ""}${hb}" (${diffX >= 0 ? "+" : ""}${diffX}" vs avg)` },
+        ],
+      };
+    }
+
     const widest = d.summary?.widestArsenal;
     const hardest = d.summary?.hardestPitch;
     const primary = active?.pitches?.[0];
@@ -554,9 +692,11 @@ const GUIDES: Record<AllBreakdownId, GuideSection> = {
 export function LiveDataSummaryCard({
   moduleId,
   liveContext,
+  onClearSelection,
 }: {
   moduleId: AllBreakdownId;
   liveContext?: any;
+  onClearSelection?: () => void;
 }) {
   const [expanded, setExpanded] = useState(true);
   const live = buildLiveInsight(moduleId, liveContext);
@@ -564,15 +704,38 @@ export function LiveDataSummaryCard({
 
   return (
     <div
-      className="bg-card border-2 border-primary/30 rounded-xl overflow-hidden shadow-xs"
+      className={`bg-card border-2 rounded-xl overflow-hidden shadow-xs ${
+        live.selectionLabel ? "border-amber-500/50" : "border-primary/30"
+      }`}
       data-testid={`live-data-summary-${moduleId}`}
     >
-      <div className="px-4 py-2.5 border-b border-border/60 flex items-center justify-between flex-wrap gap-2 bg-primary/5">
-        <div className="flex items-center gap-2 text-primary">
-          <Sparkles size={15} />
+      <div className={`px-4 py-2.5 border-b border-border/60 flex items-center justify-between flex-wrap gap-2 ${
+        live.selectionLabel ? "bg-amber-500/10" : "bg-primary/5"
+      }`}>
+        <div className="flex items-center gap-2 text-primary flex-wrap">
+          <Sparkles size={15} className={live.selectionLabel ? "text-amber-400" : "text-primary"} />
           <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wide">
-            Live Data Summary — Current View Analysis
+            {live.selectionLabel ? "Live Data Summary — Chart Selection" : "Live Data Summary — Current View Analysis"}
           </h3>
+          {live.selectionLabel && (
+            <span
+              className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40"
+              data-testid={`chart-selection-chip-${moduleId}`}
+            >
+              {live.selectionLabel}
+              {onClearSelection && (
+                <button
+                  type="button"
+                  onClick={onClearSelection}
+                  className="ml-0.5 rounded-full hover:bg-amber-500/30 p-0.5"
+                  aria-label="Clear chart selection"
+                  data-testid={`btn-clear-chart-selection-${moduleId}`}
+                >
+                  <X size={11} />
+                </button>
+              )}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-mono font-semibold px-2.5 py-0.5 rounded-full bg-background/80 text-primary border border-primary/25">
