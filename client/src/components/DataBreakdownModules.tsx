@@ -22,7 +22,10 @@ export type NewBreakdownModuleId =
   | "nfl-usage"
   | "nfl-pressure-blitz"
   | "nfl-play-style"
-  | "nfl-epa-wp";
+  | "nfl-epa-wp"
+  | "mlb-park-factors"
+  | "mlb-umpire-zones"
+  | "mlb-bullpen-fatigue";
 
 function SeasonBar({
   season,
@@ -33,7 +36,9 @@ function SeasonBar({
   onRefresh,
   isFetching,
   sourceLabel,
+  hideSelect,
 }: {
+  hideSelect?: boolean;
   season: string;
   setSeason: (s: string) => void;
   resolvedSeason?: number;
@@ -46,7 +51,7 @@ function SeasonBar({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 bg-card border border-border rounded-xl px-4 py-2.5 text-xs">
       <div className="flex items-center gap-2 flex-wrap">
-        <span className="font-bold text-foreground/70">Season:</span>
+        {!hideSelect && <><span className="font-bold text-foreground/70">Season:</span>
         <select
           value={season}
           onChange={e => setSeason(e.target.value)}
@@ -57,7 +62,7 @@ function SeasonBar({
           <option value="2026">2026</option>
           <option value="2025">2025</option>
           <option value="2024">2024</option>
-        </select>
+        </select></>}
         {resolvedAuto && resolvedSeason && (
           <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold">
             Auto-updates for {resolvedSeason}+
@@ -1801,15 +1806,15 @@ function useSavantModule(key: string, season: string) {
   });
 }
 
-function ModuleShell({ moduleKey, season, setSeason, q, showSummary, loadingLabel, children, sourceLabel = "Baseball Savant (Statcast)" }: {
+function ModuleShell({ moduleKey, season, setSeason, q, showSummary, loadingLabel, children, sourceLabel = "Baseball Savant (Statcast)", hideSeason }: {
   moduleKey: AllBreakdownId; season: string; setSeason: (s: string) => void; q: ReturnType<typeof useSavantModule>;
-  showSummary: boolean; loadingLabel: string; children: React.ReactNode; sourceLabel?: string;
+  showSummary: boolean; loadingLabel: string; children: React.ReactNode; sourceLabel?: string; hideSeason?: boolean;
 }) {
   const { data, isLoading, error, refetch, isFetching } = q;
   return (
     <div className="space-y-4" data-testid={`module-${moduleKey}`}>
       <SeasonBar season={season} setSeason={setSeason} resolvedSeason={data?.season} resolvedAuto={data?.resolvedAutomatically}
-        updatedAt={data?.updatedAt} onRefresh={() => refetch()} isFetching={isFetching} sourceLabel={data?.source ?? sourceLabel} />
+        updatedAt={data?.updatedAt} onRefresh={() => refetch()} isFetching={isFetching} sourceLabel={data?.source ?? sourceLabel} hideSelect={hideSeason} />
       {showSummary ? <BreakdownSummaryGuide moduleId={moduleKey} />
         : isLoading ? <LoadingPanel label={loadingLabel} />
         : error || data?.error ? <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
@@ -2835,6 +2840,272 @@ function NflEpaWpView({ showSummary }: { showSummary: boolean }) {
 }
 
 // ============================================================================
+// MLB PHASE 2 MODULES (park factors · umpires · bullpen fatigue)
+// ============================================================================
+
+const PARK_STATS: { key: string; label: string; invert?: boolean }[] = [
+  { key: "hr", label: "HR" }, { key: "runs", label: "Runs" }, { key: "hits", label: "Hits" }, { key: "2b", label: "2B" }, { key: "3b", label: "3B" },
+  { key: "woba", label: "wOBA" }, { key: "xwobacon", label: "xwOBAcon" }, { key: "hardhit", label: "Hard-hit" }, { key: "so", label: "K", invert: true }, { key: "bb", label: "BB" },
+];
+const factorCls = (v: any) => (v == null ? "text-muted-foreground" : v >= 105 ? "text-red-700 font-bold" : v <= 95 ? "text-sky-700 font-bold" : "text-foreground");
+
+function MlbParkFactorsView({ showSummary }: { showSummary: boolean }) {
+  const [season, setSeason] = useState("auto");
+  const [rolling, setRolling] = useState("3-year");
+  const [side, setSide] = useState("All hitters");
+  const [stat, setStat] = useState("hr");
+  const [selected, setSelected] = useState<any | null>(null);
+  const roll = rolling === "1-year" ? 1 : 3;
+  const q = useQuery<any>({
+    queryKey: ["/api/data-breakdown/mlb-park-factors", season, roll],
+    queryFn: () => apiRequest("GET", `/api/data-breakdown/mlb-park-factors?season=${season}&rolling=${roll}`).then(r => r.json()),
+    staleTime: 6 * 60 * 60 * 1000,
+    refetchInterval: 12 * 60 * 60 * 1000,
+  });
+  const data = q.data;
+  const sk = side === "LHB" ? "L" : side === "RHB" ? "R" : "all";
+  const parks: any[] = data?.parks ?? [];
+  const rows = useMemo(() => [...parks].filter(p => p[sk]?.[stat] != null).sort((a, b) => b[sk][stat] - a[sk][stat]), [parks, sk, stat]);
+  const vals = rows.map(r => r[sk][stat] as number);
+  const lo = Math.min(80, ...vals), hi = Math.max(120, ...vals);
+  const statLabel = PARK_STATS.find(s => s.key === stat)?.label ?? stat;
+  const s = data?.summary ?? {};
+  return (
+    <ModuleShell moduleKey="mlb-park-factors" season={season} setSeason={setSeason} q={q} showSummary={showSummary} loadingLabel="Loading Statcast park factors..." sourceLabel="Baseball Savant (Statcast park factors)">
+      <LiveDataSummaryCard moduleId="mlb-park-factors" liveContext={{ data, side: sk, stat, statLabel, selected }} onClearSelection={selected ? () => setSelected(null) : undefined} />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <KpiCard tone="red" label="Best run park" name={s.topRuns?.venue} detail={`Runs ${s.topRuns?.all?.runs ?? "—"}`} />
+        <KpiCard tone="amber" label="Best HR park · LHB" name={s.topHrL?.venue} detail={`HR ${s.topHrL?.L?.hr ?? "—"}`} />
+        <KpiCard tone="amber" label="Best HR park · RHB" name={s.topHrR?.venue} detail={`HR ${s.topHrR?.R?.hr ?? "—"}`} />
+        <KpiCard tone="blue" label="Biggest L/R HR split" name={s.biggestHrSplit?.venue} detail={`LHB ${s.biggestHrSplit?.L ?? "—"} · RHB ${s.biggestHrSplit?.R ?? "—"}`} />
+      </div>
+      <div className="bg-card border border-border rounded-xl p-4">
+        <div className="flex items-start justify-between gap-3 flex-wrap mb-3">
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold text-foreground">{statLabel} park factor · {side} · {data?.yearRange}</h3>
+            <p className="text-xs text-muted-foreground">100 = league average. 110 means 10% more {statLabel === "K" ? "strikeouts" : statLabel} than a neutral park for the same hitters. Tap a park for its left/right split.</p>
+          </div>
+          <div className="flex flex-col gap-2 items-start">
+            <FilterPills value={rolling} options={["3-year", "1-year"]} onChange={setRolling} />
+            <FilterPills value={side} options={["All hitters", "LHB", "RHB"]} onChange={setSide} />
+          </div>
+        </div>
+        <div className="mb-3"><FilterPills value={statLabel} options={PARK_STATS.map(p => p.label)} onChange={l => setStat(PARK_STATS.find(p => p.label === l)?.key ?? "hr")} /></div>
+        <div className="space-y-1" data-testid="park-factor-bars">
+          {rows.map(r => {
+            const v = r[sk][stat] as number;
+            const pos = (x: number) => ((x - lo) / (hi - lo)) * 100;
+            const left = Math.min(pos(v), pos(100)), width = Math.abs(pos(v) - pos(100));
+            const good = PARK_STATS.find(p => p.key === stat)?.invert ? v < 100 : v > 100;
+            return (
+              <button key={r.venueId} type="button" onClick={() => setSelected(r)}
+                className={`w-full grid grid-cols-[minmax(0,9rem)_1fr_2.5rem] sm:grid-cols-[minmax(0,14rem)_1fr_3rem] items-center gap-2 text-left rounded-md px-1 py-0.5 hover:bg-accent/40 ${selected?.venueId === r.venueId ? "bg-amber-500/10" : ""}`}>
+                <span className="text-[11px] sm:text-xs font-semibold text-foreground truncate">{r.venue}<span className="text-muted-foreground font-normal"> · {r.team}</span></span>
+                <span className="relative h-3.5 rounded bg-accent/40">
+                  <span className="absolute top-0 bottom-0 w-px bg-foreground/40" style={{ left: `${pos(100)}%` }} />
+                  <span className="absolute top-0.5 bottom-0.5 rounded" style={{ left: `${left}%`, width: `${Math.max(width, 0.8)}%`, background: good ? "#b91c1c" : "#0369a1", opacity: 0.85 }} />
+                </span>
+                <span className={`text-xs font-mono text-right ${factorCls(v)}`}>{v}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[11px] text-muted-foreground mt-2">Red bars help hitters for this stat; blue bars help pitchers. Bars start at 100.</p>
+      </div>
+      {selected && (
+        <div className="bg-card border border-amber-500/30 rounded-xl p-4" data-testid="park-selected">
+          <h3 className="text-sm font-bold text-foreground">{selected.venue} · {selected.team}</h3>
+          <div className="overflow-x-auto mt-2">
+            <table className="w-full text-xs whitespace-nowrap">
+              <thead className="text-foreground/70"><tr><th className="text-left px-2 py-1">Hitters</th>{PARK_STATS.map(p => <th key={p.key} className="text-right px-2 py-1">{p.label}</th>)}<th className="text-right px-2 py-1">PA</th></tr></thead>
+              <tbody className="divide-y divide-border/60">
+                {(["L", "R", "all"] as const).map(k => selected[k] && (
+                  <tr key={k}><td className="px-2 py-1 font-bold">{k === "L" ? "LHB" : k === "R" ? "RHB" : "All"}</td>{PARK_STATS.map(p => <td key={p.key} className={`px-2 py-1 text-right font-mono ${factorCls(p.invert ? 200 - selected[k][p.key] : selected[k][p.key])}`}>{selected[k][p.key] ?? "—"}</td>)}<td className="px-2 py-1 text-right font-mono text-muted-foreground">{selected[k].pa?.toLocaleString()}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </ModuleShell>
+  );
+}
+
+function MlbUmpireZonesView({ showSummary }: { showSummary: boolean }) {
+  const [season, setSeason] = useState("auto");
+  const [minGames, setMinGames] = useState("10+ games");
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState("Accuracy");
+  const [selected, setSelected] = useState<any | null>(null);
+  const q = useSavantModule("mlb-umpire-zones", season);
+  const data = q.data;
+  const min = minGames === "All" ? 0 : 10;
+  const all: any[] = data?.rows ?? [];
+  const rows = useMemo(() => {
+    const t = search.trim().toLowerCase();
+    const f = all.filter(r => r.games >= min && (!t || r.name.toLowerCase().includes(t)));
+    const key = sort === "Accuracy" ? "aboveExpected" : sort === "Hitter-friendly" ? "hitterFavor" : sort === "Pitcher-friendly" ? "hitterFavor" : sort === "Run impact" ? "runImpact" : "overturnPct";
+    const dir = sort === "Pitcher-friendly" ? 1 : -1;
+    return [...f].sort((a, b) => dir * ((a[key] ?? 0) - (b[key] ?? 0)));
+  }, [all, min, search, sort]);
+  const s = data?.summary ?? {};
+  const points: ScatterPoint[] = rows.filter(r => r.aboveExpected != null && r.hitterFavor != null).map(r => ({
+    id: r.name, x: r.aboveExpected, y: r.hitterFavor, row: r,
+    color: r.hitterFavor >= 0.15 ? "#b91c1c" : r.hitterFavor <= -0.15 ? "#0369a1" : "#64748b",
+    tip: `${r.name} · ${sgn(r.aboveExpected, 2)} acc · ${sgn(r.hitterFavor, 2)} R/g`,
+  }));
+  return (
+    <ModuleShell moduleKey="mlb-umpire-zones" season={season} setSeason={setSeason} q={q} showSummary={showSummary} loadingLabel="Loading umpire scorecards..." sourceLabel="UmpScorecards · MLB Stats API">
+      <LiveDataSummaryCard moduleId="mlb-umpire-zones" liveContext={{ data, selected }} onClearSelection={selected ? () => setSelected(null) : undefined} />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <KpiCard tone="green" label="Most accurate (vs expected)" name={s.mostAccurate?.name} detail={`${sgn(s.mostAccurate?.aboveExpected, 2)} pts · ${s.mostAccurate?.accuracy ?? "—"}%`} />
+        <KpiCard tone="red" label="Most hitter-friendly" name={s.mostHitterFriendly?.name} detail={`${sgn(s.mostHitterFriendly?.hitterFavor, 2)} runs/game`} />
+        <KpiCard tone="blue" label="Most pitcher-friendly" name={s.mostPitcherFriendly?.name} detail={`${sgn(s.mostPitcherFriendly?.hitterFavor, 2)} runs/game`} />
+        <KpiCard tone="neutral" label="League accuracy / ABS overturns" name={`${s.leagueAccuracy ?? "—"}% / ${s.leagueOverturnPct ?? "—"}%`} detail={`${s.umpires ?? 0} umpires · ${s.games ?? 0} games`} />
+      </div>
+      <div className="bg-card border border-border rounded-xl p-4">
+        <div className="mb-3">
+          <h3 className="text-sm font-bold text-foreground">Accuracy vs. who the misses help</h3>
+          <p className="text-xs text-muted-foreground">Right = more accurate than expected for the pitches he saw. Up = missed calls added runs for hitters; down = they helped pitchers. Dashed lines = league average.</p>
+        </div>
+        <SavantScatter points={points} selectedId={selected?.name} onSelect={setSelected} refX={0} refY={0}
+          xLabel="Accuracy above expected (pts) →" yLabel="Runs to hitters per game ↑" xFmt={v => sgn(v, 1)} yFmt={v => sgn(v, 2)}
+          quadrants={[{ pos: "tr", text: "ACCURATE · HITTER LEAN", color: "#b91c1c" }, { pos: "br", text: "ACCURATE · PITCHER LEAN", color: "#0369a1" }, { pos: "tl", text: "MISSES · HITTER LEAN", color: "#a16207" }, { pos: "bl", text: "MISSES · PITCHER LEAN", color: "#3D4B58" }]} />
+      </div>
+      <div className="bg-card border border-border rounded-xl overflow-hidden">
+        <div className="p-3 border-b border-border flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex flex-col gap-2">
+            <FilterPills value={sort} options={["Accuracy", "Hitter-friendly", "Pitcher-friendly", "Run impact", "ABS overturns"]} onChange={setSort} />
+            <FilterPills value={minGames} options={["10+ games", "All"]} onChange={setMinGames} />
+          </div>
+          <SearchBox value={search} onChange={setSearch} placeholder="Search umpire..." />
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs whitespace-nowrap">
+            <thead className="bg-accent/40 text-foreground/70"><tr>
+              <th className="text-left px-3 py-2">Umpire</th><th className="text-right px-2 py-2">G</th><th className="text-right px-2 py-2">Accuracy</th>
+              <th className="text-right px-2 py-2">vs Exp</th><th className="text-right px-2 py-2">Consistency</th><th className="text-right px-2 py-2">Run impact/g</th>
+              <th className="text-right px-2 py-2">Hitter favor/g</th><th className="text-right px-2 py-2">ABS ch/g</th><th className="text-right px-2 py-2">Overturned</th>
+            </tr></thead>
+            <tbody className="divide-y divide-border/60">
+              {rows.slice(0, 100).map(r => (
+                <tr key={r.name} onClick={() => setSelected(r)} className={`cursor-pointer hover:bg-accent/25 ${selected?.name === r.name ? "bg-amber-500/10" : ""}`}>
+                  <td className="px-3 py-2 font-bold text-foreground">{r.name}</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.games}</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.accuracy}%</td>
+                  <td className={`px-2 py-2 text-right font-mono ${toneCls(r.aboveExpected, 0.3)}`}>{sgn(r.aboveExpected, 2)}</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.consistency}%</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.runImpact}</td>
+                  <td className={`px-2 py-2 text-right font-mono ${r.hitterFavor >= 0.15 ? "text-red-700 font-bold" : r.hitterFavor <= -0.15 ? "text-sky-700 font-bold" : ""}`}>{sgn(r.hitterFavor, 2)}</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.challengesPerGame}</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.overturnPct ?? "—"}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-[11px] text-muted-foreground px-3 py-2 border-t border-border">Grades by UmpScorecards against the official ABS zone. Hitter favor = net runs that missed calls added for batters per game.</p>
+      </div>
+    </ModuleShell>
+  );
+}
+
+const statusCls: Record<string, string> = {
+  Available: "text-emerald-700 border-emerald-500/40 bg-emerald-500/10",
+  Limited: "text-amber-700 border-amber-500/40 bg-amber-500/10",
+  Unavailable: "text-red-700 border-red-500/40 bg-red-500/10",
+};
+const pitchHeat = (p: number) => (p <= 0 ? "transparent" : p >= 35 ? "#b91c1c" : p >= 25 ? "#dc2626" : p >= 15 ? "#f97316" : "#fdba74");
+
+function MlbBullpenFatigueView({ showSummary }: { showSummary: boolean }) {
+  const [season, setSeason] = useState("auto");
+  const [teamId, setTeamId] = useState<string | null>(null);
+  const q = useQuery<any>({
+    queryKey: ["/api/data-breakdown/mlb-bullpen-fatigue"],
+    queryFn: () => apiRequest("GET", `/api/data-breakdown/mlb-bullpen-fatigue`).then(r => r.json()),
+    staleTime: 10 * 60 * 1000,
+    refetchInterval: 15 * 60 * 1000,
+  });
+  const data = q.data;
+  const teams: any[] = data?.teams ?? [];
+  const team = teams.find(t => String(t.teamId) === teamId) ?? teams[0] ?? null;
+  const days: string[] = data?.days ?? [];
+  const dLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "numeric", day: "numeric", timeZone: "UTC" });
+  const s = data?.summary ?? {};
+  return (
+    <ModuleShell moduleKey="mlb-bullpen-fatigue" season={season} setSeason={setSeason} q={q} showSummary={showSummary} loadingLabel="Loading reliever workloads from box scores..." sourceLabel="MLB Stats API box scores" hideSeason>
+      <LiveDataSummaryCard moduleId="mlb-bullpen-fatigue" liveContext={{ data, team: teamId ? team : null }} onClearSelection={teamId ? () => setTeamId(null) : undefined} />
+      {data?.mode === "offseason" && (
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-2 text-xs text-amber-700 font-semibold">
+          Offseason: showing the final 5 days of the {data.season} regular season ({dLabel(days[0])}–{dLabel(days[4])}). Live workloads return on Opening Day and refresh every 15 minutes.
+        </div>
+      )}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <KpiCard tone="red" label="Most taxed (last 3 days)" name={s.mostTaxed?.name} detail={`${s.mostTaxed?.last3 ?? "—"} reliever pitches`} />
+        <KpiCard tone="green" label="Freshest bullpen" name={s.freshest?.name} detail={`Freshness ${s.freshest?.freshness ?? "—"}/100`} />
+        <KpiCard tone="amber" label="Arms unavailable" name={String(s.unavailableArms ?? "—")} detail="back-to-back, 30+ pitches or 3 of 4 days" />
+        <KpiCard tone="neutral" label="League avg (last 3 days)" name={`${s.leagueLast3 ?? "—"} pitches`} detail={`${s.games ?? 0} games in window`} />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+        <div className="bg-card border border-border rounded-xl p-3 min-w-0">
+          <h3 className="text-sm font-bold text-foreground mb-1">Bullpen freshness</h3>
+          <p className="text-[11px] text-muted-foreground mb-2">Lowest score = most tired. Tap a team.</p>
+          <div className="space-y-1 max-h-[26rem] overflow-y-auto pr-1" data-testid="bullpen-team-list">
+            {teams.map(t => (
+              <button key={t.teamId} type="button" onClick={() => setTeamId(String(t.teamId))}
+                className={`w-full grid grid-cols-[2.75rem_1fr_2rem] items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-accent/40 ${team?.teamId === t.teamId ? "bg-amber-500/10" : ""}`}>
+                <span className="text-xs font-bold text-foreground">{t.abbr}</span>
+                <span className="h-2.5 rounded bg-accent/50 relative overflow-hidden"><span className="absolute inset-y-0 left-0 rounded" style={{ width: `${t.freshness ?? 0}%`, background: (t.freshness ?? 0) < 50 ? "#b91c1c" : (t.freshness ?? 0) < 70 ? "#d97706" : "#15803d" }} /></span>
+                <span className="text-[11px] font-mono text-right">{t.freshness ?? "—"}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        {team && (
+          <div className="bg-card border border-border rounded-xl overflow-hidden min-w-0">
+            <div className="p-3 border-b border-border flex items-center justify-between gap-2 flex-wrap">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-foreground">{team.name} relievers · last 5 days</h3>
+                <p className="text-[11px] text-muted-foreground">{team.available} available · {team.limited} limited · {team.unavailable} unavailable · {team.last3} pitches in the last 3 days</p>
+              </div>
+              <select value={String(team.teamId)} onChange={e => setTeamId(e.target.value)} aria-label="Team"
+                className="px-2.5 py-1 rounded-lg bg-background border border-border text-foreground font-semibold text-xs">
+                {[...teams].sort((a, b) => a.name.localeCompare(b.name)).map(t => <option key={t.teamId} value={t.teamId}>{t.name}</option>)}
+              </select>
+            </div>
+            <div className="overflow-x-auto" data-testid="bullpen-grid">
+              <table className="w-full text-xs whitespace-nowrap">
+                <thead className="bg-accent/40 text-foreground/70"><tr>
+                  <th className="text-left px-3 py-2">Reliever</th>
+                  {days.map((d, i) => <th key={d} className="text-center px-1.5 py-2">{dLabel(d)}{team.games[i] === 0 ? <span className="block text-[9px] font-normal">off</span> : team.games[i] > 1 ? <span className="block text-[9px] font-normal">DH</span> : null}</th>)}
+                  <th className="text-right px-2 py-2">Last 3</th><th className="text-left px-3 py-2">Status</th>
+                </tr></thead>
+                <tbody className="divide-y divide-border/60">
+                  {team.arms.map((a: any) => (
+                    <tr key={a.id}>
+                      <td className="px-3 py-1.5 font-semibold text-foreground">{a.name}</td>
+                      {days.map(d => { const p = a.days[d] ?? 0; return (
+                        <td key={d} className="px-1 py-1 text-center">
+                          <span className="inline-flex items-center justify-center w-8 h-6 rounded font-mono text-[11px] font-bold" style={{ background: pitchHeat(p), color: p >= 25 ? "#fff" : p > 0 ? "#131A24" : "#94a3b8", border: p ? "none" : "1px dashed rgba(19,35,58,0.15)" }}>{p || "·"}</span>
+                        </td>); })}
+                      <td className="px-2 py-1.5 text-right font-mono">{a.last3}</td>
+                      <td className="px-3 py-1.5"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusCls[a.status]}`}>{a.status}</span>
+                        {a.flags.b2b && <span className="ml-1 text-[10px] text-red-700 font-semibold">B2B</span>}
+                        {a.flags.heavy && <span className="ml-1 text-[10px] text-amber-700 font-semibold">30+</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-[11px] text-muted-foreground px-3 py-2 border-t border-border">Unavailable = pitched the last two days, 30+ pitches yesterday, or 3 of the last 4 days. Limited = 20+ yesterday, 30+ two days ago, or 40+ over 3 days. Starters are excluded; only relievers used in the window are listed.</p>
+          </div>
+        )}
+      </div>
+    </ModuleShell>
+  );
+}
+
+// ============================================================================
 // DISPATCHER
 // ============================================================================
 
@@ -2883,6 +3154,12 @@ export function DataBreakdownModuleRenderer({ moduleId }: { moduleId: NewBreakdo
         return <NflPlayStyleView showSummary={showSummary} />;
       case "nfl-epa-wp":
         return <NflEpaWpView showSummary={showSummary} />;
+      case "mlb-park-factors":
+        return <MlbParkFactorsView showSummary={showSummary} />;
+      case "mlb-umpire-zones":
+        return <MlbUmpireZonesView showSummary={showSummary} />;
+      case "mlb-bullpen-fatigue":
+        return <MlbBullpenFatigueView showSummary={showSummary} />;
     }
   };
 

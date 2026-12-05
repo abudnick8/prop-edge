@@ -341,6 +341,29 @@ const COUNT_GROUPS: Array<{ key: string; label: string; test: (b: number, s: num
   { key: "behind", label: "Pitcher Behind", test: (b, s) => b > s },
   { key: "twoStrike", label: "Two Strikes", test: (_b, s) => s === 2 },
 ];
+/** Spray chart: every batted ball with a hit location (Savant hc_x / hc_y, home plate ≈ 125.42, 198.27). */
+function sprayChart(rows: Row[]) {
+  const stand = (() => { const c: Record<string, number> = {}; for (const r of rows) if (r.stand) c[r.stand] = (c[r.stand] ?? 0) + 1; return Object.entries(c).sort((a, b) => b[1] - a[1]).map(e => e[0]); })();
+  const bb: Record<string, string> = { ground_ball: "g", line_drive: "l", fly_ball: "f", popup: "p" };
+  const points: Array<[number, number, string, string, number | null, number | null, string]> = [];
+  const dir = { pull: 0, center: 0, oppo: 0 };
+  for (const r of rows) {
+    const x = n(r.hc_x), y = n(r.hc_y);
+    if (x == null || y == null || r.type !== "X") continue;
+    const res = r.events === "home_run" ? "hr" : HIT.has(r.events) ? "hit" : "out";
+    const ang = (Math.atan2(x - 125.42, 198.27 - y) * 180) / Math.PI; // − = left field, + = right field
+    const side = r.stand || stand[0] || "R";
+    const d = Math.abs(ang) <= 15 ? "center" : (ang < 0) === (side === "R") ? "pull" : "oppo";
+    dir[d as keyof typeof dir]++;
+    points.push([r1(x, 1)!, r1(y, 1)!, res, bb[r.bb_type] ?? "", r1(n(r.launch_speed)), n(r.hit_distance_sc), side]);
+  }
+  const total = points.length;
+  return total ? {
+    count: total, stand: stand.length > 1 ? "S" : stand[0] ?? null, points,
+    split: { pullPct: r1((dir.pull / total) * 100), centerPct: r1((dir.center / total) * 100), oppoPct: r1((dir.oppo / total) * 100) },
+  } : null;
+}
+
 function pitchMixByCount(rows: Row[]) {
   const types = new Map<string, string>();
   for (const r of rows) if (r.pitch_type) types.set(r.pitch_type, r.pitch_name || r.pitch_type);
@@ -557,6 +580,7 @@ export async function buildHitterProfile(id: string) {
     const visuals = pitches.length ? {
       pitches: pitches.length,
       signature: hittingSignature(pitches),
+      spray: sprayChart(pitches),
       zones: zoneGrid(pitches, "batter"),
       rolling: rollingSeries(paXwoba(pitches), 50),
     } : null;

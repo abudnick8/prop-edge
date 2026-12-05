@@ -130,6 +130,24 @@ const BREAKDOWN_MODULES: BreakdownModuleDef[] = [
     title: "MLB — Plate Discipline Archetypes",
     subtitle: "Chase % vs. whiff % map · Elite Eye, Patient Power, Contact Chaser & Free Swinger profiles · Baseball Savant",
   },
+  {
+    id: "mlb-park-factors",
+    sport: "MLB",
+    title: "MLB — Park Factors",
+    subtitle: "Every ballpark's effect on HR, runs, hits and more · lefty vs. righty splits · 1-year or 3-year rolling · Baseball Savant",
+  },
+  {
+    id: "mlb-umpire-zones",
+    sport: "MLB",
+    title: "MLB — Umpire Zones",
+    subtitle: "Home-plate umpire accuracy, consistency, hitter vs. pitcher lean and ABS overturns · UmpScorecards",
+  },
+  {
+    id: "mlb-bullpen-fatigue",
+    sport: "MLB",
+    title: "MLB — Bullpen Fatigue",
+    subtitle: "Reliever pitch counts over the last 5 days · availability status and team freshness scores · MLB box scores",
+  },
 ];
 
 interface InningBucket {

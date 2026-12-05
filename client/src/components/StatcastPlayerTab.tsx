@@ -588,6 +588,12 @@ function MatchupTool({ batterId, nextOpponent }: { batterId: string; nextOpponen
     enabled: !!pitcherId,
     staleTime: 1000 * 60 * 30,
   });
+  const { data: arm } = useQuery<any>({
+    queryKey: ["arm-angle", pitcherId],
+    queryFn: () => fetch(`/api/intel/mlb-advanced/arm-angle/${pitcherId}`).then(r => r.json()),
+    enabled: !!pitcherId,
+    staleTime: 1000 * 60 * 60 * 6,
+  });
   const verdictColor = m?.score > 0.4 ? GREEN : m?.score < -0.4 ? RED : "#a16207";
   return (
     <div style={{ marginTop: 16, borderTop: `1px solid ${LINE}`, paddingTop: 14 }}>
@@ -624,6 +630,12 @@ function MatchupTool({ batterId, nextOpponent }: { batterId: string; nextOpponen
             <span style={{ fontSize: 13, fontWeight: 900, color: verdictColor }}>{m.verdict}</span>
             <span style={{ fontSize: 12, color: MUTED }}>Edge score {signed(m.score, 2)} (+ favors {m.batter}, − favors {m.pitcher})</span>
           </div>
+          {arm?.angle != null && (
+            <div data-testid="matchup-arm-angle" style={{ fontSize: 12, color: INK, background: "#F8F6F1", border: `1px solid ${LINE}`, borderRadius: 10, padding: "7px 10px", marginBottom: 10 }}>
+              <b>Arm angle {arm.angle}°</b> · {arm.slot} ({arm.hand}HP) · <span style={{ color: arm.rarity === "Rare slot" ? "#a16207" : MUTED, fontWeight: arm.rarity === "Rare slot" ? 800 : 600 }}>{arm.rarity}</span>
+              <span style={{ color: MUTED }}> — {arm.similarShare}% of {arm.hand}HP release within ±5°.{arm.rarity === "Rare slot" ? " Hitters see this look rarely, which tends to help the pitcher." : ""}</span>
+            </div>
+          )}
           {/* usage bar */}
           <div style={{ display: "flex", height: 14, borderRadius: 6, overflow: "hidden", marginBottom: 10 }} aria-label="Pitcher usage">
             {m.rows.map((r: any) => <div key={r.type} title={`${r.name} ${r.usage}%`} style={{ width: `${r.usage}%`, background: pitchColor(r.type) }} />)}
@@ -876,6 +888,253 @@ function RunningGame({ rg }: { rg: any }) {
 }
 
 // ─── Views ──────────────────────────────────────────────────────────────────
+// ─── Phase 2: spray chart, park, umpire, pitch movement, arm angle ─────────
+type SprayPt = [number, number, string, string, number | null, number | null, string];
+function SprayChart({ spray }: { spray: { count: number; stand: string | null; points: SprayPt[]; split: { pullPct: number; centerPct: number; oppoPct: number } } | null }) {
+  const [filter, setFilter] = useState<"all" | "fly" | "hard">("all");
+  if (!spray || !spray.points?.length) return null;
+  const HX = 125.42, HY = 198.27, FT = 2.495; // Savant hit-coordinate units → feet
+  const at = (deg: number, ft: number): [number, number] => { const r = (deg * Math.PI) / 180; return [HX + Math.sin(r) * (ft / FT), HY - Math.cos(r) * (ft / FT)]; };
+  const arc = (ft: number, a0 = -45, a1 = 45) => { const pts: string[] = []; for (let a = a0; a <= a1; a += 3) { const [x, y] = at(a, ft); pts.push(`${x.toFixed(1)},${y.toFixed(1)}`); } return pts.join(" "); };
+  // Fence: ~330 ft down the lines to ~400 ft to center.
+  const fence: [number, number][] = []; for (let a = -45; a <= 45; a += 3) fence.push(at(a, 330 + 70 * Math.cos((a * Math.PI) / 90)));
+  const shown = spray.points.filter(p => filter === "all" ? true : filter === "fly" ? p[3] === "f" || p[3] === "l" : (p[4] ?? 0) >= 95);
+  const colorOf = (r: string) => r === "hr" ? "#dc2626" : r === "hit" ? "#f97316" : "rgba(19,35,58,0.38)";
+  const hard = spray.points.filter(p => (p[4] ?? 0) >= 95).length;
+  const hrs = spray.points.filter(p => p[2] === "hr");
+  const avgHr = hrs.length ? Math.round(hrs.reduce((s, p) => s + (p[5] ?? 0), 0) / hrs.length) : null;
+  const [lf, rf] = spray.stand === "L" ? ["Oppo", "Pull"] : spray.stand === "R" ? ["Pull", "Oppo"] : ["LF", "RF"];
+  const sideLabel = (k: string) => k === "Pull" ? `Pull ${spray.split.pullPct}%` : k === "Oppo" ? `Oppo ${spray.split.oppoPct}%` : k;
+  return (
+    <Section
+      title="Spray Chart"
+      subtitle="Every batted ball placed where it landed or was fielded. Red = home run, orange = hit, gray = out."
+      right={<Pills ariaLabel="Spray chart filter" value={filter} onChange={setFilter} options={[{ key: "all", label: "All" }, { key: "fly", label: "Air balls" }, { key: "hard", label: "Hard-hit 95+" }]} />}
+    >
+      <div data-testid="spray-chart" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center" }}>
+        <div style={{ flex: "1 1 260px", maxWidth: 380, minWidth: 0 }}>
+          <svg viewBox="-12 18 275 192" style={{ width: "100%", height: "auto", display: "block" }} role="img" aria-label="Spray chart">
+            <polygon points={`${HX},${HY} ${fence.map(p => p.join(",")).join(" ")}`} fill="rgba(21,128,61,0.07)" stroke="rgba(19,35,58,0.25)" strokeWidth={0.8} />
+            <polyline points={arc(150)} fill="none" stroke="rgba(161,98,7,0.35)" strokeWidth={0.8} />
+            <polygon points={`${HX},${HY} ${at(-45, 90).join(",")} ${at(0, 127).join(",")} ${at(45, 90).join(",")}`} fill="none" stroke="rgba(19,35,58,0.2)" strokeWidth={0.6} />
+            {[-15, 15].map(a => <line key={a} x1={HX} y1={HY} x2={at(a, 420)[0]} y2={at(a, 420)[1]} stroke="rgba(19,35,58,0.12)" strokeDasharray="2 2" />)}
+            {shown.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={p[2] === "hr" ? 2.2 : 1.6} fill={colorOf(p[2])} />)}
+            <text x={-8} y={204} fontSize={8} fontWeight={800} fill={MUTED} textAnchor="start">← {sideLabel(lf)}</text>
+            <text x={259} y={204} fontSize={8} fontWeight={800} fill={MUTED} textAnchor="end">{sideLabel(rf)} →</text>
+          </svg>
+        </div>
+        <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+          <ChipGrid min={110}>
+            <Chip label="Pull" value={`${spray.split.pullPct}%`} />
+            <Chip label="Center" value={`${spray.split.centerPct}%`} />
+            <Chip label="Opposite" value={`${spray.split.oppoPct}%`} />
+            <Chip label="Hard-hit 95+" value={String(hard)} sub={`${((hard / spray.count) * 100).toFixed(1)}% of ${spray.count}`} />
+            <Chip label="Home runs" value={String(hrs.length)} sub={avgHr ? `avg ${avgHr} ft` : undefined} />
+            <Chip label="Bats" value={spray.stand === "S" ? "Switch" : spray.stand === "L" ? "Left" : "Right"} />
+          </ChipGrid>
+        </div>
+      </div>
+      <Legend items={[{ color: "#dc2626", label: "Home run" }, { color: "#f97316", label: "Hit" }, { color: "rgba(19,35,58,0.38)", label: "Out" }]} />
+    </Section>
+  );
+}
+
+function useMlbAdvanced(group: "hitter" | "pitcher", id: string) {
+  return useQuery<any>({
+    queryKey: ["mlb-advanced", group, id],
+    queryFn: () => fetch(`/api/intel/mlb-advanced/${group}/${id}`, { signal: AbortSignal.timeout(90000) }).then(r => { if (!r.ok) throw new Error("mlb-advanced"); return r.json(); }),
+    staleTime: 1000 * 60 * 15,
+    refetchInterval: 1000 * 60 * 30,
+  });
+}
+const factorTone = (v: number | null | undefined, invert = false): "good" | "bad" | "neutral" => v == null ? "neutral" : (invert ? v <= 95 : v >= 105) ? "good" : (invert ? v >= 105 : v <= 95) ? "bad" : "neutral";
+const fmtFactor = (v: number | null | undefined) => (v == null ? "—" : String(v));
+
+function ParkCard({ park }: { park: any }) {
+  if (!park) return null;
+  const when = park.basis === "tonight" ? "Tonight" : park.basis === "next game" ? `Next game ${park.game?.date ?? ""}` : "Home park (offseason)";
+  return (
+    <Section
+      title={`Park Factor · ${park.venue ?? "—"}`}
+      subtitle={`${when}${park.game ? ` · ${park.game.home ? "vs" : "at"} ${park.game.opponent}` : ""}. Statcast park factors for his side of the plate, ${park.yearRange} (${park.rolling}-year rolling). 100 = average; 110 = 10% more than a neutral park.`}
+    >
+      <div data-testid="park-card">
+        {!park.found && <Empty text="No Statcast park factor for this venue yet." />}
+        {park.sideNote && <p style={{ margin: "0 0 8px", fontSize: 12, color: MUTED }}>{park.sideNote}</p>}
+        {(park.sides ?? []).map((s: any) => (
+          <div key={s.side} style={{ marginBottom: 10 }}>
+            <div style={{ fontSize: 12, fontWeight: 800, color: INK, marginBottom: 6 }}>As a {s.side === "L" ? "left" : "right"}-handed hitter</div>
+            <ChipGrid min={105}>
+              <Chip label="HR" value={fmtFactor(s.hr)} sub={s.hrRank ? `#${s.hrRank} of ${park.parks}` : undefined} tone={factorTone(s.hr)} />
+              <Chip label="Runs" value={fmtFactor(s.runs)} sub={s.runsRank ? `#${s.runsRank} of ${park.parks}` : undefined} tone={factorTone(s.runs)} />
+              <Chip label="Hits" value={fmtFactor(s.hits)} tone={factorTone(s.hits)} />
+              <Chip label="2B / 3B" value={`${fmtFactor(s["2b"])} / ${fmtFactor(s["3b"])}`} />
+              <Chip label="wOBA" value={fmtFactor(s.woba)} tone={factorTone(s.woba)} />
+              <Chip label="Strikeouts" value={fmtFactor(s.so)} tone={factorTone(s.so, true)} />
+            </ChipGrid>
+          </div>
+        ))}
+        {park.all && <p style={{ margin: 0, fontSize: 11.5, color: MUTED }}>All hitters at this park: HR {park.all.hr} (#{park.all.hrRank}), runs {park.all.runs} (#{park.all.runsRank}).</p>}
+      </div>
+    </Section>
+  );
+}
+
+function UmpireCard({ u, group }: { u: any; group: "hitter" | "pitcher" }) {
+  if (!u) return null;
+  const g = u.game ?? {};
+  const head = u.basis === "next" ? `Next game ${g.date ?? ""}` : `Last game ${g.date ?? ""}`;
+  const ump = u.umpire;
+  const leanColor = ump?.lean === "Hitter-friendly" ? (group === "hitter" ? GREEN : RED) : ump?.lean === "Pitcher-friendly" ? (group === "pitcher" ? GREEN : RED) : MUTED;
+  return (
+    <Section
+      title={`Home Plate Umpire${ump?.name ? ` · ${ump.name}` : ""}`}
+      subtitle={`${head}${g.opponent ? ` · ${g.home ? "vs" : "at"} ${g.opponent}` : ""}. Grades from UmpScorecards (graded against the ABS zone); K% and BB% from MLB box scores of his plate games.`}
+    >
+      <div data-testid="umpire-card">
+        {!u.assigned && <Empty text={u.note ?? "Plate umpire not posted yet."} />}
+        {u.assigned && ump && !ump.games && <Empty text={`${ump.name} has no graded plate games in ${ump.season}.`} />}
+        {u.assigned && ump?.games > 0 && (
+          <>
+            <div style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap", marginBottom: 10 }}>
+              <span style={{ fontSize: 14, fontWeight: 900, color: leanColor }}>{ump.lean}</span>
+              <span style={{ fontSize: 12, color: MUTED }}>{signed(ump.hitterFavor, 2)} runs per game to hitters from missed calls ({ord(ump.favorPctl ?? 50)} percentile) · {ump.games} plate games in {ump.season}</span>
+            </div>
+            <ChipGrid min={115}>
+              <Chip label="Accuracy" value={`${ump.accuracy}%`} sub={`league ${ump.league?.accuracy ?? "—"}%`} tone={(ump.aboveExpected ?? 0) >= 0.3 ? "good" : (ump.aboveExpected ?? 0) <= -0.3 ? "bad" : "neutral"} />
+              <Chip label="vs expected" value={`${signed(ump.aboveExpected, 2)} pts`} sub={`${ord(ump.accuracyPctl ?? 50)} percentile`} />
+              <Chip label="Consistency" value={`${ump.consistency ?? "—"}%`} />
+              <Chip label="K% in his games" value={ump.kPct == null ? "—" : `${ump.kPct}%`} sub={`league ${ump.league?.kPct ?? "—"}%`} tone={ump.kPct == null || ump.league?.kPct == null ? "neutral" : (ump.kPct - ump.league.kPct >= 1) === (group === "pitcher") && Math.abs(ump.kPct - ump.league.kPct) >= 1 ? "good" : Math.abs(ump.kPct - ump.league.kPct) >= 1 ? "bad" : "neutral"} />
+              <Chip label="BB% in his games" value={ump.bbPct == null ? "—" : `${ump.bbPct}%`} sub={`league ${ump.league?.bbPct ?? "—"}%`} />
+              <Chip label="ABS challenges" value={`${ump.challengesPerGame ?? "—"}/g`} sub={`${ump.overturnPct ?? "—"}% overturned (lg ${ump.league?.overturnPct ?? "—"}%)`} />
+            </ChipGrid>
+          </>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+function MovementChart({ mv }: { mv: any }) {
+  const [sel, setSel] = useState<string | null>(null);
+  if (!mv?.pitches?.length) return null;
+  const P = mv.pitches.filter((p: any) => p.ivb != null && p.hb != null);
+  const W = 300, Hh = 300, C = 150, S = 6; // ±24 in
+  const sx = (x: number) => C + Math.max(-24, Math.min(24, x)) * S, sy = (y: number) => C - Math.max(-24, Math.min(24, y)) * S;
+  const active = P.find((p: any) => p.type === sel) ?? null;
+  return (
+    <Section
+      title="Pitch Movement"
+      subtitle={`Induced vertical break vs horizontal break from the catcher's view, ${mv.season}. Filled dots = his pitches (size = usage); rings = league average for the same pitch from ${mv.hand}HP. Arm side is to the ${mv.hand === "L" ? "right" : "left"}.`}
+    >
+      <div data-testid="movement-chart" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
+        <div style={{ flex: "1 1 240px", maxWidth: 320, minWidth: 0 }}>
+          <svg viewBox={`0 0 ${W} ${Hh}`} style={{ width: "100%", height: "auto", display: "block" }} role="img" aria-label="Pitch movement chart">
+            {[-18, -12, -6, 6, 12, 18].map(v => (
+              <g key={v}>
+                <line x1={sx(v)} y1={0} x2={sx(v)} y2={Hh} stroke="rgba(19,35,58,0.06)" />
+                <line x1={0} y1={sy(v)} x2={W} y2={sy(v)} stroke="rgba(19,35,58,0.06)" />
+                <text x={sx(v)} y={Hh - 3} fontSize={8} fill={MUTED} textAnchor="middle">{Math.abs(v)}"</text>
+                <text x={3} y={sy(v) + 3} fontSize={8} fill={MUTED}>{v > 0 ? "+" : ""}{v}"</text>
+              </g>
+            ))}
+            <line x1={C} y1={0} x2={C} y2={Hh} stroke="rgba(19,35,58,0.25)" />
+            <line x1={0} y1={C} x2={W} y2={C} stroke="rgba(19,35,58,0.25)" />
+            {P.map((p: any) => {
+              // Mirror so arm side is drawn on the pitcher's arm side from the catcher's view (RHP arm side = catcher's left).
+              const flip = mv.hand === "L" ? 1 : -1;
+              const x = sx(flip * p.hb), y = sy(p.ivb);
+              const lx = p.lgHb != null ? sx(flip * p.lgHb) : null, ly = p.lgIvb != null ? sy(p.lgIvb) : null;
+              const r = Math.max(4, Math.min(11, Math.sqrt(p.usage ?? 1) * 1.6));
+              const dim = sel && sel !== p.type;
+              return (
+                <g key={p.type} opacity={dim ? 0.25 : 1} style={{ cursor: "pointer" }} onClick={() => setSel(sel === p.type ? null : p.type)}>
+                  {lx != null && ly != null && <><line x1={lx} y1={ly} x2={x} y2={y} stroke={pitchColor(p.type)} strokeWidth={1.2} strokeDasharray="3 2" /><circle cx={lx} cy={ly} r={5} fill="#fff" stroke={pitchColor(p.type)} strokeWidth={1.6} /></>}
+                  <circle cx={x} cy={y} r={r} fill={pitchColor(p.type)} stroke="#13233A" strokeWidth={0.7} />
+                  <text x={x} y={y - r - 2} fontSize={8.5} fontWeight={800} fill={INK} textAnchor="middle" stroke="#fff" strokeWidth={2.5} paintOrder="stroke">{p.type}</text>
+                </g>
+              );
+            })}
+            <text x={6} y={12} fontSize={8.5} fontWeight={700} fill={MUTED}>↑ Rise (IVB)</text>
+            <text x={mv.hand === "L" ? W - 6 : 6} y={C + 11} fontSize={8.5} fontWeight={700} fill={MUTED} textAnchor={mv.hand === "L" ? "end" : "start"}>Arm side</text>
+            <text x={mv.hand === "L" ? 6 : W - 6} y={C + 11} fontSize={8.5} fontWeight={700} fill={MUTED} textAnchor={mv.hand === "L" ? "start" : "end"}>Glove side</text>
+          </svg>
+        </div>
+        <div style={{ flex: "1 1 440px", minWidth: 0, overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead><tr>{["Pitch", "Use", "Velo", "IVB", "vs avg", "HB", "vs avg"].map((h, i) => <th key={h + i} style={{ ...th, textAlign: i ? "right" : "left" }}>{h}</th>)}</tr></thead>
+            <tbody>
+              {P.map((p: any) => (
+                <tr key={p.type} onClick={() => setSel(sel === p.type ? null : p.type)} style={{ cursor: "pointer", background: sel === p.type ? "rgba(212,168,67,0.12)" : undefined }}>
+                  <td style={td}><span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 800 }}><span style={{ width: 9, height: 9, borderRadius: 999, background: pitchColor(p.type) }} />{p.name}</span></td>
+                  <td style={{ ...td, textAlign: "right" }}>{p.usage}%</td>
+                  <td style={{ ...td, textAlign: "right" }}>{p.velo}</td>
+                  <td style={{ ...td, textAlign: "right" }}>{p.ivb}"</td>
+                  <td style={{ ...td, textAlign: "right", color: Math.abs(p.ivbVsAvg ?? 0) >= 2 ? INK : MUTED, fontWeight: Math.abs(p.ivbVsAvg ?? 0) >= 2 ? 800 : 500 }}>{signed(p.ivbVsAvg)}"</td>
+                  <td style={{ ...td, textAlign: "right" }}>{Math.abs(p.hb)}" {p.hb >= 0 ? "arm" : "glove"}</td>
+                  <td style={{ ...td, textAlign: "right", color: Math.abs(p.hbVsAvg ?? 0) >= 2 ? INK : MUTED, fontWeight: Math.abs(p.hbVsAvg ?? 0) >= 2 ? 800 : 500 }}>{signed(p.hbVsAvg)}"</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p style={{ fontSize: 11, color: MUTED, margin: "6px 0 0" }}>{active ? `${active.name}: ${signed(active.ivbVsAvg)}" rise and ${signed(active.hbVsAvg)}" more horizontal break than the average ${mv.hand}HP ${active.name.toLowerCase()} (${active.lgVelo} mph league velo).` : "HB vs avg compares total horizontal break; + means more movement than average. Tap a pitch to highlight it."}</p>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+function ArmAngleCard({ a }: { a: any }) {
+  if (!a || a.angle == null) return null;
+  const max = Math.max(...a.distribution.map((b: any) => b.count), 1);
+  // Figure: shoulder at center, arm drawn at ball_angle above horizontal toward the arm side.
+  const cx = 80, cy = 82, L = 58, rad = (a.angle * Math.PI) / 180, dir = a.hand === "L" ? 1 : -1; // catcher's view
+  const ex = cx + dir * Math.cos(rad) * L, ey = cy - Math.sin(rad) * L;
+  return (
+    <Section title="Arm Angle" subtitle={`Release angle from the catcher's view, ${a.season}: 0° = sidearm, 90° = straight over the top. League average ${a.leagueAvg}°.`}>
+      <div data-testid="arm-angle-card" style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center" }}>
+        <svg viewBox="0 0 160 150" style={{ width: 160, maxWidth: "45%", height: "auto", display: "block" }} role="img" aria-label={`Arm angle ${a.angle} degrees`}>
+          <path d={`M ${cx + dir * L} ${cy} A ${L} ${L} 0 0 ${dir === 1 ? 0 : 1} ${cx} ${cy - L}`} fill="none" stroke="rgba(19,35,58,0.15)" strokeDasharray="3 3" />
+          <circle cx={cx} cy={cy - 28} r={9} fill="none" stroke={NAVY} strokeWidth={2.4} />
+          <line x1={cx} y1={cy - 19} x2={cx} y2={cy + 26} stroke={NAVY} strokeWidth={3} strokeLinecap="round" />
+          <line x1={cx} y1={cy + 26} x2={cx - 13} y2={cy + 46} stroke={NAVY} strokeWidth={3} strokeLinecap="round" />
+          <line x1={cx} y1={cy + 26} x2={cx + 13} y2={cy + 46} stroke={NAVY} strokeWidth={3} strokeLinecap="round" />
+          <line x1={cx} y1={cy - 10} x2={cx - dir * 22} y2={cy + 6} stroke={NAVY} strokeWidth={3} strokeLinecap="round" />
+          <line x1={cx} y1={cy - 10} x2={ex} y2={ey - 10} stroke={GOLD} strokeWidth={4} strokeLinecap="round" />
+          <circle cx={ex} cy={ey - 10} r={4.5} fill="#fff" stroke={RED} strokeWidth={1.8} />
+          <text x={cx} y={146} fontSize={11} fontWeight={900} fill={INK} textAnchor="middle">{a.angle}° · {a.hand}HP</text>
+        </svg>
+        <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+          <ChipGrid min={110}>
+            <Chip label="Slot" value={a.slot} />
+            <Chip label="Percentile" value={a.percentile == null ? "—" : ord(a.percentile)} sub="higher = more over the top" />
+            <Chip label="vs last year" value={a.change == null ? "—" : `${signed(a.change)}°`} sub={a.prevAngle != null ? `${a.prevSeason}: ${a.prevAngle}°` : "no prior season"} tone={a.change != null && Math.abs(a.change) >= 3 ? "bad" : "neutral"} />
+            <Chip label="Rarity" value={a.rarity ?? "—"} sub={a.similarShare != null ? `${a.similarShare}% of ${a.hand}HP within ±5°` : undefined} tone={a.rarity === "Rare slot" ? "good" : "neutral"} />
+          </ChipGrid>
+          <div style={{ display: "flex", alignItems: "flex-end", gap: 3, height: 46, marginTop: 10 }} aria-label="League arm angle distribution">
+            {a.distribution.map((b: any) => {
+              const mine = a.angle >= b.lo && a.angle < b.lo + 10;
+              return <div key={b.lo} title={`${b.lo}°–${b.lo + 10}°: ${b.count} pitchers`} style={{ flex: 1, height: `${Math.max(4, (b.count / max) * 100)}%`, background: mine ? GOLD : "rgba(19,35,58,0.18)", borderRadius: 3 }} />;
+            })}
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: MUTED, marginTop: 2 }}><span>−10°</span><span>{a.hand}HP league spread</span><span>90°</span></div>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+function HitterContext({ id }: { id: string }) {
+  const { data } = useMlbAdvanced("hitter", id);
+  if (!data) return null;
+  return <><ParkCard park={data.park} /><UmpireCard u={data.umpire} group="hitter" /></>;
+}
+function PitcherContext({ id, part }: { id: string; part: "top" | "ump" }) {
+  const { data, isFetching } = useMlbAdvanced("pitcher", id);
+  if (!data) return part === "top" && isFetching ? <div style={CARD}><Empty text="Loading pitch movement and arm angle…" /></div> : null;
+  return part === "top" ? <><MovementChart mv={data.movement} /><ArmAngleCard a={data.armAngle} /></> : <UmpireCard u={data.umpire} group="pitcher" />;
+}
+
 function HitterView({ d, batterId }: { d: any; batterId: string }) {
   const v = d.visuals ?? {};
   return (
@@ -884,6 +1143,8 @@ function HitterView({ d, batterId }: { d: any; batterId: string }) {
       <PercentileSliders metrics={d.percentiles} />
       <LuckMeter luck={d.luck} group="hitter" />
       <HittingSignature sig={v.signature} />
+      <SprayChart spray={v.spray} />
+      <HitterContext id={batterId} />
       <ZoneHeatMap zones={v.zones} group="hitter" />
       <SwingTakeBars st={d.swingTake} group="hitter" />
       <Section title="Results by Pitch Type" subtitle="How he performs against each pitch type this season. RV/100 = runs gained per 100 pitches seen (+ is good for the hitter).">
@@ -901,18 +1162,20 @@ function HitterView({ d, batterId }: { d: any; batterId: string }) {
   );
 }
 
-function PitcherView({ d }: { d: any }) {
+function PitcherView({ d, pitcherId }: { d: any; pitcherId: string }) {
   const v = d.visuals ?? {};
   return (
     <>
       <SignalCards signals={d.signals} group="pitcher" />
       <LuckMeter luck={d.luck} group="pitcher" />
+      <PitcherContext id={pitcherId} part="top" />
       <VelocityDistributions velo={v.velocity} />
       <CountMix mix={v.countMix} />
       <TextureHeatMap tex={v.texture} />
       <ZoneHeatMap zones={v.zones} group="pitcher" />
       <SwingTakeBars st={d.swingTake} group="pitcher" />
       <RunningGame rg={d.runningGame} />
+      <PitcherContext id={pitcherId} part="ump" />
       <FormTable form={d.form} group="pitcher" />
       <RollingChart rolling={v.rolling} group="pitcher" seasonX={d.form?.season?.xwoba} />
       <YearOverYear yoy={d.yoy} group="pitcher" />
@@ -970,7 +1233,7 @@ export default function StatcastPlayerTab({ player, isPitcher }: { player: { nam
       {data && data.found === false && (
         <div style={CARD}><Empty text={`No Statcast ${mode === "hitter" ? "hitting" : "pitching"} data for ${player.name} in ${data.season ?? "recent seasons"}.${mode === "hitter" && isPitcher ? " Try the Pitching view." : mode === "pitcher" && !isPitcher ? " Try the Hitting view." : ""}`} /></div>
       )}
-      {data?.found && (mode === "hitter" ? <HitterView d={data} batterId={id} /> : <PitcherView d={data} />)}
+      {data?.found && (mode === "hitter" ? <HitterView d={data} batterId={id} /> : <PitcherView d={data} pitcherId={id} />)}
       {data?.found && <p style={{ fontSize: 11, color: MUTED, textAlign: "center", margin: 0 }}>Source: Baseball Savant (Statcast). Season resolves automatically to the latest one with data.</p>}
     </div>
   );
