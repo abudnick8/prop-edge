@@ -8,7 +8,12 @@ export type AllBreakdownId =
   | "mlb-swing-profiles"
   | "mlb-pitch-movement"
   | "mlb-october-shifts"
-  | "mlb-postseason-pool";
+  | "mlb-postseason-pool"
+  | "mlb-luck-meter"
+  | "mlb-hr-quality"
+  | "mlb-speed-steals"
+  | "mlb-swing-take"
+  | "mlb-plate-discipline";
 
 interface GuideSection {
   title: string;
@@ -414,6 +419,223 @@ function buildLiveInsight(moduleId: AllBreakdownId, ctx: any): LiveInsight | nul
     };
   }
 
+
+  // ── Baseball Savant Statcast modules ──────────────────────────────────────
+  const a3 = (v: any) => (v == null || !Number.isFinite(+v) ? "—" : (+v).toFixed(3).replace(/^0\./, "."));
+  const sg = (v: any, d = 1) => (v == null || !Number.isFinite(+v) ? "—" : `${+v > 0 ? "+" : ""}${(+v).toFixed(d)}`);
+
+  if (moduleId === "mlb-luck-meter" && ctx.data) {
+    const d = ctx.data, s = d.summary ?? {};
+    const isHit = ctx.group !== "Pitchers";
+    if (ctx.selected) {
+      const r = ctx.selected;
+      if (isHit) {
+        const unlucky = (r.gap ?? 0) >= 0.02, lucky = (r.gap ?? 0) <= -0.02;
+        return {
+          scopeBadge: `${d.season} Statcast · ${r.name}`,
+          selectionLabel: r.name,
+          headline: `${r.name} owns a ${a3(r.woba)} wOBA against a ${a3(r.xwoba)} xwOBA — ${unlucky ? "his contact quality says he has been unlucky" : lucky ? "his results are running ahead of his contact quality" : "results match his contact quality"}.`,
+          fanTakeaway: unlucky ? `Hard contact has been finding gloves. Expected stats are more predictive than surface stats, so his line should rise.` : lucky ? `Soft contact has been falling in. Expect the batting line to cool toward his expected numbers.` : `What you see is what he is — no big luck swing either way.`,
+          fantasyTakeaway: unlucky ? `Buy-low target: trade for him or keep starting him through the slump.` : lucky ? `Sell-high candidate: his value may never be higher.` : `Value him on his current production.`,
+          bettingTakeaway: unlucky ? `Lean hits and total bases overs; books often price off recent surface stats.` : lucky ? `Be careful backing his overs at short prices — regression risk.` : `No luck-based edge; use matchup and park instead.`,
+          keyStats: [
+            { label: "BA / xBA", value: `${a3(r.ba)} / ${a3(r.xba)}` },
+            { label: "SLG / xSLG", value: `${a3(r.slg)} / ${a3(r.xslg)}` },
+            { label: "wOBA / xwOBA", value: `${a3(r.woba)} / ${a3(r.xwoba)}` },
+            { label: "Luck gap", value: a3(r.gap) },
+          ],
+        };
+      }
+      const unlucky = (r.gap ?? 0) >= 0.5, lucky = (r.gap ?? 0) <= -0.5;
+      return {
+        scopeBadge: `${d.season} Statcast · ${r.name}`,
+        selectionLabel: r.name,
+        headline: `${r.name} carries a ${r.era?.toFixed(2)} ERA against a ${r.xera?.toFixed(2)} xERA (${sg(r.gap, 2)}).`,
+        fanTakeaway: unlucky ? `He has pitched better than his ERA shows — bad defense, sequencing or BABIP luck.` : lucky ? `His ERA is better than the contact he allows; some regression is likely.` : `His ERA matches the quality of contact he allows.`,
+        fantasyTakeaway: unlucky ? `Buy-low arm: ratios should improve.` : lucky ? `Sell-high arm before the ERA climbs.` : `Value him on current ratios.`,
+        bettingTakeaway: unlucky ? `Consider his team and unders when the market is pricing his ERA.` : lucky ? `Look at opponent runs or overs when he starts at a short price.` : `No regression edge; focus on matchup.`,
+        keyStats: [
+          { label: "ERA / xERA", value: `${r.era?.toFixed(2)} / ${r.xera?.toFixed(2)}` },
+          { label: "wOBA / xwOBA", value: `${a3(r.woba)} / ${a3(r.xwoba)}` },
+          { label: "ERA − xERA", value: sg(r.gap, 2) },
+          { label: "PA faced", value: String(r.pa ?? "—") },
+        ],
+      };
+    }
+    return {
+      scopeBadge: `${d.season} Statcast · ${isHit ? `${s.batters ?? 0} hitters` : `${s.pitchers ?? 0} pitchers`}${ctx.filter && ctx.filter !== "All" ? ` · ${ctx.filter}` : ""}`,
+      headline: isHit
+        ? `${s.unluckiestHitter?.name ?? "—"} has the biggest gap between expected and actual wOBA (${a3(s.unluckiestHitter?.gap)}), while ${s.luckiestHitter?.name ?? "—"} is outperforming his contact the most (${a3(s.luckiestHitter?.gap)}).`
+        : `${s.unluckiestPitcher?.name ?? "—"} has the most bad luck (ERA ${sg(s.unluckiestPitcher?.gap, 2)} vs xERA), while ${s.luckiestPitcher?.name ?? "—"} has the most good luck (${sg(s.luckiestPitcher?.gap, 2)}).`,
+      fanTakeaway: `Expected stats use exit velocity, launch angle and sprint speed to strip out defense and luck. Big gaps tend to close over time.`,
+      fantasyTakeaway: `Use the "Unlucky (Buy)" filter to find trade targets and "Lucky (Sell)" to find sell-high candidates.`,
+      bettingTakeaway: `Books often price players off surface stats. Unlucky hitters and pitchers are where overs and unders can be mispriced.`,
+      keyStats: [
+        { label: "Unluckiest hitter", value: s.unluckiestHitter?.name ?? "—" },
+        { label: "Luckiest hitter", value: s.luckiestHitter?.name ?? "—" },
+        { label: "Unluckiest pitcher", value: s.unluckiestPitcher?.name ?? "—" },
+        { label: "Luckiest pitcher", value: s.luckiestPitcher?.name ?? "—" },
+      ],
+    };
+  }
+
+  if (moduleId === "mlb-hr-quality" && ctx.data) {
+    const d = ctx.data, s = d.summary ?? {};
+    if (ctx.selected) {
+      const r = ctx.selected;
+      const due = (r.diff ?? 0) <= -2, hot = (r.diff ?? 0) >= 2;
+      return {
+        scopeBadge: `${d.season} Statcast · ${r.name}`,
+        selectionLabel: r.name,
+        headline: `${r.name} has ${r.hr} homers against ${r.xhr} expected (${sg(r.diff)}); ${r.noDoubters ?? 0} were no-doubters and ${r.doubters ?? 0} would only leave a few parks.`,
+        fanTakeaway: due ? `He has been robbed by parks and walls — the power is real.` : hot ? `Some of his homers were wall-scrapers that would not leave most parks.` : `His home run total matches the quality of his fly balls.`,
+        fantasyTakeaway: due ? `Buy his power; HR pace should pick up.` : hot ? `Expect the HR pace to slow.` : `Bank on a similar HR rate.`,
+        bettingTakeaway: due ? `HR and total bases props may be underpriced, especially in hitter-friendly parks.` : hot ? `Avoid paying a premium on his HR props.` : `Price his HR props off park and pitcher matchup.`,
+        keyStats: [
+          { label: "HR / xHR", value: `${r.hr} / ${r.xhr}` },
+          { label: "No-doubters", value: `${r.noDoubters ?? 0} (${r.noDoubterPct ?? 0}%)` },
+          { label: "Doubters", value: String(r.doubters ?? 0) },
+          { label: "Avg HR trot", value: r.trot != null ? `${r.trot}s` : "—" },
+        ],
+      };
+    }
+    return {
+      scopeBadge: `${d.season} Statcast · ${s.hitters ?? 0} hitters (5+ HR)${ctx.filter && ctx.filter !== "All" ? ` · ${ctx.filter}` : ""}`,
+      headline: `${s.leader?.name ?? "—"} leads with ${s.leader?.hr ?? "—"} HR. ${s.mostDue?.name ?? "—"} is the most due for more (${sg(s.mostDue?.diff)} vs xHR), and ${s.mostFortunate?.name ?? "—"} has been the most fortunate (${sg(s.mostFortunate?.diff)}).`,
+      fanTakeaway: `xHR replays every homer in all 30 parks. A no-doubter leaves every park; a doubter only leaves 7 or fewer.`,
+      fantasyTakeaway: `Hitters below the gold line are power buy-lows; those well above it may see their HR pace slow.`,
+      bettingTakeaway: `Pair "Due for More" hitters with fly-ball pitchers and hitter-friendly parks for HR prop value.`,
+      keyStats: [
+        { label: "HR leader", value: `${s.leader?.name ?? "—"} (${s.leader?.hr ?? "—"})` },
+        { label: "Most due", value: s.mostDue?.name ?? "—" },
+        { label: "Most fortunate", value: s.mostFortunate?.name ?? "—" },
+        { label: "League no-doubter %", value: s.leagueNoDoubterPct != null ? `${s.leagueNoDoubterPct}%` : "—" },
+      ],
+    };
+  }
+
+  if (moduleId === "mlb-speed-steals" && ctx.data) {
+    const d = ctx.data, s = d.summary ?? {};
+    const isRun = ctx.group !== "Pitchers";
+    if (ctx.selected) {
+      const r = ctx.selected;
+      if (isRun) {
+        return {
+          scopeBadge: `${d.season} Statcast · ${r.name}`,
+          selectionLabel: r.name,
+          headline: `${r.name} runs ${r.sprintSpeed} ft/s (league avg ${s.leagueAvgSprint ?? 27})${r.stealRuns != null ? ` with ${r.sb ?? 0} SB, ${r.cs ?? 0} CS and ${sg(r.stealRuns)} basestealing runs` : " with no tracked steal attempts yet"}.`,
+          fanTakeaway: `Sprint speed is measured on his fastest one-second window on competitive runs. ${(r.sprintSpeed ?? 0) >= 29 ? "That is elite speed." : (r.sprintSpeed ?? 0) >= 27.5 ? "That is above average." : "That is average or below."}`,
+          fantasyTakeaway: (r.stealRuns ?? 0) > 1 ? `An efficient basestealer — a reliable SB source.` : (r.sb ?? 0) >= 10 ? `Steals volume but watch his efficiency.` : `Not a major SB contributor.`,
+          bettingTakeaway: `Stolen-base props are best when a fast, aggressive runner faces a pitcher that runners exploit (see the Pitchers view).`,
+          keyStats: [
+            { label: "Sprint speed", value: `${r.sprintSpeed} ft/s` },
+            { label: "SB / CS", value: `${r.sb ?? "—"} / ${r.cs ?? "—"}` },
+            { label: "Attempt rate", value: r.attemptRate != null ? `${r.attemptRate}%` : "—" },
+            { label: "Steal runs", value: sg(r.stealRuns) },
+          ],
+        };
+      }
+      return {
+        scopeBadge: `${d.season} Statcast · ${r.name}`,
+        selectionLabel: r.name,
+        headline: `${r.name} has allowed ${r.sb ?? 0} SB with ${r.cs ?? 0} caught and ${r.pickoffs ?? 0} pickoffs, for ${sg(r.runsPrevented)} run-game runs prevented.`,
+        fanTakeaway: (r.runsPrevented ?? 0) < -0.5 ? `Runners take advantage of him.` : (r.runsPrevented ?? 0) > 0.5 ? `He controls the running game well.` : `Average at holding runners.`,
+        fantasyTakeaway: (r.runsPrevented ?? 0) < -0.5 ? `Start speedsters against him.` : `No extra SB boost for opposing runners.`,
+        bettingTakeaway: (r.runsPrevented ?? 0) < -0.5 ? `Opponent stolen-base overs gain value when he starts.` : `Avoid opponent SB overs against him.`,
+        keyStats: [
+          { label: "SB / CS", value: `${r.sb ?? "—"} / ${r.cs ?? "—"}` },
+          { label: "Pickoffs", value: String(r.pickoffs ?? "—") },
+          { label: "Attempt rate", value: r.attemptRate != null ? `${r.attemptRate}%` : "—" },
+          { label: "Runs prevented", value: sg(r.runsPrevented) },
+        ],
+      };
+    }
+    return {
+      scopeBadge: `${d.season} Statcast · ${isRun ? `${s.runners ?? 0} runners` : "pitchers (50+ opportunities)"}`,
+      headline: `${s.fastest?.name ?? "—"} is the fastest runner (${s.fastest?.sprintSpeed ?? "—"} ft/s). ${s.topStealRuns?.name ?? "—"} adds the most value stealing (${sg(s.topStealRuns?.stealRuns)} runs), and ${s.easiestToRunOn?.name ?? "—"} is the easiest pitcher to run on.`,
+      fanTakeaway: `League-average sprint speed is about ${s.leagueAvgSprint ?? 27} ft/s; 30+ ft/s runs are called Bolts.`,
+      fantasyTakeaway: `Target fast runners with positive steal runs, especially against pitchers in the bottom of the Pitchers view.`,
+      bettingTakeaway: `Stack the edges: fast runner + aggressive attempt rate + a pitcher who allows steals.`,
+      keyStats: [
+        { label: "Fastest", value: s.fastest?.name ?? "—" },
+        { label: "Top steal runs", value: s.topStealRuns?.name ?? "—" },
+        { label: "Easiest to run on", value: s.easiestToRunOn?.name ?? "—" },
+        { label: "Toughest to run on", value: s.toughestToRunOn?.name ?? "—" },
+      ],
+    };
+  }
+
+  if (moduleId === "mlb-swing-take" && ctx.data) {
+    const d = ctx.data, s = d.summary ?? {};
+    const isHit = ctx.group !== "Pitchers";
+    if (ctx.selected) {
+      const r = ctx.selected;
+      const regions = [["Heart", r.heart], ["Shadow", r.shadow], ["Chase", r.chase], ["Waste", r.waste]] as [string, number][];
+      const best = [...regions].sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))[0];
+      const worst = [...regions].sort((a, b) => (a[1] ?? 0) - (b[1] ?? 0))[0];
+      return {
+        scopeBadge: `${d.season} Statcast · ${r.name}`,
+        selectionLabel: r.name,
+        headline: `${r.name} totals ${sg(r.all)} swing/take runs. His best region is ${best[0]} (${sg(best[1])}) and his weakest is ${worst[0]} (${sg(worst[1])}).`,
+        fanTakeaway: isHit ? `Heart runs come from punishing mistakes; chase and waste runs come from laying off bad pitches.` : `Heart runs show how well he survives in the zone; chase runs show how often he gets hitters to expand.`,
+        fantasyTakeaway: isHit ? ((r.chase ?? 0) > 5 ? `His discipline is a skill — OBP and walks should hold up.` : `Watch for slumps if pitchers keep attacking his ${worst[0].toLowerCase()} region.`) : `${worst[0]} is where hitters do damage against him.`,
+        bettingTakeaway: isHit ? `Positive total swing/take value supports hits, walks and runs props.` : `Positive totals support strikeout overs and under-runs-allowed angles.`,
+        keyStats: regions.map(([k, v]) => ({ label: k, value: sg(v) })),
+      };
+    }
+    return {
+      scopeBadge: `${d.season} Statcast · ${isHit ? `${s.batters ?? 0} hitters` : `${s.pitchers ?? 0} pitchers`} · sorted by ${ctx.sortKey ?? "Total"}`,
+      headline: `${s.topBatter?.name ?? "—"} leads hitters (${sg(s.topBatter?.all)} runs) and ${s.topPitcher?.name ?? "—"} leads pitchers (${sg(s.topPitcher?.all)}). ${s.bestChaseDiscipline?.name ?? "—"} gains the most by not chasing.`,
+      fanTakeaway: `Savant splits every pitch into Heart, Shadow, Chase and Waste regions and credits runs for each swing or take.`,
+      fantasyTakeaway: `Hitters who win the Chase region tend to keep OBP high even when slumping.`,
+      bettingTakeaway: `Big Heart-damage hitters punish pitchers who live in the zone; pair them with low-K, pitch-to-contact starters.`,
+      keyStats: [
+        { label: "Top hitter", value: s.topBatter?.name ?? "—" },
+        { label: "Top pitcher", value: s.topPitcher?.name ?? "—" },
+        { label: "Best chase discipline", value: s.bestChaseDiscipline?.name ?? "—" },
+        { label: "Most heart damage", value: s.bestHeartDamage?.name ?? "—" },
+      ],
+    };
+  }
+
+  if (moduleId === "mlb-plate-discipline" && ctx.data) {
+    const d = ctx.data, s = d.summary ?? {};
+    if (ctx.selected) {
+      const r = ctx.selected;
+      return {
+        scopeBadge: `${d.season} Statcast · ${r.name}`,
+        selectionLabel: `${r.name} (${r.archetype})`,
+        headline: `${r.name} chases ${r.chasePct}% (league ${s.leagueChase ?? "—"}%) and whiffs ${r.whiffPct}% (league ${s.leagueWhiff ?? "—"}%), which profiles as ${r.archetype}.`,
+        fanTakeaway: r.archetype === "Elite Eye" ? `He rarely expands the zone and rarely misses — pitchers have to come to him.` : r.archetype === "Free Swinger" ? `He expands the zone and swings through pitches often.` : r.archetype === "Patient Power" ? `He lays off bad pitches but swings big when he does swing.` : r.archetype === "Contact Chaser" ? `He expands the zone more than most but still puts the bat on the ball.` : r.archetype === "Bat-to-Ball" ? `An average chase rate paired with excellent contact skills.` : `An average approach at the plate.`,
+        fantasyTakeaway: r.archetype === "Elite Eye" ? `Safe OBP and batting-average floor.` : r.archetype === "Free Swinger" ? `Strikeouts will cap his batting average.` : `Value him by his power and contact quality (xwOBA ${a3(r.xwoba)}).`,
+        bettingTakeaway: r.archetype === "Free Swinger" ? `Strikeout overs gain value, especially against high-whiff pitchers.` : r.archetype === "Elite Eye" ? `Lean strikeout unders and walk overs.` : `Use matchup data before betting his strikeout line.`,
+        keyStats: [
+          { label: "Chase %", value: `${r.chasePct}%` },
+          { label: "Whiff %", value: `${r.whiffPct}%` },
+          { label: "K% / BB%", value: `${r.kPct ?? "—"} / ${r.bbPct ?? "—"}` },
+          { label: "xwOBA", value: a3(r.xwoba) },
+        ],
+      };
+    }
+    const all: any[] = d.rows ?? [];
+    const arch = ctx.archetype && ctx.archetype !== "All" ? ctx.archetype : null;
+    const pool = arch ? all.filter(r => r.archetype === arch) : all;
+    const best = [...pool].sort((a, b) => (b.xwoba ?? 0) - (a.xwoba ?? 0))[0];
+    return {
+      scopeBadge: `${d.season} Statcast · ${pool.length} hitters${arch ? ` · ${arch}` : ""}`,
+      headline: `${s.lowestChase?.name ?? "—"} has the most selective eye (${s.lowestChase?.chasePct ?? "—"}% chase) and ${s.lowestWhiff?.name ?? "—"} the best bat-to-ball (${s.lowestWhiff?.whiffPct ?? "—"}% whiff).${best ? ` Best xwOBA in this view: ${best.name} (${a3(best.xwoba)}).` : ""}`,
+      fanTakeaway: `Chase % is swings at pitches outside the zone; whiff % is misses per swing. Together they describe a hitter's approach.`,
+      fantasyTakeaway: `Elite Eye hitters give the steadiest floors; Free Swingers are the most volatile.`,
+      bettingTakeaway: `Free Swingers against high-whiff starters are the strongest batter strikeout over spots.`,
+      keyStats: [
+        { label: "League chase", value: `${s.leagueChase ?? "—"}%` },
+        { label: "League whiff", value: `${s.leagueWhiff ?? "—"}%` },
+        { label: "Lowest chase", value: s.lowestChase?.name ?? "—" },
+        { label: "Lowest whiff", value: s.lowestWhiff?.name ?? "—" },
+      ],
+    };
+  }
+
   return null;
 }
 
@@ -712,6 +934,99 @@ const GUIDES: Record<AllBreakdownId, GuideSection> = {
       { term: "Players' Pool", meaning: "Gate-receipt pool funded by MLB postseason games and split strictly by CBA round percentages." },
       { term: "Full Share", meaning: "One full player share voted by teammates (typically ~66–79 full shares plus partial shares per club)." },
       { term: "Pay Leverage", meaning: "Full-share bonus divided by a player's annual base salary — highest for pre-arbitration league-minimum players." },
+    ],
+  },
+  "mlb-luck-meter": {
+    title: "MLB — Luck Meter (Actual vs. Expected)",
+    overview: "Compares every hitter's actual BA, SLG and wOBA with Statcast expected stats, and every pitcher's ERA with xERA, to find who has been lucky or unlucky.",
+    viewsAndFilters: [
+      { name: "Actual vs. Expected Scatter", whatItShows: "Each dot is a player. The gold line is where actual equals expected; distance from it is luck." },
+      { name: "Hitters / Pitchers Toggle", whatItShows: "Switch between hitter wOBA vs. xwOBA and pitcher ERA vs. xERA." },
+      { name: "Unlucky (Buy) / Lucky (Sell) Filters", whatItShows: "Show only players with a meaningful gap (.020 wOBA or 0.50 ERA)." },
+    ],
+    followingSport: [
+      "Expected stats use exit velocity, launch angle and sprint speed, removing defense and ballpark noise.",
+      "Over a full season, actual stats tend to move toward expected stats.",
+    ],
+    fantasyUse: [
+      "Buy-low: hitters with xwOBA well above wOBA and pitchers with ERA well above xERA.",
+      "Sell-high: players whose results are running well ahead of their contact quality.",
+    ],
+    bettingUse: [
+      "Markets often price players off surface stats, so large luck gaps can create mispriced player props and totals.",
+    ],
+    glossary: [
+      { term: "xwOBA", meaning: "Expected weighted on-base average based on quality of contact, strikeouts and walks." },
+      { term: "xERA", meaning: "Expected ERA, built from xwOBA allowed and converted to the ERA scale." },
+      { term: "Luck gap", meaning: "Expected minus actual (hitters) or ERA minus xERA (pitchers). Positive = unlucky." },
+    ],
+  },
+  "mlb-hr-quality": {
+    title: "MLB — Home Run Quality (HR vs. xHR)",
+    overview: "Replays every home run in all 30 MLB parks to show which hitters deserve more homers, which have been lucky, and how many of their shots were no-doubters.",
+    viewsAndFilters: [
+      { name: "HR vs. xHR Scatter", whatItShows: "Actual homers vs. expected homers. Below the line = due for more." },
+      { name: "Due for More / Running Hot Filters", whatItShows: "Show hitters 2+ homers below or above their expected total." },
+      { name: "No-Doubter Bar", whatItShows: "Each hitter's homers split into no-doubters (30 parks), mostly gone (8–29) and doubters (7 or fewer)." },
+    ],
+    followingSport: ["A no-doubter would clear the fence in every ballpark; a doubter only in a handful.", "Home run trot time is included for fun."],
+    fantasyUse: ["Hitters with fewer homers than xHR are power buy-lows.", "High no-doubter rates signal repeatable power."],
+    bettingUse: ["Combine 'Due for More' hitters with hitter-friendly parks and fly-ball pitchers for HR props."],
+    glossary: [
+      { term: "xHR", meaning: "Expected home runs: how many of a hitter's batted balls would be homers in an average park." },
+      { term: "No-doubter", meaning: "A home run that would leave all 30 MLB parks." },
+      { term: "Doubter", meaning: "A home run that would leave 7 or fewer parks." },
+    ],
+  },
+  "mlb-speed-steals": {
+    title: "MLB — Speed & Stolen Base Edges",
+    overview: "Combines Statcast sprint speed with basestealing run value for runners, and running-game data for pitchers, to find stolen-base edges.",
+    viewsAndFilters: [
+      { name: "Runners View", whatItShows: "Sprint speed vs. basestealing runs for runners with 3+ attempts." },
+      { name: "Pitchers View", whatItShows: "Steal attempt rate allowed vs. run-game runs prevented. Bottom = easiest to run on." },
+      { name: "Search & Table", whatItShows: "Sprint speed, home-to-first time, bolts, SB/CS, attempt rate, lead distance and steal runs." },
+    ],
+    followingSport: ["Sprint speed is feet per second in a runner's fastest one-second window.", "MLB average is about 27 ft/s; 30+ is elite."],
+    fantasyUse: ["Target efficient runners with positive steal runs.", "Start speedsters against pitchers in the bottom of the Pitchers view."],
+    bettingUse: ["Stolen-base props hit best when a fast, aggressive runner faces a pitcher who allows steals."],
+    glossary: [
+      { term: "Bolt", meaning: "A run with sprint speed of 30 ft/s or faster." },
+      { term: "Steal runs", meaning: "Runs added by stolen-base attempts, net of caught stealing." },
+      { term: "Runs prevented", meaning: "Runs a pitcher saves (or allows) through the running game, including pickoffs." },
+    ],
+  },
+  "mlb-swing-take": {
+    title: "MLB — Swing / Take Run Value",
+    overview: "Credits runs for every swing and take, split by Savant's four attack regions: Heart, Shadow, Chase and Waste.",
+    viewsAndFilters: [
+      { name: "Region Bars (Top 15)", whatItShows: "Four mini diverging bars per player — Heart, Shadow, Chase, Waste — with total runs on the right." },
+      { name: "Sort Pills", whatItShows: "Re-rank by total or by any single region." },
+      { name: "Hitters / Pitchers Toggle", whatItShows: "Hitter runs gained or pitcher runs saved." },
+    ],
+    followingSport: ["Heart = middle of the zone, Shadow = edges, Chase = just off the plate, Waste = well outside."],
+    fantasyUse: ["Strong chase-region value means walks and OBP should hold up.", "Heart damage points to power upside."],
+    bettingUse: ["Heart-damage hitters punish pitch-to-contact starters; chase-region pitchers fuel strikeout overs."],
+    glossary: [
+      { term: "Run value", meaning: "Change in expected runs from a pitch outcome, summed across the season." },
+      { term: "Shadow zone", meaning: "The band around the edge of the strike zone, about one baseball wide on each side." },
+    ],
+  },
+  "mlb-plate-discipline": {
+    title: "MLB — Plate Discipline Archetypes",
+    overview: "Maps every hitter with 200+ PA by chase rate and whiff rate, then sorts them into approach archetypes.",
+    viewsAndFilters: [
+      { name: "Chase % vs. Whiff % Scatter", whatItShows: "Bottom-left = Elite Eye; top-right = Free Swinger. Dashed lines mark league average." },
+      { name: "Archetype Filters", whatItShows: "Elite Eye, Patient Power, Bat-to-Ball, Contact Chaser, Free Swinger and Balanced — each defined against this season's league averages." },
+      { name: "Discipline Table", whatItShows: "Chase, zone swing, whiff, K%, BB%, xwOBA and barrel rate." },
+    ],
+    followingSport: ["Chase rate measures pitch selection; whiff rate measures bat-to-ball skill."],
+    fantasyUse: ["Elite Eye hitters provide stable floors.", "Free Swingers are boom-or-bust."],
+    bettingUse: ["Free Swingers against high-whiff pitchers are prime batter strikeout overs; Elite Eye hitters lean unders."],
+    glossary: [
+      { term: "Chase %", meaning: "Swings at pitches outside the strike zone divided by pitches outside the zone." },
+      { term: "Whiff %", meaning: "Swinging strikes divided by total swings." },
+      { term: "Elite Eye", meaning: "Chase and whiff rates both 3+ points below the league average." },
+      { term: "Free Swinger", meaning: "Chase and whiff rates both 3+ points above the league average." },
     ],
   },
 };

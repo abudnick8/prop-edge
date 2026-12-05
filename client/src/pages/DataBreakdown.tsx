@@ -64,6 +64,36 @@ const BREAKDOWN_MODULES: BreakdownModuleDef[] = [
     title: "MLB — Postseason Bonus Pool & Pay Leverage",
     subtitle: "Live playoff bracket finishes, CBA full-share payouts & interactive rookie vs. veteran pay boost calculator",
   },
+  {
+    id: "mlb-luck-meter",
+    sport: "MLB",
+    title: "MLB — Luck Meter (Actual vs. Expected)",
+    subtitle: "wOBA vs. xwOBA for hitters and ERA vs. xERA for pitchers · buy-low and sell-high regression targets · Baseball Savant",
+  },
+  {
+    id: "mlb-hr-quality",
+    sport: "MLB",
+    title: "MLB — Home Run Quality (HR vs. xHR)",
+    subtitle: "Every homer replayed in all 30 parks · no-doubters, doubters & who is due for more power · Baseball Savant",
+  },
+  {
+    id: "mlb-speed-steals",
+    sport: "MLB",
+    title: "MLB — Speed & Stolen Base Edges",
+    subtitle: "Sprint speed, basestealing run value and the pitchers easiest to run on · Baseball Savant",
+  },
+  {
+    id: "mlb-swing-take",
+    sport: "MLB",
+    title: "MLB — Swing / Take Run Value",
+    subtitle: "Runs gained by swing decisions in the heart, shadow, chase and waste regions · Baseball Savant",
+  },
+  {
+    id: "mlb-plate-discipline",
+    sport: "MLB",
+    title: "MLB — Plate Discipline Archetypes",
+    subtitle: "Chase % vs. whiff % map · Elite Eye, Patient Power, Contact Chaser & Free Swinger profiles · Baseball Savant",
+  },
 ];
 
 interface InningBucket {

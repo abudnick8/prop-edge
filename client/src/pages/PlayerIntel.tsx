@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import StadiumIntel from "./StadiumIntel";
+import StatcastPlayerTab from "@/components/StatcastPlayerTab";
 import {
   Search, User, BarChart2, TrendingUp, ChevronDown, ChevronUp,
   RefreshCw, Target, Zap, Activity, Filter, X, MapPin, Users,
@@ -10,7 +11,7 @@ import {
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type Sport = "All" | "MLB" | "NBA" | "NFL" | "NHL";
-type Tab = "overview" | "matchups" | "park" | "deepdive" | "arsenal";
+type Tab = "overview" | "matchups" | "park" | "deepdive" | "arsenal" | "statcast";
 
 interface PlayerSearchResult {
   espnId: string;
@@ -97,6 +98,7 @@ const DETAIL_TABS: { key: Tab; label: string }[] = [
   { key: "park", label: "Park / Venue" },
   { key: "deepdive", label: "Deep Dive" },
   { key: "arsenal", label: "Pitches" }, // MLB pitchers only (filtered at render)
+  { key: "statcast", label: "Statcast" }, // MLB players only (filtered at render)
 ];
 
 const MLB_PARKS = [
@@ -3831,7 +3833,7 @@ export default function PlayerIntel() {
                 padding: "0.25rem",
               }}
             >
-              {DETAIL_TABS.filter(tab => tab.key !== "arsenal" || isMlbPitcher(selectedPlayer)).map((tab) => (
+              {DETAIL_TABS.filter(tab => (tab.key !== "arsenal" || isMlbPitcher(selectedPlayer)) && (tab.key !== "statcast" || selectedPlayer.sport === "MLB")).map((tab) => (
                 <button
                   key={tab.key}
                   onClick={() => setActiveTab(tab.key)}
@@ -3855,13 +3857,14 @@ export default function PlayerIntel() {
             </div>
 
             {/* ── Tab Content ── */}
-            {(activeTab === "overview" || (activeTab === "arsenal" && !isMlbPitcher(selectedPlayer))) && <OverviewTab player={selectedPlayer} />}
+            {(activeTab === "overview" || (activeTab === "arsenal" && !isMlbPitcher(selectedPlayer)) || (activeTab === "statcast" && selectedPlayer.sport !== "MLB")) && <OverviewTab player={selectedPlayer} />}
             {activeTab === "matchups" && (isMlbPitcher(selectedPlayer)
               ? <PitcherMatchupsTab player={selectedPlayer} />
               : <MatchupsTab player={selectedPlayer} />)}
             {activeTab === "park" && <ParkTab player={selectedPlayer} />}
             {activeTab === "deepdive" && <DeepDiveTab player={selectedPlayer} />}
             {activeTab === "arsenal" && isMlbPitcher(selectedPlayer) && <PitchArsenalTab player={selectedPlayer} />}
+            {activeTab === "statcast" && selectedPlayer.sport === "MLB" && <StatcastPlayerTab player={selectedPlayer} isPitcher={isMlbPitcher(selectedPlayer)} />}
           </>
         )}
       </div>
