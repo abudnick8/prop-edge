@@ -6992,11 +6992,15 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     return { side: null, divergence: null };
   }
 
-  // ── Previous-day lines: completed games only, with final score + grading ──
-  async function buildPreviousDayLines(override?: { slug: string; label: string; games: any[] }): Promise<any[]> {
+  // ── Previous-day / 7-day history lines: completed games with final score + open & close grading ──
+  async function buildPreviousDayLines(
+    override?: { slug: string; label: string; games: any[] },
+    daysBack = 1,
+  ): Promise<any[]> {
+    const safeDaysBack = Math.max(1, Math.min(7, Math.floor(daysBack) || 1));
     const nowUtc = new Date();
-    const targetET = etDateStr(new Date(nowUtc.getTime() - 86400000));
-    const centerUtc = new Date(nowUtc.getTime() - 86400000);
+    const targetET = etDateStr(new Date(nowUtc.getTime() - safeDaysBack * 86400000));
+    const centerUtc = new Date(nowUtc.getTime() - safeDaysBack * 86400000);
     const datesToCheck = [-1, 0, 1].map(off =>
       new Date(centerUtc.getTime() + off * 86400000).toISOString().slice(0, 10).replace(/-/g, "")
     );
@@ -7096,8 +7100,17 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
 
           if (spreadClose == null && totalClose == null && mlAwayClose == null && mlHomeClose == null) continue;
 
-          // ── Grade the closing line + sharp side against the actual result ──
+          // ── Grade BOTH the original (opening) line AND closing line against the actual result ──
           const totalScore = awayScore + homeScore;
+          let openAtsResult: "away" | "home" | "push" | null = null;
+          if (spreadOpen != null) {
+            const margin = (awayScore + spreadOpen) - homeScore;
+            openAtsResult = margin > 0 ? "away" : margin < 0 ? "home" : "push";
+          }
+          let openTotalResult: "over" | "under" | "push" | null = null;
+          if (totalOpen != null) {
+            openTotalResult = totalScore > totalOpen ? "over" : totalScore < totalOpen ? "under" : "push";
+          }
           let atsResult: "away" | "home" | "push" | null = null;
           if (spreadClose != null) {
             const margin = (awayScore + spreadClose) - homeScore;
@@ -7147,6 +7160,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
               homePublic: mlHomePublic, homeMoney: mlHomeMoney,
             },
             grading: {
+              openAtsResult, openTotalResult,
               atsResult, totalResult, mlResult,
               spreadSharpSide: spreadSharp.side, spreadSharpDivergence: spreadSharp.divergence, spreadSharpWon,
               totalSharpSide: totalSharp.side, totalSharpDivergence: totalSharp.divergence, totalSharpWon,
@@ -7318,7 +7332,23 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           }
         }
 
-        // Only games on the target ET calendar day (or already in-progress); exclude completed
+        // Collect completed games from today's ET calendar day so Today's view
+        // shows BOTH upcoming/live games AND finished games with final scores + hit highlights.
+        if (day === "today" && !override) {
+          const completedToday = allGames.filter((g: any) => {
+            const status = (g.status ?? "").toLowerCase();
+            if (status !== "complete" && status !== "closed" && status !== "final") return false;
+            const st = g.start_time ? new Date(g.start_time) : null;
+            if (!st) return false;
+            return etDateStr(st) === targetET;
+          });
+          if (completedToday.length > 0) {
+            const gradedToday = await buildPreviousDayLines({ slug, label, games: completedToday }, 0);
+            results.push(...gradedToday);
+          }
+        }
+
+        // Only games on the target ET calendar day (or already in-progress); exclude completed (handled above for today)
         const games = allGames.filter((g: any) => {
           const status = (g.status ?? "").toLowerCase();
           if (status === "complete" || status === "closed" || status === "final") return false;
@@ -7589,23 +7619,29 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     try {
       const dayParam = String(req.query.day ?? "today");
       const day: "previous" | "today" | "next" | "week" =
-        dayParam === "previous" ? "previous" : dayParam === "next" ? "next" : dayParam === "week" ? "week" : "today";
-      // NFL week view: ?day=week&week=13 (defaults to the current NFL week)
+        dayParam === "previous" || dayParam === "history" ? "previous" : dayParam === "next" ? "next" : dayParam === "week" ? "week" : "today";
+      const daysBack = day === "previous" ? Math.max(1, Math.min(7, parseInt(String(req.query.daysBack ?? "1"), 10) || 1)) : 1;
+      // NFL week view: ?day=week&week=prev|current|next|13 (defaults to the current NFL week)
       let weekParam = 0;
       if (day === "week") {
         const st = await getNflWeekState().catch(() => null);
         const cur = st?.currentWeek ?? 1;
         const wq = String(req.query.week ?? "current");
-        weekParam = wq === "next" ? cur + 1 : wq === "current" ? cur : Math.max(1, Math.min(22, parseInt(wq, 10) || cur));
+        weekParam =
+          wq === "prev" ? Math.max(1, cur - 1) :
+          wq === "next" ? Math.min(22, cur + 1) :
+          wq === "current" ? cur :
+          Math.max(1, Math.min(22, parseInt(wq, 10) || cur));
       }
-      const cacheKey = day === "week" ? `lm:week:${weekParam}` : `lm:${day}`;
+      const cacheKey = day === "week" ? `lm:week:${weekParam}` : day === "previous" ? `lm:previous:${daysBack}` : `lm:${day}`;
       const cached = LINE_MOVEMENT_CACHE.get(cacheKey);
-      if (cached && Date.now() - cached.ts < LM_TTL) {
+      const ttl = day === "previous" && daysBack > 1 ? 30 * 60 * 1000 : LM_TTL;
+      if (cached && Date.now() - cached.ts < ttl) {
         return res.json(cached.data);
       }
 
       if (day === "previous") {
-        const data = await enrichLmGames(await buildPreviousDayLines(), day);
+        const data = await enrichLmGames(await buildPreviousDayLines(undefined, daysBack), day);
         LINE_MOVEMENT_CACHE.set(cacheKey, { data, ts: Date.now() });
         return res.json(data);
       }
