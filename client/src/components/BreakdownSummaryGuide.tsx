@@ -1,4 +1,5 @@
-import { BookOpen, Tv, Trophy, TrendingUp, SlidersHorizontal, HelpCircle, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { BookOpen, Tv, Trophy, TrendingUp, SlidersHorizontal, HelpCircle, Sparkles, ChevronDown, ChevronUp } from "lucide-react";
 
 export type AllBreakdownId =
   | "mlb-innings"
@@ -550,43 +551,50 @@ const GUIDES: Record<AllBreakdownId, GuideSection> = {
   },
 };
 
-export function BreakdownSummaryGuide({
+export function LiveDataSummaryCard({
   moduleId,
   liveContext,
 }: {
   moduleId: AllBreakdownId;
   liveContext?: any;
 }) {
-  const g = GUIDES[moduleId];
-  if (!g) return null;
-
+  const [expanded, setExpanded] = useState(true);
   const live = buildLiveInsight(moduleId, liveContext);
+  if (!live) return null;
 
   return (
-    <div className="space-y-4" data-testid={`summary-guide-${moduleId}`}>
-      {/* LIVE DATA ANALYSIS FOR CURRENT VIEW */}
-      {live && (
-        <div
-          className="bg-card border-2 border-primary/35 rounded-xl p-4 space-y-3.5 shadow-sm"
-          data-testid={`live-data-summary-${moduleId}`}
-        >
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2 text-primary">
-              <Sparkles size={16} />
-              <h3 className="text-sm font-extrabold uppercase tracking-wide">
-                Live Data Summary — What You&apos;re Looking At Right Now
-              </h3>
-            </div>
-            <span className="text-[11px] font-mono font-semibold px-2.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/25">
-              {live.scopeBadge}
-            </span>
-          </div>
+    <div
+      className="bg-card border-2 border-primary/30 rounded-xl overflow-hidden shadow-xs"
+      data-testid={`live-data-summary-${moduleId}`}
+    >
+      <div className="px-4 py-2.5 border-b border-border/60 flex items-center justify-between flex-wrap gap-2 bg-primary/5">
+        <div className="flex items-center gap-2 text-primary">
+          <Sparkles size={15} />
+          <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wide">
+            Live Data Summary — Current View Analysis
+          </h3>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-mono font-semibold px-2.5 py-0.5 rounded-full bg-background/80 text-primary border border-primary/25">
+            {live.scopeBadge}
+          </span>
+          <button
+            type="button"
+            onClick={() => setExpanded(v => !v)}
+            className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent"
+            aria-label={expanded ? "Collapse live summary" : "Expand live summary"}
+          >
+            {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+          </button>
+        </div>
+      </div>
 
+      {expanded && (
+        <div className="p-4 space-y-3">
           <p className="text-xs sm:text-sm font-semibold text-foreground leading-relaxed">
             {live.headline}
           </p>
 
-          {/* Key Live Stats Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {live.keyStats.map(st => (
               <div key={st.label} className="rounded-lg border border-border/70 bg-background/60 px-3 py-2">
@@ -596,29 +604,43 @@ export function BreakdownSummaryGuide({
             ))}
           </div>
 
-          {/* 3 Plain-English Live Takeaways */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
             <div className="rounded-lg border border-sky-500/30 bg-sky-500/5 p-3 space-y-1">
               <p className="text-[11px] font-extrabold uppercase tracking-wide text-sky-400 flex items-center gap-1.5">
-                <Tv size={13} /> For Fans (Current Data)
+                <Tv size={13} /> For Fans
               </p>
               <p className="text-xs text-foreground/90 leading-relaxed">{live.fanTakeaway}</p>
             </div>
             <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 space-y-1">
               <p className="text-[11px] font-extrabold uppercase tracking-wide text-amber-400 flex items-center gap-1.5">
-                <Trophy size={13} /> For Fantasy / DFS (Current Data)
+                <Trophy size={13} /> For Fantasy / DFS
               </p>
               <p className="text-xs text-foreground/90 leading-relaxed">{live.fantasyTakeaway}</p>
             </div>
             <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-1">
               <p className="text-[11px] font-extrabold uppercase tracking-wide text-emerald-400 flex items-center gap-1.5">
-                <TrendingUp size={13} /> For Betting (Current Data)
+                <TrendingUp size={13} /> For Betting
               </p>
               <p className="text-xs text-foreground/90 leading-relaxed">{live.bettingTakeaway}</p>
             </div>
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+export function BreakdownSummaryGuide({
+  moduleId,
+}: {
+  moduleId: AllBreakdownId;
+  liveContext?: any;
+}) {
+  const g = GUIDES[moduleId];
+  if (!g) return null;
+
+  return (
+    <div className="space-y-4" data-testid={`summary-guide-${moduleId}`}>
 
       {/* Overview Header */}
       <div className="bg-card border border-border rounded-xl p-4 space-y-1.5">
