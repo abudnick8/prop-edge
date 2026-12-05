@@ -1,7 +1,7 @@
 /**
  * NflAdvancedTab — Player Intel view for NFL players.
  *
- * QB:     passing zone grid (his throws vs next opponent's defense), pressure & blitz
+ * QB:     passing zone grid (his throws vs next opponent's defense), throw map, pressure & blitz
  *         splits, weekly EPA / CPOE trend, team play-style tendencies.
  * RB:     rushing lane chart (his runs vs what the next opponent allows), usage, weekly trend.
  * WR/TE:  usage (target share, air-yards share, WOPR, RACR, aDOT), weekly trend,
@@ -86,6 +86,114 @@ function PassingZones({ data, mode }: { data: any; mode: "qb" | "rec" }) {
       right={opp ? <MetricPills ariaLabel="Zone view" value={view} onChange={setView} options={[{ key: "self", label: mode === "qb" ? "His throws" : "His targets" }, { key: "opp", label: `${opp.team} defense` }]} /> : undefined}>
       <div style={{ marginBottom: 10 }}><MetricPills ariaLabel="Zone metric" value={m} onChange={setMetric} options={metrics} /></div>
       <ZoneGrid zones={zones} league={data.league.zones} metric={m} minAtt={view === "opp" ? 8 : mode === "qb" ? 5 : 3} />
+    </Section>
+  );
+}
+
+// ─── Throw map ─────────────────────────────────────────────────────────────
+// Each throw/target from play-by-play: [airYards, lane (0 L, 1 M, 2 R), result C|I|TD|INT, week, opp, yds, who].
+// The field is drawn from behind the offense: line of scrimmage at the bottom, downfield up.
+const RES_LABEL: Record<string, string> = { C: "Complete", I: "Incomplete", TD: "Touchdown", INT: "Interception" };
+const RES_COLOR: Record<string, string> = { C: "#1d4ed8", I: "#94a3b8", TD: "#15803d", INT: "#b91c1c" };
+function ThrowMap({ data, mode }: { data: any; mode: "qb" | "rec" }) {
+  const raw: any[] = (mode === "qb" ? data.qb?.throws : data.receiving?.throws) ?? [];
+  const [res, setRes] = useState<"all" | "C" | "I" | "big">("all");
+  const [win, setWin] = useState<"season" | "last4">("season");
+  const [who, setWho] = useState("all");
+  const [sel, setSel] = useState<number | null>(null);
+  const weeks = useMemo(() => Array.from(new Set<number>(raw.map(t => t[3]))).sort((a, b) => a - b), [raw]);
+  const last4 = new Set(weeks.slice(-4));
+  const people = useMemo(() => {
+    const m = new Map<string, number>(); for (const t of raw) if (t[6]) m.set(t[6], (m.get(t[6]) ?? 0) + 1);
+    return Array.from(m.entries()).sort((a, b) => b[1] - a[1]);
+  }, [raw]);
+  const rows = raw.map((t, i) => ({ t, i })).filter(({ t }) =>
+    (win === "season" || last4.has(t[3])) && (who === "all" || t[6] === who) &&
+    (res === "all" || (res === "C" ? t[2] === "C" || t[2] === "TD" : res === "I" ? t[2] === "I" || t[2] === "INT" : t[2] === "TD" || t[2] === "INT")));
+  if (raw.length < 5) return null;
+  const base = raw.map((t, i) => ({ t, i })).filter(({ t }) => (win === "season" || last4.has(t[3])) && (who === "all" || t[6] === who)).map(x => x.t);
+  const n = base.length, cmp = base.filter(t => t[2] === "C" || t[2] === "TD").length;
+  const td = base.filter(t => t[2] === "TD").length, ints = base.filter(t => t[2] === "INT").length;
+  const adot = n ? base.reduce((s, t) => s + t[0], 0) / n : null;
+  const deep = base.filter(t => t[0] >= 20), deepC = deep.filter(t => t[2] === "C" || t[2] === "TD").length;
+  const lanes = [0, 1, 2].map(w => { const l = base.filter(t => t[1] === w); const c = l.filter(t => t[2] === "C" || t[2] === "TD").length; return { n: l.length, share: n ? (l.length / n) * 100 : 0, cmpPct: l.length ? (c / l.length) * 100 : null, yds: l.reduce((s, t) => s + (t[5] ?? 0), 0) }; });
+  // geometry
+  const W = 300, PX = 6, TOP = 14, MAXY = 50, MINY = -10, H = TOP + (MAXY - MINY) * PX + 16;
+  const yOf = (ay: number) => TOP + (MAXY - Math.max(MINY + 0.5, Math.min(MAXY, ay))) * PX;
+  const LOS = yOf(0);
+  const jit = (i: number, ay: number) => { const f = (i * 0.6180339 + ay * 0.137) % 1; return f; };
+  const xOf = (w: number, i: number, ay: number) => w * 100 + 12 + jit(i, ay) * 76;
+  const s = sel != null ? raw[sel] : null;
+  const subject = mode === "qb" ? "pass attempt" : "target";
+  return (
+    <Section testId="nfl-throw-map" title={mode === "qb" ? "Throw Map" : "Target Map"}
+      subtitle={`Every ${subject} placed by air yards (depth past the line of scrimmage) and field side, from behind the offense. Play-by-play only gives left / middle / right, so dots are spread within each lane.`}
+      right={<MetricPills ariaLabel="Throw map window" value={win} onChange={(v: any) => { setWin(v); setSel(null); }} options={[{ key: "season", label: "Season" }, { key: "last4", label: "Last 4 games" }]} />}>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+        <MetricPills ariaLabel="Throw result" value={res} onChange={(v: any) => { setRes(v); setSel(null); }} options={[{ key: "all", label: "All" }, { key: "C", label: "Completions" }, { key: "I", label: "Incomplete" }, { key: "big", label: "TD / INT" }]} />
+        {people.length > 1 && (
+          <select aria-label={mode === "qb" ? "Receiver" : "Passer"} value={who} onChange={e => { setWho(e.target.value); setSel(null); }}
+            style={{ border: `1px solid rgba(19,35,58,0.18)`, borderRadius: 999, padding: "5px 10px", fontSize: 12, fontWeight: 700, color: INK, background: "#fff", maxWidth: 200 }}>
+            <option value="all">{mode === "qb" ? "All receivers" : "All passers"}</option>
+            {people.slice(0, 12).map(([p, c]) => <option key={p} value={p}>{p} ({c})</option>)}
+          </select>
+        )}
+      </div>
+      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
+        <div style={{ flex: "1 1 260px", maxWidth: 360, minWidth: 0 }}>
+          <svg viewBox={`-26 0 ${W + 30} ${H}`} style={{ width: "100%", height: "auto", display: "block" }} role="img" aria-label={`${mode === "qb" ? "Throw" : "Target"} map`}>
+            <rect x={0} y={TOP} width={W} height={(MAXY - MINY) * PX} fill="rgba(21,128,61,0.08)" stroke="rgba(19,35,58,0.2)" />
+            <rect x={0} y={LOS} width={W} height={(0 - MINY) * PX} fill="rgba(19,35,58,0.05)" />
+            {[100, 200].map(x => <line key={x} x1={x} y1={TOP} x2={x} y2={TOP + (MAXY - MINY) * PX} stroke="rgba(19,35,58,0.14)" strokeDasharray="3 3" />)}
+            {[-10, 0, 10, 20, 30, 40, 50].map(y => (
+              <g key={y}>
+                <line x1={0} y1={yOf(y)} x2={W} y2={yOf(y)} stroke={y === 0 ? NAVY : "rgba(19,35,58,0.14)"} strokeWidth={y === 0 ? 1.6 : 0.8} />
+                <text x={-4} y={yOf(y) + 3} fontSize={8.5} fontWeight={700} fill={MUTED} textAnchor="end">{y === 0 ? "LOS" : y === 50 ? "50+" : y > 0 ? `+${y}` : y}</text>
+              </g>
+            ))}
+            {rows.map(({ t, i }) => {
+              const cx = xOf(t[1], i, t[0]), cy = yOf(t[0] + (((i * 0.7548777) % 1) - 0.5) * 0.9), on = sel === i;
+              if (t[2] === "INT") return <g key={i} onClick={() => setSel(on ? null : i)} style={{ cursor: "pointer" }}><path d={`M ${cx - 4} ${cy - 4} L ${cx + 4} ${cy + 4} M ${cx + 4} ${cy - 4} L ${cx - 4} ${cy + 4}`} stroke={RES_COLOR.INT} strokeWidth={on ? 3.2 : 2.2} strokeLinecap="round" /><circle cx={cx} cy={cy} r={6} fill="transparent" /></g>;
+              return <circle key={i} cx={cx} cy={cy} r={on ? 6 : t[2] === "TD" ? 4.6 : 3.6} onClick={() => setSel(on ? null : i)} style={{ cursor: "pointer" }}
+                fill={t[2] === "I" ? "#fff" : RES_COLOR[t[2]]} fillOpacity={t[2] === "C" ? 0.75 : 1} stroke={on ? GOLD : t[2] === "I" ? RES_COLOR.I : "#fff"} strokeWidth={on ? 2.4 : t[2] === "I" ? 1.3 : 0.8} />;
+            })}
+            {["Left", "Middle", "Right"].map((l, w) => <text key={l} x={w * 100 + 50} y={H - 3} fontSize={9} fontWeight={800} fill={MUTED} textAnchor="middle">{l} · {Math.round(lanes[w].share)}%</text>)}
+          </svg>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 11, color: MUTED, marginTop: 6 }}>
+            {(["C", "I", "TD", "INT"] as const).map(k => (
+              <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                {k === "INT" ? <span style={{ color: RES_COLOR.INT, fontWeight: 900 }}>×</span> : <span style={{ width: 9, height: 9, borderRadius: 999, background: k === "I" ? "#fff" : RES_COLOR[k], border: `1.5px solid ${RES_COLOR[k]}` }} />}
+                {RES_LABEL[k]}
+              </span>
+            ))}
+          </div>
+        </div>
+        <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+          {s ? (
+            <div data-testid="throw-detail" style={{ background: "rgba(212,168,67,0.1)", border: `1px solid rgba(212,168,67,0.45)`, borderRadius: 12, padding: "10px 12px", marginBottom: 10, fontSize: 12.5, color: INK }}>
+              <b>Week {s[3]} vs {s[4]}</b> · {s[0] >= 0 ? `${s[0]} air yards` : `${Math.abs(s[0])} yards behind the line`} to the {["left", "middle", "right"][s[1]]}
+              <div style={{ marginTop: 3 }}><span style={{ color: RES_COLOR[s[2]] === RES_COLOR.I ? MUTED : RES_COLOR[s[2]], fontWeight: 800 }}>{RES_LABEL[s[2]]}</span>{s[5] ? ` · ${s[5]} yards` : ""}{s[6] ? ` · ${mode === "qb" ? "to" : "from"} ${s[6]}` : ""}</div>
+              <button type="button" onClick={() => setSel(null)} style={{ marginTop: 6, border: "none", background: "none", padding: 0, color: MUTED, fontSize: 11, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}>Clear selection</button>
+            </div>
+          ) : <p style={{ margin: "0 0 10px", fontSize: 11.5, color: MUTED }}>Tap a dot for the play's week, opponent, yards and {mode === "qb" ? "receiver" : "passer"}.</p>}
+          <ChipGrid min={110}>
+            <Chip label={mode === "qb" ? "Attempts" : "Targets"} value={String(n)} sub={`${rows.length} shown`} />
+            <Chip label="Comp %" value={n ? `${((cmp / n) * 100).toFixed(1)}%` : "—"} sub={`${cmp} of ${n}`} />
+            <Chip label="aDOT" value={adot == null ? "—" : `${adot.toFixed(1)} yds`} sub="average depth of target" />
+            <Chip label="Deep 20+" value={String(deep.length)} sub={deep.length ? `${Math.round((deep.length / n) * 100)}% of ${subject}s · ${Math.round((deepC / deep.length) * 100)}% caught` : undefined} />
+            <Chip label="TD / INT" value={`${td} / ${ints}`} tone={td > ints ? "good" : ints > td ? "bad" : "neutral"} />
+          </ChipGrid>
+          <div style={{ marginTop: 10, display: "grid", gap: 6 }}>
+            {["Left", "Middle", "Right"].map((l, w) => (
+              <div key={l} style={{ display: "grid", gridTemplateColumns: "3.6rem 1fr 6.4rem", alignItems: "center", gap: 8, fontSize: 11.5 }}>
+                <span style={{ fontWeight: 800, color: INK }}>{l}</span>
+                <span style={{ height: 8, background: "rgba(19,35,58,0.08)", borderRadius: 999, overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: `${lanes[w].share}%`, background: NAVY, borderRadius: 999 }} /></span>
+                <span style={{ color: MUTED, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{lanes[w].n} · {lanes[w].cmpPct == null ? "—" : `${Math.round(lanes[w].cmpPct)}%`} comp</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
     </Section>
   );
 }
@@ -272,6 +380,7 @@ export default function NflAdvancedTab({ player }: { player: { espnId: string; n
 
       {data?.found && role === "QB" && <>
         <PassingZones data={data} mode="qb" />
+        <ThrowMap data={data} mode="qb" />
         <PressureCard data={data} />
         <QbWeekly data={data} />
         <Tendencies data={data} />
@@ -280,12 +389,14 @@ export default function NflAdvancedTab({ player }: { player: { espnId: string; n
       {data?.found && role === "RB" && <>
         <RushLanes data={data} />
         <UsageCard data={data} />
+        <ThrowMap data={data} mode="rec" />
         <Tendencies data={data} />
         <TeamWeekly data={data} />
       </>}
       {data?.found && (role === "WR" || role === "TE") && <>
         <UsageCard data={data} />
         <PassingZones data={data} mode="rec" />
+        <ThrowMap data={data} mode="rec" />
         <BallSkills data={data} />
         <Tendencies data={data} />
       </>}
