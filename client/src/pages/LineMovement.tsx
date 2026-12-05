@@ -48,6 +48,8 @@ interface MoneylineData {
 }
 
 interface GameGrading {
+  openAtsResult?: "away" | "home" | "push" | null;
+  openTotalResult?: "over" | "under" | "push" | null;
   atsResult: "away" | "home" | "push" | null;
   totalResult: "over" | "under" | "push" | null;
   mlResult: "away" | "home" | "tie";
@@ -1629,7 +1631,7 @@ function ChartDrawer({
 }
 
 // ── GameCard ───────────────────────────────────────────────────────────────────
-// ── GameGradeSummary ── Final score + how the closing line/sharp money graded out (previous-day view)
+// ── GameGradeSummary ── Final score + original/closing line hit highlights (ML, Spread, Total)
 function GameGradeSummary({ game }: { game: GameLine }) {
   const finalScore = game.finalScore;
   const grading = game.grading;
@@ -1639,6 +1641,7 @@ function GameGradeSummary({ game }: { game: GameLine }) {
   const homeShort = game.homeTeam.split(" ").pop() ?? game.homeTeam;
   const awayWon = finalScore.away > finalScore.home;
   const homeWon = finalScore.home > finalScore.away;
+  const combinedPts = finalScore.away + finalScore.home;
 
   function resultChip(label: string, won: boolean | null) {
     if (won == null) return null;
@@ -1655,14 +1658,44 @@ function GameGradeSummary({ game }: { game: GameLine }) {
     );
   }
 
-  const atsText = grading.atsResult === "push" ? "Push"
-    : grading.atsResult === "away" ? `${awayShort} covered ${fmtLine(game.spread.current)}`
-    : grading.atsResult === "home" ? `${homeShort} covered ${fmtLine(game.spread.current != null ? -game.spread.current : null)}`
-    : "—";
-  const totalText = grading.totalResult === "push" ? "Push"
-    : grading.totalResult === "over" ? `Over hit (${finalScore.away + finalScore.home} vs ${game.total.current})`
-    : grading.totalResult === "under" ? `Under hit (${finalScore.away + finalScore.home} vs ${game.total.current})`
-    : "—";
+  // Original (opening) lines vs closing lines
+  const openSpread = game.spread.open ?? game.spread.current;
+  const closeSpread = game.spread.current;
+  const openAts = grading.openAtsResult ?? grading.atsResult;
+  const closeAts = grading.atsResult;
+
+  const openTotal = game.total.open ?? game.total.current;
+  const closeTotal = game.total.current;
+  const openTotRes = grading.openTotalResult ?? grading.totalResult;
+  const closeTotRes = grading.totalResult;
+
+  const mlWinnerTeam = grading.mlResult === "away" ? awayShort : grading.mlResult === "home" ? homeShort : "Tie";
+  const mlWinnerOpenOdds = grading.mlResult === "away"
+    ? (game.moneyline.awayOpen ?? game.moneyline.awayCurrent)
+    : grading.mlResult === "home"
+      ? (game.moneyline.homeOpen ?? game.moneyline.homeCurrent)
+      : null;
+  const mlWinnerCloseOdds = grading.mlResult === "away"
+    ? game.moneyline.awayCurrent
+    : grading.mlResult === "home"
+      ? game.moneyline.homeCurrent
+      : null;
+
+  const openSpreadWinnerLabel = openAts === "push"
+    ? `PUSH (${fmtLine(openSpread)})`
+    : openAts === "away"
+      ? `${awayShort} ${fmtLine(openSpread)} WON`
+      : openAts === "home"
+        ? `${homeShort} ${fmtLine(openSpread != null ? -openSpread : null)} WON`
+        : "—";
+
+  const openTotalWinnerLabel = openTotRes === "push"
+    ? `PUSH (${openTotal})`
+    : openTotRes === "over"
+      ? `OVER ${openTotal} HIT`
+      : openTotRes === "under"
+        ? `UNDER ${openTotal} HIT`
+        : "—";
 
   const sharpRows: { label: string; side: string; divergence: number | null; won: boolean | null }[] = [];
   if (grading.spreadSharpSide) {
@@ -1691,21 +1724,132 @@ function GameGradeSummary({ game }: { game: GameLine }) {
   }
 
   return (
-    <div className="px-4 pb-3 pt-1 border-t border-border/60 bg-accent/10">
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-[10px] font-black uppercase tracking-wide text-foreground/70">Final</span>
-        <span className="text-sm font-bold text-foreground">
-          <span className={awayWon ? "text-foreground" : "text-foreground/70"}>{awayShort} {finalScore.away}</span>
-          <span className="text-foreground/70"> – </span>
-          <span className={homeWon ? "text-foreground" : "text-foreground/70"}>{finalScore.home} {homeShort}</span>
+    <div className="px-4 pb-3 pt-2.5 border-t border-border/60 bg-emerald-500/[0.04]" data-testid="game-grade-summary">
+      {/* Final Score Header */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-[10px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+            Final
+          </span>
+          <span className="text-sm font-bold text-foreground">
+            <span className={awayWon ? "text-emerald-400 font-extrabold" : "text-foreground/65"}>
+              {awayShort} {finalScore.away}
+            </span>
+            <span className="text-foreground/50"> – </span>
+            <span className={homeWon ? "text-emerald-400 font-extrabold" : "text-foreground/65"}>
+              {finalScore.home} {homeShort}
+            </span>
+          </span>
+          <span className="text-[11px] text-foreground/60 font-mono">
+            (Total: {combinedPts})
+          </span>
+        </div>
+        <span className="text-[10px] font-semibold text-foreground/60">
+          Original Open Lines Graded
         </span>
       </div>
-      <div className="flex items-center gap-3 flex-wrap mt-1.5 text-[11px] text-foreground/80">
-        {grading.atsResult != null && <span>ATS: <span className="font-semibold text-foreground">{atsText}</span></span>}
-        {grading.totalResult != null && <span>Total: <span className="font-semibold text-foreground">{totalText}</span></span>}
+
+      {/* 3-Market Original-Line Hit/Won Highlights: Moneyline, Spread, Total */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2.5">
+        {/* Moneyline */}
+        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-2">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-foreground/70">Moneyline</span>
+            <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-emerald-400">
+              <CheckCircle size={11} />
+              {grading.mlResult === "tie" ? "TIE" : `${mlWinnerTeam} WON`}
+            </span>
+          </div>
+          <div className="mt-1 text-[11px] font-mono text-foreground/85 flex items-center gap-1.5 flex-wrap">
+            <span className="text-foreground/60">Open:</span>
+            <span className="font-bold text-emerald-400">
+              {mlWinnerOpenOdds != null ? fmtOdds(mlWinnerOpenOdds) : "—"}
+            </span>
+            {mlWinnerCloseOdds != null && mlWinnerCloseOdds !== mlWinnerOpenOdds && (
+              <span className="text-foreground/60 text-[10px]">
+                → Close {fmtOdds(mlWinnerCloseOdds)}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Spread (ATS) */}
+        <div
+          className={`rounded-lg border px-2.5 py-2 ${
+            openAts === "push"
+              ? "border-amber-500/30 bg-amber-500/10"
+              : openAts != null
+                ? "border-emerald-500/30 bg-emerald-500/10"
+                : "border-border/60 bg-card/40"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-foreground/70">Spread</span>
+            {openAts != null && (
+              <span
+                className={`inline-flex items-center gap-1 text-[10px] font-extrabold ${
+                  openAts === "push" ? "text-amber-400" : "text-emerald-400"
+                }`}
+              >
+                <CheckCircle size={11} />
+                {openSpreadWinnerLabel}
+              </span>
+            )}
+          </div>
+          <div className="mt-1 text-[11px] font-mono text-foreground/85 flex items-center gap-1.5 flex-wrap">
+            <span className="text-foreground/60">Open:</span>
+            <span className="font-bold text-foreground">
+              {openSpread != null ? `${awayShort} ${fmtLine(openSpread)}` : "—"}
+            </span>
+            {closeSpread != null && closeSpread !== openSpread && (
+              <span className="text-foreground/60 text-[10px]">
+                → Close {fmtLine(closeSpread)}
+                {closeAts && closeAts !== openAts ? ` (${closeAts === "push" ? "Push" : closeAts === "away" ? `${awayShort} cov` : `${homeShort} cov`})` : ""}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Total (O/U) */}
+        <div
+          className={`rounded-lg border px-2.5 py-2 ${
+            openTotRes === "push"
+              ? "border-amber-500/30 bg-amber-500/10"
+              : openTotRes != null
+                ? "border-emerald-500/30 bg-emerald-500/10"
+                : "border-border/60 bg-card/40"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-foreground/70">Total</span>
+            {openTotRes != null && (
+              <span
+                className={`inline-flex items-center gap-1 text-[10px] font-extrabold ${
+                  openTotRes === "push" ? "text-amber-400" : "text-emerald-400"
+                }`}
+              >
+                <CheckCircle size={11} />
+                {openTotalWinnerLabel}
+              </span>
+            )}
+          </div>
+          <div className="mt-1 text-[11px] font-mono text-foreground/85 flex items-center gap-1.5 flex-wrap">
+            <span className="text-foreground/60">Open:</span>
+            <span className="font-bold text-foreground">
+              {openTotal != null ? openTotal : "—"}
+            </span>
+            {closeTotal != null && closeTotal !== openTotal && (
+              <span className="text-foreground/60 text-[10px]">
+                → Close {closeTotal}
+                {closeTotRes && closeTotRes !== openTotRes ? ` (${closeTotRes.toUpperCase()})` : ""}
+              </span>
+            )}
+          </div>
+        </div>
       </div>
+
       {sharpRows.length > 0 && (
-        <div className="flex items-center gap-2 flex-wrap mt-2">
+        <div className="flex items-center gap-2 flex-wrap mt-2.5 pt-2 border-t border-border/40">
           <DollarSign size={10} className="text-green-400" />
           <span className="text-[10px] font-bold text-foreground/70">Sharp money call:</span>
           {sharpRows.map(r => (
@@ -2178,13 +2322,34 @@ function GameCard({ game }: { game: GameLine }) {
 }
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
+function isCompletedGame(g: GameLine): boolean {
+  const s = (g.status ?? "").toLowerCase();
+  return s === "final" || s === "complete" || s === "closed" || g.finalScore != null;
+}
+
+function getPastDayOption(daysBack: number): { daysBack: number; shortLabel: string; dateLabel: string } {
+  const d = new Date(Date.now() - daysBack * 86400000);
+  const dateLabel = d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
+  const weekday = d.toLocaleDateString("en-US", { weekday: "short", timeZone: "America/New_York" });
+  const shortLabel = daysBack === 1 ? "Yesterday" : `${weekday} (${daysBack}d ago)`;
+  return { daysBack, shortLabel, dateLabel };
+}
+
 export default function LineMovement() {
   const [day, setDay] = useState<LmDay>("today");
+  const [historyDaysBack, setHistoryDaysBack] = useState<number>(1);
   const [nflWeek, setNflWeek] = useState<string>("current");
   const [sport, setSport] = useState("All");
+  const [statusFilter, setStatusFilter] = useState<"all" | "upcoming" | "completed">("all");
   const [showSteamOnly, setShowSteamOnly] = useState(false);
   const [showMovedOnly, setShowMovedOnly] = useState(false);
   const [showErrorsOnly, setShowErrorsOnly] = useState(false);
+
+  const historyDays = useMemo(
+    () => [1, 2, 3, 4, 5, 6, 7].map(getPastDayOption),
+    [],
+  );
+  const selectedHistoryDay = historyDays.find(d => d.daysBack === historyDaysBack) ?? historyDays[0];
 
   // Lifted trigger alert state — shared between header bell and TriggerList
   const [triggerAlerts, setTriggerAlerts] = useState<Set<string>>(new Set());
@@ -2205,8 +2370,20 @@ export default function LineMovement() {
   }
 
   const { data: lmData, isLoading, dataUpdatedAt, refetch, isFetching } = useQuery<any>({
-    queryKey: ["/api/line-movement", day, day === "week" ? nflWeek : ""],
-    queryFn: () => apiRequest("GET", day === "week" ? `/api/line-movement?day=week&week=${nflWeek}` : `/api/line-movement?day=${day}`).then(r => r.json()),
+    queryKey: [
+      "/api/line-movement",
+      day,
+      day === "week" ? nflWeek : day === "previous" ? String(historyDaysBack) : "",
+    ],
+    queryFn: () => {
+      const url =
+        day === "week"
+          ? `/api/line-movement?day=week&week=${nflWeek}`
+          : day === "previous"
+            ? `/api/line-movement?day=previous&daysBack=${historyDaysBack}`
+            : `/api/line-movement?day=${day}`;
+      return apiRequest("GET", url).then(r => r.json());
+    },
     // live views auto-refresh; an NFL week keeps updating until its last game ends
     refetchInterval: day === "today" || day === "week" ? 5 * 60 * 1000 : false,
     staleTime: day === "today" || day === "week" ? 4 * 60 * 1000 : 10 * 60 * 1000,
@@ -2217,7 +2394,7 @@ export default function LineMovement() {
 
   const { data: bookErrors = [] } = useBookErrors(!isLoading);
 
-  const filtered = useMemo(() => {
+  const baseFiltered = useMemo(() => {
     let result = games as GameLine[];
     if (sport !== "All") result = result.filter(g => g.sport === sport);
     if (showSteamOnly) result = result.filter(g =>
@@ -2228,6 +2405,21 @@ export default function LineMovement() {
     );
     return result;
   }, [games, sport, showSteamOnly, showMovedOnly]);
+
+  const upcomingGames = useMemo(
+    () => baseFiltered.filter(g => !isCompletedGame(g)),
+    [baseFiltered],
+  );
+  const completedGames = useMemo(
+    () => baseFiltered.filter(g => isCompletedGame(g)),
+    [baseFiltered],
+  );
+
+  const filtered = useMemo(() => {
+    if (statusFilter === "upcoming") return upcomingGames;
+    if (statusFilter === "completed") return completedGames;
+    return baseFiltered;
+  }, [baseFiltered, upcomingGames, completedGames, statusFilter]);
 
   const steamCount = (games as GameLine[]).filter(g =>
     Math.abs(g.spread.move ?? 0) >= 3 || Math.abs(g.total.move ?? 0) >= 3
@@ -2315,11 +2507,11 @@ export default function LineMovement() {
         </div>
       </div>
 
-      {/* Day switcher — Previous / Today / Next */}
+      {/* Day switcher — 7-Day History / Current Day / Next Day / NFL Week */}
       <div className="flex items-center gap-1.5 bg-card border border-border rounded-xl p-1.5" role="tablist" aria-label="Select day">
         {([
-          { key: "previous", label: "Previous Day", icon: "◀" },
-          { key: "today", label: "Today", icon: null },
+          { key: "previous", label: "7-Day History", icon: "◀" },
+          { key: "today", label: "Current Day", icon: null },
           { key: "next", label: "Next Day", icon: "▶" },
           { key: "week", label: "🏈 NFL Week", icon: null },
         ] as { key: LmDay; label: string; icon: string | null }[]).map(opt => (
@@ -2327,7 +2519,15 @@ export default function LineMovement() {
             key={opt.key}
             role="tab"
             aria-selected={day === opt.key}
-            onClick={() => { setDay(opt.key); if (opt.key === "week") setSport("NFL"); }}
+            onClick={() => {
+              setDay(opt.key);
+              if (opt.key === "week") {
+                setSport("NFL");
+              } else if (sport === "NFL") {
+                setSport("All");
+              }
+              setStatusFilter("all");
+            }}
             data-testid={`day-toggle-${opt.key}`}
             className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-sm font-bold transition-colors ${
               day === opt.key
@@ -2342,20 +2542,68 @@ export default function LineMovement() {
         ))}
       </div>
 
-      {/* NFL week chooser — every game of the week, including next week once lines post */}
+      {/* 7-Day History date strip for MLB, NHL, and NBA */}
+      {day === "previous" && (
+        <div className="flex items-center gap-1.5 flex-wrap bg-card/60 border border-border rounded-xl px-3 py-2" data-testid="history-7day-bar">
+          <span className="text-[11px] font-bold text-foreground/70 mr-1">7-Day History:</span>
+          {historyDays.map(opt => (
+            <button
+              key={opt.daysBack}
+              onClick={() => setHistoryDaysBack(opt.daysBack)}
+              data-testid={`history-day-${opt.daysBack}`}
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors border ${
+                historyDaysBack === opt.daysBack
+                  ? "bg-primary/15 text-primary border-primary/40"
+                  : "border-border text-muted-foreground hover:text-foreground hover:bg-accent"
+              }`}
+            >
+              <span>{opt.daysBack === 1 ? "Yesterday" : opt.dateLabel}</span>
+              <span className="text-[10px] opacity-70 ml-1">
+                ({opt.daysBack === 1 ? opt.dateLabel : `${opt.daysBack}d`})
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* NFL week chooser — Previous Week, Current Week, and Next Week tabs */}
       {day === "week" && (
         <div className="flex items-center gap-1.5 flex-wrap" data-testid="nfl-week-chooser">
           {weekInfo?.current != null && (
             <>
-              <button onClick={() => setNflWeek(String(Math.max(1, (weekInfo?.week ?? weekInfo.current) - 1)))}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-border text-muted-foreground hover:text-foreground hover:bg-accent"
-                data-testid="nfl-week-prev">◀ Prev</button>
-              <button onClick={() => setNflWeek("current")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${weekInfo.week === weekInfo.current ? "bg-primary/10 text-primary border-primary/30" : "border-border text-muted-foreground hover:bg-accent"}`}
-                data-testid="nfl-week-current">This Week (Wk {weekInfo.current})</button>
-              <button onClick={() => setNflWeek("next")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${weekInfo.week === weekInfo.current + 1 ? "bg-primary/10 text-primary border-primary/30" : "border-border text-muted-foreground hover:bg-accent"}`}
-                data-testid="nfl-week-next">Next Week (Wk {weekInfo.current + 1})</button>
+              <button
+                onClick={() => setNflWeek("prev")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                  weekInfo.week === Math.max(1, weekInfo.current - 1)
+                    ? "bg-primary/15 text-primary border-primary/40"
+                    : "border-border text-muted-foreground hover:text-foreground hover:bg-accent"
+                }`}
+                data-testid="nfl-week-prev"
+              >
+                ◀ Previous Week (Wk {Math.max(1, weekInfo.current - 1)})
+              </button>
+              <button
+                onClick={() => setNflWeek("current")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                  weekInfo.week === weekInfo.current
+                    ? "bg-primary/15 text-primary border-primary/40"
+                    : "border-border text-muted-foreground hover:text-foreground hover:bg-accent"
+                }`}
+                data-testid="nfl-week-current"
+              >
+                Current Week (Wk {weekInfo.current})
+              </button>
+              <button
+                onClick={() => setNflWeek("next")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
+                  weekInfo.week === weekInfo.current + 1
+                    ? "bg-primary/15 text-primary border-primary/40"
+                    : "border-border text-muted-foreground hover:text-foreground hover:bg-accent"
+                }`}
+                data-testid="nfl-week-next"
+              >
+                Next Week (Wk {weekInfo.current + 1}) ▶
+              </button>
             </>
           )}
           <select value={weekInfo?.week ?? ""} onChange={e => setNflWeek(e.target.value)}
@@ -2370,8 +2618,21 @@ export default function LineMovement() {
       {!isLoading && (games as GameLine[]).length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="bg-card border border-border rounded-xl px-4 py-3">
-            <p className="text-xs text-muted-foreground">{day === "week" ? `Games in Week ${weekInfo?.week ?? ""}` : day === "previous" ? "Games Yesterday" : day === "next" ? "Games Tomorrow" : "Games Today"}</p>
+            <p className="text-xs text-muted-foreground">
+              {day === "week"
+                ? `Games in Week ${weekInfo?.week ?? ""}`
+                : day === "previous"
+                  ? `Games · ${selectedHistoryDay.dateLabel}`
+                  : day === "next"
+                    ? "Games Tomorrow"
+                    : "Games Today"}
+            </p>
             <p className="text-2xl font-bold text-foreground mt-0.5">{(games as GameLine[]).length}</p>
+            {(upcomingGames.length > 0 || completedGames.length > 0) && (
+              <p className="text-[10px] text-muted-foreground mt-0.5">
+                {upcomingGames.length} upcoming · {completedGames.length} final
+              </p>
+            )}
           </div>
           <div className="bg-card border border-red-500/20 rounded-xl px-4 py-3">
             <p className="text-xs text-muted-foreground">Steam Moves <span className="text-[10px]">(≥3pts)</span></p>
@@ -2401,7 +2662,14 @@ export default function LineMovement() {
         {SPORTS.map(s => (
           <button
             key={s}
-            onClick={() => setSport(s)}
+            onClick={() => {
+              setSport(s);
+              if (s === "NFL") {
+                setDay("week");
+              } else if (day === "week") {
+                setDay("today");
+              }
+            }}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border ${
               sport === s
                 ? "bg-primary/10 text-primary border-primary/30"
@@ -2412,6 +2680,30 @@ export default function LineMovement() {
             {s === "All" ? "All Sports" : `${SPORT_EMOJI[s]} ${s}`}
           </button>
         ))}
+        <div className="w-px h-5 bg-border mx-1" />
+        {/* Status split filter: All / Upcoming & Live / Completed */}
+        <div className="flex items-center gap-1 bg-card border border-border rounded-lg p-0.5" data-testid="game-status-filter">
+          {([
+            { key: "all", label: `All (${baseFiltered.length})` },
+            { key: "upcoming", label: `Upcoming (${upcomingGames.length})` },
+            { key: "completed", label: `Final (${completedGames.length})` },
+          ] as const).map(opt => (
+            <button
+              key={opt.key}
+              onClick={() => setStatusFilter(opt.key)}
+              data-testid={`status-filter-${opt.key}`}
+              className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+                statusFilter === opt.key
+                  ? opt.key === "completed"
+                    ? "bg-emerald-500/15 text-emerald-400"
+                    : "bg-primary/15 text-primary"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
         <div className="w-px h-5 bg-border mx-1" />
         {/* Steam filter */}
         <button
@@ -2507,25 +2799,80 @@ export default function LineMovement() {
               : "Try a different sport or filter."}
           </p>
         </div>
-      ) : sport !== "All" ? (
-        // Single sport — flat list
-        <div className="space-y-3">
-          {filtered.map(g => <GameCard key={g.id} game={g} />)}
-        </div>
       ) : (
-        // All sports — grouped by sport
-        <div className="space-y-6">
-          {activeSports.map(s => (
-            <div key={s} className="space-y-3">
-              <div className="flex items-center gap-2">
-                <span>{SPORT_EMOJI[s]}</span>
-                <h2 className="text-sm font-bold text-foreground">{s}</h2>
-                <span className="text-xs text-foreground/70 font-mono">{bySport[s].length} game{bySport[s].length !== 1 ? "s" : ""}</span>
+        // Split cleanly into Upcoming & Live (Has Not Happened Yet) vs Completed / Final (Already Happened)
+        <div className="space-y-8">
+          {(statusFilter === "all" || statusFilter === "upcoming") && upcomingGames.length > 0 && (
+            <section className="space-y-4" data-testid="section-upcoming-games">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-primary/15 text-primary border border-primary/30">
+                  <Clock size={12} /> Upcoming &amp; Live — Not Started / In Progress
+                </span>
+                <span className="text-xs font-mono text-muted-foreground">
+                  {upcomingGames.length} game{upcomingGames.length !== 1 ? "s" : ""}
+                </span>
                 <div className="flex-1 h-px bg-border" />
               </div>
-              {bySport[s].map(g => <GameCard key={g.id} game={g} />)}
-            </div>
-          ))}
+              {sport !== "All" ? (
+                <div className="space-y-3">
+                  {upcomingGames.map(g => <GameCard key={g.id} game={g} />)}
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {sportOrder.filter(s => upcomingGames.some(g => g.sport === s)).map(s => {
+                    const list = upcomingGames.filter(g => g.sport === s);
+                    return (
+                      <div key={`up-${s}`} className="space-y-3">
+                        <div className="flex items-center gap-2">
+                          <span>{SPORT_EMOJI[s]}</span>
+                          <h3 className="text-sm font-bold text-foreground">{s}</h3>
+                          <span className="text-xs text-foreground/70 font-mono">{list.length} game{list.length !== 1 ? "s" : ""}</span>
+                          <div className="flex-1 h-px bg-border/60" />
+                        </div>
+                        {list.map(g => <GameCard key={g.id} game={g} />)}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {(statusFilter === "all" || statusFilter === "completed") && completedGames.length > 0 && (
+            <section className="space-y-4" data-testid="section-completed-games">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                  <CheckCircle size={12} /> Completed / Final — Original Lines &amp; Results
+                </span>
+                <span className="text-xs font-mono text-muted-foreground">
+                  {completedGames.length} game{completedGames.length !== 1 ? "s" : ""}
+                </span>
+                <div className="flex-1 h-px bg-border" />
+              </div>
+              {sport !== "All" ? (
+                <div className="space-y-3">
+                  {completedGames.map(g => <GameCard key={g.id} game={g} />)}
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {sportOrder.filter(s => completedGames.some(g => g.sport === s)).map(s => {
+                    const list = completedGames.filter(g => g.sport === s);
+                    return (
+                      <div key={`done-${s}`} className="space-y-3">
+                        <div className="flex items-center gap-2">
+                          <span>{SPORT_EMOJI[s]}</span>
+                          <h3 className="text-sm font-bold text-foreground">{s}</h3>
+                          <span className="text-xs text-foreground/70 font-mono">{list.length} game{list.length !== 1 ? "s" : ""}</span>
+                          <div className="flex-1 h-px bg-border/60" />
+                        </div>
+                        {list.map(g => <GameCard key={g.id} game={g} />)}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
         </div>
       )}
 
