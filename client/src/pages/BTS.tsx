@@ -13,6 +13,88 @@ import { ChevronDown, ChevronUp, Trophy, Target, TrendingUp, AlertCircle, Refres
 // shows the favorable/unfavorable simulation grade plus a one-line "why"
 // (the specific BvP stat delta that drove the grade) without requiring the
 // user to expand the card to see the full Ballpark Pal Analytics section.
+// ── BTS Inning & PA Edge Summary Strip (links to Data Breakdown tab) ─────────
+function BtsInningEdgeBanner() {
+  const [open, setOpen] = useState(true);
+  const { data } = useQuery<any>({
+    queryKey: ["/api/mlb/inning-breakdown", "bts-banner"],
+    queryFn: () => apiRequest("GET", "/api/mlb/inning-breakdown?season=2026&gameType=all&window=full").then(r => r.json()),
+    staleTime: 30 * 60 * 1000,
+  });
+
+  if (!data?.highlights) return null;
+  const topTraffic = [...(data.teams ?? [])]
+    .filter((t: any) => t.lineupTrafficTier === "High")
+    .sort((a: any, b: any) => b.lineupTrafficScore - a.lineupTrafficScore)
+    .slice(0, 6);
+
+  return (
+    <div className="rounded-xl border border-border bg-card overflow-hidden" data-testid="bts-inning-edge-banner">
+      <div className="flex items-center justify-between px-4 py-2.5">
+        <button type="button" onClick={() => setOpen(o => !o)} className="text-left flex items-center gap-2">
+          <span className="text-xs font-black text-foreground">
+            MLB Inning &amp; PA Edge ({data.meta?.season})
+          </span>
+          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+            Road 9th PA · High-Traffic Lineups
+          </span>
+        </button>
+        <a
+          href="/#/data-breakdown"
+          className="text-xs font-bold text-primary hover:underline"
+          data-testid="bts-open-data-breakdown"
+        >
+          Open Data Breakdown →
+        </a>
+      </div>
+      {open && (
+        <div className="px-4 pb-3 pt-2 border-t border-border/60 space-y-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <div className="rounded-lg bg-background/70 border border-border/60 p-2.5">
+              <div className="text-[10px] font-bold uppercase text-muted-foreground">Road 9th-Inning PA Edge</div>
+              <div className="font-mono font-bold text-foreground mt-0.5">
+                Home teams score {data.highlights.ninthInning?.homeRatioPct}% of road 9th runs
+              </div>
+              <div className="text-[10px] text-muted-foreground">Road top-of-order bats get guaranteed 9th-inning PAs</div>
+            </div>
+            <div className="rounded-lg bg-background/70 border border-border/60 p-2.5">
+              <div className="text-[10px] font-bold uppercase text-muted-foreground">1st-Inning Home Edge</div>
+              <div className="font-mono font-bold text-green-700 mt-0.5">
+                Bot 1st {data.highlights.firstInning?.botYrfiPct}% vs Top 1st {data.highlights.firstInning?.topYrfiPct}%
+              </div>
+              <div className="text-[10px] text-muted-foreground">
+                {data.highlights.firstInning?.botRuns?.toLocaleString()} home runs vs {data.highlights.firstInning?.topRuns?.toLocaleString()} road runs
+              </div>
+            </div>
+            <div className="rounded-lg bg-background/70 border border-border/60 p-2.5">
+              <div className="text-[10px] font-bold uppercase text-muted-foreground">Peak Scoring Frame</div>
+              <div className="font-mono font-bold text-foreground mt-0.5">
+                {data.highlights.topInning?.label} ({data.highlights.topInning?.runs?.toLocaleString()} R)
+              </div>
+              <div className="text-[10px] text-muted-foreground">Starter 2nd/3rd time through turns lineups over</div>
+            </div>
+          </div>
+
+          {topTraffic.length > 0 && (
+            <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+              <span className="font-bold text-muted-foreground">Highest-Traffic Lineups:</span>
+              {topTraffic.map((t: any) => (
+                <a
+                  key={t.id}
+                  href={`/#/data-breakdown?team=${t.abbr}`}
+                  className="px-2 py-0.5 rounded-md border border-border bg-background font-mono font-bold text-foreground hover:bg-accent"
+                >
+                  {t.abbr} ({t.totalHits} H)
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function bppFrontSummary(subScores: any): { label: string; icon: string; color: string; bg: string; border: string; reason: string } | null {
   const bpp = subScores?.bppComponent;
   const bd = subScores?.bppDetail;
@@ -324,6 +406,33 @@ function PickCard({ pick, rank, isOwner, onRemove, isDoubleDown = false, reason 
                     ~{pick.expectedPA} PA
                   </span>
                 )}
+                {/* 9th-Inning PA Edge & Lineup Traffic badges from MLB Inning Breakdown */}
+                {pick.inningContext && (
+                  <>
+                    <span
+                      title="Road teams always bat in the 9th; home teams skip the bottom of the 9th when ahead (~half of games)"
+                      style={{
+                        fontSize: 9, fontWeight: 700, padding: "2px 7px", borderRadius: 10,
+                        background: pick.inningContext.paEdge === "road_9th_bonus" ? "rgba(22,163,74,0.10)" : "rgba(245,158,11,0.10)",
+                        color: pick.inningContext.paEdge === "road_9th_bonus" ? "#15803d" : "#b45309",
+                        border: `1px solid ${pick.inningContext.paEdge === "road_9th_bonus" ? "rgba(22,163,74,0.25)" : "rgba(245,158,11,0.25)"}`,
+                      }}
+                    >
+                      {pick.inningContext.paEdgeLabel}
+                    </span>
+                    <span
+                      title="Lineup traffic score based on 1st & 5th inning scoring rates and baserunners"
+                      style={{
+                        fontSize: 9, fontWeight: 700, padding: "2px 7px", borderRadius: 10,
+                        background: pick.inningContext.lineupTrafficTier === "High" ? "rgba(37,99,235,0.10)" : "rgba(19,35,58,0.06)",
+                        color: pick.inningContext.lineupTrafficTier === "High" ? "#1d4ed8" : "#3D4B58",
+                        border: "1px solid rgba(19,35,58,0.14)",
+                      }}
+                    >
+                      {pick.inningContext.lineupTrafficTier} Traffic
+                    </span>
+                  </>
+                )}
                 {/* Ballpark Pal front-of-card summary — favorable/unfavorable grade + why, visible without expanding */}
                 {bpp && (
                   <span
@@ -583,6 +692,45 @@ function PickCard({ pick, rank, isOwner, onRemove, isDoubleDown = false, reason 
               <Chip label="Lineup Slot" value={`#${pick.lineupSlot}`} highlight={(pick.lineupSlot ?? 9) <= 4} />
             </div>
           </div>
+
+          {/* ── 1b. Projected At-Bat Innings & Scoring Windows ── */}
+          {pick.inningContext && (
+            <div className="rounded-xl p-3" style={{ background: "rgba(19,35,58,0.03)", border: "1px solid rgba(19,35,58,0.10)" }}>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Inning-of-At-Bat Windows · {pick.inningContext.teamAbbr} vs {pick.inningContext.oppAbbr}
+                </p>
+                <a
+                  href={`/#/data-breakdown?team=${encodeURIComponent(pick.inningContext.teamAbbr)}&view=slate`}
+                  className="text-[10px] font-bold text-primary hover:underline"
+                >
+                  View Inning Breakdown →
+                </a>
+              </div>
+              <div className="grid grid-cols-9 gap-1">
+                {pick.inningContext.innings.map((inn: any) => (
+                  <div
+                    key={inn.inning}
+                    className="rounded-md p-1 text-center"
+                    style={{
+                      background: inn.isProjectedAb ? "rgba(22,163,74,0.14)" : "rgba(19,35,58,0.04)",
+                      border: inn.isProjectedAb ? "1px solid rgba(22,163,74,0.35)" : "1px solid rgba(19,35,58,0.08)",
+                    }}
+                    title={`${inn.label}: ${pick.inningContext.teamAbbr} ${inn.teamRunRate} R/G · ${pick.inningContext.oppAbbr} allows ${inn.oppAllowedRate} R/G${inn.isProjectedAb ? " · Projected PA" : ""}`}
+                  >
+                    <div className="text-[9px] font-bold text-muted-foreground">{inn.inning}</div>
+                    <div className="text-[10px] font-mono font-bold text-foreground">{inn.teamRunRate.toFixed(2)}</div>
+                    <div className="text-[8px] font-bold" style={{ color: inn.isProjectedAb ? "#15803d" : "#64748b" }}>
+                      {inn.isProjectedAb ? "PA" : "·"}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[10px] text-muted-foreground mt-1.5">
+                Highlighted = projected plate-appearance innings · Team peak: {pick.inningContext.peakInning === 1 ? "1st" : pick.inningContext.peakInning === 2 ? "2nd" : pick.inningContext.peakInning === 3 ? "3rd" : `${pick.inningContext.peakInning}th`} · Opponent weakest: {pick.inningContext.oppWeakInning === 1 ? "1st" : pick.inningContext.oppWeakInning === 2 ? "2nd" : pick.inningContext.oppWeakInning === 3 ? "3rd" : `${pick.inningContext.oppWeakInning}th`}
+              </p>
+            </div>
+          )}
 
           {/* Model Drivers section */}
           {pick.topDrivers && pick.topDrivers.length > 0 && (
@@ -4889,6 +5037,9 @@ export default function BTS() {
           </button>
         </div>
       </div>
+
+      {/* MLB Inning & PA Edge summary linked to Data Breakdown */}
+      <BtsInningEdgeBanner />
 
       {/* Reanalyze result banner */}
       {reanalyzeMsg && (

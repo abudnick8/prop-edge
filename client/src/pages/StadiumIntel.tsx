@@ -207,6 +207,18 @@ function MlbCard({ s }: { s: MlbStadium }) {
           <div style={{ fontSize: 12, color: MUTED, lineHeight: 1.55, background: "rgba(19,35,58,0.03)", borderRadius: "0.5rem", padding: "0.6rem 0.75rem" }}>
             {s.notes}
           </div>
+
+          {/* Link to full MLB inning scoring profile in Data Breakdown */}
+          <div style={{ marginTop: "0.65rem", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11 }}>
+            <span style={{ color: MUTED, fontWeight: 600 }}>F5 vs. Bullpen &amp; 1st-Inning Scoring Profile</span>
+            <a
+              href={`/#/data-breakdown?team=${encodeURIComponent(s.abbr)}`}
+              onClick={e => e.stopPropagation()}
+              style={{ color: NAVY, fontWeight: 800, textDecoration: "underline" }}
+            >
+              Open {s.abbr} in Data Breakdown →
+            </a>
+          </div>
         </div>
       )}
     </div>
