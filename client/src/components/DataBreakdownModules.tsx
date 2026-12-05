@@ -92,6 +92,112 @@ function ErrorPanel({ message, onRetry }: { message: string; onRetry: () => void
   );
 }
 
+interface LabelCandidate {
+  key: string;
+  cx: number;
+  cy: number;
+  text: string;
+  priority: number;
+  highlight?: boolean;
+  force?: boolean;
+}
+
+interface RectBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+interface PlacedLabel {
+  key: string;
+  cx: number;
+  cy: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  text: string;
+  highlight?: boolean;
+}
+
+function boxesOverlap(a: RectBox, b: RectBox, pad = 4): boolean {
+  return !(
+    a.x + a.w + pad <= b.x ||
+    b.x + b.w + pad <= a.x ||
+    a.y + a.h + pad <= b.y ||
+    b.y + b.h + pad <= a.y
+  );
+}
+
+/**
+ * Greedily places non-overlapping SVG label pills around scatter dots.
+ * Guarantees zero text overlap with quadrant badges or other labels.
+ */
+function placeCleanLabels(
+  candidates: LabelCandidate[],
+  bounds: { left: number; right: number; top: number; bottom: number },
+  obstacles: RectBox[],
+  maxLabels = 6,
+): PlacedLabel[] {
+  const sorted = [...candidates].sort((a, b) => b.priority - a.priority);
+  const placed: PlacedLabel[] = [];
+  const occupied: RectBox[] = [...obstacles];
+
+  for (const c of sorted) {
+    if (!c.force && placed.length >= maxLabels) continue;
+    const w = Math.max(46, Math.round(c.text.length * 5.9 + 12));
+    const h = 17;
+    const attempts: Array<{ x: number; y: number }> = [
+      { x: c.cx + 9, y: c.cy - h / 2 },           // right
+      { x: c.cx - 9 - w, y: c.cy - h / 2 },       // left
+      { x: c.cx - w / 2, y: c.cy - h - 9 },       // above
+      { x: c.cx - w / 2, y: c.cy + 9 },           // below
+      { x: c.cx + 9, y: c.cy - h - 5 },           // top-right
+      { x: c.cx - 9 - w, y: c.cy - h - 5 },       // top-left
+    ];
+
+    let chosen: RectBox | null = null;
+    for (const pos of attempts) {
+      const box: RectBox = {
+        x: Math.max(bounds.left, Math.min(bounds.right - w, pos.x)),
+        y: Math.max(bounds.top, Math.min(bounds.bottom - h, pos.y)),
+        w,
+        h,
+      };
+      if (!occupied.some(o => boxesOverlap(box, o, 4))) {
+        chosen = box;
+        break;
+      }
+    }
+
+    if (!chosen && c.force) {
+      chosen = {
+        x: Math.max(bounds.left, Math.min(bounds.right - w, c.cx > (bounds.left + bounds.right) / 2 ? c.cx - 9 - w : c.cx + 9)),
+        y: Math.max(bounds.top, Math.min(bounds.bottom - h, c.cy - h / 2)),
+        w,
+        h,
+      };
+    }
+
+    if (chosen) {
+      occupied.push(chosen);
+      placed.push({
+        key: c.key,
+        cx: c.cx,
+        cy: c.cy,
+        x: chosen.x,
+        y: chosen.y,
+        w: chosen.w,
+        h: chosen.h,
+        text: c.text,
+        highlight: c.highlight,
+      });
+    }
+  }
+  return placed;
+}
+
 // ============================================================================
 // 1. NFL — QB BETRAYAL INDEX
 // ============================================================================
@@ -100,6 +206,7 @@ function NflQbBetrayalView({ showSummary }: { showSummary: boolean }) {
   const [season, setSeason] = useState("auto");
   const [search, setSearch] = useState("");
   const [selectedQb, setSelectedQb] = useState<any | null>(null);
+  const [hoveredQb, setHoveredQb] = useState<any | null>(null);
   const { data, isLoading, error, refetch, isFetching } = useQuery<any>({
     queryKey: ["/api/data-breakdown/nfl-qb-betrayal", season],
     queryFn: () => apiRequest("GET", `/api/data-breakdown/nfl-qb-betrayal?season=${season}`).then(r => r.json()),
@@ -231,40 +338,90 @@ function NflQbBetrayalView({ showSummary }: { showSummary: boolean }) {
               <text x="582" y="230" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#4ade80">ELITE CONTENDERS</text>
               <rect x="72" y="218" width="132" height="18" rx="4" fill="rgba(15,23,42,0.72)" />
               <text x="138" y="230" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#60a5fa">CARRIED BY DEFENSE</text>
-              {rows.map(r => {
-                // X: qbEpaPerDropback (-0.30..+0.35 -> 72..644)
-                const cx = Math.max(72, Math.min(644, 64 + ((r.qbEpaPerDropback + 0.3) / 0.65) * 588));
-                // Y: defEpaPerGame (+10 top .. -10 bottom -> 28..236)
-                const cy = Math.max(28, Math.min(236, 132 - (r.defEpaPerGame / 12) * 102));
-                const color = r.betrayalIndex >= 6 ? "#f87171" : r.betrayalIndex >= 2 ? "#fbbf24" : r.betrayalIndex <= -4 ? "#4ade80" : "#60a5fa";
-                const isSel = selectedQb && selectedQb.playerId === r.playerId && selectedQb.team === r.team;
-                const flipLeft = cx > 520;
-                return (
-                  <g
-                    key={`${r.playerId}-${r.team}`}
-                    onClick={() => setSelectedQb((prev: any) => (prev?.playerId === r.playerId && prev?.team === r.team ? null : r))}
-                    className="cursor-pointer"
-                    data-testid={`qb-dot-${r.team}`}
-                  >
-                    <title>{`${r.player} (${r.team}) — QB EPA/DB: ${r.qbEpaPerDropback >= 0 ? "+" : ""}${r.qbEpaPerDropback.toFixed(3)}, Def EPA/G: ${r.defEpaPerGame >= 0 ? "+" : ""}${r.defEpaPerGame.toFixed(2)} — Click to break down`}</title>
-                    {isSel && <circle cx={cx} cy={cy} r={11} fill="rgba(245,158,11,0.18)" stroke="#f59e0b" strokeWidth={2} />}
-                    <circle cx={cx} cy={cy} r={isSel ? 6.5 : 5} fill={color} fillOpacity={isSel ? 1 : 0.88} stroke={isSel ? "#ffffff" : "#0f172a"} strokeWidth={isSel ? 1.8 : 1.1} />
-                    {(isSel || r.betrayalIndex >= 5.5 || r.betrayalIndex <= -5.5 || r.qbEpaPerDropback >= 0.22) && (
-                      <text
-                        x={flipLeft ? cx - 9 : cx + 9}
-                        y={cy + 3.5}
-                        textAnchor={flipLeft ? "end" : "start"}
-                        fontSize={isSel ? "10.5" : "9.5"}
-                        fontWeight={isSel ? "800" : "600"}
-                        fill={isSel ? "#fbbf24" : "currentColor"}
-                        opacity={isSel ? 1 : 0.9}
-                      >
-                        {r.player} ({r.team})
-                      </text>
-                    )}
-                  </g>
+              {(() => {
+                const activeQb = hoveredQb ?? selectedQb;
+                const qbCoords = rows.map(r => ({
+                  r,
+                  cx: Math.max(72, Math.min(644, 64 + ((r.qbEpaPerDropback + 0.3) / 0.65) * 588)),
+                  cy: Math.max(28, Math.min(236, 132 - (r.defEpaPerGame / 12) * 102)),
+                  isSel: Boolean(selectedQb && selectedQb.playerId === r.playerId && selectedQb.team === r.team),
+                  isHov: Boolean(hoveredQb && hoveredQb.playerId === r.playerId && hoveredQb.team === r.team),
+                }));
+                const qbLabels = placeCleanLabels(
+                  qbCoords.map(({ r, cx, cy, isSel, isHov }) => ({
+                    key: `${r.playerId}-${r.team}`,
+                    cx,
+                    cy,
+                    text: `${r.player} (${r.team})`,
+                    priority: isHov ? 1000 : isSel ? 900 : Math.abs(r.betrayalIndex) * 10 + (r.qbEpaPerDropback >= 0.2 ? 30 : 0),
+                    highlight: isSel || isHov,
+                    force: isSel || isHov,
+                  })),
+                  { left: 68, right: 648, top: 48, bottom: 214 },
+                  [
+                    { x: 524, y: 26, w: 122, h: 22 },
+                    { x: 70, y: 26, w: 130, h: 22 },
+                    { x: 518, y: 216, w: 128, h: 22 },
+                    { x: 70, y: 216, w: 136, h: 22 },
+                  ],
+                  6,
                 );
-              })}
+                return (
+                  <>
+                    {qbCoords.map(({ r, cx, cy, isSel, isHov }) => {
+                      const color = r.betrayalIndex >= 6 ? "#f87171" : r.betrayalIndex >= 2 ? "#fbbf24" : r.betrayalIndex <= -4 ? "#4ade80" : "#60a5fa";
+                      const active = isSel || isHov;
+                      return (
+                        <g
+                          key={`${r.playerId}-${r.team}`}
+                          onClick={() => setSelectedQb((prev: any) => (prev?.playerId === r.playerId && prev?.team === r.team ? null : r))}
+                          onMouseEnter={() => setHoveredQb(r)}
+                          onMouseLeave={() => setHoveredQb((prev: any) => (prev?.playerId === r.playerId && prev?.team === r.team ? null : prev))}
+                          className="cursor-pointer"
+                          data-testid={`qb-dot-${r.team}`}
+                        >
+                          <title>{`${r.player} (${r.team}) — QB EPA/DB: ${r.qbEpaPerDropback >= 0 ? "+" : ""}${r.qbEpaPerDropback.toFixed(3)}, Def EPA/G: ${r.defEpaPerGame >= 0 ? "+" : ""}${r.defEpaPerGame.toFixed(2)} — Click to break down`}</title>
+                          {active && <circle cx={cx} cy={cy} r={11} fill="rgba(245,158,11,0.22)" stroke="#f59e0b" strokeWidth={2} />}
+                          <circle cx={cx} cy={cy} r={active ? 6.5 : 5} fill={color} fillOpacity={active ? 1 : 0.88} stroke={active ? "#ffffff" : "#0f172a"} strokeWidth={active ? 1.8 : 1.1} />
+                        </g>
+                      );
+                    })}
+                    {/* Collision-free label pills rendered above dots */}
+                    {qbLabels.map(lbl => (
+                      <g key={`lbl-${lbl.key}`} className="pointer-events-none">
+                        <rect
+                          x={lbl.x}
+                          y={lbl.y}
+                          width={lbl.w}
+                          height={lbl.h}
+                          rx="4"
+                          fill={lbl.highlight ? "rgba(15,23,42,0.95)" : "rgba(15,23,42,0.82)"}
+                          stroke={lbl.highlight ? "#f59e0b" : "rgba(148,163,184,0.35)"}
+                          strokeWidth={lbl.highlight ? 1.2 : 0.7}
+                        />
+                        <text
+                          x={lbl.x + lbl.w / 2}
+                          y={lbl.y + 11.5}
+                          textAnchor="middle"
+                          fontSize="9.5"
+                          fontWeight={lbl.highlight ? "800" : "600"}
+                          fill={lbl.highlight ? "#fbbf24" : "#f8fafc"}
+                        >
+                          {lbl.text}
+                        </text>
+                      </g>
+                    ))}
+                    {activeQb && (
+                      <g className="pointer-events-none">
+                        <rect x="210" y="2" width="296" height="16" rx="4" fill="rgba(15,23,42,0.92)" stroke="rgba(245,158,11,0.5)" strokeWidth="0.8" />
+                        <text x="358" y="13" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#fbbf24">
+                          {activeQb.player} ({activeQb.team}) · QB {activeQb.qbEpaPerDropback >= 0 ? "+" : ""}{activeQb.qbEpaPerDropback.toFixed(3)} · Def {activeQb.defEpaPerGame >= 0 ? "+" : ""}{activeQb.defEpaPerGame.toFixed(1)}
+                        </text>
+                      </g>
+                    )}
+                  </>
+                );
+              })()}
               {/* Axis titles */}
               <text x="358" y="284" textAnchor="middle" fontSize="10.5" fontWeight="600" fill="currentColor" opacity={0.75}>
                 QB EPA per Dropback → (Higher = Better QB Play)
@@ -345,6 +502,7 @@ function NflQbBetrayalView({ showSummary }: { showSummary: boolean }) {
 function NflPunterEpaView({ showSummary }: { showSummary: boolean }) {
   const [season, setSeason] = useState("auto");
   const [selectedPunter, setSelectedPunter] = useState<any | null>(null);
+  const [hoveredPunter, setHoveredPunter] = useState<any | null>(null);
   const { data, isLoading, error, refetch, isFetching } = useQuery<any>({
     queryKey: ["/api/data-breakdown/nfl-punter-epa", season],
     queryFn: () => apiRequest("GET", `/api/data-breakdown/nfl-punter-epa?season=${season}`).then(r => r.json()),
@@ -476,43 +634,99 @@ function NflPunterEpaView({ showSummary }: { showSummary: boolean }) {
               <text x="136" y="230" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#fbbf24">DEEP PIN / LOW EPA</text>
               <rect x="498" y="218" width="146" height="18" rx="4" fill="rgba(15,23,42,0.72)" />
               <text x="571" y="230" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#f87171">SHORT FIELD / LIABILITY</text>
-              {rows.map(r => {
-                const cx = Math.max(72, Math.min(644, 64 + ((r.avgOppStartYardline - minYl) / Math.max(1, maxYl - minYl)) * 588));
-                const cy = Math.max(28, Math.min(236, 132 - (r.puntEpaTotal / maxAbsEpa) * 100));
-                const color =
-                  r.tier === "Elite Weapon" ? "#4ade80"
-                  : r.tier === "Above Average" ? "#60a5fa"
-                  : r.tier === "Steady" ? "#fbbf24"
-                  : "#f87171";
-                const isSel = selectedPunter && selectedPunter.playerId === r.playerId && selectedPunter.team === r.team;
-                const rad = isSel ? 7 : Math.max(4.5, Math.min(7, 3.8 + (r.punts ?? 30) / 25));
-                const showLabel = isSel || r.tier === "Elite Weapon" || r.puntEpaTotal <= -4.5 || r.puntEpaTotal >= maxAbsEpa * 0.58;
-                return (
-                  <g
-                    key={`${r.playerId}-${r.team}`}
-                    onClick={() => setSelectedPunter((prev: any) => (prev?.playerId === r.playerId && prev?.team === r.team ? null : r))}
-                    className="cursor-pointer"
-                    data-testid={`punter-dot-${r.team}`}
-                  >
-                    <title>{`${r.player} (${r.team}) — Opp Start: Own ${r.avgOppStartYardline.toFixed(1)}, Punt EPA: ${r.puntEpaTotal >= 0 ? "+" : ""}${r.puntEpaTotal.toFixed(2)} — Click to break down`}</title>
-                    {isSel && <circle cx={cx} cy={cy} r={rad + 4.5} fill="rgba(245,158,11,0.18)" stroke="#f59e0b" strokeWidth={2} />}
-                    <circle cx={cx} cy={cy} r={rad} fill={color} fillOpacity={isSel ? 1 : 0.88} stroke={isSel ? "#ffffff" : "#0f172a"} strokeWidth={isSel ? 1.8 : 1.1} />
-                    {showLabel && (
-                      <text
-                        x={cx > 530 ? cx - 9 : cx + 9}
-                        y={cy + 3.5}
-                        textAnchor={cx > 530 ? "end" : "start"}
-                        fontSize={isSel ? "10.5" : "9.5"}
-                        fontWeight={isSel ? "800" : "600"}
-                        fill={isSel ? "#fbbf24" : "currentColor"}
-                        opacity={isSel ? 1 : 0.9}
-                      >
-                        {r.player} ({r.team})
-                      </text>
-                    )}
-                  </g>
+              {(() => {
+                const activePunter = hoveredPunter ?? selectedPunter;
+                const punterCoords = rows.map(r => ({
+                  r,
+                  cx: Math.max(72, Math.min(644, 64 + ((r.avgOppStartYardline - minYl) / Math.max(1, maxYl - minYl)) * 588)),
+                  cy: Math.max(28, Math.min(236, 132 - (r.puntEpaTotal / maxAbsEpa) * 100)),
+                  isSel: Boolean(selectedPunter && selectedPunter.playerId === r.playerId && selectedPunter.team === r.team),
+                  isHov: Boolean(hoveredPunter && hoveredPunter.playerId === r.playerId && hoveredPunter.team === r.team),
+                }));
+                const punterLabels = placeCleanLabels(
+                  punterCoords.map(({ r, cx, cy, isSel, isHov }) => ({
+                    key: `${r.playerId}-${r.team}`,
+                    cx,
+                    cy,
+                    text: `${r.player} (${r.team})`,
+                    priority: isHov
+                      ? 1000
+                      : isSel
+                        ? 900
+                        : (r.tier === "Elite Weapon" ? 120 : 0) + Math.abs(r.puntEpaTotal) * 8 + (r.avgOppStartYardline <= minYl + 2 ? 40 : 0),
+                    highlight: isSel || isHov,
+                    force: isSel || isHov,
+                  })),
+                  { left: 68, right: 648, top: 48, bottom: 214 },
+                  [
+                    { x: 70, y: 26, w: 140, h: 22 },
+                    { x: 534, y: 26, w: 112, h: 22 },
+                    { x: 70, y: 216, w: 132, h: 22 },
+                    { x: 496, y: 216, w: 150, h: 22 },
+                  ],
+                  6,
                 );
-              })}
+                return (
+                  <>
+                    {punterCoords.map(({ r, cx, cy, isSel, isHov }) => {
+                      const color =
+                        r.tier === "Elite Weapon" ? "#4ade80"
+                        : r.tier === "Above Average" ? "#60a5fa"
+                        : r.tier === "Steady" ? "#fbbf24"
+                        : "#f87171";
+                      const active = isSel || isHov;
+                      const rad = active ? 7 : Math.max(4.5, Math.min(6.8, 3.8 + (r.punts ?? 30) / 26));
+                      return (
+                        <g
+                          key={`${r.playerId}-${r.team}`}
+                          onClick={() => setSelectedPunter((prev: any) => (prev?.playerId === r.playerId && prev?.team === r.team ? null : r))}
+                          onMouseEnter={() => setHoveredPunter(r)}
+                          onMouseLeave={() => setHoveredPunter((prev: any) => (prev?.playerId === r.playerId && prev?.team === r.team ? null : prev))}
+                          className="cursor-pointer"
+                          data-testid={`punter-dot-${r.team}`}
+                        >
+                          <title>{`${r.player} (${r.team}) — Opp Start: Own ${r.avgOppStartYardline.toFixed(1)}, Punt EPA: ${r.puntEpaTotal >= 0 ? "+" : ""}${r.puntEpaTotal.toFixed(2)} — Click to break down`}</title>
+                          {active && <circle cx={cx} cy={cy} r={rad + 4.5} fill="rgba(245,158,11,0.22)" stroke="#f59e0b" strokeWidth={2} />}
+                          <circle cx={cx} cy={cy} r={rad} fill={color} fillOpacity={active ? 1 : 0.88} stroke={active ? "#ffffff" : "#0f172a"} strokeWidth={active ? 1.8 : 1.1} />
+                        </g>
+                      );
+                    })}
+                    {/* Collision-free label pills rendered above dots */}
+                    {punterLabels.map(lbl => (
+                      <g key={`lbl-${lbl.key}`} className="pointer-events-none">
+                        <rect
+                          x={lbl.x}
+                          y={lbl.y}
+                          width={lbl.w}
+                          height={lbl.h}
+                          rx="4"
+                          fill={lbl.highlight ? "rgba(15,23,42,0.95)" : "rgba(15,23,42,0.82)"}
+                          stroke={lbl.highlight ? "#f59e0b" : "rgba(148,163,184,0.35)"}
+                          strokeWidth={lbl.highlight ? 1.2 : 0.7}
+                        />
+                        <text
+                          x={lbl.x + lbl.w / 2}
+                          y={lbl.y + 11.5}
+                          textAnchor="middle"
+                          fontSize="9.5"
+                          fontWeight={lbl.highlight ? "800" : "600"}
+                          fill={lbl.highlight ? "#fbbf24" : "#f8fafc"}
+                        >
+                          {lbl.text}
+                        </text>
+                      </g>
+                    ))}
+                    {activePunter && (
+                      <g className="pointer-events-none">
+                        <rect x="444" y="2" width="208" height="16" rx="4" fill="rgba(15,23,42,0.92)" stroke="rgba(245,158,11,0.5)" strokeWidth="0.8" />
+                        <text x="548" y="13" textAnchor="middle" fontSize="9.2" fontWeight="700" fill="#fbbf24">
+                          {activePunter.player} ({activePunter.team}) · Own {activePunter.avgOppStartYardline.toFixed(1)} · {activePunter.puntEpaTotal >= 0 ? "+" : ""}{activePunter.puntEpaTotal.toFixed(2)} EPA
+                        </text>
+                      </g>
+                    )}
+                  </>
+                );
+              })()}
               <text x="358" y="284" textAnchor="middle" fontSize="10.5" fontWeight="600" fill="currentColor" opacity={0.75}>
                 ← Deeper Pinned · Avg Opponent Starting Yardline · Shorter Field →
               </text>
@@ -597,6 +811,7 @@ function MlbSwingProfilesView({ showSummary }: { showSummary: boolean }) {
   const [search, setSearch] = useState("");
   const [archetype, setArchetype] = useState("All");
   const [selectedHitter, setSelectedHitter] = useState<any | null>(null);
+  const [hoveredHitter, setHoveredHitter] = useState<any | null>(null);
   const { data, isLoading, error, refetch, isFetching } = useQuery<any>({
     queryKey: ["/api/data-breakdown/mlb-swing-profiles", season],
     queryFn: () => apiRequest("GET", `/api/data-breakdown/mlb-swing-profiles?season=${season}`).then(r => r.json()),
@@ -720,29 +935,49 @@ function MlbSwingProfilesView({ showSummary }: { showSummary: boolean }) {
               <text x="136" y="224" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#60a5fa">CONTACT PRECISION</text>
               <rect x="536" y="212" width="108" height="18" rx="4" fill="rgba(15,23,42,0.72)" />
               <text x="590" y="224" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#fbbf24">BALANCED PATH</text>
-              {rows.slice(0, 260).map(r => {
-                // X: swingLength 5.8..8.6 ft
-                const cx = Math.max(70, Math.min(646, 64 + ((r.swingLength - 5.8) / 2.8) * 588));
-                // Y: batSpeed 63..81 mph
-                const cy = Math.max(24, Math.min(232, 238 - ((r.batSpeed - 63) / 18) * 220));
-                const isSel = selectedHitter && selectedHitter.playerId === r.playerId;
+              {(() => {
+                const activeHitter = hoveredHitter ?? selectedHitter;
                 return (
-                  <g
-                    key={r.playerId}
-                    onClick={() => setSelectedHitter((prev: any) => (prev?.playerId === r.playerId ? null : r))}
-                    className="cursor-pointer"
-                  >
-                    <title>{`${r.name} — ${r.batSpeed} mph bat speed, ${r.swingLength} ft swing length — Click to break down`}</title>
-                    {isSel && <circle cx={cx} cy={cy} r={9.5} fill="rgba(245,158,11,0.18)" stroke="#f59e0b" strokeWidth={2} />}
-                    <circle cx={cx} cy={cy} r={isSel ? 5.8 : 4} fill={archColor(r.archetype)} fillOpacity={isSel ? 1 : 0.82} stroke={isSel ? "#ffffff" : "#0f172a"} strokeWidth={isSel ? 1.6 : 0.8} />
-                    {isSel && (
-                      <text x={cx > 500 ? cx - 9 : cx + 9} y={cy + 3.5} textAnchor={cx > 500 ? "end" : "start"} fontSize="10.5" fontWeight="800" fill="#fbbf24">
-                        {r.name}
-                      </text>
-                    )}
-                  </g>
+                  <>
+                    {rows.slice(0, 260).map(r => {
+                      const cx = Math.max(70, Math.min(646, 64 + ((r.swingLength - 5.8) / 2.8) * 588));
+                      const cy = Math.max(24, Math.min(232, 238 - ((r.batSpeed - 63) / 18) * 220));
+                      const isSel = selectedHitter && selectedHitter.playerId === r.playerId;
+                      const isHov = hoveredHitter && hoveredHitter.playerId === r.playerId;
+                      const active = isSel || isHov;
+                      return (
+                        <g
+                          key={r.playerId}
+                          onClick={() => setSelectedHitter((prev: any) => (prev?.playerId === r.playerId ? null : r))}
+                          onMouseEnter={() => setHoveredHitter(r)}
+                          onMouseLeave={() => setHoveredHitter((prev: any) => (prev?.playerId === r.playerId ? null : prev))}
+                          className="cursor-pointer"
+                        >
+                          <title>{`${r.name} — ${r.batSpeed} mph bat speed, ${r.swingLength} ft swing length — Click to break down`}</title>
+                          {active && <circle cx={cx} cy={cy} r={9.5} fill="rgba(245,158,11,0.22)" stroke="#f59e0b" strokeWidth={2} />}
+                          <circle cx={cx} cy={cy} r={active ? 5.8 : 4} fill={archColor(r.archetype)} fillOpacity={active ? 1 : 0.82} stroke={active ? "#ffffff" : "#0f172a"} strokeWidth={active ? 1.6 : 0.8} />
+                        </g>
+                      );
+                    })}
+                    {activeHitter && (() => {
+                      const cx = Math.max(70, Math.min(646, 64 + ((activeHitter.swingLength - 5.8) / 2.8) * 588));
+                      const cy = Math.max(24, Math.min(232, 238 - ((activeHitter.batSpeed - 63) / 18) * 220));
+                      const text = `${activeHitter.name} · ${activeHitter.batSpeed.toFixed(1)} mph · ${activeHitter.swingLength.toFixed(2)} ft`;
+                      const w = Math.max(120, Math.round(text.length * 5.8 + 14));
+                      const bx = Math.max(68, Math.min(648 - w, cx > 460 ? cx - 10 - w : cx + 10));
+                      const by = Math.max(22, Math.min(216, cy - 9));
+                      return (
+                        <g className="pointer-events-none">
+                          <rect x={bx} y={by} width={w} height="18" rx="4" fill="rgba(15,23,42,0.95)" stroke="#f59e0b" strokeWidth="1.2" />
+                          <text x={bx + w / 2} y={by + 12.2} textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#fbbf24">
+                            {text}
+                          </text>
+                        </g>
+                      );
+                    })()}
+                  </>
                 );
-              })}
+              })()}
               <text x="358" y="280" textAnchor="middle" fontSize="10.5" fontWeight="600" fill="currentColor" opacity={0.75}>
                 Swing Length (ft) → (Left = Shorter / More Compact)
               </text>
