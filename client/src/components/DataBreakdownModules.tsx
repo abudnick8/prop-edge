@@ -1,7 +1,8 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { RefreshCw, Search, TrendingUp, TrendingDown, Shield, Target, DollarSign, Flame, Activity } from "lucide-react";
+import { RefreshCw, Search, TrendingUp, TrendingDown, Shield, Target, DollarSign, Flame, Activity, Layers, BookOpen } from "lucide-react";
+import { BreakdownSummaryGuide } from "@/components/BreakdownSummaryGuide";
 
 export type NewBreakdownModuleId =
   | "nfl-qb-betrayal"
@@ -1101,18 +1102,57 @@ function MlbPostseasonPoolView() {
 // ============================================================================
 
 export function DataBreakdownModuleRenderer({ moduleId }: { moduleId: NewBreakdownModuleId }) {
-  switch (moduleId) {
-    case "nfl-qb-betrayal":
-      return <NflQbBetrayalView />;
-    case "nfl-punter-epa":
-      return <NflPunterEpaView />;
-    case "mlb-swing-profiles":
-      return <MlbSwingProfilesView />;
-    case "mlb-pitch-movement":
-      return <MlbPitchMovementView />;
-    case "mlb-october-shifts":
-      return <MlbOctoberShiftsView />;
-    case "mlb-postseason-pool":
-      return <MlbPostseasonPoolView />;
-  }
+  const [subTab, setSubTab] = useState<"data" | "summary">("data");
+
+  useEffect(() => {
+    setSubTab("data");
+  }, [moduleId]);
+
+  const renderDataView = () => {
+    switch (moduleId) {
+      case "nfl-qb-betrayal":
+        return <NflQbBetrayalView />;
+      case "nfl-punter-epa":
+        return <NflPunterEpaView />;
+      case "mlb-swing-profiles":
+        return <MlbSwingProfilesView />;
+      case "mlb-pitch-movement":
+        return <MlbPitchMovementView />;
+      case "mlb-october-shifts":
+        return <MlbOctoberShiftsView />;
+      case "mlb-postseason-pool":
+        return <MlbPostseasonPoolView />;
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <div className="inline-flex rounded-lg border border-border bg-card p-0.5">
+          <button
+            type="button"
+            onClick={() => setSubTab("data")}
+            className={`px-3 py-1.5 rounded-md text-xs font-bold flex items-center gap-1.5 ${
+              subTab === "data" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+            }`}
+            data-testid="module-tab-data"
+          >
+            <Layers size={13} /> Data Explorer
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab("summary")}
+            className={`px-3 py-1.5 rounded-md text-xs font-bold flex items-center gap-1.5 ${
+              subTab === "summary" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+            }`}
+            data-testid="module-tab-summary"
+          >
+            <BookOpen size={13} /> Summary &amp; Guide
+          </button>
+        </div>
+      </div>
+
+      {subTab === "summary" ? <BreakdownSummaryGuide moduleId={moduleId} /> : renderDataView()}
+    </div>
+  );
 }
