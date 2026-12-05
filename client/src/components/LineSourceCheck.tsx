@@ -212,21 +212,74 @@ export function LineHistoryChart({ gameId, awayTeam, homeTeam }: { gameId: strin
       ) : isError || !series.length ? (
         <p className="text-[11px] text-muted-foreground py-6 text-center">No line history available for this game yet.</p>
       ) : (
-        <div className="h-48">
+        <div className="h-56">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart margin={{ top: 6, right: 8, bottom: 0, left: -18 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(100,116,139,0.18)" />
-              <XAxis dataKey="ts" type="number" domain={[minTs, now]} scale="time" tickFormatter={fmtTick} tick={{ fontSize: 10 }} />
-              <YAxis dataKey="v" type="number" domain={["auto", "auto"]} tick={{ fontSize: 10 }} tickFormatter={(v: number) => (market === "total" ? `${v}` : fmtSpread(v))} allowDecimals />
+            <LineChart margin={{ top: 12, right: 14, bottom: 4, left: -8 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148,163,184,0.16)" />
+              <XAxis
+                dataKey="ts"
+                type="number"
+                domain={[minTs, now]}
+                scale="time"
+                tickFormatter={fmtTick}
+                tick={{ fontSize: 11, fill: "#94a3b8" }}
+                tickLine={false}
+                axisLine={{ stroke: "rgba(148,163,184,0.2)" }}
+                minTickGap={28}
+              />
+              <YAxis
+                dataKey="v"
+                type="number"
+                domain={["auto", "auto"]}
+                tick={{ fontSize: 11, fill: "#94a3b8" }}
+                tickLine={false}
+                axisLine={false}
+                tickFormatter={(v: number) => (market === "total" ? `${v}` : fmtSpread(v))}
+                allowDecimals
+                width={44}
+              />
               <Tooltip
                 labelFormatter={(ts: number) => new Date(ts).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
                 formatter={(v: number, name: string) => [market === "total" ? v : market === "mlAway" ? fmtOdds(v) : fmtSpread(v), name]}
-                contentStyle={{ fontSize: 11 }} />
-              <Legend wrapperStyle={{ fontSize: 10 }} />
-              {openVal != null && <ReferenceLine y={openVal} stroke="#94a3b8" strokeDasharray="4 4" label={{ value: `Open ${market === "total" ? openVal : fmtSpread(openVal)}`, fontSize: 9, position: "insideTopLeft", fill: "#64748b" }} />}
+                contentStyle={{
+                  backgroundColor: "#0f172a",
+                  border: "1px solid rgba(148,163,184,0.28)",
+                  borderRadius: 10,
+                  fontSize: 12,
+                  color: "#f8fafc",
+                  boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
+                }}
+                labelStyle={{ color: "#94a3b8", fontWeight: 600, marginBottom: 4 }}
+              />
+              <Legend wrapperStyle={{ fontSize: 11, paddingTop: 6 }} iconType="circle" iconSize={8} />
+              {openVal != null && (
+                <ReferenceLine
+                  y={openVal}
+                  stroke="#94a3b8"
+                  strokeDasharray="5 4"
+                  strokeWidth={1.3}
+                  label={{
+                    value: `Open ${market === "total" ? openVal : fmtSpread(openVal)}`,
+                    fontSize: 10,
+                    fontWeight: 700,
+                    position: "insideTopLeft",
+                    fill: "#94a3b8",
+                  }}
+                />
+              )}
               {series.map(s => (
-                <Line key={s.book} data={s.pts} dataKey="v" name={s.book} type="stepAfter" dot={false} strokeWidth={s.book === "Consensus" ? 2.2 : 1.5}
-                  stroke={BOOK_COLORS[s.book] ?? "#a855f7"} isAnimationActive={false} />
+                <Line
+                  key={s.book}
+                  data={s.pts}
+                  dataKey="v"
+                  name={s.book}
+                  type="stepAfter"
+                  dot={false}
+                  activeDot={{ r: 4.5, strokeWidth: 2, stroke: "#0f172a" }}
+                  strokeWidth={s.book === "Consensus" ? 2.6 : 1.8}
+                  stroke={BOOK_COLORS[s.book] ?? "#a855f7"}
+                  isAnimationActive={false}
+                />
               ))}
             </LineChart>
           </ResponsiveContainer>

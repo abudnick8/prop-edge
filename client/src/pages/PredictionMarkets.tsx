@@ -627,32 +627,40 @@ function HistoryDrawer({ m, onClose }: { m: PredMkt; onClose: () => void }) {
               <p className="text-[10px] mt-1">Current price: {fmtCents(m.yesPrice)}</p>
             </div>
           ) : (
-            <ResponsiveContainer width="100%" height={160}>
-              <AreaChart data={history} margin={{ top: 4, right: 4, bottom: 0, left: -20 }}>
+            <ResponsiveContainer width="100%" height={195}>
+              <AreaChart data={history} margin={{ top: 10, right: 12, bottom: 2, left: -12 }}>
                 <defs>
                   <linearGradient id={`grad-${m.id}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%"  stopColor={chartColor} stopOpacity={0.3} />
+                    <stop offset="5%"  stopColor={chartColor} stopOpacity={0.32} />
                     <stop offset="95%" stopColor={chartColor} stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(19,35,58,0.07)" />
-                <XAxis dataKey="label" tick={{ fill: "#64748b", fontSize: 9 }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
-                <YAxis tick={{ fill: "#64748b", fontSize: 9 }} tickLine={false} axisLine={false} domain={[0, 100]} tickFormatter={v => `${v}¢`} />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148,163,184,0.16)" />
+                <XAxis dataKey="label" tick={{ fill: "#94a3b8", fontSize: 11 }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={24} />
+                <YAxis tick={{ fill: "#94a3b8", fontSize: 11 }} tickLine={false} axisLine={false} domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tickFormatter={v => `${v}¢`} width={40} />
                 <Tooltip
-                  contentStyle={{ background: "#1e293b", border: "1px solid rgba(19,35,58,0.14)", borderRadius: 8, fontSize: 11 }}
-                  formatter={(v: number) => [`${v}¢`, "Price"]}
-                  labelStyle={{ color: "#94a3b8" }}
+                  contentStyle={{
+                    backgroundColor: "#0f172a",
+                    border: "1px solid rgba(148,163,184,0.28)",
+                    borderRadius: 10,
+                    fontSize: 12,
+                    color: "#f8fafc",
+                    boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
+                  }}
+                  formatter={(v: number) => [`${v}¢ (${v}%)`, "YES Price"]}
+                  labelStyle={{ color: "#94a3b8", fontWeight: 600, marginBottom: 4 }}
                 />
-                <ReferenceLine y={fairCents}   stroke="#22d3ee" strokeDasharray="4 4" strokeWidth={1.5} label={{ value: "Fair", fill: "#22d3ee", fontSize: 9, position: "insideTopRight" }} />
-                <ReferenceLine y={currentCents} stroke={chartColor} strokeDasharray="2 2" strokeWidth={1} />
-                <Area type="monotone" dataKey="price" stroke={chartColor} strokeWidth={2} fill={`url(#grad-${m.id})`} dot={false} activeDot={{ r: 4, fill: chartColor }} />
+                <ReferenceLine y={50} stroke="rgba(148,163,184,0.25)" strokeDasharray="2 4" />
+                <ReferenceLine y={fairCents} stroke="#22d3ee" strokeDasharray="5 4" strokeWidth={1.6} label={{ value: `Fair ${fairCents}¢`, fill: "#22d3ee", fontSize: 10, fontWeight: 700, position: "insideTopRight" }} />
+                <ReferenceLine y={currentCents} stroke={chartColor} strokeDasharray="2 3" strokeWidth={1.2} />
+                <Area type="monotone" dataKey="price" stroke={chartColor} strokeWidth={2.4} fill={`url(#grad-${m.id})`} dot={false} activeDot={{ r: 5, fill: chartColor, stroke: "#0f172a", strokeWidth: 2 }} />
               </AreaChart>
             </ResponsiveContainer>
           )}
           {/* Chart legend */}
-          <div className="flex items-center gap-4 mt-2 text-[9px] text-muted-foreground">
-            <span className="flex items-center gap-1"><span className="w-4 h-[2px] inline-block" style={{ background: "#22d3ee", borderTop: "2px dashed #22d3ee" }} /> Fair value</span>
-            <span className="flex items-center gap-1"><span className="w-4 h-[2px] inline-block" style={{ background: chartColor }} /> YES price</span>
+          <div className="flex items-center flex-wrap gap-4 mt-2.5 text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 font-medium"><span className="w-4 h-0 border-t-2 border-dashed border-cyan-400 inline-block" /> Fair Value ({fairCents}¢)</span>
+            <span className="inline-flex items-center gap-1.5 font-medium"><span className="w-4 h-[2.5px] rounded-full inline-block" style={{ background: chartColor }} /> Market YES Price ({currentCents}¢)</span>
           </div>
         </div>
 

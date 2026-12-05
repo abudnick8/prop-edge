@@ -402,45 +402,71 @@ function MiniBarChart({ games, statKey, propLine, label, pickSide, sportColor = 
   if (!games.length) return null;
   const isUnder = pickSide?.toUpperCase() === "UNDER";
   const values = games.map((g) => parseFloat(g[statKey]) || 0);
-  const max = Math.max(...values, propLine ?? 0, 1);
+  const max = Math.max(...values, propLine ?? 0, 1) * 1.12;
+  const hits = propLine != null ? values.filter((v) => (isUnder ? v < propLine : v >= propLine)).length : null;
+  const lineBottomPct = propLine != null ? Math.min(96, Math.max(4, (propLine / max) * 100)) : null;
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between">
-        <span className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: "rgba(19,35,58,0.56)" }}>{label} — Last {games.length} Games</span>
-        {propLine != null && <span className="text-[10px] font-mono font-bold" style={{ color: sportColor }}>Line: {propLine}</span>}
+    <div className="space-y-2 rounded-xl border border-border/60 bg-background/40 p-3">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <span className="text-[11px] font-bold uppercase tracking-wide" style={{ color: "rgba(19,35,58,0.72)" }}>
+          {label} — Last {games.length} Games
+        </span>
+        <div className="flex items-center gap-2">
+          {hits != null && (
+            <span className="text-[10px] font-mono font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 border border-emerald-500/30">
+              {hits}/{games.length} {isUnder ? "UNDER" : "HIT"}
+            </span>
+          )}
+          {propLine != null && (
+            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 border border-amber-500/30">
+              Line: {propLine}
+            </span>
+          )}
+        </div>
       </div>
-      <div className="flex items-end gap-1.5" style={{ height: 56 }}>
-        {values.map((v, i) => {
-          const pct = (v / max) * 100;
-          const hitLine = propLine != null && (isUnder ? v < propLine : v >= propLine);
-          const missLine = propLine != null && !hitLine;
-          return (
-            <div key={i} className="flex-1 flex flex-col items-center justify-end gap-0.5">
-              <span className="text-[9px] font-mono font-bold leading-none"
-                style={{ color: hitLine ? "#4ade80" : missLine ? "#f87171" : sportColor }}>
-                {v.toFixed(1) || "—"}
-              </span>
-              <div className="w-full rounded-t-sm transition-all duration-500"
-                style={{
-                  height: `${Math.max(pct, 4)}%`,
-                  background: hitLine
-                    ? "linear-gradient(0deg,#4ade80,#22c55e)"
-                    : missLine
-                      ? "linear-gradient(0deg,#f87171,#ef4444)"
-                      : `linear-gradient(0deg,${sportColor},${sportColor}cc)`,
-                  opacity: 0.9,
-                  minHeight: 4,
-                }} />
-            </div>
-          );
-        })}
+      <div className="relative pt-4" style={{ height: 84 }}>
+        {lineBottomPct != null && (
+          <div
+            className="absolute left-0 right-0 border-t-2 border-dashed border-amber-500/80 pointer-events-none z-10"
+            style={{ bottom: `${lineBottomPct}%` }}
+          />
+        )}
+        <div className="flex items-end gap-1.5 h-full">
+          {values.map((v, i) => {
+            const pct = (v / max) * 100;
+            const hitLine = propLine != null && (isUnder ? v < propLine : v >= propLine);
+            const missLine = propLine != null && !hitLine;
+            return (
+              <div key={i} className="flex-1 flex flex-col items-center justify-end gap-1 h-full">
+                <span
+                  className="text-[10px] font-mono font-extrabold leading-none"
+                  style={{ color: hitLine ? "#16a34a" : missLine ? "#dc2626" : sportColor }}
+                >
+                  {Number.isInteger(v) ? v : v.toFixed(1)}
+                </span>
+                <div
+                  className="w-full rounded-t-md transition-all duration-500"
+                  style={{
+                    height: `${Math.max(pct, 6)}%`,
+                    background: hitLine
+                      ? "linear-gradient(0deg,#16a34a,#22c55e)"
+                      : missLine
+                        ? "linear-gradient(0deg,#ef4444,#f87171)"
+                        : `linear-gradient(0deg,${sportColor},${sportColor}cc)`,
+                    minHeight: 5,
+                  }}
+                />
+              </div>
+            );
+          })}
+        </div>
       </div>
       {/* Game labels */}
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1.5 pt-0.5 border-t border-border/50">
         {games.map((g, i) => (
-          <div key={i} className="flex-1 text-center">
-            <span className="text-[8px]" style={{ color: "rgba(19,35,58,0.35)" }}>
+          <div key={i} className="flex-1 text-center truncate">
+            <span className="text-[9px] font-semibold" style={{ color: "rgba(19,35,58,0.55)" }}>
               {g.opp_id || g.opp || `G${i + 1}`}
             </span>
           </div>

@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
-  LineChart, Line, CartesianGrid, Cell,
+  LineChart, Line, CartesianGrid, Cell, ReferenceLine,
 } from "recharts";
 
 const BG      = "#F6F1E7";
@@ -536,7 +536,7 @@ export default function MLInsights() {
       {/* Snapshot stats bar */}
       {snapStats && (
         <div className="sticky top-[52px] z-10 border-b" style={{ background: "#fff", borderColor: "rgba(19,35,58,0.08)" }}>
-          <div className="max-w-2xl mx-auto px-4 py-2 flex items-center gap-4 overflow-x-auto">
+          <div className="max-w-2xl mx-auto px-4 py-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
             <div className="flex items-center gap-1.5 flex-shrink-0">
               <Activity size={12} style={{ color: MUTED }} />
               <span className="text-xs font-semibold" style={{ color: FG }}>{snapStats.snapshots} picks logged</span>
@@ -643,18 +643,23 @@ export default function MLInsights() {
             {/* ── Weekly trend ── */}
             {weeklyData.length >= 2 && (
               <section>
-                <h2 className="text-xs font-bold uppercase tracking-wider mb-3" style={{ color: MUTED }}>Weekly Win Rate Trend</h2>
+                <div className="flex items-center justify-between mb-2.5">
+                  <h2 className="text-xs font-bold uppercase tracking-wider" style={{ color: MUTED }}>Weekly Win Rate Trend</h2>
+                  <span className="text-[11px] font-medium" style={{ color: MUTED }}>Dashed line = 52.4% breakeven</span>
+                </div>
                 <div className="rounded-xl p-4" style={{ background: "#fff", border: `1px solid ${BORDER}` }}>
-                  <ResponsiveContainer width="100%" height={150}>
-                    <LineChart data={weeklyData}>
-                      <CartesianGrid strokeDasharray="3 3" stroke={BORDER} />
-                      <XAxis dataKey="week" tick={{ fontSize: 10, fill: MUTED }} />
-                      <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: MUTED }} tickFormatter={(v) => `${v}%`} />
+                  <ResponsiveContainer width="100%" height={190}>
+                    <LineChart data={weeklyData} margin={{ top: 10, right: 16, bottom: 4, left: -8 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={BORDER} />
+                      <XAxis dataKey="week" tick={{ fontSize: 11, fill: MUTED }} tickLine={false} axisLine={{ stroke: BORDER }} />
+                      <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tick={{ fontSize: 11, fill: MUTED }} tickLine={false} axisLine={false} tickFormatter={(v) => `${v}%`} width={40} />
+                      <ReferenceLine y={52.4} stroke="#94a3b8" strokeDasharray="5 4" label={{ value: "52.4%", position: "insideTopRight", fill: "#64748b", fontSize: 10, fontWeight: 700 }} />
                       <Tooltip
-                        contentStyle={{ background: "#fff", border: `1px solid ${BORDER}`, borderRadius: 8, fontSize: 12 }}
+                        contentStyle={{ background: "#0f172a", color: "#f8fafc", border: "1px solid rgba(148,163,184,0.28)", borderRadius: 10, fontSize: 12, boxShadow: "0 8px 24px rgba(0,0,0,0.25)" }}
+                        labelStyle={{ color: "#94a3b8", fontWeight: 600 }}
                         formatter={(v: any) => [`${v}%`, "Win Rate"]}
                       />
-                      <Line type="monotone" dataKey="Win %" stroke={TEAL} strokeWidth={2} dot={{ fill: TEAL, r: 3 }} />
+                      <Line type="monotone" dataKey="Win %" stroke={TEAL} strokeWidth={2.5} dot={{ fill: TEAL, r: 4, stroke: "#fff", strokeWidth: 1.5 }} activeDot={{ r: 6, fill: TEAL, stroke: "#fff", strokeWidth: 2 }} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
@@ -664,17 +669,24 @@ export default function MLInsights() {
             {/* ── By sport ── */}
             {sportData.length > 0 && (
               <section>
-                <h2 className="text-xs font-bold uppercase tracking-wider mb-3" style={{ color: MUTED }}>Win Rate by Sport</h2>
+                <div className="flex items-center justify-between mb-2.5">
+                  <h2 className="text-xs font-bold uppercase tracking-wider" style={{ color: MUTED }}>Win Rate by Sport</h2>
+                  <span className="text-[11px] font-medium" style={{ color: MUTED }}>Dashed line = 52.4% breakeven</span>
+                </div>
                 <div className="rounded-xl p-4 mb-3" style={{ background: "#fff", border: `1px solid ${BORDER}` }}>
-                  <ResponsiveContainer width="100%" height={120}>
-                    <BarChart data={sportData} barSize={28}>
-                      <XAxis dataKey="name" tick={{ fontSize: 11, fill: MUTED }} />
-                      <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: MUTED }} tickFormatter={(v) => `${v}%`} />
+                  <ResponsiveContainer width="100%" height={165}>
+                    <BarChart data={sportData} barSize={34} margin={{ top: 10, right: 16, bottom: 4, left: -8 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={BORDER} />
+                      <XAxis dataKey="name" tick={{ fontSize: 11, fill: MUTED, fontWeight: 600 }} tickLine={false} axisLine={{ stroke: BORDER }} />
+                      <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tick={{ fontSize: 11, fill: MUTED }} tickLine={false} axisLine={false} tickFormatter={(v) => `${v}%`} width={40} />
+                      <ReferenceLine y={52.4} stroke="#94a3b8" strokeDasharray="5 4" />
                       <Tooltip
-                        contentStyle={{ background: "#fff", border: `1px solid ${BORDER}`, borderRadius: 8, fontSize: 12 }}
+                        cursor={{ fill: "rgba(15,23,42,0.04)" }}
+                        contentStyle={{ background: "#0f172a", color: "#f8fafc", border: "1px solid rgba(148,163,184,0.28)", borderRadius: 10, fontSize: 12, boxShadow: "0 8px 24px rgba(0,0,0,0.25)" }}
+                        labelStyle={{ color: "#94a3b8", fontWeight: 600 }}
                         formatter={(v: any, _: any, props: any) => [`${v}% (${props.payload.sample} picks)`, "Win Rate"]}
                       />
-                      <Bar dataKey="Win %" radius={[4, 4, 0, 0]}>
+                      <Bar dataKey="Win %" radius={[6, 6, 0, 0]}>
                         {sportData.map((entry, i) => (
                           <Cell key={i} fill={winRateColor(entry["Win %"] / 100)} />
                         ))}
@@ -693,17 +705,24 @@ export default function MLInsights() {
             {/* ── By bet type ── */}
             {typeData.length > 0 && (
               <section>
-                <h2 className="text-xs font-bold uppercase tracking-wider mb-3" style={{ color: MUTED }}>Win Rate by Bet Type</h2>
+                <div className="flex items-center justify-between mb-2.5">
+                  <h2 className="text-xs font-bold uppercase tracking-wider" style={{ color: MUTED }}>Win Rate by Bet Type</h2>
+                  <span className="text-[11px] font-medium" style={{ color: MUTED }}>Dashed line = 52.4% breakeven</span>
+                </div>
                 <div className="rounded-xl p-4" style={{ background: "#fff", border: `1px solid ${BORDER}` }}>
-                  <ResponsiveContainer width="100%" height={110}>
-                    <BarChart data={typeData} barSize={24} layout="vertical">
-                      <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 10, fill: MUTED }} tickFormatter={(v) => `${v}%`} />
-                      <YAxis type="category" dataKey="name" tick={{ fontSize: 10, fill: MUTED }} width={90} />
+                  <ResponsiveContainer width="100%" height={Math.max(145, typeData.length * 40)}>
+                    <BarChart data={typeData} barSize={24} layout="vertical" margin={{ top: 6, right: 20, bottom: 4, left: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={BORDER} />
+                      <XAxis type="number" domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tick={{ fontSize: 11, fill: MUTED }} tickLine={false} axisLine={{ stroke: BORDER }} tickFormatter={(v) => `${v}%`} />
+                      <YAxis type="category" dataKey="name" tick={{ fontSize: 11, fill: MUTED, fontWeight: 600 }} tickLine={false} axisLine={false} width={96} />
+                      <ReferenceLine x={52.4} stroke="#94a3b8" strokeDasharray="5 4" />
                       <Tooltip
-                        contentStyle={{ background: "#fff", border: `1px solid ${BORDER}`, borderRadius: 8, fontSize: 12 }}
+                        cursor={{ fill: "rgba(15,23,42,0.04)" }}
+                        contentStyle={{ background: "#0f172a", color: "#f8fafc", border: "1px solid rgba(148,163,184,0.28)", borderRadius: 10, fontSize: 12, boxShadow: "0 8px 24px rgba(0,0,0,0.25)" }}
+                        labelStyle={{ color: "#94a3b8", fontWeight: 600 }}
                         formatter={(v: any, _: any, props: any) => [`${v}% (${props.payload.sample} picks)`, "Win Rate"]}
                       />
-                      <Bar dataKey="Win %" radius={[0, 4, 4, 0]}>
+                      <Bar dataKey="Win %" radius={[0, 6, 6, 0]}>
                         {typeData.map((entry, i) => (
                           <Cell key={i} fill={winRateColor(entry["Win %"] / 100)} />
                         ))}
