@@ -2,11 +2,12 @@ import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { BarChart3, Filter, Flame, RefreshCw, Shield, Layers, Calendar, ArrowUpRight, X, Clock, ChevronDown } from "lucide-react";
+import { DataBreakdownModuleRenderer, type NewBreakdownModuleId } from "@/components/DataBreakdownModules";
 
 type MetricKey = "runs" | "hits" | "scoringFreq" | "hitFreq";
 type MainView = "explorer" | "slate";
 type ExplorerMode = "radial" | "teams" | "split";
-type BreakdownModuleId = "mlb-innings";
+type BreakdownModuleId = "mlb-innings" | NewBreakdownModuleId;
 
 interface BreakdownModuleDef {
   id: BreakdownModuleId;
@@ -25,6 +26,42 @@ const BREAKDOWN_MODULES: BreakdownModuleDef[] = [
     sport: "MLB",
     title: "MLB — Runs & Hits by Inning",
     subtitle: "Every MLB run & hit by inning · home vs. road splits · linked with Beat the Streak",
+  },
+  {
+    id: "nfl-qb-betrayal",
+    sport: "NFL",
+    title: "NFL — QB Betrayal Index",
+    subtitle: "QB EPA per dropback vs. defensive & special-teams support · nflverse live play-by-play",
+  },
+  {
+    id: "nfl-punter-epa",
+    sport: "NFL",
+    title: "NFL — Punter Field Position & EPA",
+    subtitle: "Punt EPA, inside-20 pinning, opponent starting yardline & post-punt TD rate",
+  },
+  {
+    id: "mlb-swing-profiles",
+    sport: "MLB",
+    title: "MLB — Hitter Swing Profiles (Bat Tracking)",
+    subtitle: "Statcast bat speed vs. swing length map · Compact Whip, Power Lever & Blast % archetypes",
+  },
+  {
+    id: "mlb-pitch-movement",
+    sport: "MLB",
+    title: "MLB — Pitcher Movement Fingerprints",
+    subtitle: "Interactive horizontal break vs. induced vertical break arsenal fingerprints · Baseball Savant",
+  },
+  {
+    id: "mlb-october-shifts",
+    sport: "MLB",
+    title: "MLB — October Shifts (Reg vs. Postseason)",
+    subtitle: "Regular-season vs. postseason OPS, K%, ERA & K/9 risers and fallers · MLB Stats API",
+  },
+  {
+    id: "mlb-postseason-pool",
+    sport: "MLB",
+    title: "MLB — Postseason Bonus Pool & Pay Leverage",
+    subtitle: "Live playoff bracket finishes, CBA full-share payouts & interactive rookie vs. veteran pay boost calculator",
   },
 ];
 
@@ -1244,6 +1281,10 @@ export default function DataBreakdown() {
         </div>
       )}
         </>
+      )}
+
+      {activeModuleId !== "mlb-innings" && (
+        <DataBreakdownModuleRenderer moduleId={activeModuleId} />
       )}
     </div>
   );
