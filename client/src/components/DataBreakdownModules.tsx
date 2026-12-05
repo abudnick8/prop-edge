@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { RefreshCw, Search, TrendingUp, TrendingDown, Shield, Target, DollarSign, Flame, Activity, Layers, BookOpen } from "lucide-react";
-import { BreakdownSummaryGuide, LiveDataSummaryCard } from "@/components/BreakdownSummaryGuide";
+import { BreakdownSummaryGuide, LiveDataSummaryCard, type AllBreakdownId } from "@/components/BreakdownSummaryGuide";
 
 export type NewBreakdownModuleId =
   | "nfl-qb-betrayal"
@@ -10,7 +10,12 @@ export type NewBreakdownModuleId =
   | "mlb-swing-profiles"
   | "mlb-pitch-movement"
   | "mlb-october-shifts"
-  | "mlb-postseason-pool";
+  | "mlb-postseason-pool"
+  | "mlb-luck-meter"
+  | "mlb-hr-quality"
+  | "mlb-speed-steals"
+  | "mlb-swing-take"
+  | "mlb-plate-discipline";
 
 function SeasonBar({
   season,
@@ -1649,6 +1654,607 @@ function MlbPostseasonPoolView({ showSummary }: { showSummary: boolean }) {
 }
 
 // ============================================================================
+// 7–11. BASEBALL SAVANT STATCAST MODULES (Luck Meter, HR Quality, Speed &
+//        Steals, Swing/Take Run Value, Plate Discipline)
+// ============================================================================
+
+interface ScatterPoint { id: string; x: number; y: number; color: string; tip: string; row: any }
+
+/** Shared light-theme scatter used by the Savant modules. */
+function SavantScatter({
+  points, xLabel, yLabel, xFmt, yFmt, refX, refY, diagonal, quadrants, selectedId, onSelect, invertY,
+}: {
+  points: ScatterPoint[];
+  xLabel: string;
+  yLabel: string;
+  xFmt: (v: number) => string;
+  yFmt: (v: number) => string;
+  refX?: number | null;
+  refY?: number | null;
+  diagonal?: boolean;
+  quadrants?: { pos: "tl" | "tr" | "bl" | "br"; text: string; color: string }[];
+  selectedId?: string | null;
+  onSelect: (row: any | null) => void;
+  invertY?: boolean;
+}) {
+  const [hover, setHover] = useState<ScatterPoint | null>(null);
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.innerWidth < 640);
+  useEffect(() => {
+    const on = () => setNarrow(window.innerWidth < 640);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  if (!points.length) return <p className="text-xs text-muted-foreground p-4">No players match this view.</p>;
+  // Phones get a narrower drawing area so labels stay legible instead of shrinking with a wide viewBox.
+  const W = narrow ? 360 : 680, H = narrow ? 320 : 300, L = narrow ? 48 : 60, R = 12, T = 16, B = 44;
+  const xs = points.map(p => p.x), ys = points.map(p => p.y);
+  let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  if (diagonal) { x0 = y0 = Math.min(x0, y0); x1 = y1 = Math.max(x1, y1); }
+  const px = (x1 - x0) * 0.05 || 1, py = (y1 - y0) * 0.06 || 1;
+  x0 -= px; x1 += px; y0 -= py; y1 += py;
+  const sx = (v: number) => L + ((v - x0) / (x1 - x0)) * (W - L - R);
+  const sy = (v: number) => invertY ? T + ((v - y0) / (y1 - y0)) * (H - T - B) : H - B - ((v - y0) / (y1 - y0)) * (H - T - B);
+  const ticks = (a: number, b: number) => [0, 0.25, 0.5, 0.75, 1].map(k => a + (b - a) * k);
+  const active = hover ?? points.find(p => p.id === selectedId) ?? null;
+  const qPos = { tl: [L + 8, T + 14, "start"], tr: [W - R - 8, T + 14, "end"], bl: [L + 8, H - B - 8, "start"], br: [W - R - 8, H - B - 8, "end"] } as const;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img" aria-label={`${yLabel} vs ${xLabel}`}>
+      <rect x={L} y={T} width={W - L - R} height={H - T - B} rx={8} fill="rgba(19,35,58,0.03)" stroke="rgba(19,35,58,0.12)" />
+      {ticks(x0, x1).map((v, i) => (
+        <g key={`x${i}`}>
+          <line x1={sx(v)} x2={sx(v)} y1={T} y2={H - B} stroke="rgba(19,35,58,0.07)" />
+          <text x={sx(v)} y={H - B + 14} fontSize={10} textAnchor="middle" fill="#3D4B58" fontFamily="monospace">{xFmt(v)}</text>
+        </g>
+      ))}
+      {ticks(y0, y1).map((v, i) => (
+        <g key={`y${i}`}>
+          <line x1={L} x2={W - R} y1={sy(v)} y2={sy(v)} stroke="rgba(19,35,58,0.07)" />
+          <text x={L - 6} y={sy(v) + 3} fontSize={10} textAnchor="end" fill="#3D4B58" fontFamily="monospace">{yFmt(v)}</text>
+        </g>
+      ))}
+      {diagonal && <line x1={sx(x0)} y1={sy(y0)} x2={sx(x1)} y2={sy(y1)} stroke="#D4A843" strokeWidth={1.5} strokeDasharray="6 4" />}
+      {refX != null && <line x1={sx(refX)} x2={sx(refX)} y1={T} y2={H - B} stroke="rgba(19,35,58,0.35)" strokeDasharray="4 4" />}
+      {refY != null && <line x1={L} x2={W - R} y1={sy(refY)} y2={sy(refY)} stroke="rgba(19,35,58,0.35)" strokeDasharray="4 4" />}
+      {quadrants?.map(q => { const [x, y, a] = qPos[q.pos]; return <text key={q.pos} x={x} y={y} fontSize={10} fontWeight={800} textAnchor={a} fill={q.color}>{q.text}</text>; })}
+      {points.map(p => {
+        const on = active?.id === p.id;
+        return (
+          <g key={p.id} className="cursor-pointer"
+            onClick={() => onSelect(selectedId === p.id ? null : p.row)}
+            onMouseEnter={() => setHover(p)} onMouseLeave={() => setHover(null)}>
+            <title>{p.tip}</title>
+            {on && <circle cx={sx(p.x)} cy={sy(p.y)} r={9} fill="rgba(212,168,67,0.25)" stroke="#D4A843" strokeWidth={2} />}
+            <circle cx={sx(p.x)} cy={sy(p.y)} r={on ? 5.5 : 3.8} fill={p.color} fillOpacity={on ? 1 : 0.78} stroke="#fff" strokeWidth={0.8} />
+          </g>
+        );
+      })}
+      {active && (() => {
+        const w = Math.min(W - L - R - 4, Math.max(120, Math.round(active.tip.length * 5.6 + 14)));
+        const bx = Math.max(L + 2, Math.min(W - R - w - 2, sx(active.x) > W / 2 ? sx(active.x) - 12 - w : sx(active.x) + 12));
+        const by = Math.max(T + 2, Math.min(H - B - 20, sy(active.y) - 10));
+        return (
+          <g className="pointer-events-none">
+            <rect x={bx} y={by} width={w} height={19} rx={4} fill="#13233A" />
+            <text x={bx + w / 2} y={by + 13} textAnchor="middle" fontSize={10} fontWeight={700} fill="#F6F1E7">{active.tip}</text>
+          </g>
+        );
+      })()}
+      <text x={(L + W - R) / 2} y={H - 8} textAnchor="middle" fontSize={11} fontWeight={700} fill="#3D4B58">{xLabel}</text>
+      <text x={14} y={(T + H - B) / 2} textAnchor="middle" fontSize={11} fontWeight={700} fill="#3D4B58" transform={`rotate(-90 14 ${(T + H - B) / 2})`}>{yLabel}</text>
+    </svg>
+  );
+}
+
+function KpiCard({ label, name, detail, tone }: { label: string; name?: string | null; detail?: string; tone: "red" | "green" | "blue" | "amber" | "neutral" }) {
+  const border = { red: "border-red-500/30", green: "border-emerald-500/30", blue: "border-sky-500/30", amber: "border-amber-500/30", neutral: "border-border" }[tone];
+  const text = { red: "text-red-700", green: "text-emerald-700", blue: "text-sky-700", amber: "text-amber-700", neutral: "text-foreground" }[tone];
+  return (
+    <div className={`bg-card border ${border} rounded-xl p-3.5 min-w-0`}>
+      <p className="text-[11px] text-muted-foreground font-semibold">{label}</p>
+      <p className={`text-base sm:text-lg font-extrabold ${text} mt-0.5 truncate`}>{name ?? "—"}</p>
+      {detail && <p className="text-[11px] font-mono text-foreground/70 truncate">{detail}</p>}
+    </div>
+  );
+}
+
+function FilterPills({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
+  return (
+    <div className="flex items-center gap-1.5 flex-wrap">
+      {options.map(o => (
+        <button key={o} type="button" onClick={() => onChange(o)}
+          className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${value === o ? "bg-primary/15 text-primary border-primary/40" : "border-border text-muted-foreground hover:bg-accent"}`}>
+          {o}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <div className="relative">
+      <Search size={13} className="absolute left-2.5 top-2 text-muted-foreground" />
+      <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder}
+        className="pl-8 pr-3 py-1 rounded-lg bg-background border border-border text-xs w-44" />
+    </div>
+  );
+}
+
+const avg3 = (v: any) => (v == null || !Number.isFinite(+v) ? "—" : (+v).toFixed(3).replace(/^0\./, "."));
+const sgn = (v: any, d = 1) => (v == null || !Number.isFinite(+v) ? "—" : `${+v > 0 ? "+" : ""}${(+v).toFixed(d)}`);
+const sgnAvg = (v: any) => (v == null || !Number.isFinite(+v) ? "—" : `${+v > 0 ? "+" : +v < 0 ? "−" : ""}${Math.abs(+v).toFixed(3).replace(/^0\./, ".")}`);
+const toneCls = (v: any, good = 0) => (v == null ? "" : +v > good ? "text-emerald-700" : +v < -good ? "text-red-700" : "text-foreground");
+
+function useSavantModule(key: string, season: string) {
+  return useQuery<any>({
+    queryKey: [`/api/data-breakdown/${key}`, season],
+    queryFn: () => apiRequest("GET", `/api/data-breakdown/${key}?season=${season}`).then(r => r.json()),
+    staleTime: 30 * 60 * 1000,
+    refetchInterval: 60 * 60 * 1000,
+  });
+}
+
+function ModuleShell({ moduleKey, season, setSeason, q, showSummary, loadingLabel, children }: {
+  moduleKey: AllBreakdownId; season: string; setSeason: (s: string) => void; q: ReturnType<typeof useSavantModule>;
+  showSummary: boolean; loadingLabel: string; children: React.ReactNode;
+}) {
+  const { data, isLoading, error, refetch, isFetching } = q;
+  return (
+    <div className="space-y-4" data-testid={`module-${moduleKey}`}>
+      <SeasonBar season={season} setSeason={setSeason} resolvedSeason={data?.season} resolvedAuto={data?.resolvedAutomatically}
+        updatedAt={data?.updatedAt} onRefresh={() => refetch()} isFetching={isFetching} sourceLabel="Baseball Savant (Statcast)" />
+      {showSummary ? <BreakdownSummaryGuide moduleId={moduleKey} />
+        : isLoading ? <LoadingPanel label={loadingLabel} />
+        : error || data?.error ? <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
+        : children}
+    </div>
+  );
+}
+
+// ── 7. Luck Meter ───────────────────────────────────────────────────────────
+function MlbLuckMeterView({ showSummary }: { showSummary: boolean }) {
+  const [season, setSeason] = useState("auto");
+  const [group, setGroup] = useState("Hitters");
+  const [filter, setFilter] = useState("All");
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<any | null>(null);
+  const q = useSavantModule("mlb-luck-meter", season);
+  const data = q.data;
+  const isHit = group === "Hitters";
+  useEffect(() => { setSelected(null); setFilter("All"); }, [group]);
+  const all: any[] = (isHit ? data?.batters : data?.pitchers) ?? [];
+  const rows = useMemo(() => {
+    const s = search.trim().toLowerCase();
+    const thr = isHit ? 0.02 : 0.5;
+    return all.filter(r => {
+      if (filter === "Unlucky (Buy)" && !((r.gap ?? 0) >= thr)) return false;
+      if (filter === "Lucky (Sell)" && !((r.gap ?? 0) <= -thr)) return false;
+      if (s && !r.name.toLowerCase().includes(s)) return false;
+      return true;
+    }).sort((a, b) => Math.abs(b.gap ?? 0) - Math.abs(a.gap ?? 0));
+  }, [all, filter, search, isHit]);
+  const color = (g: number) => (g >= (isHit ? 0.02 : 0.5) ? "#15803d" : g <= -(isHit ? 0.02 : 0.5) ? "#b91c1c" : "#94a3b8");
+  const points: ScatterPoint[] = rows.slice(0, 400).map(r => isHit
+    ? { id: r.id, x: r.woba, y: r.xwoba, color: color(r.gap ?? 0), tip: `${r.name} · wOBA ${avg3(r.woba)} · xwOBA ${avg3(r.xwoba)}`, row: r }
+    : { id: r.id, x: r.era, y: r.xera, color: color(r.gap ?? 0), tip: `${r.name} · ERA ${r.era?.toFixed(2)} · xERA ${r.xera?.toFixed(2)}`, row: r });
+  const s = data?.summary ?? {};
+  return (
+    <ModuleShell moduleKey="mlb-luck-meter" season={season} setSeason={setSeason} q={q} showSummary={showSummary} loadingLabel="Loading Statcast expected stats...">
+      <LiveDataSummaryCard moduleId="mlb-luck-meter" liveContext={{ data, group, filter, selected }} onClearSelection={selected ? () => setSelected(null) : undefined} />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <KpiCard tone="green" label="Unluckiest Hitter" name={s.unluckiestHitter?.name} detail={`xwOBA ${sgnAvg(s.unluckiestHitter?.gap)} vs actual`} />
+        <KpiCard tone="red" label="Luckiest Hitter" name={s.luckiestHitter?.name} detail={`xwOBA ${sgnAvg(s.luckiestHitter?.gap)} vs actual`} />
+        <KpiCard tone="green" label="Unluckiest Pitcher" name={s.unluckiestPitcher?.name} detail={`ERA ${sgn(s.unluckiestPitcher?.gap, 2)} vs xERA`} />
+        <KpiCard tone="red" label="Luckiest Pitcher" name={s.luckiestPitcher?.name} detail={`ERA ${sgn(s.luckiestPitcher?.gap, 2)} vs xERA`} />
+      </div>
+      <div className="bg-card border border-border rounded-xl p-4">
+        <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+          <div>
+            <h3 className="text-sm font-bold text-foreground">{isHit ? "wOBA vs. Expected wOBA" : "ERA vs. Expected ERA"}</h3>
+            <p className="text-xs text-muted-foreground">
+              {isHit ? "Above the gold line = hitting into bad luck (buy). Below = results outrunning contact (sell)." : "Below the gold line = ERA worse than contact allowed (buy). Above = ERA better than expected (sell)."} Click a dot to break it down.
+            </p>
+          </div>
+          <FilterPills value={group} options={["Hitters", "Pitchers"]} onChange={setGroup} />
+        </div>
+        <SavantScatter points={points} diagonal selectedId={selected?.id} onSelect={setSelected}
+          xLabel={isHit ? "Actual wOBA →" : "Actual ERA →"} yLabel={isHit ? "Expected wOBA (xwOBA) ↑" : "Expected ERA (xERA) ↑"}
+          xFmt={isHit ? avg3 : v => v.toFixed(2)} yFmt={isHit ? avg3 : v => v.toFixed(2)}
+          quadrants={isHit ? [{ pos: "tl", text: "UNLUCKY · BUY", color: "#15803d" }, { pos: "br", text: "LUCKY · SELL", color: "#b91c1c" }]
+            : [{ pos: "br", text: "UNLUCKY · BUY", color: "#15803d" }, { pos: "tl", text: "LUCKY · SELL", color: "#b91c1c" }]} />
+      </div>
+      <div className="bg-card border border-border rounded-xl overflow-hidden">
+        <div className="p-3 border-b border-border flex items-center justify-between gap-2 flex-wrap">
+          <FilterPills value={filter} options={["All", "Unlucky (Buy)", "Lucky (Sell)"]} onChange={setFilter} />
+          <SearchBox value={search} onChange={setSearch} placeholder={isHit ? "Search hitter..." : "Search pitcher..."} />
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs whitespace-nowrap">
+            <thead className="bg-accent/40 text-foreground/70"><tr>
+              <th className="text-left px-3 py-2">{isHit ? "Hitter" : "Pitcher"}</th>
+              <th className="text-right px-2 py-2">PA</th>
+              {isHit ? <>
+                <th className="text-right px-2 py-2">BA / xBA</th><th className="text-right px-2 py-2">SLG / xSLG</th>
+                <th className="text-right px-2 py-2">wOBA / xwOBA</th><th className="text-right px-3 py-2">Gap</th>
+              </> : <>
+                <th className="text-right px-2 py-2">ERA / xERA</th><th className="text-right px-2 py-2">wOBA / xwOBA</th><th className="text-right px-3 py-2">ERA − xERA</th>
+              </>}
+            </tr></thead>
+            <tbody className="divide-y divide-border/60">
+              {rows.slice(0, 60).map(r => (
+                <tr key={r.id} onClick={() => setSelected(r)} className={`cursor-pointer hover:bg-accent/25 ${selected?.id === r.id ? "bg-amber-500/10" : ""}`}>
+                  <td className="px-3 py-2 font-bold text-foreground">{r.name}</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.pa ?? "—"}</td>
+                  {isHit ? <>
+                    <td className="px-2 py-2 text-right font-mono">{avg3(r.ba)} / {avg3(r.xba)}</td>
+                    <td className="px-2 py-2 text-right font-mono">{avg3(r.slg)} / {avg3(r.xslg)}</td>
+                    <td className="px-2 py-2 text-right font-mono">{avg3(r.woba)} / {avg3(r.xwoba)}</td>
+                    <td className={`px-3 py-2 text-right font-mono font-bold ${toneCls(r.gap, 0.015)}`}>{sgnAvg(r.gap)}</td>
+                  </> : <>
+                    <td className="px-2 py-2 text-right font-mono">{r.era?.toFixed(2)} / {r.xera?.toFixed(2)}</td>
+                    <td className="px-2 py-2 text-right font-mono">{avg3(r.woba)} / {avg3(r.xwoba)}</td>
+                    <td className={`px-3 py-2 text-right font-mono font-bold ${toneCls(r.gap, 0.3)}`}>{sgn(r.gap, 2)}</td>
+                  </>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </ModuleShell>
+  );
+}
+
+// ── 8. Home Run Quality ─────────────────────────────────────────────────────
+function MlbHrQualityView({ showSummary }: { showSummary: boolean }) {
+  const [season, setSeason] = useState("auto");
+  const [filter, setFilter] = useState("All");
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<any | null>(null);
+  const q = useSavantModule("mlb-hr-quality", season);
+  const data = q.data;
+  const all: any[] = data?.rows ?? [];
+  const rows = useMemo(() => {
+    const s = search.trim().toLowerCase();
+    return all.filter(r => {
+      if (filter === "Due for More" && !((r.diff ?? 0) <= -2)) return false;
+      if (filter === "Running Hot" && !((r.diff ?? 0) >= 2)) return false;
+      if (s && !r.name.toLowerCase().includes(s)) return false;
+      return true;
+    });
+  }, [all, filter, search]);
+  const color = (d: number) => (d <= -2 ? "#15803d" : d >= 2 ? "#b91c1c" : "#94a3b8");
+  const points: ScatterPoint[] = rows.map(r => ({ id: r.id, x: r.xhr, y: r.hr, color: color(r.diff ?? 0), tip: `${r.name} · ${r.hr} HR · ${r.xhr} xHR`, row: r }));
+  const s = data?.summary ?? {};
+  return (
+    <ModuleShell moduleKey="mlb-hr-quality" season={season} setSeason={setSeason} q={q} showSummary={showSummary} loadingLabel="Loading Statcast home run tracking...">
+      <LiveDataSummaryCard moduleId="mlb-hr-quality" liveContext={{ data, filter, selected }} onClearSelection={selected ? () => setSelected(null) : undefined} />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <KpiCard tone="neutral" label="HR Leader" name={s.leader?.name} detail={`${s.leader?.hr ?? "—"} HR · ${s.leader?.xhr ?? "—"} xHR`} />
+        <KpiCard tone="green" label="Most Due for Power" name={s.mostDue?.name} detail={`${sgn(s.mostDue?.diff)} HR vs xHR`} />
+        <KpiCard tone="red" label="Most Fortunate" name={s.mostFortunate?.name} detail={`${sgn(s.mostFortunate?.diff)} HR vs xHR`} />
+        <KpiCard tone="amber" label="Top No-Doubter %" name={s.topNoDoubter?.name} detail={`${s.topNoDoubter?.noDoubterPct ?? "—"}% (lg ${s.leagueNoDoubterPct ?? "—"}%)`} />
+      </div>
+      <div className="bg-card border border-border rounded-xl p-4">
+        <div className="mb-3">
+          <h3 className="text-sm font-bold text-foreground">Home Runs vs. Expected Home Runs</h3>
+          <p className="text-xs text-muted-foreground">Every homer replayed in all 30 parks. Below the gold line = power is due (buy HR props). Above = park or wall luck (fade).</p>
+        </div>
+        <SavantScatter points={points} diagonal selectedId={selected?.id} onSelect={setSelected}
+          xLabel="Expected HR (xHR) →" yLabel="Actual HR ↑" xFmt={v => v.toFixed(0)} yFmt={v => v.toFixed(0)}
+          quadrants={[{ pos: "tl", text: "RUNNING HOT", color: "#b91c1c" }, { pos: "br", text: "DUE FOR MORE", color: "#15803d" }]} />
+      </div>
+      <div className="bg-card border border-border rounded-xl overflow-hidden">
+        <div className="p-3 border-b border-border flex items-center justify-between gap-2 flex-wrap">
+          <FilterPills value={filter} options={["All", "Due for More", "Running Hot"]} onChange={setFilter} />
+          <SearchBox value={search} onChange={setSearch} placeholder="Search hitter..." />
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs whitespace-nowrap">
+            <thead className="bg-accent/40 text-foreground/70"><tr>
+              <th className="text-left px-3 py-2">Hitter</th><th className="text-right px-2 py-2">HR</th><th className="text-right px-2 py-2">xHR</th>
+              <th className="text-right px-2 py-2">HR − xHR</th><th className="text-left px-3 py-2 min-w-[160px]">No-Doubt / Mostly / Doubter</th><th className="text-right px-3 py-2">Trot</th>
+            </tr></thead>
+            <tbody className="divide-y divide-border/60">
+              {rows.slice(0, 60).map(r => {
+                const nd = r.noDoubters ?? 0, mg = Math.max(0, (r.mostlyGone ?? 0) - nd), db = r.doubters ?? 0, tot = nd + mg + db || 1;
+                return (
+                  <tr key={r.id} onClick={() => setSelected(r)} className={`cursor-pointer hover:bg-accent/25 ${selected?.id === r.id ? "bg-amber-500/10" : ""}`}>
+                    <td className="px-3 py-2 font-bold text-foreground">{r.name} <span className="text-muted-foreground font-normal">{r.team}</span></td>
+                    <td className="px-2 py-2 text-right font-mono font-bold">{r.hr}</td>
+                    <td className="px-2 py-2 text-right font-mono">{r.xhr}</td>
+                    <td className={`px-2 py-2 text-right font-mono font-bold ${(r.diff ?? 0) <= -2 ? "text-emerald-700" : (r.diff ?? 0) >= 2 ? "text-red-700" : ""}`}>{sgn(r.diff)}</td>
+                    <td className="px-3 py-2">
+                      <div className="flex h-3 rounded overflow-hidden" title={`${nd} no-doubters · ${mg} mostly gone · ${db} doubters`}>
+                        <div style={{ width: `${(nd / tot) * 100}%`, background: "#b91c1c" }} />
+                        <div style={{ width: `${(mg / tot) * 100}%`, background: "#f97316" }} />
+                        <div style={{ width: `${(db / tot) * 100}%`, background: "#facc15" }} />
+                      </div>
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono">{r.trot != null ? `${r.trot}s` : "—"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div className="px-3 py-2 border-t border-border flex gap-3 flex-wrap text-[11px] text-muted-foreground">
+          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: "#b91c1c" }} /> No-doubter (30/30 parks)</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: "#f97316" }} /> Mostly gone (8–29)</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: "#facc15" }} /> Doubter (≤7)</span>
+        </div>
+      </div>
+    </ModuleShell>
+  );
+}
+
+// ── 9. Speed & Steals ───────────────────────────────────────────────────────
+function MlbSpeedStealsView({ showSummary }: { showSummary: boolean }) {
+  const [season, setSeason] = useState("auto");
+  const [group, setGroup] = useState("Runners");
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<any | null>(null);
+  const q = useSavantModule("mlb-speed-steals", season);
+  const data = q.data;
+  const isRun = group === "Runners";
+  useEffect(() => { setSelected(null); }, [group]);
+  const all: any[] = (isRun ? data?.runners : data?.pitchers) ?? [];
+  const rows = useMemo(() => {
+    const s = search.trim().toLowerCase();
+    const base = s ? all.filter(r => r.name.toLowerCase().includes(s)) : all;
+    return isRun ? base : [...base].sort((a, b) => (a.runsPrevented ?? 0) - (b.runsPrevented ?? 0));
+  }, [all, search, isRun]);
+  const lgSprint = data?.summary?.leagueAvgSprint ?? 27;
+  const points: ScatterPoint[] = isRun
+    ? rows.filter(r => r.stealRuns != null && (r.sb ?? 0) + (r.cs ?? 0) >= 3).map(r => ({
+      id: r.id, x: r.sprintSpeed, y: r.stealRuns, color: (r.stealRuns ?? 0) > 0.5 ? "#15803d" : (r.stealRuns ?? 0) < -0.5 ? "#b91c1c" : "#94a3b8",
+      tip: `${r.name} · ${r.sprintSpeed} ft/s · ${sgn(r.stealRuns)} steal runs`, row: r,
+    }))
+    : rows.filter(r => r.attemptRate != null).map(r => ({
+      id: r.id, x: r.attemptRate, y: r.runsPrevented, color: (r.runsPrevented ?? 0) < -0.5 ? "#b91c1c" : (r.runsPrevented ?? 0) > 0.5 ? "#15803d" : "#94a3b8",
+      tip: `${r.name} · ${r.attemptRate}% attempts · ${sgn(r.runsPrevented)} runs`, row: r,
+    }));
+  const s = data?.summary ?? {};
+  return (
+    <ModuleShell moduleKey="mlb-speed-steals" season={season} setSeason={setSeason} q={q} showSummary={showSummary} loadingLabel="Loading sprint speed and basestealing data...">
+      <LiveDataSummaryCard moduleId="mlb-speed-steals" liveContext={{ data, group, selected }} onClearSelection={selected ? () => setSelected(null) : undefined} />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <KpiCard tone="blue" label="Fastest Runner" name={s.fastest?.name} detail={`${s.fastest?.sprintSpeed ?? "—"} ft/s (lg ${lgSprint})`} />
+        <KpiCard tone="green" label="Top Steal Runs" name={s.topStealRuns?.name} detail={`${sgn(s.topStealRuns?.stealRuns)} runs · ${s.topStealRuns?.sb ?? 0} SB`} />
+        <KpiCard tone="red" label="Easiest to Run On" name={s.easiestToRunOn?.name} detail={`${sgn(s.easiestToRunOn?.runsPrevented)} runs · ${s.easiestToRunOn?.sb ?? 0} SB`} />
+        <KpiCard tone="amber" label="Toughest to Run On" name={s.toughestToRunOn?.name} detail={`${sgn(s.toughestToRunOn?.runsPrevented)} runs · ${s.toughestToRunOn?.pickoffs ?? 0} PK`} />
+      </div>
+      <div className="bg-card border border-border rounded-xl p-4">
+        <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+          <div>
+            <h3 className="text-sm font-bold text-foreground">{isRun ? "Sprint Speed vs. Basestealing Runs" : "Attempt Rate vs. Run-Game Runs Prevented"}</h3>
+            <p className="text-xs text-muted-foreground">
+              {isRun ? "Fast and productive runners sit top-right. Dashed line = league-average sprint speed. Runners with 3+ attempts shown."
+                : "Bottom = pitchers runners exploit (target opponent SB overs). Right = runners test him most often."}
+            </p>
+          </div>
+          <FilterPills value={group} options={["Runners", "Pitchers"]} onChange={setGroup} />
+        </div>
+        <SavantScatter points={points} selectedId={selected?.id} onSelect={setSelected}
+          refX={isRun ? lgSprint : null} refY={0}
+          xLabel={isRun ? "Sprint speed (ft/s) →" : "Steal attempt rate allowed (%) →"} yLabel={isRun ? "Basestealing runs ↑" : "Runs prevented ↑"}
+          xFmt={v => v.toFixed(1)} yFmt={v => v.toFixed(1)} />
+      </div>
+      <div className="bg-card border border-border rounded-xl overflow-hidden">
+        <div className="p-3 border-b border-border flex items-center justify-end gap-2 flex-wrap">
+          <SearchBox value={search} onChange={setSearch} placeholder={isRun ? "Search runner..." : "Search pitcher..."} />
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs whitespace-nowrap">
+            <thead className="bg-accent/40 text-foreground/70"><tr>
+              {isRun ? <>
+                <th className="text-left px-3 py-2">Runner</th><th className="text-right px-2 py-2">Sprint</th><th className="text-right px-2 py-2">HP→1B</th>
+                <th className="text-right px-2 py-2">Bolts</th><th className="text-right px-2 py-2">SB / CS</th><th className="text-right px-2 py-2">Attempt %</th>
+                <th className="text-right px-2 py-2">Lead</th><th className="text-right px-3 py-2">Steal Runs</th>
+              </> : <>
+                <th className="text-left px-3 py-2">Pitcher</th><th className="text-right px-2 py-2">SB / CS</th><th className="text-right px-2 py-2">Pickoffs</th>
+                <th className="text-right px-2 py-2">Attempt %</th><th className="text-right px-3 py-2">Runs Prevented</th>
+              </>}
+            </tr></thead>
+            <tbody className="divide-y divide-border/60">
+              {rows.slice(0, 60).map(r => (
+                <tr key={r.id} onClick={() => setSelected(r)} className={`cursor-pointer hover:bg-accent/25 ${selected?.id === r.id ? "bg-amber-500/10" : ""}`}>
+                  <td className="px-3 py-2 font-bold text-foreground">{r.name} <span className="text-muted-foreground font-normal">{r.team ?? ""}</span></td>
+                  {isRun ? <>
+                    <td className="px-2 py-2 text-right font-mono font-bold">{r.sprintSpeed}</td>
+                    <td className="px-2 py-2 text-right font-mono">{r.hpTo1b ?? "—"}</td>
+                    <td className="px-2 py-2 text-right font-mono">{r.bolts ?? "—"}</td>
+                    <td className="px-2 py-2 text-right font-mono">{r.sb ?? "—"} / {r.cs ?? "—"}</td>
+                    <td className="px-2 py-2 text-right font-mono">{r.attemptRate != null ? `${r.attemptRate}%` : "—"}</td>
+                    <td className="px-2 py-2 text-right font-mono">{r.lead != null ? `${r.lead} ft` : "—"}</td>
+                    <td className={`px-3 py-2 text-right font-mono font-bold ${toneCls(r.stealRuns, 0.3)}`}>{sgn(r.stealRuns)}</td>
+                  </> : <>
+                    <td className="px-2 py-2 text-right font-mono">{r.sb ?? "—"} / {r.cs ?? "—"}</td>
+                    <td className="px-2 py-2 text-right font-mono">{r.pickoffs ?? "—"}</td>
+                    <td className="px-2 py-2 text-right font-mono">{r.attemptRate != null ? `${r.attemptRate}%` : "—"}</td>
+                    <td className={`px-3 py-2 text-right font-mono font-bold ${toneCls(r.runsPrevented, 0.3)}`}>{sgn(r.runsPrevented)}</td>
+                  </>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </ModuleShell>
+  );
+}
+
+// ── 10. Swing / Take Run Value ──────────────────────────────────────────────
+const REGIONS = [
+  { key: "heart", label: "Heart", color: "#b91c1c" },
+  { key: "shadow", label: "Shadow", color: "#f97316" },
+  { key: "chase", label: "Chase", color: "#0284c7" },
+  { key: "waste", label: "Waste", color: "#64748b" },
+] as const;
+
+function MlbSwingTakeView({ showSummary }: { showSummary: boolean }) {
+  const [season, setSeason] = useState("auto");
+  const [group, setGroup] = useState("Hitters");
+  const [sortKey, setSortKey] = useState("Total");
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<any | null>(null);
+  const q = useSavantModule("mlb-swing-take", season);
+  const data = q.data;
+  const isHit = group === "Hitters";
+  useEffect(() => { setSelected(null); }, [group]);
+  const all: any[] = (isHit ? data?.batters : data?.pitchers) ?? [];
+  const rows = useMemo(() => {
+    const s = search.trim().toLowerCase();
+    const k = sortKey === "Total" ? "all" : sortKey.toLowerCase();
+    return all.filter(r => !s || r.name.toLowerCase().includes(s)).sort((a, b) => (b[k] ?? -99) - (a[k] ?? -99));
+  }, [all, search, sortKey]);
+  const top = rows.slice(0, 15);
+  const maxAbs = Math.max(5, ...top.map(r => REGIONS.reduce((m, g) => Math.max(m, Math.abs(r[g.key] ?? 0)), 0)), ...top.map(r => Math.abs(r.all ?? 0) / 2));
+  const s = data?.summary ?? {};
+  return (
+    <ModuleShell moduleKey="mlb-swing-take" season={season} setSeason={setSeason} q={q} showSummary={showSummary} loadingLabel="Loading swing/take run values...">
+      <LiveDataSummaryCard moduleId="mlb-swing-take" liveContext={{ data, group, sortKey, selected }} onClearSelection={selected ? () => setSelected(null) : undefined} />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <KpiCard tone="green" label="Top Hitter (Total)" name={s.topBatter?.name} detail={`${sgn(s.topBatter?.all)} runs`} />
+        <KpiCard tone="blue" label="Top Pitcher (Total)" name={s.topPitcher?.name} detail={`${sgn(s.topPitcher?.all)} runs`} />
+        <KpiCard tone="amber" label="Best Chase Discipline" name={s.bestChaseDiscipline?.name} detail={`${sgn(s.bestChaseDiscipline?.chase)} chase runs`} />
+        <KpiCard tone="red" label="Most Heart Damage" name={s.bestHeartDamage?.name} detail={`${sgn(s.bestHeartDamage?.heart)} heart runs`} />
+      </div>
+      <div className="bg-card border border-border rounded-xl p-4">
+        <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+          <div>
+            <h3 className="text-sm font-bold text-foreground">Run Value by Attack Region (Top 15)</h3>
+            <p className="text-xs text-muted-foreground">{isHit ? "Runs a hitter gains from swing decisions in each region." : "Runs a pitcher saves attacking each region."} Bars right of center = positive value. Click a row to break it down.</p>
+          </div>
+          <div className="flex gap-2 flex-wrap">
+            <FilterPills value={group} options={["Hitters", "Pitchers"]} onChange={setGroup} />
+          </div>
+        </div>
+        <div className="mb-3"><FilterPills value={sortKey} options={["Total", "Heart", "Shadow", "Chase", "Waste"]} onChange={setSortKey} /></div>
+        <div className="space-y-2">
+          {top.map(r => (
+            <button key={r.id} type="button" onClick={() => setSelected(selected?.id === r.id ? null : r)}
+              className={`w-full text-left grid grid-cols-[minmax(96px,150px)_1fr_48px] items-center gap-2 rounded-lg px-1.5 py-1 ${selected?.id === r.id ? "bg-amber-500/10" : "hover:bg-accent/25"}`}>
+              <span className="text-xs font-bold text-foreground truncate">{r.name}</span>
+              <span className="grid grid-cols-4 gap-1">
+                {REGIONS.map(g => {
+                  const v = r[g.key] ?? 0, w = (Math.abs(v) / maxAbs) * 50;
+                  return (
+                    <span key={g.key} className="relative h-3.5 rounded-sm bg-accent/40" title={`${g.label} ${sgn(v)}`}>
+                      <span className="absolute top-0 bottom-0 w-px bg-foreground/30" style={{ left: "50%" }} />
+                      <span className="absolute top-0.5 bottom-0.5 rounded-sm" style={{ background: g.color, left: v >= 0 ? "50%" : `${50 - w}%`, width: `${w}%` }} />
+                    </span>
+                  );
+                })}
+              </span>
+              <span className={`text-xs font-mono font-bold text-right ${toneCls(r.all, 0)}`}>{sgn(r.all)}</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex gap-3 flex-wrap mt-3 text-[11px] text-muted-foreground">
+          {REGIONS.map(g => <span key={g.key} className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: g.color }} /> {g.label}</span>)}
+          <span>· columns left → right</span>
+        </div>
+      </div>
+      <div className="bg-card border border-border rounded-xl overflow-hidden">
+        <div className="p-3 border-b border-border flex items-center justify-end gap-2">
+          <SearchBox value={search} onChange={setSearch} placeholder={isHit ? "Search hitter..." : "Search pitcher..."} />
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs whitespace-nowrap">
+            <thead className="bg-accent/40 text-foreground/70"><tr>
+              <th className="text-left px-3 py-2">{isHit ? "Hitter" : "Pitcher"}</th><th className="text-right px-2 py-2">PA</th>
+              {REGIONS.map(g => <th key={g.key} className="text-right px-2 py-2">{g.label}</th>)}<th className="text-right px-3 py-2">Total</th>
+            </tr></thead>
+            <tbody className="divide-y divide-border/60">
+              {rows.slice(0, 60).map(r => (
+                <tr key={r.id} onClick={() => setSelected(r)} className={`cursor-pointer hover:bg-accent/25 ${selected?.id === r.id ? "bg-amber-500/10" : ""}`}>
+                  <td className="px-3 py-2 font-bold text-foreground">{r.name}</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.pa ?? "—"}</td>
+                  {REGIONS.map(g => <td key={g.key} className={`px-2 py-2 text-right font-mono ${toneCls(r[g.key], 0.5)}`}>{sgn(r[g.key])}</td>)}
+                  <td className={`px-3 py-2 text-right font-mono font-bold ${toneCls(r.all, 0)}`}>{sgn(r.all)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </ModuleShell>
+  );
+}
+
+// ── 11. Plate Discipline ────────────────────────────────────────────────────
+const DISC_COLORS: Record<string, string> = {
+  "Elite Eye": "#15803d", "Patient Power": "#0284c7", "Bat-to-Ball": "#7c3aed", "Contact Chaser": "#a16207", "Free Swinger": "#b91c1c", Balanced: "#64748b",
+};
+
+function MlbPlateDisciplineView({ showSummary }: { showSummary: boolean }) {
+  const [season, setSeason] = useState("auto");
+  const [archetype, setArchetype] = useState("All");
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<any | null>(null);
+  const q = useSavantModule("mlb-plate-discipline", season);
+  const data = q.data;
+  const all: any[] = data?.rows ?? [];
+  const rows = useMemo(() => {
+    const s = search.trim().toLowerCase();
+    return all.filter(r => (archetype === "All" || r.archetype === archetype) && (!s || r.name.toLowerCase().includes(s)));
+  }, [all, archetype, search]);
+  const points: ScatterPoint[] = rows.map(r => ({ id: r.id, x: r.chasePct, y: r.whiffPct, color: DISC_COLORS[r.archetype] ?? "#64748b", tip: `${r.name} · ${r.chasePct}% chase · ${r.whiffPct}% whiff`, row: r }));
+  const s = data?.summary ?? {};
+  return (
+    <ModuleShell moduleKey="mlb-plate-discipline" season={season} setSeason={setSeason} q={q} showSummary={showSummary} loadingLabel="Loading plate discipline data...">
+      <LiveDataSummaryCard moduleId="mlb-plate-discipline" liveContext={{ data, archetype, selected }} onClearSelection={selected ? () => setSelected(null) : undefined} />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <KpiCard tone="green" label="Lowest Chase %" name={s.lowestChase?.name} detail={`${s.lowestChase?.chasePct ?? "—"}% chase`} />
+        <KpiCard tone="blue" label="Lowest Whiff %" name={s.lowestWhiff?.name} detail={`${s.lowestWhiff?.whiffPct ?? "—"}% whiff`} />
+        <KpiCard tone="neutral" label="League Chase / Whiff" name={`${s.leagueChase ?? "—"}% / ${s.leagueWhiff ?? "—"}%`} detail={`${s.hitters ?? 0} hitters (200+ PA)`} />
+        <KpiCard tone="amber" label="Elite Eye Hitters" name={String(all.filter(r => r.archetype === "Elite Eye").length)} detail="3+ pts below league chase & whiff" />
+      </div>
+      <div className="bg-card border border-border rounded-xl p-4">
+        <div className="mb-3">
+          <h3 className="text-sm font-bold text-foreground">Chase % vs. Whiff %</h3>
+          <p className="text-xs text-muted-foreground">Bottom-left = rarely chases and rarely misses (Elite Eye). Top-right = Free Swingers who feed strikeout props. Dashed lines = league average; archetypes use a 3-point cushion around them.</p>
+        </div>
+        <SavantScatter points={points} selectedId={selected?.id} onSelect={setSelected} refX={s.leagueChase} refY={s.leagueWhiff}
+          xLabel="Chase % (swings at pitches outside the zone) →" yLabel="Whiff % ↑" xFmt={v => `${v.toFixed(0)}%`} yFmt={v => `${v.toFixed(0)}%`}
+          quadrants={[{ pos: "bl", text: "ELITE EYE", color: "#15803d" }, { pos: "tr", text: "FREE SWINGER", color: "#b91c1c" }, { pos: "tl", text: "PATIENT POWER", color: "#0284c7" }, { pos: "br", text: "CONTACT CHASER", color: "#a16207" }]} />
+      </div>
+      <div className="bg-card border border-border rounded-xl overflow-hidden">
+        <div className="p-3 border-b border-border flex items-center justify-between gap-2 flex-wrap">
+          <FilterPills value={archetype} options={["All", "Elite Eye", "Patient Power", "Bat-to-Ball", "Contact Chaser", "Free Swinger", "Balanced"]} onChange={setArchetype} />
+          <SearchBox value={search} onChange={setSearch} placeholder="Search hitter..." />
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs whitespace-nowrap">
+            <thead className="bg-accent/40 text-foreground/70"><tr>
+              <th className="text-left px-3 py-2">Hitter</th><th className="text-right px-2 py-2">PA</th><th className="text-right px-2 py-2">Chase%</th>
+              <th className="text-right px-2 py-2">Zone Swing%</th><th className="text-right px-2 py-2">Whiff%</th><th className="text-right px-2 py-2">K% / BB%</th>
+              <th className="text-right px-2 py-2">xwOBA</th><th className="text-right px-2 py-2">Barrel%</th><th className="text-left px-3 py-2">Archetype</th>
+            </tr></thead>
+            <tbody className="divide-y divide-border/60">
+              {rows.slice(0, 60).map(r => (
+                <tr key={r.id} onClick={() => setSelected(r)} className={`cursor-pointer hover:bg-accent/25 ${selected?.id === r.id ? "bg-amber-500/10" : ""}`}>
+                  <td className="px-3 py-2 font-bold text-foreground">{r.name}</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.pa}</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.chasePct}%</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.zoneSwingPct ?? "—"}%</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.whiffPct}%</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.kPct ?? "—"} / {r.bbPct ?? "—"}</td>
+                  <td className="px-2 py-2 text-right font-mono font-bold">{avg3(r.xwoba)}</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.barrelPct ?? "—"}%</td>
+                  <td className="px-3 py-2"><span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-border" style={{ color: DISC_COLORS[r.archetype] }}>{r.archetype}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </ModuleShell>
+  );
+}
+
+// ============================================================================
 // DISPATCHER
 // ============================================================================
 
@@ -1675,6 +2281,16 @@ export function DataBreakdownModuleRenderer({ moduleId }: { moduleId: NewBreakdo
         return <MlbOctoberShiftsView showSummary={showSummary} />;
       case "mlb-postseason-pool":
         return <MlbPostseasonPoolView showSummary={showSummary} />;
+      case "mlb-luck-meter":
+        return <MlbLuckMeterView showSummary={showSummary} />;
+      case "mlb-hr-quality":
+        return <MlbHrQualityView showSummary={showSummary} />;
+      case "mlb-speed-steals":
+        return <MlbSpeedStealsView showSummary={showSummary} />;
+      case "mlb-swing-take":
+        return <MlbSwingTakeView showSummary={showSummary} />;
+      case "mlb-plate-discipline":
+        return <MlbPlateDisciplineView showSummary={showSummary} />;
     }
   };
 
