@@ -1,4 +1,4 @@
-import { BookOpen, Tv, Trophy, TrendingUp, SlidersHorizontal, HelpCircle } from "lucide-react";
+import { BookOpen, Tv, Trophy, TrendingUp, SlidersHorizontal, HelpCircle, Sparkles } from "lucide-react";
 
 export type AllBreakdownId =
   | "mlb-innings"
@@ -17,6 +17,238 @@ interface GuideSection {
   fantasyUse: string[];
   bettingUse: string[];
   glossary: Array<{ term: string; meaning: string }>;
+}
+
+interface LiveInsight {
+  scopeBadge: string;
+  headline: string;
+  fanTakeaway: string;
+  fantasyTakeaway: string;
+  bettingTakeaway: string;
+  keyStats: Array<{ label: string; value: string }>;
+}
+
+const ord = (n: number) => {
+  if (n === 10) return "Extras";
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+};
+
+function buildLiveInsight(moduleId: AllBreakdownId, ctx: any): LiveInsight | null {
+  if (!ctx) return null;
+
+  // ── 1. MLB — Runs & Hits by Inning ────────────────────────────────────────
+  if (moduleId === "mlb-innings" && ctx.data) {
+    const d = ctx.data;
+    const team = ctx.activeTeam ?? null;
+    const gameTypeLabel =
+      ctx.gameType === "regular" ? "Regular Season" : ctx.gameType === "postseason" ? "Postseason" : "All Games";
+    const splitLabel = ctx.split === "home" ? "Home Only" : ctx.split === "away" ? "Road Only" : "Home + Road";
+    const windowLabel = ctx.windowRange === "14d" ? "Last 14 Days" : ctx.windowRange === "30d" ? "Last 30 Days" : "Full Season";
+
+    if (team) {
+      const inn1 = team.innings?.["1"];
+      const lateRuns = ["7", "8", "9"].reduce((s: number, k: string) => s + (team.innings?.[k]?.runs ?? 0), 0);
+      const earlyRuns = ["1", "2", "3"].reduce((s: number, k: string) => s + (team.innings?.[k]?.runs ?? 0), 0);
+      const lateShare = team.totalRuns > 0 ? ((lateRuns / team.totalRuns) * 100).toFixed(1) : "0.0";
+      const earlyShare = team.totalRuns > 0 ? ((earlyRuns / team.totalRuns) * 100).toFixed(1) : "0.0";
+      return {
+        scopeBadge: `${d.meta.season} MLB · ${team.name} (${team.abbr}) · ${gameTypeLabel} · ${splitLabel}`,
+        headline: `${team.name} scored ${team.totalRuns.toLocaleString()} runs and ${team.totalHits.toLocaleString()} hits, peaking in the ${ord(team.peakInning)} inning (${team.peakInningRuns} runs) with a ${team.yrfiOverallPct.toFixed(1)}% 1st-inning scoring rate.`,
+        fanTakeaway: `Watch the ${ord(team.peakInning)} inning for ${team.abbr} — that is their loudest frame (${team.peakInningRuns} runs), while innings 1–3 account for ${earlyShare}% of their offense and innings 7–9 account for ${lateShare}%. Defensively, their pitching gives up the most damage in the ${ord(team.weakestPitchInning)} inning.`,
+        fantasyTakeaway: `${team.abbr} carries a ${team.lineupTrafficTier} Lineup Traffic rating (${team.totalHits.toLocaleString()} total hits; ${inn1 ? inn1.hitFreq.toFixed(1) : "—"}% 1st-inning hit frequency). ${team.lineupTrafficTier === "High" ? "Strong Beat the Streak and DFS stack foundation — their hitters consistently reach base." : "Be selective with DFS stacks and prioritize matchups against weak opposing bullpens."}`,
+        bettingTakeaway: `At a ${team.yrfiOverallPct.toFixed(1)}% 1st-inning scoring rate, ${team.abbr} leans ${team.yrfiOverallPct >= 30 ? "YRFI (Yes Run First Inning)" : "NRFI (No Run First Inning)"} when paired with a similar opponent. Because their pitching is most vulnerable in the ${ord(team.weakestPitchInning)} inning, ${team.weakestPitchInning <= 5 ? "First 5 Innings (F5) opponents' team totals" : "Full-Game Overs / live late-inning plays"} are the sharpest angle.`,
+        keyStats: [
+          { label: "Total Runs / Hits", value: `${team.totalRuns.toLocaleString()} R · ${team.totalHits.toLocaleString()} H` },
+          { label: "Peak Offensive Frame", value: `${ord(team.peakInning)} (${team.peakInningRuns} R)` },
+          { label: "1st-Inning Score %", value: `${team.yrfiOverallPct.toFixed(1)}%` },
+          { label: "Weakest Pitch Frame", value: ord(team.weakestPitchInning) },
+        ],
+      };
+    }
+
+    const innings: any[] = d.innings ?? [];
+    const inn1 = innings.find(i => i.inning === 1);
+    const top = d.highlights?.topInning;
+    const quiet = d.highlights?.quietInning;
+    const topTeams = [...(d.teams ?? [])].sort((a, b) => b.totalRuns - a.totalRuns);
+    const topYrfiTeams = [...(d.teams ?? [])].sort((a, b) => b.yrfiOverallPct - a.yrfiOverallPct);
+    const bestOff = topTeams[0];
+    const bestYrfi = topYrfiTeams[0];
+    const lowestYrfi = topYrfiTeams[topYrfiTeams.length - 1];
+    const topHalfRuns = innings.slice(0, 9).reduce((s, i) => s + (i.topRuns ?? 0), 0);
+    const botHalfRuns = innings.slice(0, 9).reduce((s, i) => s + (i.botRuns ?? 0), 0);
+
+    return {
+      scopeBadge: `${d.meta.season} MLB · ${ctx.division && ctx.division !== "All" ? ctx.division : "League-Wide Default"} · ${gameTypeLabel} · ${windowLabel} · ${splitLabel}`,
+      headline: `Across ${d.meta.totalGames.toLocaleString()} games (${d.meta.totalRuns.toLocaleString()} runs, ${d.meta.totalHits.toLocaleString()} hits), the ${top?.label ?? "1st"} inning is the highest-scoring frame (${top?.runs?.toLocaleString() ?? "—"} runs) while the ${quiet?.label ?? "9th"} inning is the quietest (${quiet?.runs?.toLocaleString() ?? "—"} runs).`,
+      fanTakeaway: `Baseball's biggest scoring burst happens right out of the gate: the ${top?.label ?? "1st"} inning leads MLB with ${top?.runs?.toLocaleString() ?? "—"} runs (${inn1 ? inn1.scoringFreq.toFixed(1) : "—"}% of 1st innings produce a run), while ${bestOff ? `${bestOff.name} (${bestOff.totalRuns} R)` : "top offenses"} lead the league in total scoring. Road bats (Top: ${topHalfRuns.toLocaleString()} R) vs. Home bats (Bottom: ${botHalfRuns.toLocaleString()} R) show how much late-inning skip-bottoms shape raw totals.`,
+      fantasyTakeaway: `Hitters get their highest-probability hit chances early (${inn1 ? `${inn1.hitFreq.toFixed(1)}%` : "—"} hit rate in the 1st inning). For Beat the Streak and DFS stacks, start with high-traffic lineups like ${topTeams.slice(0, 3).map(t => `${t.abbr} (${t.totalHits} H)`).join(", ")} — click any team card in Season Explorer to see its exact peak innings.`,
+      bettingTakeaway: `League-wide 1st-inning scoring sits at ${inn1 ? `${inn1.scoringFreq.toFixed(1)}%` : "—"} per half-inning. For YRFI spots, look toward fast-starting clubs like ${bestYrfi ? `${bestYrfi.abbr} (${bestYrfi.yrfiOverallPct.toFixed(1)}%)` : "top YRFI teams"}; for NRFI spots, target slower-starting teams like ${lowestYrfi ? `${lowestYrfi.abbr} (${lowestYrfi.yrfiOverallPct.toFixed(1)}%)` : "low YRFI clubs"} or check Today's Slate Matrix for combined matchup tags.`,
+      keyStats: [
+        { label: "Games Analyzed", value: d.meta.totalGames.toLocaleString() },
+        { label: "Highest-Scoring Inning", value: `${top?.label ?? "—"} (${top?.runs?.toLocaleString() ?? "—"} R)` },
+        { label: "1st-Inn Score / Hit %", value: inn1 ? `${inn1.scoringFreq.toFixed(1)}% / ${inn1.hitFreq.toFixed(1)}%` : "—" },
+        { label: "Top Scoring Club", value: bestOff ? `${bestOff.abbr} (${bestOff.totalRuns} R)` : "—" },
+      ],
+    };
+  }
+
+  // ── 2. NFL — QB Betrayal Index ────────────────────────────────────────────
+  if (moduleId === "nfl-qb-betrayal" && ctx.data) {
+    const d = ctx.data;
+    const qbs: any[] = d.players ?? d.qbs ?? [];
+    const mostBetrayed = d.summary?.mostBetrayed ?? qbs[0];
+    const mostSupported = d.summary?.mostSupported ?? qbs[qbs.length - 1];
+    const qbName = (q: any) => q?.player ?? q?.name ?? "—";
+    const severelyBetrayed = qbs.filter(q => (q.tier ?? q.betrayalTier) === "Severely Betrayed").slice(0, 3);
+    const carried = qbs.filter(q => (q.tier ?? q.betrayalTier) === "Carried by Defense").slice(0, 3);
+    return {
+      scopeBadge: `${d.season} NFL · ${d.summary?.totalQbs ?? qbs.length} Qualified QBs (60+ Dropbacks)`,
+      headline: mostBetrayed
+        ? `${qbName(mostBetrayed)} (${mostBetrayed.team}) is currently the most betrayed QB in the NFL (Betrayal Index +${mostBetrayed.betrayalIndex}), while ${qbName(mostSupported)} (${mostSupported?.team ?? "—"}) gets the strongest defensive support (Index ${mostSupported?.betrayalIndex ?? "—"}).`
+        : `Analyzing ${d.summary?.totalQbs ?? qbs.length} qualified NFL quarterbacks in ${d.season}.`,
+      fanTakeaway: `Don't judge QB play by team record alone: ${mostBetrayed ? `${qbName(mostBetrayed)} (${mostBetrayed.team})` : "top betrayed QBs"} carries one of the heaviest offensive loads with minimal defensive help, while ${mostSupported ? `${qbName(mostSupported)} (${mostSupported.team})` : "defense-supported QBs"} enjoys top-tier defensive cushioning.`,
+      fantasyTakeaway: `Prioritize passing stacks around 'Severely Betrayed' QBs (${severelyBetrayed.length ? severelyBetrayed.map(q => `${qbName(q)} (${q.team})`).join(", ") : qbName(mostBetrayed)}) — leaky defenses keep them throwing deep into the 4th quarter. Temper expectations on 'Carried by Defense' passers (${carried.length ? carried.map(q => qbName(q)).join(", ") : qbName(mostSupported)}) who face conservative game scripts.`,
+      bettingTakeaway: `Games featuring ${severelyBetrayed.length ? severelyBetrayed.slice(0, 2).map(q => q.team).join(" or ") : mostBetrayed?.team ?? "Severely Betrayed teams"} naturally push toward Game Overs and QB Passing-Attempts/Yards Overs. Teams in the 'Carried by Defense' tier with negative QB EPA are prime spread-fade candidates against efficient offenses.`,
+      keyStats: [
+        { label: "Most Betrayed QB", value: mostBetrayed ? `${qbName(mostBetrayed)} (${mostBetrayed.team})` : "—" },
+        { label: "Most Supported QB", value: mostSupported ? `${qbName(mostSupported)} (${mostSupported.team})` : "—" },
+        { label: "Qualified QBs", value: String(d.summary?.totalQbs ?? qbs.length) },
+        { label: "League Avg Pass EPA", value: d.summary?.avgPassEpaPerPlay != null ? `${d.summary.avgPassEpaPerPlay >= 0 ? "+" : ""}${d.summary.avgPassEpaPerPlay}` : "—" },
+      ],
+    };
+  }
+
+  // ── 3. NFL — Punter Field Position & EPA ──────────────────────────────────
+  if (moduleId === "nfl-punter-epa" && ctx.data) {
+    const d = ctx.data;
+    const punters: any[] = d.punters ?? d.players ?? [];
+    const topP = d.summary?.topEpaPunter ?? d.summary?.topPunter ?? punters[0];
+    const bottomP = punters[punters.length - 1];
+    const pName = (p: any) => p?.player ?? p?.name ?? "—";
+    const elites = punters.filter(p => (p.tier ?? p.weaponTier) === "Elite Weapon").slice(0, 3);
+    const leagueStart = d.summary?.avgOppStartYardline ?? d.summary?.leagueAvgStartYl;
+    return {
+      scopeBadge: `${d.season} NFL · ${d.summary?.totalPunters ?? punters.length} Qualified Punters (${(d.summary?.totalPunts ?? 0).toLocaleString()} Punts)`,
+      headline: topP
+        ? `${pName(topP)} (${topP.team}) leads the NFL at +${topP.totalEpa ?? topP.totalPuntEpa} total Punt EPA (${topP.inside20Pct ?? "—"}% Inside-20, forcing opponents to start at their own ${topP.avgOppStartYardline ?? topP.avgOppStartYl ?? "—"}-yard line vs. league average Own ${leagueStart ?? "—"}).`
+        : `Analyzing ${d.summary?.totalPunters ?? punters.length} qualified NFL punters.`,
+      fanTakeaway: `Field position is the hidden third of football: ${topP ? `${pName(topP)} (${topP.team})` : "top punters"} consistently flips the field so opposing offenses score TDs on just ${topP?.oppTdPct ?? "—"}% of drives after punts${bottomP?.oppTdPct != null ? `, compared to ${bottomP.oppTdPct}% against ${bottomP.team}` : ""}.`,
+      fantasyTakeaway: `When streaming Fantasy D/STs, give a tiebreaker boost to defenses backed by Elite Weapon punters (${elites.length ? elites.map(p => `${p.team} (${pName(p)})`).join(", ") : `${topP?.team ?? "top"} (${pName(topP)})`}) — long fields create more 3rd-and-long sacks and turnovers.`,
+      bettingTakeaway: `When two Elite Weapon punters (${elites.length >= 2 ? elites.slice(0, 2).map(p => p.team).join(" vs. ") : topP?.team ?? "top field-position units"}) meet, expect longer drives and fewer red-zone trips — a subtle tailwind for Game Unders and tight-spread underdogs.`,
+      keyStats: [
+        { label: "#1 EPA Punter", value: topP ? `${pName(topP)} (${topP.team})` : "—" },
+        { label: "Top Punt EPA", value: topP ? `+${topP.totalEpa ?? topP.totalPuntEpa}` : "—" },
+        { label: "League Avg Opp Start", value: leagueStart ? `Own ${leagueStart} YL` : "—" },
+        { label: "Total Punts Tracked", value: (d.summary?.totalPunts ?? 0).toLocaleString() },
+      ],
+    };
+  }
+
+  // ── 4. MLB — Hitter Swing Profiles ────────────────────────────────────────
+  if (moduleId === "mlb-swing-profiles" && ctx.data) {
+    const d = ctx.data;
+    const hitters: any[] = d.hitters ?? [];
+    const fastest = d.summary?.fastestSwing ?? d.summary?.fastestBat ?? hitters[0];
+    const topBlast = d.summary?.topBlast ?? d.summary?.highestBlast ?? hitters[0];
+    const activeArchetype = ctx.archetype && ctx.archetype !== "All" ? ctx.archetype : null;
+    const filtered = activeArchetype ? hitters.filter(h => h.archetype === activeArchetype) : hitters;
+    const topContact = [...filtered].sort((a, b) => (a.whiffPct ?? 99) - (b.whiffPct ?? 99))[0];
+    const fastSpeed = fastest?.batSpeed ?? fastest?.avgBatSpeed;
+    return {
+      scopeBadge: `${d.season} MLB Statcast · ${activeArchetype ? `${activeArchetype} Filter (${filtered.length} Hitters)` : `All ${d.summary?.totalHitters ?? hitters.length} Qualified Hitters`}`,
+      headline: fastest
+        ? `${fastest.name} leads MLB in bat speed (${fastSpeed} mph), while ${topBlast?.name ?? "—"} leads in Blast % (${topBlast?.blastPct ?? "—"}% fast + squared-up swings). League average sits at ${d.summary?.avgBatSpeed ?? "—"} mph bat speed and ${d.summary?.avgSwingLength ?? "—"} ft swing length.`
+        : `Analyzing ${hitters.length} qualified MLB hitters.`,
+      fanTakeaway: `Bat tracking shows how hitters create damage differently: ${topBlast ? `${topBlast.name} (${topBlast.archetype ?? "Power"})` : "elite hitters"} pairs speed with barrel precision, whereas ${topContact ? `${topContact.name} (${topContact.whiffPct}% whiff)` : "contact hitters"} wins with a short, disciplined path.`,
+      fantasyTakeaway: `For high-floor Beat the Streak picks, target low-whiff Contact Precision & Compact Whip bats like ${topContact ? `${topContact.name} (${topContact.whiffPct}% whiff, ${topContact.squaredUpPct}% squared-up)` : "low-whiff hitters"}. For Home Run / ISO upside, prioritize high Blast % leaders like ${topBlast ? `${topBlast.name} (${topBlast.blastPct}%)` : "top Blast % bats"}.`,
+      bettingTakeaway: `Target Total Bases & HR Overs on high-Blast % hitters (${topBlast ? topBlast.name : "top Blast %"}, ${fastest ? fastest.name : "top Bat Speed"}). For Hitter Strikeout Overs, look at Power Levers with long swing lengths (>7.5 ft) facing high-IVB fastball pitchers.`,
+      keyStats: [
+        { label: "Fastest Bat Speed", value: fastest ? `${fastest.name} (${fastSpeed} mph)` : "—" },
+        { label: "Top Blast %", value: topBlast ? `${topBlast.name} (${topBlast.blastPct}%)` : "—" },
+        { label: "Lowest Whiff (View)", value: topContact ? `${topContact.name} (${topContact.whiffPct}%)` : "—" },
+        { label: "League Avg Speed/Len", value: `${d.summary?.avgBatSpeed ?? "—"} mph · ${d.summary?.avgSwingLength ?? "—"} ft` },
+      ],
+    };
+  }
+
+  // ── 5. MLB — Pitcher Movement Fingerprints ────────────────────────────────
+  if (moduleId === "mlb-pitch-movement" && ctx.data) {
+    const d = ctx.data;
+    const active = ctx.activePitcher ?? d.pitchers?.[0];
+    const widest = d.summary?.widestArsenal;
+    const hardest = d.summary?.hardestPitch;
+    const primary = active?.pitches?.[0];
+    return {
+      scopeBadge: `${d.season} MLB Statcast · ${active ? `${active.name} (${active.team} · ${active.hand}HP)` : `${d.summary?.totalPitchers ?? 0} Pitchers`}`,
+      headline: active
+        ? `Currently inspecting ${active.name} (${active.team}, ${active.hand}HP): ${active.pitchCount}-pitch arsenal with ${active.arsenalScore}" total movement spread and ${active.maxVelo} mph peak velocity${primary ? `, led by his ${primary.pitchName} (${primary.usagePct}% usage, ${primary.avgSpeed} mph)` : ""}.`
+        : `League-wide movement data across ${d.summary?.totalPitchers ?? 0} pitchers.`,
+      fanTakeaway: `${widest ? `${widest.name} (${widest.team}) owns MLB's widest movement spread (${widest.arsenalScore}")` : "Top arsenals separate pitches vertically and horizontally"}, while ${hardest ? `${hardest.name} throws the hardest qualified pitch (${hardest.avgSpeed} mph ${hardest.pitchName})` : "velocity leaders dominate up in the zone"}. ${active ? `${active.name}'s ${active.arsenalScore}" spread shows how much his pitches diverge from the same release point.` : ""}`,
+      fantasyTakeaway: `${active ? `${active.name}'s ${active.pitchCount}-pitch mix (${active.arsenalScore}" spread)` : "Wide-spread arsenals"} ${active && active.arsenalScore >= 32 ? "gives him strong strikeout and innings stability even when velocity fluctuates." : "relies heavily on locating his primary pitch — check opposing lineup whiff rates before starting."}`,
+      bettingTakeaway: `For Pitcher Strikeout Overs and NRFI spots, target arms with wide Arsenal Spread (35"+) or primary pitches moving +2" more than MLB average. ${primary ? `Check ${active.name}'s ${primary.pitchName} (${primary.ivb}" IVB, ${primary.horizBreak}" HB) against the opposing lineup's swing length.` : ""}`,
+      keyStats: [
+        { label: "Selected Pitcher", value: active ? `${active.name} (${active.team})` : "—" },
+        { label: "Arsenal Spread", value: active ? `${active.arsenalScore}" (${active.pitchCount} pitches)` : "—" },
+        { label: "MLB Widest Arsenal", value: widest ? `${widest.name} (${widest.arsenalScore}")` : "—" },
+        { label: "Hardest Pitch", value: hardest ? `${hardest.name} (${hardest.avgSpeed} mph)` : "—" },
+      ],
+    };
+  }
+
+  // ── 6. MLB — October Shifts ───────────────────────────────────────────────
+  if (moduleId === "mlb-october-shifts" && ctx.data) {
+    const d = ctx.data;
+    const s = d.summary ?? {};
+    const opsDelta = s.leagueOpsShift ?? 0;
+    const eraDelta = s.leagueEraShift ?? 0;
+    const riser = s.biggestRiser ?? s.topRiser;
+    const faller = s.biggestFaller ?? s.topFaller;
+    const hitCount = (d.hitters ?? []).length;
+    const pitCount = (d.pitchers ?? []).length;
+    return {
+      scopeBadge: `${d.season} MLB · Regular Season vs. Postseason (${hitCount} Hitters · ${pitCount} Pitchers)`,
+      headline: `In ${d.season} October baseball, league-wide hitter OPS shifted ${opsDelta >= 0 ? "+" : ""}${opsDelta.toFixed(3)} while pitcher ERA shifted ${eraDelta >= 0 ? "+" : ""}${eraDelta.toFixed(2)}. Biggest riser: ${riser ? `${riser.name} (${riser.opsDelta >= 0 ? "+" : ""}${riser.opsDelta.toFixed(3)} OPS)` : "—"}; biggest faller: ${faller ? `${faller.name} (${faller.opsDelta.toFixed(3)} OPS)` : "—"}.`,
+      fanTakeaway: `Playoff baseball tightens every pitch: seeing a ${opsDelta >= 0 ? "+" : ""}${opsDelta.toFixed(3)} league OPS shift proves how facing only top-3 starters and high-leverage bullpens separates true October performers like ${riser?.name ?? "top risers"} from regular-season stars.`,
+      fantasyTakeaway: `For postseason DFS and playoff pools, lean into hitters whose K% stayed flat or dropped in October and relievers whose K/9 jumped in short outings. Avoid chasing small-sample October hot streaks for next spring's drafts if regular-season metrics lagged.`,
+      bettingTakeaway: `${opsDelta < 0 ? `With league OPS dropping ${opsDelta.toFixed(3)} in October, Postseason Game Unders and Pitcher Strikeout Overs gain a structural edge.` : `With October OPS up +${opsDelta.toFixed(3)}, be selective on blind playoff Unders and check individual bullpen ERA shifts.`}`,
+      keyStats: [
+        { label: "League OPS Shift", value: `${opsDelta >= 0 ? "+" : ""}${opsDelta.toFixed(3)}` },
+        { label: "League ERA Shift", value: `${eraDelta >= 0 ? "+" : ""}${eraDelta.toFixed(2)}` },
+        { label: "Biggest Oct Riser", value: riser ? `${riser.name} (+${riser.opsDelta.toFixed(3)})` : "—" },
+        { label: "Biggest Oct Faller", value: faller ? `${faller.name} (${faller.opsDelta.toFixed(3)})` : "—" },
+      ],
+    };
+  }
+
+  // ── 7. MLB — Postseason Bonus Pool & Pay Leverage ─────────────────────────
+  if (moduleId === "mlb-postseason-pool" && ctx.data) {
+    const d = ctx.data;
+    const s = d.summary ?? {};
+    const champ =
+      typeof s.champion === "string"
+        ? (d.teams ?? []).find((t: any) => t.name === s.champion) ?? d.teams?.[0]
+        : s.champion ?? d.teams?.[0];
+    return {
+      scopeBadge: `${d.season} MLB Postseason · ${s.playoffClubs ?? 12} Playoff Clubs · Est. Pool $${((s.totalPool ?? 0) / 1_000_000).toFixed(1)}M`,
+      headline: champ
+        ? `${champ.name} won the ${d.season} World Series, taking 36% of the players' pool (~$${champ.estFullSharePayout.toLocaleString()} per full share — a +${champ.minSalaryBoostPct}% annual pay boost for a league-minimum rookie).`
+        : `Tracking ${s.playoffClubs ?? 12} playoff clubs and MLB's CBA postseason pool shares.`,
+      fanTakeaway: `Postseason payouts jump dramatically by round: advancing from Wild Card (0.75%) to Division Series (3.25%) to LCS (12%) to World Series Champion (36%) turns a single October run into life-changing money for pre-arbitration rookies.`,
+      fantasyTakeaway: `Clubhouses packed with young pre-arb talent often play with maximum urgency in September wild-card pushes and clinching games, keeping regular lineups intact longer down the stretch.`,
+      bettingTakeaway: `While on-field talent drives market pricing, remember the biggest financial cliff in MLB is winning the LDS (jumping from 3.25% to 12% of the pool) — young, low-payroll contenders have massive per-player upside in early playoff rounds.`,
+      keyStats: [
+        { label: "World Series Champ", value: champ?.name ?? "TBD" },
+        { label: "Est. Champ Full Share", value: champ ? `$${champ.estFullSharePayout.toLocaleString()}` : "—" },
+        { label: "Rookie Pay Boost", value: champ ? `+${champ.minSalaryBoostPct}%` : "—" },
+        { label: "Total Players' Pool", value: s.totalPool ? `$${(s.totalPool / 1_000_000).toFixed(1)}M` : "—" },
+      ],
+    };
+  }
+
+  return null;
 }
 
 const GUIDES: Record<AllBreakdownId, GuideSection> = {
@@ -318,14 +550,78 @@ const GUIDES: Record<AllBreakdownId, GuideSection> = {
   },
 };
 
-export function BreakdownSummaryGuide({ moduleId }: { moduleId: AllBreakdownId }) {
+export function BreakdownSummaryGuide({
+  moduleId,
+  liveContext,
+}: {
+  moduleId: AllBreakdownId;
+  liveContext?: any;
+}) {
   const g = GUIDES[moduleId];
   if (!g) return null;
 
+  const live = buildLiveInsight(moduleId, liveContext);
+
   return (
     <div className="space-y-4" data-testid={`summary-guide-${moduleId}`}>
+      {/* LIVE DATA ANALYSIS FOR CURRENT VIEW */}
+      {live && (
+        <div
+          className="bg-card border-2 border-primary/35 rounded-xl p-4 space-y-3.5 shadow-sm"
+          data-testid={`live-data-summary-${moduleId}`}
+        >
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2 text-primary">
+              <Sparkles size={16} />
+              <h3 className="text-sm font-extrabold uppercase tracking-wide">
+                Live Data Summary — What You&apos;re Looking At Right Now
+              </h3>
+            </div>
+            <span className="text-[11px] font-mono font-semibold px-2.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/25">
+              {live.scopeBadge}
+            </span>
+          </div>
+
+          <p className="text-xs sm:text-sm font-semibold text-foreground leading-relaxed">
+            {live.headline}
+          </p>
+
+          {/* Key Live Stats Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {live.keyStats.map(st => (
+              <div key={st.label} className="rounded-lg border border-border/70 bg-background/60 px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">{st.label}</p>
+                <p className="text-xs font-extrabold font-mono text-foreground mt-0.5 truncate">{st.value}</p>
+              </div>
+            ))}
+          </div>
+
+          {/* 3 Plain-English Live Takeaways */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+            <div className="rounded-lg border border-sky-500/30 bg-sky-500/5 p-3 space-y-1">
+              <p className="text-[11px] font-extrabold uppercase tracking-wide text-sky-400 flex items-center gap-1.5">
+                <Tv size={13} /> For Fans (Current Data)
+              </p>
+              <p className="text-xs text-foreground/90 leading-relaxed">{live.fanTakeaway}</p>
+            </div>
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 space-y-1">
+              <p className="text-[11px] font-extrabold uppercase tracking-wide text-amber-400 flex items-center gap-1.5">
+                <Trophy size={13} /> For Fantasy / DFS (Current Data)
+              </p>
+              <p className="text-xs text-foreground/90 leading-relaxed">{live.fantasyTakeaway}</p>
+            </div>
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-1">
+              <p className="text-[11px] font-extrabold uppercase tracking-wide text-emerald-400 flex items-center gap-1.5">
+                <TrendingUp size={13} /> For Betting (Current Data)
+              </p>
+              <p className="text-xs text-foreground/90 leading-relaxed">{live.bettingTakeaway}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Overview Header */}
-      <div className="bg-card border border-primary/25 rounded-xl p-4 space-y-1.5">
+      <div className="bg-card border border-border rounded-xl p-4 space-y-1.5">
         <div className="flex items-center gap-2 text-primary">
           <BookOpen size={16} />
           <h3 className="text-sm font-extrabold uppercase tracking-wide">How to Read: {g.title}</h3>
@@ -349,7 +645,7 @@ export function BreakdownSummaryGuide({ moduleId }: { moduleId: AllBreakdownId }
         </div>
       </div>
 
-      {/* 3 Practical Lenses: Sport, Fantasy, Betting */}
+      {/* 3 General Strategy Lenses: Sport, Fantasy, Betting */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
         <div className="bg-card border border-sky-500/25 rounded-xl p-4 space-y-2">
           <div className="flex items-center gap-2 text-sky-400">

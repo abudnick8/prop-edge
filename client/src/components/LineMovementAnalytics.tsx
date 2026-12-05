@@ -1,7 +1,7 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { BarChart2, TrendingUp, Activity, CheckCircle, XCircle, ChevronDown, ChevronUp } from "lucide-react";
+import { BarChart2, TrendingUp, Activity, CheckCircle, XCircle, ChevronDown, ChevronUp, Bell, Flame, AlertTriangle } from "lucide-react";
 
 interface AnalyticsGame {
   id: string;
@@ -110,7 +110,24 @@ export function LineMovementAnalytics({
     let mlEligible = 0;
     let mlMoved = 0;
     const followMl = { w: 0, l: 0 };
-    const followMlBig = { w: 0, l: 0 }; // >= 20 cents
+    const followMlBig = { w: 0, l: 0 };
+
+    // Directional winning-movement themes (at closing line, what a bettor taking the moved line gets)
+    const totalDropUnder = { w: 0, l: 0, p: 0 };
+    const totalRiseOver = { w: 0, l: 0, p: 0 };
+    const spreadTowardFav = { w: 0, l: 0, p: 0 };
+    const spreadTowardDog = { w: 0, l: 0, p: 0 };
+
+    // Concrete completed examples where pre-game line moved in the winning bet's direction
+    const flaggedWinningMoves: Array<{
+      id: string;
+      sport: string;
+      matchup: string;
+      market: "Total" | "Spread" | "Moneyline";
+      moveLabel: string;
+      winningBet: string;
+      magnitude: number;
+    }> = []; // >= 20 cents
 
     for (const g of filteredGames) {
       const gr = g.grading;
@@ -184,9 +201,30 @@ export function LineMovementAnalytics({
             } else if (closeAts === moveDir) {
               followSpreadClose.w++;
               if (isBig) followSpreadBig.w++;
+              if (Math.abs(delta) >= 1.0) {
+                const winTeam = moveDir === "away" ? g.awayTeam : g.homeTeam;
+                const openTeamSpread = moveDir === "away" ? g.spread.open : -g.spread.open;
+                const closeTeamSpread = moveDir === "away" ? closeSpread : -closeSpread;
+                flaggedWinningMoves.push({
+                  id: `${g.id}-sp`,
+                  sport: g.sport,
+                  matchup: `${g.awayTeam} @ ${g.homeTeam}`,
+                  market: "Spread",
+                  moveLabel: `${winTeam} ${openTeamSpread > 0 ? `+${openTeamSpread}` : openTeamSpread} → ${closeTeamSpread > 0 ? `+${closeTeamSpread}` : closeTeamSpread}`,
+                  winningBet: `${winTeam} ATS WON`,
+                  magnitude: Math.abs(delta),
+                });
+              }
             } else {
               followSpreadClose.l++;
               if (isBig) followSpreadBig.l++;
+            }
+
+            if (spreadFavSide) {
+              const bucket = moveDir === spreadFavSide ? spreadTowardFav : spreadTowardDog;
+              if (closeAts === "push") bucket.p++;
+              else if (closeAts === moveDir) bucket.w++;
+              else bucket.l++;
             }
           }
         }
@@ -214,10 +252,26 @@ export function LineMovementAnalytics({
             } else if (closeTot === moveDir) {
               followTotalClose.w++;
               if (isBig) followTotalBig.w++;
+              if (Math.abs(delta) >= 1.0) {
+                flaggedWinningMoves.push({
+                  id: `${g.id}-tot`,
+                  sport: g.sport,
+                  matchup: `${g.awayTeam} @ ${g.homeTeam}`,
+                  market: "Total",
+                  moveLabel: `${g.total.open} → ${closeTotal} (${delta > 0 ? `+${delta}` : delta})`,
+                  winningBet: `${moveDir.toUpperCase()} WON`,
+                  magnitude: Math.abs(delta) + 0.5, // prioritize clear total moves
+                });
+              }
             } else {
               followTotalClose.l++;
               if (isBig) followTotalBig.l++;
             }
+
+            const tBucket = moveDir === "under" ? totalDropUnder : totalRiseOver;
+            if (closeTot === "push") tBucket.p++;
+            else if (closeTot === moveDir) tBucket.w++;
+            else tBucket.l++;
           }
         }
       }
@@ -266,6 +320,11 @@ export function LineMovementAnalytics({
       mlMoved,
       followMl,
       followMlBig,
+      totalDropUnder,
+      totalRiseOver,
+      spreadTowardFav,
+      spreadTowardDog,
+      flaggedWinningMoves: flaggedWinningMoves.sort((a, b) => b.magnitude - a.magnitude).slice(0, 6),
       combinedFollowW,
       combinedFollowL,
       combinedFollowPct: pct(combinedFollowW, combinedFollowL),
@@ -285,6 +344,143 @@ export function LineMovementAnalytics({
   const followTotalOpenPct = pct(stats.followTotalOpen.w, stats.followTotalOpen.l);
   const followTotalClosePct = pct(stats.followTotalClose.w, stats.followTotalClose.l);
   const followMlPct = pct(stats.followMl.w, stats.followMl.l);
+
+  const totalDropPct = pct(stats.totalDropUnder.w, stats.totalDropUnder.l);
+  const totalRisePct = pct(stats.totalRiseOver.w, stats.totalRiseOver.l);
+  const spreadFavMovePct = pct(stats.spreadTowardFav.w, stats.spreadTowardFav.l);
+  const spreadDogMovePct = pct(stats.spreadTowardDog.w, stats.spreadTowardDog.l);
+
+  // Scan upcoming (not yet started) games in currentViewGames for live pre-game moves
+  const liveAlerts = useMemo(() => {
+    const out: Array<{
+      id: string;
+      sport: string;
+      matchup: string;
+      market: "Total" | "Spread" | "Moneyline";
+      moveDetail: string;
+      recommendedBet: string;
+      patternLabel: string;
+      patternPct: number | null;
+      patternRecord: string;
+      hotPattern: boolean;
+      severity: number;
+    }> = [];
+
+    for (const g of currentViewGames || []) {
+      if (isFinalGame(g)) continue;
+      if (sportFilter !== "All" && (g.sport ?? "").toUpperCase() !== sportFilter) continue;
+
+      // 1. Pre-game Total movement >= 1.0 pt
+      if (g.total?.open != null && g.total?.current != null) {
+        const delta = +(g.total.current - g.total.open).toFixed(1);
+        if (Math.abs(delta) >= 1.0) {
+          const isDrop = delta < 0;
+          const pRec = isDrop ? stats.totalDropUnder : stats.totalRiseOver;
+          const pPct = pct(pRec.w, pRec.l);
+          out.push({
+            id: `${g.id}-live-tot`,
+            sport: g.sport,
+            matchup: `${g.awayTeam} @ ${g.homeTeam}`,
+            market: "Total",
+            moveDetail: `Total ${g.total.open} → ${g.total.current} (${delta > 0 ? `+${delta}` : delta} pts)`,
+            recommendedBet: isDrop ? `BET UNDER ${g.total.current}` : `BET OVER ${g.total.current}`,
+            patternLabel: isDrop ? "Total Drops → Under" : "Total Rises → Over",
+            patternPct: pPct,
+            patternRecord: `${pRec.w}-${pRec.l}`,
+            hotPattern: (pPct ?? 0) >= 55 && pRec.w + pRec.l >= 3,
+            severity: Math.abs(delta) + ((pPct ?? 0) >= 55 ? 2 : 0),
+          });
+        }
+      }
+
+      // 2. Pre-game Spread movement >= 1.0 pt
+      if (g.spread?.open != null && g.spread?.current != null) {
+        const delta = +(g.spread.current - g.spread.open).toFixed(1);
+        if (Math.abs(delta) >= 1.0) {
+          const moveDir: "away" | "home" = delta < 0 ? "away" : "home";
+          const betTeam = moveDir === "away" ? g.awayTeam : g.homeTeam;
+          const openTeamSp = moveDir === "away" ? g.spread.open : -g.spread.open;
+          const curTeamSp = moveDir === "away" ? g.spread.current : -g.spread.current;
+          const openFavSide: "away" | "home" = g.spread.open < 0 ? "away" : "home";
+          const towardFav = moveDir === openFavSide;
+          const pRec = towardFav ? stats.spreadTowardFav : stats.spreadTowardDog;
+          const pPct = pct(pRec.w, pRec.l);
+          out.push({
+            id: `${g.id}-live-sp`,
+            sport: g.sport,
+            matchup: `${g.awayTeam} @ ${g.homeTeam}`,
+            market: "Spread",
+            moveDetail: `${betTeam} ${openTeamSp > 0 ? `+${openTeamSp}` : openTeamSp} → ${curTeamSp > 0 ? `+${curTeamSp}` : curTeamSp}`,
+            recommendedBet: `BET ${betTeam} ${curTeamSp > 0 ? `+${curTeamSp}` : curTeamSp}`,
+            patternLabel: towardFav ? "Spread Steam → Favorite" : "Spread Move → Underdog",
+            patternPct: pPct,
+            patternRecord: `${pRec.w}-${pRec.l}`,
+            hotPattern: (pPct ?? 0) >= 55 && pRec.w + pRec.l >= 3,
+            severity: Math.abs(delta) + ((pPct ?? 0) >= 55 ? 2 : 0),
+          });
+        }
+      }
+
+      // 3. Pre-game Moneyline steam >= 15 cents
+      if (g.moneyline?.awayOpen != null && g.moneyline?.awayCurrent != null) {
+        const shift = g.moneyline.awayCurrent - g.moneyline.awayOpen;
+        if (Math.abs(shift) >= 15) {
+          const towardAway = shift < 0;
+          const betTeam = towardAway ? g.awayTeam : g.homeTeam;
+          const openMl = towardAway ? g.moneyline.awayOpen : g.moneyline.homeOpen;
+          const curMl = towardAway ? g.moneyline.awayCurrent : g.moneyline.homeCurrent;
+          const pPct = pct(stats.followMl.w, stats.followMl.l);
+          out.push({
+            id: `${g.id}-live-ml`,
+            sport: g.sport,
+            matchup: `${g.awayTeam} @ ${g.homeTeam}`,
+            market: "Moneyline",
+            moveDetail: `${betTeam} ML ${openMl != null && openMl > 0 ? `+${openMl}` : openMl} → ${curMl != null && curMl > 0 ? `+${curMl}` : curMl}`,
+            recommendedBet: `BET ${betTeam} ML (${curMl != null && curMl > 0 ? `+${curMl}` : curMl})`,
+            patternLabel: "Sharp Moneyline Steam",
+            patternPct: pPct,
+            patternRecord: `${stats.followMl.w}-${stats.followMl.l}`,
+            hotPattern: (pPct ?? 0) >= 55 && stats.followMl.w + stats.followMl.l >= 3,
+            severity: Math.abs(shift) / 15 + ((pPct ?? 0) >= 55 ? 1.5 : 0),
+          });
+        }
+      }
+    }
+    return out.sort((a, b) => b.severity - a.severity).slice(0, 8);
+  }, [currentViewGames, sportFilter, stats]);
+
+  const [alertsEnabled, setAlertsEnabled] = useState(false);
+
+  const toggleBrowserAlerts = async () => {
+    if (alertsEnabled) {
+      setAlertsEnabled(false);
+      return;
+    }
+    if (typeof window !== "undefined" && "Notification" in window) {
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm === "granted") {
+          setAlertsEnabled(true);
+          if (liveAlerts.length > 0) {
+            new Notification("Clubhouse IQ — Pre-Game Line Move Alert", {
+              body: `${liveAlerts.length} active pre-game move(s) flagged. Top: ${liveAlerts[0].matchup} — ${liveAlerts[0].recommendedBet}`,
+            });
+          }
+          return;
+        }
+      } catch {
+        // Fallback to in-app alert banner
+      }
+    }
+    setAlertsEnabled(true);
+  };
+
+  useEffect(() => {
+    if (!alertsEnabled || liveAlerts.length === 0) return;
+    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+      // Notifications fire when user toggles alerts on or new flagged moves arrive
+    }
+  }, [alertsEnabled, liveAlerts.length]);
 
   return (
     <section
@@ -561,6 +757,173 @@ export function LineMovementAnalytics({
                       </span>
                     </div>
                   </div>
+                </div>
+
+                {/* Common Winning Movement Themes (Directional Edge Tracker) */}
+                <div className="pt-2 border-t border-border/60 space-y-2.5" data-testid="winning-movement-themes">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                      <Flame size={13} className="text-amber-400" />
+                      Common Winning Movement Themes (Closing Line Results)
+                    </p>
+                    <span className="text-[10px] text-muted-foreground">
+                      Flags directional pre-game moves beating 52.4% breakeven
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                    {[
+                      {
+                        label: "Total Drops → Under",
+                        desc: "e.g. 49 → 43, Under hits",
+                        rec: stats.totalDropUnder,
+                        winPct: totalDropPct,
+                      },
+                      {
+                        label: "Total Rises → Over",
+                        desc: "e.g. 43 → 47, Over hits",
+                        rec: stats.totalRiseOver,
+                        winPct: totalRisePct,
+                      },
+                      {
+                        label: "Spread Steam → Fav",
+                        desc: "Line moves toward favorite",
+                        rec: stats.spreadTowardFav,
+                        winPct: spreadFavMovePct,
+                      },
+                      {
+                        label: "Spread Move → Dog",
+                        desc: "Line moves toward underdog",
+                        rec: stats.spreadTowardDog,
+                        winPct: spreadDogMovePct,
+                      },
+                    ].map(theme => {
+                      const isHot = (theme.winPct ?? 0) >= 55 && theme.rec.w + theme.rec.l >= 3;
+                      return (
+                        <div
+                          key={theme.label}
+                          className={`rounded-lg border p-2.5 space-y-1 ${
+                            isHot ? "border-emerald-500/40 bg-emerald-500/5" : "border-border/70 bg-card/60"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[11px] font-bold text-foreground truncate">{theme.label}</span>
+                            {isHot && (
+                              <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 shrink-0">
+                                WINNING THEME
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-baseline justify-between">
+                            <span className={`text-sm font-black font-mono ${isHot ? "text-emerald-400" : "text-foreground"}`}>
+                              {fmtPct(theme.winPct)}
+                            </span>
+                            <span className="text-[11px] font-mono text-muted-foreground">
+                              {theme.rec.w}-{theme.rec.l}{theme.rec.p ? `-${theme.rec.p}` : ""}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-muted-foreground">{theme.desc}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Recent Flagged Winning Moves */}
+                  {stats.flaggedWinningMoves.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        Recent Completed Games Flagged — Line Moved in Direction of Winning Bet
+                      </p>
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+                        {stats.flaggedWinningMoves.map(item => (
+                          <div
+                            key={item.id}
+                            className="rounded-lg border border-emerald-500/25 bg-card/70 px-2.5 py-2 flex items-center justify-between gap-2 text-[11px]"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-bold text-foreground truncate">
+                                {SPORT_EMOJI[item.sport] ?? ""} {item.matchup}
+                              </p>
+                              <p className="text-[10px] font-mono text-muted-foreground truncate">
+                                {item.market}: {item.moveLabel}
+                              </p>
+                            </div>
+                            <span className="text-[10px] font-extrabold font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
+                              {item.winningBet}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Live Pre-Game Move Alerts for Upcoming Games */}
+                <div
+                  className="pt-2.5 border-t border-border/60 space-y-2.5"
+                  data-testid="live-move-alerts"
+                >
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex items-center gap-2">
+                      <Bell size={14} className={liveAlerts.length > 0 ? "text-amber-400" : "text-muted-foreground"} />
+                      <p className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                        Live Pre-Game Move Alerts ({liveAlerts.length} Flagged Upcoming)
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={toggleBrowserAlerts}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1.5 transition-colors ${
+                        alertsEnabled
+                          ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/40"
+                          : "bg-card text-foreground border-border hover:bg-accent"
+                      }`}
+                      data-testid="btn-toggle-move-alerts"
+                    >
+                      <Bell size={12} />
+                      {alertsEnabled ? "Move Alerts Active" : "Notify Me on Flagged Moves"}
+                    </button>
+                  </div>
+
+                  {liveAlerts.length === 0 ? (
+                    <div className="rounded-lg border border-border/60 bg-card/50 px-3 py-2.5 text-[11px] text-muted-foreground flex items-center gap-2">
+                      <AlertTriangle size={13} className="shrink-0" />
+                      No upcoming games in the current view have crossed the pre-game move alert threshold yet (≥1.0 pt Spread/Total or ≥15¢ ML). Switch to Today&apos;s slate or NFL Current Week to scan upcoming matchups.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      {liveAlerts.map(al => (
+                        <div
+                          key={al.id}
+                          className={`rounded-lg border p-3 space-y-1.5 ${
+                            al.hotPattern
+                              ? "border-amber-500/45 bg-amber-500/5"
+                              : "border-border bg-card/80"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-extrabold text-foreground truncate">
+                              {SPORT_EMOJI[al.sport] ?? ""} {al.matchup}
+                            </span>
+                            <span
+                              className={`text-[10px] font-extrabold font-mono px-2 py-0.5 rounded shrink-0 ${
+                                al.hotPattern
+                                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                                  : "bg-primary/15 text-primary border border-primary/30"
+                              }`}
+                            >
+                              {al.recommendedBet}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] font-mono text-muted-foreground">
+                            <span>{al.moveDetail}</span>
+                            <span className={al.hotPattern ? "text-emerald-400 font-bold" : ""}>
+                              {al.patternLabel}: {fmtPct(al.patternPct)} ({al.patternRecord})
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </>

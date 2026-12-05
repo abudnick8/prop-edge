@@ -96,7 +96,7 @@ function ErrorPanel({ message, onRetry }: { message: string; onRetry: () => void
 // 1. NFL — QB BETRAYAL INDEX
 // ============================================================================
 
-function NflQbBetrayalView() {
+function NflQbBetrayalView({ showSummary }: { showSummary: boolean }) {
   const [season, setSeason] = useState("auto");
   const [search, setSearch] = useState("");
   const { data, isLoading, error, refetch, isFetching } = useQuery<any>({
@@ -133,7 +133,9 @@ function NflQbBetrayalView() {
         sourceLabel="nflverse Live Play-by-Play"
       />
 
-      {isLoading ? (
+      {showSummary ? (
+        <BreakdownSummaryGuide moduleId="nfl-qb-betrayal" liveContext={{ data }} />
+      ) : isLoading ? (
         <LoadingPanel label="Computing NFL QB Betrayal Index..." />
       ) : error || data?.error ? (
         <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
@@ -280,7 +282,7 @@ function NflQbBetrayalView() {
 // 2. NFL — PUNTER FIELD POSITION & EPA
 // ============================================================================
 
-function NflPunterEpaView() {
+function NflPunterEpaView({ showSummary }: { showSummary: boolean }) {
   const [season, setSeason] = useState("auto");
   const { data, isLoading, error, refetch, isFetching } = useQuery<any>({
     queryKey: ["/api/data-breakdown/nfl-punter-epa", season],
@@ -303,7 +305,9 @@ function NflPunterEpaView() {
         sourceLabel="nflverse Live Play-by-Play"
       />
 
-      {isLoading ? (
+      {showSummary ? (
+        <BreakdownSummaryGuide moduleId="nfl-punter-epa" liveContext={{ data }} />
+      ) : isLoading ? (
         <LoadingPanel label="Computing NFL Punter Field Position & EPA..." />
       ) : error || data?.error ? (
         <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
@@ -399,7 +403,7 @@ function NflPunterEpaView() {
 // 3. MLB — HITTER SWING PROFILES (BAT TRACKING)
 // ============================================================================
 
-function MlbSwingProfilesView() {
+function MlbSwingProfilesView({ showSummary }: { showSummary: boolean }) {
   const [season, setSeason] = useState("auto");
   const [search, setSearch] = useState("");
   const [archetype, setArchetype] = useState("All");
@@ -435,7 +439,9 @@ function MlbSwingProfilesView() {
         sourceLabel="Baseball Savant Statcast Bat Tracking"
       />
 
-      {isLoading ? (
+      {showSummary ? (
+        <BreakdownSummaryGuide moduleId="mlb-swing-profiles" liveContext={{ data, archetype }} />
+      ) : isLoading ? (
         <LoadingPanel label="Loading Statcast Bat Tracking Swing Profiles..." />
       ) : error || data?.error ? (
         <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
@@ -581,7 +587,7 @@ const PITCH_COLOR: Record<string, string> = {
   FS: "#2dd4bf",
 };
 
-function MlbPitchMovementView() {
+function MlbPitchMovementView({ showSummary }: { showSummary: boolean }) {
   const [season, setSeason] = useState("auto");
   const [selectedPitcherId, setSelectedPitcherId] = useState<string>("");
   const [search, setSearch] = useState("");
@@ -619,7 +625,9 @@ function MlbPitchMovementView() {
         sourceLabel="Baseball Savant Pitch Movement"
       />
 
-      {isLoading ? (
+      {showSummary ? (
+        <BreakdownSummaryGuide moduleId="mlb-pitch-movement" liveContext={{ data, activePitcher }} />
+      ) : isLoading ? (
         <LoadingPanel label="Loading Statcast Pitch Movement Fingerprints..." />
       ) : error || data?.error ? (
         <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
@@ -768,7 +776,7 @@ function MlbPitchMovementView() {
 // 5. MLB — OCTOBER SHIFTS (REGULAR SEASON VS POSTSEASON)
 // ============================================================================
 
-function MlbOctoberShiftsView() {
+function MlbOctoberShiftsView({ showSummary }: { showSummary: boolean }) {
   const [season, setSeason] = useState("auto");
   const [tab, setTab] = useState<"hitters" | "pitchers">("hitters");
   const [search, setSearch] = useState("");
@@ -797,7 +805,9 @@ function MlbOctoberShiftsView() {
         sourceLabel="Official MLB Stats API (Reg vs. Postseason)"
       />
 
-      {isLoading ? (
+      {showSummary ? (
+        <BreakdownSummaryGuide moduleId="mlb-october-shifts" liveContext={{ data }} />
+      ) : isLoading ? (
         <LoadingPanel label="Comparing Regular Season vs. October Postseason..." />
       ) : error || data?.error ? (
         <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
@@ -942,7 +952,7 @@ function MlbOctoberShiftsView() {
 // 6. MLB — POSTSEASON BONUS POOL & ROSTER PAY LEVERAGE
 // ============================================================================
 
-function MlbPostseasonPoolView() {
+function MlbPostseasonPoolView({ showSummary }: { showSummary: boolean }) {
   const [season, setSeason] = useState("auto");
   const [selectedTierIdx, setSelectedTierIdx] = useState(0);
   const [baseSalary, setBaseSalary] = useState(780000);
@@ -970,7 +980,9 @@ function MlbPostseasonPoolView() {
         sourceLabel="MLB Stats API Postseason Bracket + CBA Pool Formula"
       />
 
-      {isLoading ? (
+      {showSummary ? (
+        <BreakdownSummaryGuide moduleId="mlb-postseason-pool" liveContext={{ data }} />
+      ) : isLoading ? (
         <LoadingPanel label="Loading MLB Postseason Pool & Roster Pay Leverage..." />
       ) : error || data?.error ? (
         <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
@@ -1108,20 +1120,22 @@ export function DataBreakdownModuleRenderer({ moduleId }: { moduleId: NewBreakdo
     setSubTab("data");
   }, [moduleId]);
 
-  const renderDataView = () => {
+  const showSummary = subTab === "summary";
+
+  const renderModule = () => {
     switch (moduleId) {
       case "nfl-qb-betrayal":
-        return <NflQbBetrayalView />;
+        return <NflQbBetrayalView showSummary={showSummary} />;
       case "nfl-punter-epa":
-        return <NflPunterEpaView />;
+        return <NflPunterEpaView showSummary={showSummary} />;
       case "mlb-swing-profiles":
-        return <MlbSwingProfilesView />;
+        return <MlbSwingProfilesView showSummary={showSummary} />;
       case "mlb-pitch-movement":
-        return <MlbPitchMovementView />;
+        return <MlbPitchMovementView showSummary={showSummary} />;
       case "mlb-october-shifts":
-        return <MlbOctoberShiftsView />;
+        return <MlbOctoberShiftsView showSummary={showSummary} />;
       case "mlb-postseason-pool":
-        return <MlbPostseasonPoolView />;
+        return <MlbPostseasonPoolView showSummary={showSummary} />;
     }
   };
 
@@ -1152,7 +1166,7 @@ export function DataBreakdownModuleRenderer({ moduleId }: { moduleId: NewBreakdo
         </div>
       </div>
 
-      {subTab === "summary" ? <BreakdownSummaryGuide moduleId={moduleId} /> : renderDataView()}
+      {renderModule()}
     </div>
   );
 }

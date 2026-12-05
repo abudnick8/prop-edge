@@ -723,10 +723,8 @@ export default function DataBreakdown() {
         </div>
       )}
 
-      {/* ── VIEW 1: SEASON EXPLORER ────────────────────────────────────────── */}
-      {mainView === "explorer" && (
-        <>
-          {/* Filter Bar */}
+      {/* Shared Filter Bar for Explorer + Summary & Guide */}
+      {(mainView === "explorer" || mainView === "summary") && (
           <div className="rounded-xl border border-border bg-card p-3.5 space-y-3" data-testid="breakdown-filters">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 flex-wrap">
@@ -849,7 +847,11 @@ export default function DataBreakdown() {
               )}
             </div>
           </div>
+      )}
 
+      {/* ── VIEW 1: SEASON EXPLORER ────────────────────────────────────────── */}
+      {mainView === "explorer" && (
+        <>
           {isLoading ? (
             <div className="rounded-xl border border-border bg-card p-12 text-center text-sm text-muted-foreground">
               Loading {season} MLB inning-by-inning data from the MLB Stats API...
@@ -1292,7 +1294,21 @@ export default function DataBreakdown() {
         </div>
       )}
 
-      {mainView === "summary" && <BreakdownSummaryGuide moduleId="mlb-innings" />}
+      {mainView === "summary" && (
+        <BreakdownSummaryGuide
+          moduleId="mlb-innings"
+          liveContext={{
+            data,
+            activeTeam,
+            activeInning,
+            metric,
+            gameType,
+            windowRange,
+            split,
+            division,
+          }}
+        />
+      )}
         </>
       )}
 
