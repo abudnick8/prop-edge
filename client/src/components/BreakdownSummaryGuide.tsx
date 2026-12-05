@@ -13,7 +13,13 @@ export type AllBreakdownId =
   | "mlb-hr-quality"
   | "mlb-speed-steals"
   | "mlb-swing-take"
-  | "mlb-plate-discipline";
+  | "mlb-plate-discipline"
+  | "nfl-qb-zones"
+  | "nfl-rush-direction"
+  | "nfl-usage"
+  | "nfl-pressure-blitz"
+  | "nfl-play-style"
+  | "nfl-epa-wp";
 
 interface GuideSection {
   title: string;
@@ -636,6 +642,275 @@ function buildLiveInsight(moduleId: AllBreakdownId, ctx: any): LiveInsight | nul
     };
   }
 
+  // ── NFL Advanced modules ──────────────────────────────────────────────────
+  const s2 = (v: any) => (v == null || !Number.isFinite(+v) ? "—" : `${+v > 0 ? "+" : ""}${(+v).toFixed(2)}`);
+  const p1 = (v: any) => (v == null || !Number.isFinite(+v) ? "—" : `${(+v).toFixed(1)}%`);
+  const nflBadge = (d: any, extra?: string) => `${d.season} NFL · thru Wk ${d.lastWeek ?? "—"}${extra ? ` · ${extra}` : ""}`;
+  const zAgg = (zones: any[], depth: number) => {
+    const c = (zones ?? []).slice(depth * 3, depth * 3 + 3);
+    const att = c.reduce((s: number, z: any) => s + (z?.att ?? 0), 0);
+    return { att, epa: att ? c.reduce((s: number, z: any) => s + (z?.epa ?? 0) * (z?.att ?? 0), 0) / att : null, cmp: att ? (c.reduce((s: number, z: any) => s + (z?.cmp ?? 0), 0) / att) * 100 : null };
+  };
+
+  if (moduleId === "nfl-qb-zones" && ctx.data) {
+    const d = ctx.data, lg = d.league ?? [];
+    const lDeep = zAgg(lg, 3), lShort = zAgg(lg, 1);
+    if (ctx.selected) {
+      const r = ctx.selected, deep = zAgg(r.zones, 3), short = zAgg(r.zones, 1), isDef = ctx.view === "Defenses";
+      const cells = (r.zones ?? []).map((z: any, i: number) => ({ ...z, lg: lg[i] })).filter((z: any) => z.att >= (isDef ? 8 : 5) && z.epa != null && z.lg?.epa != null);
+      const best = [...cells].sort((a: any, b: any) => (b.epa - b.lg.epa) - (a.epa - a.lg.epa))[0];
+      const worst = [...cells].sort((a: any, b: any) => (a.epa - a.lg.epa) - (b.epa - b.lg.epa))[0];
+      return {
+        scopeBadge: nflBadge(d, r.name),
+        selectionLabel: isDef ? `${r.team} pass defense` : `${r.name} (${r.team})`,
+        headline: isDef
+          ? `${r.team} allows ${s2(deep.epa)} EPA per deep attempt (league ${s2(lDeep.epa)}) and ${s2(short.epa)} on short throws (league ${s2(lShort.epa)}). Softest zone: ${best ? `${best.depth} ${best.width} (${s2(best.epa)})` : "—"}.`
+          : `${r.name} produces ${s2(deep.epa)} EPA per deep attempt (league ${s2(lDeep.epa)}) on ${deep.att} throws of 20+ yards. Best zone vs league: ${best ? `${best.depth} ${best.width} (${s2(best.epa)})` : "—"}.`,
+        fanTakeaway: isDef ? `Green cells are where offenses have found success against this defense.` : `His strongest zone shows where the offense is built to attack; his weakest (${worst ? `${worst.depth} ${worst.width}` : "—"}) is where defenses can push him.`,
+        fantasyTakeaway: isDef ? `Receivers who live in ${best ? `${best.depth} ${best.width}` : "the green zones"} get a boost against ${r.team}.` : `Deep efficiency drives ceiling weeks; short efficiency drives floor.`,
+        bettingTakeaway: isDef ? `A soft deep zone supports longest-completion and receiving-yards overs for downfield receivers.` : `Pair his best zone with an opponent that is soft in the same zone for passing-yards overs.`,
+        keyStats: [
+          { label: "Located attempts", value: String(r.att) },
+          { label: "20+ yd EPA/att", value: s2(deep.epa) },
+          { label: "20+ yd comp %", value: p1(deep.cmp) },
+          { label: "0–9 yd EPA/att", value: s2(short.epa) },
+        ],
+      };
+    }
+    const qbs = (d.qbs ?? []).map((q: any) => ({ ...q, deep: zAgg(q.zones, 3) })).filter((q: any) => q.deep.att >= 15);
+    const top = [...qbs].sort((a: any, b: any) => (b.deep.epa ?? -9) - (a.deep.epa ?? -9))[0];
+    return {
+      scopeBadge: nflBadge(d, `${(d.qbs ?? []).length} QBs`),
+      headline: `League passers average ${s2(lDeep.epa)} EPA and ${p1(lDeep.cmp)} completions on 20+ yard throws, compared with ${s2(lShort.epa)} on 0–9 yard throws. ${top ? `${top.name} leads deep efficiency (${s2(top.deep.epa)}).` : ""}`,
+      fanTakeaway: `Each cell splits passes by how far they travel in the air and which side of the field they go to.`,
+      fantasyTakeaway: `Look for receivers whose QB is efficient in the same zones the upcoming defense gives up.`,
+      bettingTakeaway: `Zone mismatches (strong QB zone vs soft defense zone) are the cleanest passing-prop edges.`,
+      keyStats: [
+        { label: "Lg 20+ EPA/att", value: s2(lDeep.epa) },
+        { label: "Lg 20+ comp %", value: p1(lDeep.cmp) },
+        { label: "Lg 0–9 EPA/att", value: s2(lShort.epa) },
+        { label: "Top deep QB", value: top?.name ?? "—" },
+      ],
+    };
+  }
+
+  if (moduleId === "nfl-rush-direction" && ctx.data) {
+    const d = ctx.data, lg = d.league ?? [];
+    const agg = (lanes: any[], idx: number[]) => { const ls = idx.map(i => lanes?.[i]).filter(Boolean); const a = ls.reduce((s: number, l: any) => s + l.att, 0); return { att: a, ypc: a ? ls.reduce((s: number, l: any) => s + l.yds, 0) / a : null }; };
+    const lOut = agg(lg, [0, 6]), lIn = agg(lg, [2, 3, 4]);
+    if (ctx.selected) {
+      const r = ctx.selected, isDef = ctx.view === "Defenses", out = agg(r.lanes, [0, 6]), ins = agg(r.lanes, [2, 3, 4]);
+      const best = [...(r.lanes ?? [])].filter((l: any) => l.att >= (isDef ? 15 : 8)).sort((a: any, b: any) => (b.ypc ?? 0) - (a.ypc ?? 0))[0];
+      const cmp = ctx.compare;
+      return {
+        scopeBadge: nflBadge(d, r.name),
+        selectionLabel: isDef ? `${r.team} run defense` : `${r.name} (${r.team})`,
+        headline: isDef
+          ? `${r.team} allows ${ins.ypc?.toFixed(1) ?? "—"} YPC inside (league ${lIn.ypc?.toFixed(1) ?? "—"}) and ${out.ypc?.toFixed(1) ?? "—"} outside (league ${lOut.ypc?.toFixed(1) ?? "—"}). Weakest gap: ${best ? `${best.lane} (${best.ypc} YPC)` : "—"}.`
+          : `${r.name} gains ${ins.ypc?.toFixed(1) ?? "—"} YPC inside and ${out.ypc?.toFixed(1) ?? "—"} outside on ${r.att} designed runs. Best gap: ${best ? `${best.lane} (${best.ypc} YPC)` : "—"}.${cmp ? ` Compared with ${cmp.team}'s run defense.` : ""}`,
+        fanTakeaway: isDef ? `Shows which gaps this front struggles to hold.` : `Shows where his offensive line and scheme send him most and where he wins.`,
+        fantasyTakeaway: isDef ? `Rushers who win in ${best?.lane ?? "this defense's weak gap"} get a matchup boost.` : `Inside-zone volume is steadier; outside runs create the long gains that swing weeks.`,
+        bettingTakeaway: isDef ? `A leaky edge supports longest-rush and rushing-yards overs for outside runners.` : `Use the compare menu: his best gap vs. that defense's weakest gap is the rushing-yards edge.`,
+        keyStats: [
+          { label: "Designed runs", value: String(r.att) },
+          { label: "Inside YPC", value: ins.ypc?.toFixed(1) ?? "—" },
+          { label: "Outside YPC", value: out.ypc?.toFixed(1) ?? "—" },
+          { label: "Best gap", value: best?.lane ?? "—" },
+        ],
+      };
+    }
+    return {
+      scopeBadge: nflBadge(d, `${(d.rushers ?? []).length} rushers`),
+      headline: `League runs average ${lIn.ypc?.toFixed(1) ?? "—"} YPC between the guards and ${lOut.ypc?.toFixed(1) ?? "—"} YPC outside the tackles.`,
+      fanTakeaway: `Gaps come from the play-by-play run location and gap fields (end, tackle, guard, middle).`,
+      fantasyTakeaway: `Match a rusher's best gap with the upcoming defense's weakest gap.`,
+      bettingTakeaway: `Outside runs carry more explosive-play upside for longest-rush props.`,
+      keyStats: [
+        { label: "Lg inside YPC", value: lIn.ypc?.toFixed(1) ?? "—" },
+        { label: "Lg outside YPC", value: lOut.ypc?.toFixed(1) ?? "—" },
+        { label: "Rushers (40+)", value: String((d.rushers ?? []).length) },
+        { label: "Defenses", value: String((d.defenses ?? []).length) },
+      ],
+    };
+  }
+
+  if (moduleId === "nfl-usage" && ctx.data) {
+    const d = ctx.data, rows: any[] = d.rows ?? [];
+    if (ctx.selected) {
+      const r = ctx.selected;
+      const role = (r.wopr ?? 0) >= 0.6 ? "an alpha target" : (r.wopr ?? 0) >= 0.45 ? "a strong No. 2 option" : (r.wopr ?? 0) >= 0.3 ? "a part-time option" : "a low-volume role";
+      return {
+        scopeBadge: nflBadge(d, r.name),
+        selectionLabel: `${r.name} (${r.team} ${r.pos})`,
+        headline: `${r.name} draws ${p1(r.targetShare)} of ${r.team}'s targets and ${p1(r.airShare)} of its air yards (WOPR ${r.wopr?.toFixed(2) ?? "—"}), which is ${role}.`,
+        fanTakeaway: `aDOT ${r.adot ?? "—"} yards shows how far downfield he is targeted; RACR ${r.racr ?? "—"} shows how many yards he turns each air yard into.`,
+        fantasyTakeaway: (r.wopr ?? 0) >= 0.5 ? `Volume this stable makes him a weekly starter.` : `Usage alone does not make him a reliable starter; lean on matchups.`,
+        bettingTakeaway: (r.racr ?? 1) < 0.85 && (r.airShare ?? 0) > 25 ? `Low RACR on big air-yard share signals positive regression for receiving-yards overs.` : `Target share is the best single input for receptions props.`,
+        keyStats: [
+          { label: "Target share", value: p1(r.targetShare) },
+          { label: "Air-yards share", value: p1(r.airShare) },
+          { label: "WOPR", value: r.wopr?.toFixed(2) ?? "—" },
+          { label: "RACR", value: r.racr?.toFixed(2) ?? "—" },
+        ],
+      };
+    }
+    const pool = ctx.pos && ctx.pos !== "All" ? rows.filter(r => r.pos === ctx.pos) : rows;
+    const top = [...pool].sort((a, b) => (b.wopr ?? 0) - (a.wopr ?? 0))[0];
+    return {
+      scopeBadge: nflBadge(d, `${pool.length} players${ctx.pos && ctx.pos !== "All" ? ` · ${ctx.pos}` : ""}`),
+      headline: `${top?.name ?? "—"} leads this view with a ${top?.wopr?.toFixed(2) ?? "—"} WOPR (${p1(top?.targetShare)} of targets, ${p1(top?.airShare)} of air yards). ${pool.filter(r => (r.wopr ?? 0) >= 0.6).length} players are at 0.60+.`,
+      fanTakeaway: `Target share counts looks; air-yards share counts how valuable those looks are.`,
+      fantasyTakeaway: `WOPR is the most predictive public usage stat for future fantasy points.`,
+      bettingTakeaway: `High air share with low RACR flags receivers due for bigger yardage games.`,
+      keyStats: [
+        { label: "Top WOPR", value: top?.name ?? "—" },
+        { label: "0.60+ WOPR", value: String(pool.filter(r => (r.wopr ?? 0) >= 0.6).length) },
+        { label: "Players", value: String(pool.length) },
+        { label: "Min targets", value: "15" },
+      ],
+    };
+  }
+
+  if (moduleId === "nfl-pressure-blitz" && ctx.data) {
+    const d = ctx.data, L = d.league ?? {};
+    if (ctx.selected?.kind === "def") {
+      const r = ctx.selected;
+      return {
+        scopeBadge: nflBadge(d, `${r.team} defense`),
+        selectionLabel: `${r.team} pass rush`,
+        headline: `${r.team} blitzes on ${p1(r.blitzPct)} of dropbacks (league ${p1(L.blitzPct)}) and gets pressure on ${p1(r.pressurePct)} (league ${p1(L.pressurePct)}), allowing ${s2(r.epaAllowed)} EPA per dropback.`,
+        fanTakeaway: (r.pressurePct ?? 0) > (L.pressurePct ?? 0) && (r.blitzPct ?? 0) < (L.blitzPct ?? 0) ? `They get home without extra rushers, which is the hardest rush to scheme against.` : (r.blitzPct ?? 0) > (L.blitzPct ?? 0) ? `They rely on extra rushers to create pressure.` : `A conservative, coverage-first rush.`,
+        fantasyTakeaway: `QBs who struggle under pressure lose floor against this front.`,
+        bettingTakeaway: (r.sackPct ?? 0) > 7 ? `A high sack rate supports QB sack overs and passing-yards unders.` : `Check the opposing QB's blitz split before betting his passing line.`,
+        keyStats: [
+          { label: "Blitz %", value: p1(r.blitzPct) },
+          { label: "Pressure % (proxy)", value: p1(r.pressurePct) },
+          { label: "Sack %", value: p1(r.sackPct) },
+          { label: "EPA/db allowed", value: s2(r.epaAllowed) },
+        ],
+      };
+    }
+    if (ctx.selected?.kind === "qb") {
+      const r = ctx.selected;
+      return {
+        scopeBadge: nflBadge(d, r.name),
+        selectionLabel: `${r.name} (${r.team})`,
+        headline: `${r.name} posts ${s2(r.blitz.epa)} EPA per dropback when blitzed and ${s2(r.noBlitz.epa)} when not (league ${s2(L.blitz?.epa)} / ${s2(L.noBlitz?.epa)}). Under pressure he is at ${s2(r.pressured.epa)} (league ${s2(L.pressured?.epa)}).`,
+        fanTakeaway: r.blitz.epa > r.noBlitz.epa ? `He punishes the blitz, so defenses do better rushing four.` : `Extra rushers bother him, so expect blitz-heavy game plans.`,
+        fantasyTakeaway: `His pressured EPA sets the floor in bad matchups.`,
+        bettingTakeaway: `Pair his split with the opponent's blitz rate to lean his passing line.`,
+        keyStats: [
+          { label: "vs Blitz", value: s2(r.blitz.epa) },
+          { label: "No Blitz", value: s2(r.noBlitz.epa) },
+          { label: "Pressured", value: s2(r.pressured.epa) },
+          { label: "Clean", value: s2(r.clean.epa) },
+        ],
+      };
+    }
+    return {
+      scopeBadge: nflBadge(d, "FTN charting"),
+      headline: `League defenses blitz on ${p1(L.blitzPct)} of charted dropbacks with ${L.avgRushers ?? "—"} rushers on average. Passers average ${s2(L.blitz?.epa)} EPA when blitzed and ${s2(L.noBlitz?.epa)} when not.`,
+      fanTakeaway: `Blitzing sends five or more rushers; pressure here means a sack, QB hit or the QB being forced out of the pocket.`,
+      fantasyTakeaway: `Pressure hurts QB floors much more than blitzing does.`,
+      bettingTakeaway: `Clean-pocket EPA vs pressured EPA is the largest split in the game; target QBs facing weak rushes.`,
+      keyStats: [
+        { label: "Lg blitz %", value: p1(L.blitzPct) },
+        { label: "Lg pressure %", value: p1(L.pressurePct) },
+        { label: "Lg EPA pressured", value: s2(L.pressured?.epa) },
+        { label: "Lg EPA clean", value: s2(L.clean?.epa) },
+      ],
+    };
+  }
+
+  if (moduleId === "nfl-play-style" && ctx.data) {
+    const d = ctx.data, L = d.league ?? {};
+    if (ctx.selected?.kind === "team") {
+      const r = ctx.selected;
+      return {
+        scopeBadge: nflBadge(d, `${r.team} offense`),
+        selectionLabel: `${r.team} offense`,
+        headline: `${r.team} uses play-action on ${p1(r.playActionPct)} of dropbacks (league ${p1(L.playActionPct)}) and motion on ${p1(r.motionPct)} of plays (league ${p1(L.motionPct)}). EPA per dropback: ${s2(r.paEpa)} with play-action vs ${s2(r.nonPaEpa)} without.`,
+        fanTakeaway: `Shotgun ${p1(r.shotgunPct)}, RPO ${p1(r.rpoPct)}, screens ${p1(r.screenPct)} and no-huddle ${p1(r.noHuddlePct)} describe how this offense plays.`,
+        fantasyTakeaway: (r.noHuddlePct ?? 0) > (L.noHuddlePct ?? 0) ? `More no-huddle means more plays and more fantasy volume.` : `A methodical pace caps total play volume.`,
+        bettingTakeaway: (r.paEpa ?? 0) - (r.nonPaEpa ?? 0) > 0.15 ? `Play-action makes this offense much more efficient; it matters most when they can run the ball.` : `Check pace and play-calling before betting their totals.`,
+        keyStats: [
+          { label: "Play-action %", value: p1(r.playActionPct) },
+          { label: "Motion %", value: p1(r.motionPct) },
+          { label: "Shotgun %", value: p1(r.shotgunPct) },
+          { label: "Avg box", value: r.avgBox?.toFixed(2) ?? "—" },
+        ],
+      };
+    }
+    if (ctx.selected?.kind === "rec") {
+      const r = ctx.selected;
+      return {
+        scopeBadge: nflBadge(d, r.name),
+        selectionLabel: `${r.name} (${r.team})`,
+        headline: `${r.name} has ${r.drops} drops on ${r.charted} charted targets (${p1(r.dropPct)} of catchable balls) and ${r.created} created receptions on off-target throws.`,
+        fanTakeaway: `${p1(r.catchablePct)} of his targets were catchable and ${p1(r.contestedPct)} were contested.`,
+        fantasyTakeaway: (r.dropPct ?? 0) >= 8 ? `Drops can cost him targets over time.` : `Reliable hands protect his target share.`,
+        bettingTakeaway: (r.contestedPct ?? 0) > 20 ? `A high contested rate makes his receptions line more volatile.` : `Catchable-target volume supports receptions overs.`,
+        keyStats: [
+          { label: "Drops", value: String(r.drops) },
+          { label: "Drop %", value: p1(r.dropPct) },
+          { label: "Catchable %", value: p1(r.catchablePct) },
+          { label: "Contested %", value: p1(r.contestedPct) },
+        ],
+      };
+    }
+    return {
+      scopeBadge: nflBadge(d, "FTN charting"),
+      headline: `League offenses use play-action on ${p1(L.playActionPct)} of dropbacks, motion on ${p1(L.motionPct)} of plays and shotgun on ${p1(L.shotgunPct)}, facing ${L.avgBox ?? "—"} defenders in the box on average.`,
+      fanTakeaway: `These are charted tendencies from FTN Data that the box score does not show.`,
+      fantasyTakeaway: `Motion and play-action-heavy offenses tend to create easier targets for receivers.`,
+      bettingTakeaway: `No-huddle rate is a quick read on pace for game totals.`,
+      keyStats: [
+        { label: "Lg play-action", value: p1(L.playActionPct) },
+        { label: "Lg motion", value: p1(L.motionPct) },
+        { label: "Lg RPO", value: p1(L.rpoPct) },
+        { label: "Lg avg box", value: L.avgBox?.toFixed?.(2) ?? "—" },
+      ],
+    };
+  }
+
+  if (moduleId === "nfl-epa-wp" && ctx.data) {
+    const d = ctx.data, teams: any[] = d.teams ?? [];
+    const g = ctx.game;
+    const gameLine = g ? ` Selected game: ${g.away} ${g.awayScore ?? ""} at ${g.home} ${g.homeScore ?? ""}${g.bigPlays?.[0] ? `; biggest swing ${Math.round(Math.abs(g.bigPlays[0].swing) * 100)}% win probability` : ""}.` : "";
+    if (ctx.selected) {
+      const r = ctx.selected, rank = teams.findIndex(t => t.team === r.team) + 1;
+      const last3 = (r.weekly ?? []).slice(-3), l3o = last3.length ? last3.reduce((s: number, w: any) => s + (w.offEpa ?? 0), 0) / last3.length : null;
+      return {
+        scopeBadge: nflBadge(d, r.team),
+        selectionLabel: `${r.team}`,
+        headline: `${r.team} ranks ${rank || "—"} of ${teams.length} in net EPA: offense ${s2(r.offEpa)} per play, defense ${s2(r.defEpa)} allowed. Last 3 games offense: ${s2(l3o)}.${gameLine}`,
+        fanTakeaway: `EPA (expected points added) measures how much each play changes a team's expected score.`,
+        fantasyTakeaway: (r.offEpa ?? 0) > 0.05 ? `An efficient offense supports more scoring chances for its skill players.` : `Inefficient offenses cap touchdown upside.`,
+        bettingTakeaway: `Net EPA is a better power rating than record; compare it with the spread.`,
+        keyStats: [
+          { label: "Offense EPA", value: s2(r.offEpa) },
+          { label: "Defense EPA", value: s2(r.defEpa) },
+          { label: "Off success %", value: p1(r.offSuccess) },
+          { label: "Net rank", value: rank ? String(rank) : "—" },
+        ],
+      };
+    }
+    const top = teams[0];
+    return {
+      scopeBadge: nflBadge(d, `${teams.length} teams`),
+      headline: `${top?.team ?? "—"} leads the league in net EPA (offense ${s2(top?.offEpa)}, defense ${s2(top?.defEpa)}).${gameLine}`,
+      fanTakeaway: `The win-probability chart shows how each play moved the game, with the biggest swings numbered.`,
+      fantasyTakeaway: `Teams in the top-right of the map play in more high-scoring, competitive games.`,
+      bettingTakeaway: `When net EPA ranks and point spreads disagree, the gap can point to value.`,
+      keyStats: [
+        { label: "Top net EPA", value: top?.team ?? "—" },
+        { label: "Games charted", value: String((d.games ?? []).length) },
+        { label: "Through week", value: String(d.lastWeek ?? "—") },
+        { label: "Teams", value: String(teams.length) },
+      ],
+    };
+  }
+
   return null;
 }
 
@@ -1027,6 +1302,103 @@ const GUIDES: Record<AllBreakdownId, GuideSection> = {
       { term: "Whiff %", meaning: "Swinging strikes divided by total swings." },
       { term: "Elite Eye", meaning: "Chase and whiff rates both 3+ points below the league average." },
       { term: "Free Swinger", meaning: "Chase and whiff rates both 3+ points above the league average." },
+    ],
+  },
+  "nfl-qb-zones": {
+    title: "NFL — QB Passing Zones",
+    overview: "Splits every pass attempt into 12 zones (4 depth bands by left / middle / right) for every QB and every pass defense, compared with the league in the same zone.",
+    viewsAndFilters: [
+      { name: "Zone Heat Map", whatItShows: "Pick a QB or a defense. Each cell shows the chosen metric, attempts and the league value; green is good for the offense." },
+      { name: "Metric Pills", whatItShows: "EPA per attempt, completion %, yards per attempt or share of attempts." },
+      { name: "Table", whatItShows: "Short, intermediate and deep EPA, deep completion %, deep attempt rate and middle-of-field rate." },
+    ],
+    followingSport: ["Depth uses air yards (how far the ball travels past the line of scrimmage)."],
+    fantasyUse: ["Find receivers whose QB is efficient in the zones the next defense gives up."],
+    bettingUse: ["Zone mismatches drive passing-yards and longest-completion edges."],
+    glossary: [
+      { term: "EPA", meaning: "Expected points added: the change in expected points from before the play to after it." },
+      { term: "Air yards", meaning: "Distance the pass travels in the air past the line of scrimmage." },
+    ],
+  },
+  "nfl-rush-direction": {
+    title: "NFL — Rush Direction",
+    overview: "Every designed run split into seven gaps across the offensive line, for every rusher and every run defense.",
+    viewsAndFilters: [
+      { name: "Lane Chart", whatItShows: "Bars by gap over an offensive-line diagram; the red dashed line is the league average. Compare a rusher with any defense." },
+      { name: "Metric Pills", whatItShows: "Yards per carry, success rate, 10+ yard run rate or share of carries." },
+      { name: "Table", whatItShows: "Inside vs outside YPC, success rate, explosive rate and best (or weakest) gap." },
+    ],
+    followingSport: ["Scrambles and kneels are excluded; only designed runs count."],
+    fantasyUse: ["A rusher's best gap against a defense's weakest gap is a strong matchup signal."],
+    bettingUse: ["Leaky edges support longest-rush overs for outside runners."],
+    glossary: [
+      { term: "Success rate", meaning: "Share of runs with positive EPA." },
+      { term: "End / Tackle / Guard", meaning: "Outside the tackle, between guard and tackle, and between center and guard." },
+    ],
+  },
+  "nfl-usage": {
+    title: "NFL — Usage & Air Yards",
+    overview: "Season target share, air-yards share, WOPR, RACR and aDOT for every pass catcher with 15+ targets.",
+    viewsAndFilters: [
+      { name: "Target vs Air-Yards Scatter", whatItShows: "Top-right = alpha options; above the diagonal = deep threats; below = short-area volume." },
+      { name: "Position Filters", whatItShows: "WR, TE or RB." },
+      { name: "Table", whatItShows: "Games, targets, shares, WOPR, RACR, aDOT and receiving line." },
+    ],
+    followingSport: ["Shares are averaged across the games a player appeared in."],
+    fantasyUse: ["WOPR is one of the most predictive public stats for future receiving fantasy points."],
+    bettingUse: ["Big air share with a low RACR flags positive yardage regression."],
+    glossary: [
+      { term: "WOPR", meaning: "Weighted opportunity rating: 1.5 × target share + 0.7 × air-yards share." },
+      { term: "RACR", meaning: "Receiver air conversion ratio: receiving yards divided by air yards." },
+      { term: "aDOT", meaning: "Average depth of target in air yards." },
+    ],
+  },
+  "nfl-pressure-blitz": {
+    title: "NFL — Pressure & Blitz",
+    overview: "Blitz rate, pass rushers, pressure rate and EPA allowed for every defense, plus how every QB performs blitzed vs not and pressured vs clean. Charting is FTN Data via nflverse.",
+    viewsAndFilters: [
+      { name: "Defenses Scatter", whatItShows: "Blitz % vs pressure %; top-left defenses get home without blitzing." },
+      { name: "Quarterbacks Scatter", whatItShows: "EPA with no blitz vs EPA when blitzed; above the diagonal means better vs the blitz." },
+      { name: "Tables", whatItShows: "Blitz, rushers, pressure, sack rate and EPA splits." },
+    ],
+    followingSport: ["Pressure is a proxy: a sack, a QB hit or the QB charted out of the pocket."],
+    fantasyUse: ["QBs with poor pressured EPA lose floor against high-pressure fronts."],
+    bettingUse: ["High sack-rate defenses support sack overs and passing-yards unders."],
+    glossary: [
+      { term: "Blitz", meaning: "A play where FTN charted one or more blitzers (extra rushers beyond the usual four)." },
+      { term: "Dropback", meaning: "A pass attempt, sack or scramble." },
+    ],
+  },
+  "nfl-play-style": {
+    title: "NFL — Play-Style Tendencies",
+    overview: "How often each offense uses play-action, pre-snap motion, RPOs, screens, shotgun and no-huddle, plus box counts and receiver drops. Charting is FTN Data via nflverse.",
+    viewsAndFilters: [
+      { name: "Motion vs Play-Action Scatter", whatItShows: "Top-right = scheme-heavy offenses; green dots gain EPA from play-action." },
+      { name: "Offenses Table", whatItShows: "All tendency rates, average box and EPA with and without play-action." },
+      { name: "Receivers Table", whatItShows: "Catchable %, drops, drop rate, contested rate and created receptions." },
+    ],
+    followingSport: ["Rates use FTN-charted plays only."],
+    fantasyUse: ["No-huddle and motion-heavy offenses tend to create more volume and easier targets."],
+    bettingUse: ["No-huddle rate is a quick pace signal for totals."],
+    glossary: [
+      { term: "RPO", meaning: "Run-pass option: the QB decides after the snap whether to hand off or throw." },
+      { term: "Box count", meaning: "Defenders lined up near the line of scrimmage at the snap." },
+    ],
+  },
+  "nfl-epa-wp": {
+    title: "NFL — EPA & Win Probability",
+    overview: "Offense and defense EPA per play for every team, weekly trends and a play-by-play win-probability chart for every game.",
+    viewsAndFilters: [
+      { name: "EPA Map", whatItShows: "Offense EPA vs defense EPA allowed (up = better defense). Click a team for its weekly trend." },
+      { name: "Win Probability", whatItShows: "Pick a week and game; numbered dots mark the six biggest win-probability swings." },
+      { name: "Table", whatItShows: "Teams ranked by net EPA with success rates." },
+    ],
+    followingSport: ["Win probability comes from the nflverse model and is shown for the home team."],
+    fantasyUse: ["Efficient offenses create more scoring chances for their skill players."],
+    bettingUse: ["When net EPA ranks and point spreads disagree, the gap can point to value."],
+    glossary: [
+      { term: "Net EPA", meaning: "Offense EPA per play minus defense EPA per play allowed." },
+      { term: "WPA", meaning: "Win probability added by a single play." },
     ],
   },
 };

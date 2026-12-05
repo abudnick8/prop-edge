@@ -18,6 +18,7 @@ import { anScoreboardLegacy, anV2Games, anLineHistory, sharpRead, SHARP_RULES } 
 import { espnLines, pinnacleLines, verifyLines, findExt } from "./line-verify";
 import { getInningBreakdown, getInningSlate, getMatchupInningProfile, getBtsInningContext, startMlbBreakdownAutoRefresh } from "./mlb-inning-breakdown";
 import { registerDataBreakdownHubRoutes } from "./data-breakdown-hub";
+import { registerNflAdvancedRoutes } from "./nfl-advanced";
 import { registerSavantStatcastRoutes } from "./savant-statcast";
 import { db } from "./db";
 import { signJWT, verifyJWT, hashPIN, checkPIN, isValidPIN, isValidEmail } from "./auth";
@@ -12988,6 +12989,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   // ─────────────────────────────────────────────────────────────────────
   startMlbBreakdownAutoRefresh();
   registerDataBreakdownHubRoutes(app);
+  registerNflAdvancedRoutes(app);
   registerSavantStatcastRoutes(app);
 
   app.get("/api/mlb/inning-breakdown", async (req, res) => {

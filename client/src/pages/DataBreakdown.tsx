@@ -41,6 +41,42 @@ const BREAKDOWN_MODULES: BreakdownModuleDef[] = [
     subtitle: "Punt EPA, inside-20 pinning, opponent starting yardline & post-punt TD rate",
   },
   {
+    id: "nfl-qb-zones",
+    sport: "NFL",
+    title: "NFL — QB Passing Zones",
+    subtitle: "Every pass by depth and field side · QB vs. defense heat maps compared with the league · nflverse play-by-play",
+  },
+  {
+    id: "nfl-rush-direction",
+    sport: "NFL",
+    title: "NFL — Rush Direction",
+    subtitle: "Yards, success and explosive runs by gap for every rusher and run defense · nflverse play-by-play",
+  },
+  {
+    id: "nfl-usage",
+    sport: "NFL",
+    title: "NFL — Usage & Air Yards",
+    subtitle: "Target share, air-yards share, WOPR, RACR and aDOT for every pass catcher · nflverse weekly stats",
+  },
+  {
+    id: "nfl-pressure-blitz",
+    sport: "NFL",
+    title: "NFL — Pressure & Blitz",
+    subtitle: "Defense blitz and pressure rates, and how every QB performs blitzed vs. not · FTN Data via nflverse",
+  },
+  {
+    id: "nfl-play-style",
+    sport: "NFL",
+    title: "NFL — Play-Style Tendencies",
+    subtitle: "Play-action, motion, RPO, screens, shotgun, box counts and receiver drops · FTN Data via nflverse",
+  },
+  {
+    id: "nfl-epa-wp",
+    sport: "NFL",
+    title: "NFL — EPA & Win Probability",
+    subtitle: "Offense vs. defense EPA map, weekly trends and win-probability charts for every game · nflverse play-by-play",
+  },
+  {
     id: "mlb-swing-profiles",
     sport: "MLB",
     title: "MLB — Hitter Swing Profiles (Bat Tracking)",
