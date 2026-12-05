@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { BarChart3, Filter, Flame, RefreshCw, Shield, Layers, Calendar, ArrowUpRight, X, Clock, ChevronDown, BookOpen } from "lucide-react";
 import { DataBreakdownModuleRenderer, type NewBreakdownModuleId } from "@/components/DataBreakdownModules";
-import { BreakdownSummaryGuide } from "@/components/BreakdownSummaryGuide";
+import { BreakdownSummaryGuide, LiveDataSummaryCard } from "@/components/BreakdownSummaryGuide";
 
 type MetricKey = "runs" | "hits" | "scoringFreq" | "hitFreq";
 type MainView = "explorer" | "slate" | "summary";
@@ -852,6 +852,21 @@ export default function DataBreakdown() {
       {/* ── VIEW 1: SEASON EXPLORER ────────────────────────────────────────── */}
       {mainView === "explorer" && (
         <>
+          {data && (
+            <LiveDataSummaryCard
+              moduleId="mlb-innings"
+              liveContext={{
+                data,
+                activeTeam,
+                activeInning,
+                metric,
+                gameType,
+                windowRange,
+                split,
+                division,
+              }}
+            />
+          )}
           {isLoading ? (
             <div className="rounded-xl border border-border bg-card p-12 text-center text-sm text-muted-foreground">
               Loading {season} MLB inning-by-inning data from the MLB Stats API...

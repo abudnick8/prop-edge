@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { RefreshCw, Search, TrendingUp, TrendingDown, Shield, Target, DollarSign, Flame, Activity, Layers, BookOpen } from "lucide-react";
-import { BreakdownSummaryGuide } from "@/components/BreakdownSummaryGuide";
+import { BreakdownSummaryGuide, LiveDataSummaryCard } from "@/components/BreakdownSummaryGuide";
 
 export type NewBreakdownModuleId =
   | "nfl-qb-betrayal"
@@ -134,13 +134,14 @@ function NflQbBetrayalView({ showSummary }: { showSummary: boolean }) {
       />
 
       {showSummary ? (
-        <BreakdownSummaryGuide moduleId="nfl-qb-betrayal" liveContext={{ data }} />
+        <BreakdownSummaryGuide moduleId="nfl-qb-betrayal" />
       ) : isLoading ? (
         <LoadingPanel label="Computing NFL QB Betrayal Index..." />
       ) : error || data?.error ? (
         <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
       ) : (
         <>
+          <LiveDataSummaryCard moduleId="nfl-qb-betrayal" liveContext={{ data }} />
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-card border border-red-500/25 rounded-xl p-3.5">
               <p className="text-[11px] text-muted-foreground font-semibold">Most Betrayed QB</p>
@@ -306,13 +307,14 @@ function NflPunterEpaView({ showSummary }: { showSummary: boolean }) {
       />
 
       {showSummary ? (
-        <BreakdownSummaryGuide moduleId="nfl-punter-epa" liveContext={{ data }} />
+        <BreakdownSummaryGuide moduleId="nfl-punter-epa" />
       ) : isLoading ? (
         <LoadingPanel label="Computing NFL Punter Field Position & EPA..." />
       ) : error || data?.error ? (
         <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
       ) : (
         <>
+          <LiveDataSummaryCard moduleId="nfl-punter-epa" liveContext={{ data }} />
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-card border border-emerald-500/25 rounded-xl p-3.5">
               <p className="text-[11px] text-muted-foreground font-semibold">Top EPA Punter</p>
@@ -440,13 +442,14 @@ function MlbSwingProfilesView({ showSummary }: { showSummary: boolean }) {
       />
 
       {showSummary ? (
-        <BreakdownSummaryGuide moduleId="mlb-swing-profiles" liveContext={{ data, archetype }} />
+        <BreakdownSummaryGuide moduleId="mlb-swing-profiles" />
       ) : isLoading ? (
         <LoadingPanel label="Loading Statcast Bat Tracking Swing Profiles..." />
       ) : error || data?.error ? (
         <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
       ) : (
         <>
+          <LiveDataSummaryCard moduleId="mlb-swing-profiles" liveContext={{ data, archetype }} />
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-card border border-red-500/25 rounded-xl p-3.5">
               <p className="text-[11px] text-muted-foreground font-semibold">Fastest Bat Speed</p>
@@ -626,13 +629,14 @@ function MlbPitchMovementView({ showSummary }: { showSummary: boolean }) {
       />
 
       {showSummary ? (
-        <BreakdownSummaryGuide moduleId="mlb-pitch-movement" liveContext={{ data, activePitcher }} />
+        <BreakdownSummaryGuide moduleId="mlb-pitch-movement" />
       ) : isLoading ? (
         <LoadingPanel label="Loading Statcast Pitch Movement Fingerprints..." />
       ) : error || data?.error ? (
         <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
       ) : (
         <>
+          <LiveDataSummaryCard moduleId="mlb-pitch-movement" liveContext={{ data, activePitcher }} />
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-card border border-sky-500/25 rounded-xl p-3.5">
               <p className="text-[11px] text-muted-foreground font-semibold">Widest Movement Arsenal</p>
@@ -806,13 +810,14 @@ function MlbOctoberShiftsView({ showSummary }: { showSummary: boolean }) {
       />
 
       {showSummary ? (
-        <BreakdownSummaryGuide moduleId="mlb-october-shifts" liveContext={{ data }} />
+        <BreakdownSummaryGuide moduleId="mlb-october-shifts" />
       ) : isLoading ? (
         <LoadingPanel label="Comparing Regular Season vs. October Postseason..." />
       ) : error || data?.error ? (
         <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
       ) : (
         <>
+          <LiveDataSummaryCard moduleId="mlb-october-shifts" liveContext={{ data }} />
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-card border border-border rounded-xl p-3.5">
               <p className="text-[11px] text-muted-foreground font-semibold">League OPS Shift (Oct)</p>
@@ -981,13 +986,14 @@ function MlbPostseasonPoolView({ showSummary }: { showSummary: boolean }) {
       />
 
       {showSummary ? (
-        <BreakdownSummaryGuide moduleId="mlb-postseason-pool" liveContext={{ data }} />
+        <BreakdownSummaryGuide moduleId="mlb-postseason-pool" />
       ) : isLoading ? (
         <LoadingPanel label="Loading MLB Postseason Pool & Roster Pay Leverage..." />
       ) : error || data?.error ? (
         <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
       ) : (
         <>
+          <LiveDataSummaryCard moduleId="mlb-postseason-pool" liveContext={{ data }} />
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-card border border-amber-500/30 rounded-xl p-3.5">
               <p className="text-[11px] text-muted-foreground font-semibold">World Series Champion</p>
