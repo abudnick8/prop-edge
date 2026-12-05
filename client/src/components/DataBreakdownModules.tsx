@@ -186,25 +186,59 @@ function NflQbBetrayalView({ showSummary }: { showSummary: boolean }) {
               <div>
                 <h3 className="text-sm font-bold text-foreground">QB Performance vs. Defensive Support</h3>
                 <p className="text-xs text-muted-foreground">
-                  Top-right = elite QB play betrayed by a leaky defense. Bottom-left = carried by elite defense.
+                  Top-right = elite QB play betrayed by a leaky defense · Bottom-right = elite contenders · Click any dot to inspect
                 </p>
               </div>
+              <div className="flex items-center gap-2.5 text-[10px] text-muted-foreground">
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-400 inline-block" /> Betrayed</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400 inline-block" /> Mild</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-sky-400 inline-block" /> Neutral</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" /> Supported</span>
+              </div>
             </div>
-            <svg viewBox="0 0 680 280" className="w-full h-auto max-h-[300px]">
-              <rect x="52" y="18" width="600" height="222" rx="6" fill="rgba(148,163,184,0.06)" stroke="rgba(148,163,184,0.2)" />
-              <line x1="352" y1="18" x2="352" y2="240" stroke="rgba(148,163,184,0.3)" strokeDasharray="4 4" />
-              <line x1="52" y1="129" x2="652" y2="129" stroke="rgba(148,163,184,0.3)" strokeDasharray="4 4" />
-              <text x="644" y="34" textAnchor="end" fontSize="10" fontWeight="700" fill="#f87171">BETRAYED STARS</text>
-              <text x="60" y="34" textAnchor="start" fontSize="10" fontWeight="700" fill="#fb923c">STRUGGLING TEAMS</text>
-              <text x="644" y="232" textAnchor="end" fontSize="10" fontWeight="700" fill="#4ade80">ELITE CONTENDERS</text>
-              <text x="60" y="232" textAnchor="start" fontSize="10" fontWeight="700" fill="#60a5fa">CARRIED BY DEFENSE</text>
+            <svg viewBox="0 0 680 300" className="w-full h-auto max-h-[320px]">
+              {/* Plot area */}
+              <rect x="64" y="20" width="588" height="224" rx="8" fill="rgba(15,23,42,0.22)" stroke="rgba(148,163,184,0.22)" />
+              {/* Subtle vertical & horizontal gridlines + numeric ticks */}
+              {[-0.2, -0.1, 0, 0.1, 0.2, 0.3].map(val => {
+                const gx = 64 + ((val + 0.3) / 0.65) * 588;
+                return (
+                  <g key={val}>
+                    <line x1={gx} y1="20" x2={gx} y2="244" stroke={val === 0 ? "rgba(148,163,184,0.45)" : "rgba(148,163,184,0.12)"} strokeDasharray={val === 0 ? "4 4" : undefined} />
+                    <text x={gx} y="260" textAnchor="middle" fontSize="9.5" fill="currentColor" opacity={0.65} fontFamily="monospace">
+                      {val > 0 ? `+${val.toFixed(1)}` : val.toFixed(1)}
+                    </text>
+                  </g>
+                );
+              })}
+              {[-8, -4, 0, 4, 8].map(val => {
+                const gy = 132 - (val / 12) * 102;
+                return (
+                  <g key={val}>
+                    <line x1="64" y1={gy} x2="652" y2={gy} stroke={val === 0 ? "rgba(148,163,184,0.45)" : "rgba(148,163,184,0.12)"} strokeDasharray={val === 0 ? "4 4" : undefined} />
+                    <text x="56" y={gy + 3} textAnchor="end" fontSize="9.5" fill="currentColor" opacity={0.65} fontFamily="monospace">
+                      {val > 0 ? `+${val}` : val}
+                    </text>
+                  </g>
+                );
+              })}
+              {/* Quadrant pill badges */}
+              <rect x="526" y="28" width="118" height="18" rx="4" fill="rgba(15,23,42,0.72)" />
+              <text x="585" y="40" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#f87171">BETRAYED STARS</text>
+              <rect x="72" y="28" width="126" height="18" rx="4" fill="rgba(15,23,42,0.72)" />
+              <text x="135" y="40" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#fb923c">STRUGGLING TEAMS</text>
+              <rect x="520" y="218" width="124" height="18" rx="4" fill="rgba(15,23,42,0.72)" />
+              <text x="582" y="230" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#4ade80">ELITE CONTENDERS</text>
+              <rect x="72" y="218" width="132" height="18" rx="4" fill="rgba(15,23,42,0.72)" />
+              <text x="138" y="230" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#60a5fa">CARRIED BY DEFENSE</text>
               {rows.map(r => {
-                // X: qbEpaPerDropback (-0.30..+0.35 -> 60..644)
-                const cx = Math.max(60, Math.min(644, 52 + ((r.qbEpaPerDropback + 0.3) / 0.65) * 600));
-                // Y: defEpaPerGame (+10 top .. -10 bottom -> 26..232)
-                const cy = Math.max(26, Math.min(232, 129 - (r.defEpaPerGame / 12) * 105));
+                // X: qbEpaPerDropback (-0.30..+0.35 -> 72..644)
+                const cx = Math.max(72, Math.min(644, 64 + ((r.qbEpaPerDropback + 0.3) / 0.65) * 588));
+                // Y: defEpaPerGame (+10 top .. -10 bottom -> 28..236)
+                const cy = Math.max(28, Math.min(236, 132 - (r.defEpaPerGame / 12) * 102));
                 const color = r.betrayalIndex >= 6 ? "#f87171" : r.betrayalIndex >= 2 ? "#fbbf24" : r.betrayalIndex <= -4 ? "#4ade80" : "#60a5fa";
                 const isSel = selectedQb && selectedQb.playerId === r.playerId && selectedQb.team === r.team;
+                const flipLeft = cx > 520;
                 return (
                   <g
                     key={`${r.playerId}-${r.team}`}
@@ -212,19 +246,31 @@ function NflQbBetrayalView({ showSummary }: { showSummary: boolean }) {
                     className="cursor-pointer"
                     data-testid={`qb-dot-${r.team}`}
                   >
-                    <title>{`${r.player} (${r.team}) — Click to break down in Live Data Summary`}</title>
-                    {isSel && <circle cx={cx} cy={cy} r={10} fill="none" stroke="#f59e0b" strokeWidth={2} />}
-                    <circle cx={cx} cy={cy} r={isSel ? 6.5 : 5} fill={color} fillOpacity={0.9} stroke={isSel ? "#ffffff" : "#0f172a"} strokeWidth={isSel ? 1.5 : 1} />
-                    {(isSel || r.betrayalIndex >= 5 || r.betrayalIndex <= -5 || r.qbEpaPerDropback >= 0.2) && (
-                      <text x={cx + 8} y={cy + 3} fontSize={isSel ? "10" : "9"} fontWeight={isSel ? "800" : "600"} fill={isSel ? "#fbbf24" : "currentColor"} opacity={isSel ? 1 : 0.85}>
+                    <title>{`${r.player} (${r.team}) — QB EPA/DB: ${r.qbEpaPerDropback >= 0 ? "+" : ""}${r.qbEpaPerDropback.toFixed(3)}, Def EPA/G: ${r.defEpaPerGame >= 0 ? "+" : ""}${r.defEpaPerGame.toFixed(2)} — Click to break down`}</title>
+                    {isSel && <circle cx={cx} cy={cy} r={11} fill="rgba(245,158,11,0.18)" stroke="#f59e0b" strokeWidth={2} />}
+                    <circle cx={cx} cy={cy} r={isSel ? 6.5 : 5} fill={color} fillOpacity={isSel ? 1 : 0.88} stroke={isSel ? "#ffffff" : "#0f172a"} strokeWidth={isSel ? 1.8 : 1.1} />
+                    {(isSel || r.betrayalIndex >= 5.5 || r.betrayalIndex <= -5.5 || r.qbEpaPerDropback >= 0.22) && (
+                      <text
+                        x={flipLeft ? cx - 9 : cx + 9}
+                        y={cy + 3.5}
+                        textAnchor={flipLeft ? "end" : "start"}
+                        fontSize={isSel ? "10.5" : "9.5"}
+                        fontWeight={isSel ? "800" : "600"}
+                        fill={isSel ? "#fbbf24" : "currentColor"}
+                        opacity={isSel ? 1 : 0.9}
+                      >
                         {r.player} ({r.team})
                       </text>
                     )}
                   </g>
                 );
               })}
-              <text x="352" y="268" textAnchor="middle" fontSize="10" fill="currentColor" opacity={0.65}>
+              {/* Axis titles */}
+              <text x="358" y="284" textAnchor="middle" fontSize="10.5" fontWeight="600" fill="currentColor" opacity={0.75}>
                 QB EPA per Dropback → (Higher = Better QB Play)
+              </text>
+              <text x="16" y="132" textAnchor="middle" fontSize="10" fontWeight="600" fill="currentColor" opacity={0.72} transform="rotate(-90 16 132)">
+                Def EPA Allowed / Game (↑ Worse Defense)
               </text>
             </svg>
           </div>
@@ -380,29 +426,59 @@ function NflPunterEpaView({ showSummary }: { showSummary: boolean }) {
                 <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-400 inline-block" /> Below Avg</span>
               </div>
             </div>
-            <svg viewBox="0 0 680 280" className="w-full h-auto max-h-[300px]">
-              <rect x="52" y="18" width="600" height="222" rx="6" fill="rgba(148,163,184,0.06)" stroke="rgba(148,163,184,0.2)" />
+            <svg viewBox="0 0 680 300" className="w-full h-auto max-h-[320px]">
+              <rect x="64" y="20" width="588" height="224" rx="8" fill="rgba(15,23,42,0.22)" stroke="rgba(148,163,184,0.22)" />
+              {/* Numeric X ticks (Own YL) & subtle gridlines */}
+              {[0, 0.25, 0.5, 0.75, 1].map(frac => {
+                const ylVal = minYl + frac * (maxYl - minYl);
+                const gx = 64 + frac * 588;
+                return (
+                  <g key={frac}>
+                    {frac > 0 && frac < 1 && <line x1={gx} y1="20" x2={gx} y2="244" stroke="rgba(148,163,184,0.12)" />}
+                    <text x={gx} y="260" textAnchor="middle" fontSize="9.5" fill="currentColor" opacity={0.65} fontFamily="monospace">
+                      Own {ylVal.toFixed(0)}
+                    </text>
+                  </g>
+                );
+              })}
+              {/* Numeric Y ticks (Total Punt EPA) & subtle gridlines */}
+              {[-1, -0.5, 0, 0.5, 1].map(frac => {
+                const epaVal = frac * maxAbsEpa;
+                const gy = 132 - frac * 100;
+                return (
+                  <g key={frac}>
+                    <line x1="64" y1={gy} x2="652" y2={gy} stroke={frac === 0 ? "rgba(148,163,184,0.45)" : "rgba(148,163,184,0.12)"} strokeDasharray={frac === 0 ? "4 4" : undefined} />
+                    <text x="56" y={gy + 3} textAnchor="end" fontSize="9.5" fill="currentColor" opacity={0.65} fontFamily="monospace">
+                      {epaVal > 0 ? `+${epaVal.toFixed(0)}` : epaVal.toFixed(0)}
+                    </text>
+                  </g>
+                );
+              })}
               {/* League Avg Opp Start YL vertical divider */}
               {(() => {
-                const avgX = Math.max(60, Math.min(644, 52 + ((leagueOppYl - minYl) / Math.max(1, maxYl - minYl)) * 600));
+                const avgX = Math.max(72, Math.min(644, 64 + ((leagueOppYl - minYl) / Math.max(1, maxYl - minYl)) * 588));
                 return (
                   <>
-                    <line x1={avgX} y1="18" x2={avgX} y2="240" stroke="rgba(148,163,184,0.35)" strokeDasharray="4 4" />
-                    <text x={avgX} y="13" textAnchor="middle" fontSize="9" fill="currentColor" opacity={0.6}>
+                    <line x1={avgX} y1="20" x2={avgX} y2="244" stroke="rgba(56,189,248,0.5)" strokeDasharray="4 4" />
+                    <rect x={avgX - 42} y="2" width="84" height="15" rx="4" fill="rgba(15,23,42,0.85)" />
+                    <text x={avgX} y="12.5" textAnchor="middle" fontSize="9" fontWeight="700" fill="#38bdf8">
                       Avg Own {leagueOppYl.toFixed(1)}
                     </text>
                   </>
                 );
               })()}
-              {/* 0.0 Punt EPA horizontal divider */}
-              <line x1="52" y1="129" x2="652" y2="129" stroke="rgba(148,163,184,0.35)" strokeDasharray="4 4" />
-              <text x="60" y="34" textAnchor="start" fontSize="10" fontWeight="700" fill="#4ade80">ELITE FIELD FLIPPERS</text>
-              <text x="644" y="34" textAnchor="end" fontSize="10" fontWeight="700" fill="#60a5fa">HIGH-EPA LEGS</text>
-              <text x="60" y="232" textAnchor="start" fontSize="10" fontWeight="700" fill="#fbbf24">DEEP PIN / LOW EPA</text>
-              <text x="644" y="232" textAnchor="end" fontSize="10" fontWeight="700" fill="#f87171">SHORT FIELD / LIABILITY</text>
+              {/* Quadrant pill badges */}
+              <rect x="72" y="28" width="136" height="18" rx="4" fill="rgba(15,23,42,0.72)" />
+              <text x="140" y="40" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#4ade80">ELITE FIELD FLIPPERS</text>
+              <rect x="536" y="28" width="108" height="18" rx="4" fill="rgba(15,23,42,0.72)" />
+              <text x="590" y="40" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#60a5fa">HIGH-EPA LEGS</text>
+              <rect x="72" y="218" width="128" height="18" rx="4" fill="rgba(15,23,42,0.72)" />
+              <text x="136" y="230" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#fbbf24">DEEP PIN / LOW EPA</text>
+              <rect x="498" y="218" width="146" height="18" rx="4" fill="rgba(15,23,42,0.72)" />
+              <text x="571" y="230" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#f87171">SHORT FIELD / LIABILITY</text>
               {rows.map(r => {
-                const cx = Math.max(60, Math.min(644, 52 + ((r.avgOppStartYardline - minYl) / Math.max(1, maxYl - minYl)) * 600));
-                const cy = Math.max(26, Math.min(232, 129 - (r.puntEpaTotal / maxAbsEpa) * 102));
+                const cx = Math.max(72, Math.min(644, 64 + ((r.avgOppStartYardline - minYl) / Math.max(1, maxYl - minYl)) * 588));
+                const cy = Math.max(28, Math.min(236, 132 - (r.puntEpaTotal / maxAbsEpa) * 100));
                 const color =
                   r.tier === "Elite Weapon" ? "#4ade80"
                   : r.tier === "Above Average" ? "#60a5fa"
@@ -410,7 +486,7 @@ function NflPunterEpaView({ showSummary }: { showSummary: boolean }) {
                   : "#f87171";
                 const isSel = selectedPunter && selectedPunter.playerId === r.playerId && selectedPunter.team === r.team;
                 const rad = isSel ? 7 : Math.max(4.5, Math.min(7, 3.8 + (r.punts ?? 30) / 25));
-                const showLabel = isSel || r.tier === "Elite Weapon" || r.puntEpaTotal <= -4 || r.puntEpaTotal >= maxAbsEpa * 0.55;
+                const showLabel = isSel || r.tier === "Elite Weapon" || r.puntEpaTotal <= -4.5 || r.puntEpaTotal >= maxAbsEpa * 0.58;
                 return (
                   <g
                     key={`${r.playerId}-${r.team}`}
@@ -419,17 +495,17 @@ function NflPunterEpaView({ showSummary }: { showSummary: boolean }) {
                     data-testid={`punter-dot-${r.team}`}
                   >
                     <title>{`${r.player} (${r.team}) — Opp Start: Own ${r.avgOppStartYardline.toFixed(1)}, Punt EPA: ${r.puntEpaTotal >= 0 ? "+" : ""}${r.puntEpaTotal.toFixed(2)} — Click to break down`}</title>
-                    {isSel && <circle cx={cx} cy={cy} r={rad + 4} fill="none" stroke="#f59e0b" strokeWidth={2} />}
-                    <circle cx={cx} cy={cy} r={rad} fill={color} fillOpacity={isSel ? 1 : 0.85} stroke={isSel ? "#ffffff" : "#0f172a"} strokeWidth={isSel ? 1.5 : 1} />
+                    {isSel && <circle cx={cx} cy={cy} r={rad + 4.5} fill="rgba(245,158,11,0.18)" stroke="#f59e0b" strokeWidth={2} />}
+                    <circle cx={cx} cy={cy} r={rad} fill={color} fillOpacity={isSel ? 1 : 0.88} stroke={isSel ? "#ffffff" : "#0f172a"} strokeWidth={isSel ? 1.8 : 1.1} />
                     {showLabel && (
                       <text
-                        x={cx > 540 ? cx - 9 : cx + 8}
-                        y={cy + 3}
-                        textAnchor={cx > 540 ? "end" : "start"}
-                        fontSize={isSel ? "10" : "9"}
+                        x={cx > 530 ? cx - 9 : cx + 9}
+                        y={cy + 3.5}
+                        textAnchor={cx > 530 ? "end" : "start"}
+                        fontSize={isSel ? "10.5" : "9.5"}
                         fontWeight={isSel ? "800" : "600"}
                         fill={isSel ? "#fbbf24" : "currentColor"}
-                        opacity={isSel ? 1 : 0.85}
+                        opacity={isSel ? 1 : 0.9}
                       >
                         {r.player} ({r.team})
                       </text>
@@ -437,8 +513,11 @@ function NflPunterEpaView({ showSummary }: { showSummary: boolean }) {
                   </g>
                 );
               })}
-              <text x="352" y="268" textAnchor="middle" fontSize="10" fill="currentColor" opacity={0.65}>
-                ← Deeper Pinned (Own {minYl} YL) · Avg Opponent Starting Yardline · Shorter Field (Own {maxYl} YL) →
+              <text x="358" y="284" textAnchor="middle" fontSize="10.5" fontWeight="600" fill="currentColor" opacity={0.75}>
+                ← Deeper Pinned · Avg Opponent Starting Yardline · Shorter Field →
+              </text>
+              <text x="16" y="132" textAnchor="middle" fontSize="10" fontWeight="600" fill="currentColor" opacity={0.72} transform="rotate(-90 16 132)">
+                Total Punt EPA (↑ More Field-Position Value)
               </text>
             </svg>
           </div>
@@ -590,23 +669,62 @@ function MlbSwingProfilesView({ showSummary }: { showSummary: boolean }) {
 
           {/* Scatter Plot: Swing Length vs Bat Speed */}
           <div className="bg-card border border-border rounded-xl p-4">
-            <h3 className="text-sm font-bold text-foreground mb-1">Bat Speed vs. Swing Length Map</h3>
-            <p className="text-xs text-muted-foreground mb-3">
-              Top-left (green) = Compact Whip (elite speed with short swing path). Top-right (red) = Power Lever.
-            </p>
-            <svg viewBox="0 0 680 270" className="w-full h-auto max-h-[290px]">
-              <rect x="52" y="16" width="600" height="214" rx="6" fill="rgba(148,163,184,0.06)" stroke="rgba(148,163,184,0.2)" />
-              <line x1="352" y1="16" x2="352" y2="230" stroke="rgba(148,163,184,0.3)" strokeDasharray="4 4" />
-              <line x1="52" y1="123" x2="652" y2="123" stroke="rgba(148,163,184,0.3)" strokeDasharray="4 4" />
-              <text x="60" y="32" fontSize="10" fontWeight="700" fill="#4ade80">COMPACT WHIP</text>
-              <text x="644" y="32" textAnchor="end" fontSize="10" fontWeight="700" fill="#f87171">POWER LEVER</text>
-              <text x="60" y="222" fontSize="10" fontWeight="700" fill="#60a5fa">CONTACT PRECISION</text>
-              <text x="644" y="222" textAnchor="end" fontSize="10" fontWeight="700" fill="#fbbf24">BALANCED PATH</text>
+            <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+              <div>
+                <h3 className="text-sm font-bold text-foreground">Bat Speed vs. Swing Length Map</h3>
+                <p className="text-xs text-muted-foreground">
+                  Top-left = Compact Whip (fast + short path) · Top-right = Power Lever · Click any dot to inspect
+                </p>
+              </div>
+              <div className="flex items-center gap-2.5 text-[10px] text-muted-foreground">
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" /> Compact Whip</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-400 inline-block" /> Power Lever</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-sky-400 inline-block" /> Contact</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400 inline-block" /> Balanced</span>
+              </div>
+            </div>
+            <svg viewBox="0 0 680 296" className="w-full h-auto max-h-[320px]">
+              <rect x="64" y="18" width="588" height="220" rx="8" fill="rgba(15,23,42,0.22)" stroke="rgba(148,163,184,0.22)" />
+              {/* Numeric X ticks (Swing Length ft) */}
+              {[6.0, 6.6, 7.2, 7.8, 8.4].map(val => {
+                const gx = 64 + ((val - 5.8) / 2.8) * 588;
+                const isMid = val === 7.2;
+                return (
+                  <g key={val}>
+                    <line x1={gx} y1="18" x2={gx} y2="238" stroke={isMid ? "rgba(148,163,184,0.45)" : "rgba(148,163,184,0.12)"} strokeDasharray={isMid ? "4 4" : undefined} />
+                    <text x={gx} y="254" textAnchor="middle" fontSize="9.5" fill="currentColor" opacity={0.65} fontFamily="monospace">
+                      {val.toFixed(1)} ft
+                    </text>
+                  </g>
+                );
+              })}
+              {/* Numeric Y ticks (Bat Speed mph) */}
+              {[65, 69, 72, 76, 80].map(val => {
+                const gy = 238 - ((val - 63) / 18) * 220;
+                const isMid = val === 72;
+                return (
+                  <g key={val}>
+                    <line x1="64" y1={gy} x2="652" y2={gy} stroke={isMid ? "rgba(148,163,184,0.45)" : "rgba(148,163,184,0.12)"} strokeDasharray={isMid ? "4 4" : undefined} />
+                    <text x="56" y={gy + 3} textAnchor="end" fontSize="9.5" fill="currentColor" opacity={0.65} fontFamily="monospace">
+                      {val}
+                    </text>
+                  </g>
+                );
+              })}
+              {/* Quadrant pill badges */}
+              <rect x="72" y="26" width="104" height="18" rx="4" fill="rgba(15,23,42,0.72)" />
+              <text x="124" y="38" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#4ade80">COMPACT WHIP</text>
+              <rect x="546" y="26" width="98" height="18" rx="4" fill="rgba(15,23,42,0.72)" />
+              <text x="595" y="38" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#f87171">POWER LEVER</text>
+              <rect x="72" y="212" width="128" height="18" rx="4" fill="rgba(15,23,42,0.72)" />
+              <text x="136" y="224" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#60a5fa">CONTACT PRECISION</text>
+              <rect x="536" y="212" width="108" height="18" rx="4" fill="rgba(15,23,42,0.72)" />
+              <text x="590" y="224" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#fbbf24">BALANCED PATH</text>
               {rows.slice(0, 260).map(r => {
                 // X: swingLength 5.8..8.6 ft
-                const cx = Math.max(58, Math.min(646, 52 + ((r.swingLength - 5.8) / 2.8) * 600));
+                const cx = Math.max(70, Math.min(646, 64 + ((r.swingLength - 5.8) / 2.8) * 588));
                 // Y: batSpeed 63..81 mph
-                const cy = Math.max(24, Math.min(224, 230 - ((r.batSpeed - 63) / 18) * 214));
+                const cy = Math.max(24, Math.min(232, 238 - ((r.batSpeed - 63) / 18) * 220));
                 const isSel = selectedHitter && selectedHitter.playerId === r.playerId;
                 return (
                   <g
@@ -614,19 +732,22 @@ function MlbSwingProfilesView({ showSummary }: { showSummary: boolean }) {
                     onClick={() => setSelectedHitter((prev: any) => (prev?.playerId === r.playerId ? null : r))}
                     className="cursor-pointer"
                   >
-                    <title>{`${r.name} (${r.batSpeed} mph, ${r.swingLength} ft) — Click to break down in Live Data Summary`}</title>
-                    {isSel && <circle cx={cx} cy={cy} r={8.5} fill="none" stroke="#f59e0b" strokeWidth={2} />}
-                    <circle cx={cx} cy={cy} r={isSel ? 5.5 : 3.8} fill={archColor(r.archetype)} fillOpacity={isSel ? 1 : 0.8} stroke={isSel ? "#ffffff" : "none"} strokeWidth={isSel ? 1.2 : 0} />
+                    <title>{`${r.name} — ${r.batSpeed} mph bat speed, ${r.swingLength} ft swing length — Click to break down`}</title>
+                    {isSel && <circle cx={cx} cy={cy} r={9.5} fill="rgba(245,158,11,0.18)" stroke="#f59e0b" strokeWidth={2} />}
+                    <circle cx={cx} cy={cy} r={isSel ? 5.8 : 4} fill={archColor(r.archetype)} fillOpacity={isSel ? 1 : 0.82} stroke={isSel ? "#ffffff" : "#0f172a"} strokeWidth={isSel ? 1.6 : 0.8} />
                     {isSel && (
-                      <text x={cx > 500 ? cx - 9 : cx + 9} y={cy + 3} textAnchor={cx > 500 ? "end" : "start"} fontSize="10" fontWeight="800" fill="#fbbf24">
+                      <text x={cx > 500 ? cx - 9 : cx + 9} y={cy + 3.5} textAnchor={cx > 500 ? "end" : "start"} fontSize="10.5" fontWeight="800" fill="#fbbf24">
                         {r.name}
                       </text>
                     )}
                   </g>
                 );
               })}
-              <text x="352" y="258" textAnchor="middle" fontSize="10" fill="currentColor" opacity={0.65}>
+              <text x="358" y="280" textAnchor="middle" fontSize="10.5" fontWeight="600" fill="currentColor" opacity={0.75}>
                 Swing Length (ft) → (Left = Shorter / More Compact)
+              </text>
+              <text x="16" y="128" textAnchor="middle" fontSize="10" fontWeight="600" fill="currentColor" opacity={0.72} transform="rotate(-90 16 128)">
+                Bat Speed (mph) ↑
               </text>
             </svg>
           </div>
@@ -846,19 +967,45 @@ function MlbPitchMovementView({ showSummary }: { showSummary: boolean }) {
                     </span>
                   </div>
 
-                  {/* SVG Movement Plot (-24..+24 in X, -22..+24 in Y) */}
-                  <svg viewBox="0 0 420 260" className="w-full h-auto max-h-[260px]">
-                    <rect x="44" y="14" width="356" height="214" rx="8" fill="rgba(148,163,184,0.06)" stroke="rgba(148,163,184,0.22)" />
-                    <line x1="222" y1="14" x2="222" y2="228" stroke="rgba(148,163,184,0.35)" strokeDasharray="4 4" />
-                    <line x1="44" y1="121" x2="400" y2="121" stroke="rgba(148,163,184,0.35)" strokeDasharray="4 4" />
-                    <text x="222" y="28" textAnchor="middle" fontSize="9" fill="currentColor" opacity={0.6}>+24" Rise (IVB)</text>
-                    <text x="222" y="222" textAnchor="middle" fontSize="9" fill="currentColor" opacity={0.6}>-24" Drop (IVB)</text>
-                    <text x="52" y="116" fontSize="9" fill="currentColor" opacity={0.6}>-24" Glove/Arm</text>
-                    <text x="392" y="116" textAnchor="end" fontSize="9" fill="currentColor" opacity={0.6}>+24" Break</text>
+                  {/* SVG Movement Plot (-24..+24 in X, -24..+24 in Y) */}
+                  <svg viewBox="0 0 440 286" className="w-full h-auto max-h-[290px]">
+                    <rect x="54" y="16" width="364" height="222" rx="8" fill="rgba(15,23,42,0.22)" stroke="rgba(148,163,184,0.22)" />
+                    {/* Concentric reference rings at 12" and 20" break */}
+                    <circle cx="236" cy="127" r="52" fill="none" stroke="rgba(148,163,184,0.12)" strokeDasharray="3 3" />
+                    <circle cx="236" cy="127" r="96" fill="none" stroke="rgba(148,163,184,0.12)" strokeDasharray="3 3" />
+                    {/* Numeric X ticks (Horizontal Break) */}
+                    {[-24, -12, 0, 12, 24].map(val => {
+                      const gx = 236 + (val / 24) * 172;
+                      return (
+                        <g key={val}>
+                          <line x1={gx} y1="16" x2={gx} y2="238" stroke={val === 0 ? "rgba(148,163,184,0.45)" : "rgba(148,163,184,0.12)"} strokeDasharray={val === 0 ? "4 4" : undefined} />
+                          <text x={gx} y="254" textAnchor="middle" fontSize="9.5" fill="currentColor" opacity={0.65} fontFamily="monospace">
+                            {val > 0 ? `+${val}"` : `${val}"`}
+                          </text>
+                        </g>
+                      );
+                    })}
+                    {/* Numeric Y ticks (Induced Vertical Break) */}
+                    {[-24, -12, 0, 12, 24].map(val => {
+                      const gy = 127 - (val / 24) * 102;
+                      return (
+                        <g key={val}>
+                          <line x1="54" y1={gy} x2="418" y2={gy} stroke={val === 0 ? "rgba(148,163,184,0.45)" : "rgba(148,163,184,0.12)"} strokeDasharray={val === 0 ? "4 4" : undefined} />
+                          <text x="46" y={gy + 3} textAnchor="end" fontSize="9.5" fill="currentColor" opacity={0.65} fontFamily="monospace">
+                            {val > 0 ? `+${val}"` : `${val}"`}
+                          </text>
+                        </g>
+                      );
+                    })}
+                    {/* Edge labels */}
+                    <rect x="196" y="21" width="80" height="15" rx="4" fill="rgba(15,23,42,0.72)" />
+                    <text x="236" y="31.5" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#38bdf8">↑ RISE (IVB)</text>
+                    <rect x="196" y="218" width="80" height="15" rx="4" fill="rgba(15,23,42,0.72)" />
+                    <text x="236" y="228.5" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#f87171">↓ DROP (IVB)</text>
                     {activePitcher.pitches.map((pt: any) => {
-                      const cx = Math.max(54, Math.min(390, 222 + (pt.horizBreak / 24) * 168));
-                      const cy = Math.max(24, Math.min(218, 121 - (pt.ivb / 24) * 102));
-                      const r = Math.max(6, Math.min(18, 5 + pt.usagePct / 4));
+                      const cx = Math.max(64, Math.min(408, 236 + (pt.horizBreak / 24) * 172));
+                      const cy = Math.max(26, Math.min(228, 127 - (pt.ivb / 24) * 102));
+                      const r = Math.max(8, Math.min(19, 6 + pt.usagePct / 4));
                       const col = PITCH_COLOR[pt.pitchType] ?? "#94a3b8";
                       const isSel = selectedPitchType === pt.pitchType;
                       return (
@@ -868,15 +1015,21 @@ function MlbPitchMovementView({ showSummary }: { showSummary: boolean }) {
                           className="cursor-pointer"
                           data-testid={`pitch-bubble-${pt.pitchType}`}
                         >
-                          <title>{`${pt.pitchName} (${pt.avgSpeed} mph, ${pt.usagePct}% usage) — Click to break down in Live Data Summary`}</title>
-                          {isSel && <circle cx={cx} cy={cy} r={r + 4} fill="none" stroke="#f59e0b" strokeWidth={2.2} />}
-                          <circle cx={cx} cy={cy} r={r} fill={col} fillOpacity={isSel ? 0.98 : 0.82} stroke={isSel ? "#ffffff" : "#0f172a"} strokeWidth={isSel ? 2 : 1.5} />
-                          <text x={cx} y={cy + 3} textAnchor="middle" fontSize="9" fontWeight="800" fill="#0f172a">
+                          <title>{`${pt.pitchName} (${pt.avgSpeed} mph, ${pt.usagePct}% usage, IVB ${pt.ivb}", HB ${pt.horizBreak}") — Click to break down`}</title>
+                          {isSel && <circle cx={cx} cy={cy} r={r + 4.5} fill="rgba(245,158,11,0.18)" stroke="#f59e0b" strokeWidth={2.2} />}
+                          <circle cx={cx} cy={cy} r={r} fill={col} fillOpacity={isSel ? 0.98 : 0.86} stroke={isSel ? "#ffffff" : "#0f172a"} strokeWidth={isSel ? 2 : 1.5} />
+                          <text x={cx} y={cy + 3.2} textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#0f172a">
                             {pt.pitchType}
                           </text>
                         </g>
                       );
                     })}
+                    <text x="236" y="276" textAnchor="middle" fontSize="10" fontWeight="600" fill="currentColor" opacity={0.75}>
+                      ← Glove/Arm Break · Horizontal Break (in) · Opposite Break →
+                    </text>
+                    <text x="14" y="127" textAnchor="middle" fontSize="9.5" fontWeight="600" fill="currentColor" opacity={0.72} transform="rotate(-90 14 127)">
+                      Induced Vertical Break (in)
+                    </text>
                   </svg>
 
                   {/* Pitch Arsenal Table */}

@@ -193,66 +193,105 @@ function MiniBarChart({
   label: string;
 }) {
   const values = games.map((g) => parseFloat(String(g[statKey] ?? "0")) || 0);
-  const max = Math.max(...values, 1);
+  const max = Math.max(...values, 1) * 1.12;
+  const avg = values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
+  const avgBottomPct = Math.min(95, Math.max(5, (avg / max) * 100));
   return (
-    <div>
-      <p
-        style={{
-          fontSize: 10,
-          fontWeight: 700,
-          textTransform: "uppercase",
-          color: "#3D4B58",
-          marginBottom: 6,
-        }}
-      >
-        {label} — Last {games.length} Games
-      </p>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "flex-end",
-          gap: 3,
-          height: 60,
-        }}
-      >
-        {values.map((v, i) => (
-          <div
-            key={i}
-            style={{
-              flex: 1,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: 2,
-            }}
-          >
-            <span style={{ fontSize: 8, color: "#3D4B58" }}>{v}</span>
-            <div
-              style={{
-                width: "100%",
-                height: Math.max(4, (v / max) * 48),
-                background:
-                  v >= max * 0.7
-                    ? "#22c55e"
-                    : v >= max * 0.4
-                    ? "#D4A843"
-                    : "rgba(19,35,58,0.20)",
-                borderRadius: "3px 3px 0 0",
-              }}
-            />
-          </div>
-        ))}
+    <div style={{ background: "rgba(19,35,58,0.03)", border: "1px solid rgba(19,35,58,0.1)", borderRadius: 10, padding: "10px 12px" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+        <p
+          style={{
+            fontSize: 11,
+            fontWeight: 800,
+            textTransform: "uppercase",
+            letterSpacing: "0.04em",
+            color: "#13233A",
+            margin: 0,
+          }}
+        >
+          {label} — Last {games.length} Games
+        </p>
+        <span
+          style={{
+            fontSize: 10,
+            fontWeight: 700,
+            fontFamily: "monospace",
+            color: "#0F766E",
+            background: "rgba(15,118,110,0.1)",
+            border: "1px solid rgba(15,118,110,0.25)",
+            padding: "2px 6px",
+            borderRadius: 6,
+          }}
+        >
+          Avg: {avg.toFixed(1)}
+        </span>
       </div>
-      <div style={{ display: "flex", gap: 3, marginTop: 3 }}>
+      <div style={{ position: "relative", height: 78, paddingTop: 14 }}>
+        <div
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: `${avgBottomPct}%`,
+            borderTop: "1.5px dashed rgba(15,118,110,0.65)",
+            pointerEvents: "none",
+          }}
+        />
+        <div
+          style={{
+            display: "flex",
+            alignItems: "flex-end",
+            gap: 4,
+            height: "100%",
+          }}
+        >
+          {values.map((v, i) => {
+            const pct = (v / max) * 100;
+            const aboveAvg = v >= avg;
+            return (
+              <div
+                key={i}
+                style={{
+                  flex: 1,
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "flex-end",
+                  gap: 3,
+                  height: "100%",
+                }}
+              >
+                <span style={{ fontSize: 10, fontWeight: 700, fontFamily: "monospace", color: aboveAvg ? "#15803d" : "#475569" }}>
+                  {v}
+                </span>
+                <div
+                  style={{
+                    width: "100%",
+                    height: `${Math.max(pct, 6)}%`,
+                    minHeight: 5,
+                    background: aboveAvg
+                      ? "linear-gradient(0deg, #16a34a, #22c55e)"
+                      : "linear-gradient(0deg, #94a3b8, #cbd5e1)",
+                    borderRadius: "4px 4px 0 0",
+                  }}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div style={{ display: "flex", gap: 4, marginTop: 5, paddingTop: 4, borderTop: "1px solid rgba(19,35,58,0.08)" }}>
         {games.map((g, i) => (
           <div
             key={i}
             style={{
               flex: 1,
-              fontSize: 7,
-              color: "#3D4B58",
+              fontSize: 9,
+              fontWeight: 600,
+              color: "#475569",
               textAlign: "center",
               overflow: "hidden",
+              whiteSpace: "nowrap",
             }}
           >
             {(g.date_game ?? g.date ?? "").slice(5, 10)}

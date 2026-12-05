@@ -245,7 +245,7 @@ function LeagueRadialChart({
   centerLabel: string;
   centerSub: string;
 }) {
-  const cx = 230, cy = 230, rMin = 58, rMax = 190;
+  const cx = 250, cy = 250, rMin = 62, rMax = 186;
   const maxVal = Math.max(
     1,
     ...innings.map(b =>
@@ -263,7 +263,7 @@ function LeagueRadialChart({
   const sortedTeams = useMemo(() => [...teams].sort((a, b) => b.totalRuns - a.totalRuns), [teams]);
 
   return (
-    <svg viewBox="0 0 460 460" className="w-full max-w-[440px] mx-auto select-none" data-testid="league-radial-chart">
+    <svg viewBox="0 0 500 500" className="w-full max-w-[460px] mx-auto select-none" data-testid="league-radial-chart">
       {/* Subtle circular grid rings */}
       {[0.25, 0.5, 0.75, 1].map(f => (
         <circle
@@ -273,7 +273,7 @@ function LeagueRadialChart({
           r={rMin + (rMax - rMin) * f}
           fill="none"
           stroke="currentColor"
-          strokeOpacity={0.08}
+          strokeOpacity={0.1}
           strokeDasharray="3 3"
         />
       ))}
@@ -292,7 +292,7 @@ function LeagueRadialChart({
           const rTop = rMin + ((topVal / maxVal) * (rMax - rMin));
           const rBot = rMin + ((botVal / maxVal) * (rMax - rMin));
           const half = (start + end) / 2;
-          const lblPos = polarToCartesian(cx, cy, rMax + 18, mid);
+          const lblPos = polarToCartesian(cx, cy, rMax + 26, mid);
           return (
             <g
               key={b.inning}
@@ -306,8 +306,11 @@ function LeagueRadialChart({
               <path d={arcPath(cx, cy, rMin, Math.max(rMin + 4, rBot), half + 0.5, end)} fill="#ea580c" fillOpacity={0.9}>
                 <title>{`${b.label} Bottom (Home): ${fmtMetric(botVal, metric)}`}</title>
               </path>
-              <text x={lblPos.x} y={lblPos.y} textAnchor="middle" dominantBaseline="middle" className="fill-foreground text-[11px] font-bold">
+              <text x={lblPos.x} y={lblPos.y - 5} textAnchor="middle" dominantBaseline="middle" className="fill-foreground text-[11px] font-bold">
                 {b.label}
+              </text>
+              <text x={lblPos.x} y={lblPos.y + 8} textAnchor="middle" dominantBaseline="middle" className="fill-muted-foreground text-[9px] font-mono">
+                {fmtMetric(topVal, metric)}/{fmtMetric(botVal, metric)}
               </text>
             </g>
           );
@@ -315,7 +318,7 @@ function LeagueRadialChart({
 
         const val = metricValue(b, metric);
         const rOuter = rMin + (val / maxVal) * (rMax - rMin);
-        const lblPos = polarToCartesian(cx, cy, rMax + 18, mid);
+        const lblPos = polarToCartesian(cx, cy, rMax + 26, mid);
 
         if (useTeamBands) {
           const innKey = String(b.inning);
@@ -342,10 +345,13 @@ function LeagueRadialChart({
                 );
               })}
               {isSel && (
-                <path d={arcPath(cx, cy, rMin, rOuter, start, end)} fill="none" stroke="#111827" strokeWidth={2} />
+                <path d={arcPath(cx, cy, rMin, rOuter, start, end)} fill="none" stroke="#f59e0b" strokeWidth={2.5} />
               )}
-              <text x={lblPos.x} y={lblPos.y} textAnchor="middle" dominantBaseline="middle" className="fill-foreground text-[11px] font-bold">
+              <text x={lblPos.x} y={lblPos.y - 5} textAnchor="middle" dominantBaseline="middle" className="fill-foreground text-[11px] font-bold">
                 {b.label}
+              </text>
+              <text x={lblPos.x} y={lblPos.y + 8} textAnchor="middle" dominantBaseline="middle" className="fill-muted-foreground text-[9.5px] font-mono">
+                {fmtMetric(val, metric)}
               </text>
             </g>
           );
@@ -361,12 +367,17 @@ function LeagueRadialChart({
             <path
               d={arcPath(cx, cy, rMin, Math.max(rMin + 4, rOuter), start, end)}
               fill={isSel ? "#ea580c" : "#0f4c81"}
-              fillOpacity={isSel ? 0.92 : 0.78}
+              fillOpacity={isSel ? 0.94 : 0.8}
+              stroke={isSel ? "#f59e0b" : "none"}
+              strokeWidth={isSel ? 2 : 0}
             >
               <title>{`${b.label}: ${fmtMetric(val, metric)}`}</title>
             </path>
-            <text x={lblPos.x} y={lblPos.y} textAnchor="middle" dominantBaseline="middle" className="fill-foreground text-[11px] font-bold">
+            <text x={lblPos.x} y={lblPos.y - 5} textAnchor="middle" dominantBaseline="middle" className="fill-foreground text-[11px] font-bold">
               {b.label}
+            </text>
+            <text x={lblPos.x} y={lblPos.y + 8} textAnchor="middle" dominantBaseline="middle" className="fill-muted-foreground text-[9.5px] font-mono">
+              {fmtMetric(val, metric)}
             </text>
           </g>
         );
@@ -580,15 +591,15 @@ export default function DataBreakdown() {
     <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-5" data-testid="data-breakdown-page">
       {/* Header with Breakdown Title Dropdown */}
       <div className="flex flex-col md:flex-row md:items-start justify-between gap-3">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="space-y-1.5 min-w-0 w-full md:w-auto">
+          <div className="flex items-center gap-2 min-w-0">
             <BarChart3 size={22} className="text-primary shrink-0" />
-            <div className="relative inline-flex items-center">
+            <div className="relative flex-1 sm:flex-none min-w-0 max-w-full inline-flex items-center">
               <select
                 aria-label="Select Data Breakdown"
                 value={activeModuleId}
                 onChange={e => setActiveModuleId(e.target.value as BreakdownModuleId)}
-                className="appearance-none bg-card border border-border hover:border-primary/50 rounded-xl pl-3.5 pr-9 py-1.5 text-lg md:text-xl font-black tracking-tight text-foreground cursor-pointer shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/30"
+                className="w-full max-w-full truncate appearance-none bg-card border border-border hover:border-primary/50 rounded-xl pl-3 pr-8 py-1.5 text-base sm:text-lg md:text-xl font-black tracking-tight text-foreground cursor-pointer shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/30"
                 data-testid="select-breakdown-module"
               >
                 {BREAKDOWN_MODULES.map(m => (
@@ -631,12 +642,12 @@ export default function DataBreakdown() {
         </div>
 
         {activeModuleId === "mlb-innings" && (
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="inline-flex rounded-lg border border-border bg-card p-0.5">
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+            <div className="inline-flex flex-wrap rounded-lg border border-border bg-card p-0.5 max-w-full">
               <button
                 type="button"
                 onClick={() => setMainView("explorer")}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold flex items-center gap-1.5 ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-md text-[11px] sm:text-xs font-bold flex items-center gap-1.5 ${
                   mainView === "explorer" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
                 }`}
                 data-testid="view-explorer"
@@ -646,17 +657,17 @@ export default function DataBreakdown() {
               <button
                 type="button"
                 onClick={() => setMainView("slate")}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold flex items-center gap-1.5 ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-md text-[11px] sm:text-xs font-bold flex items-center gap-1.5 ${
                   mainView === "slate" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
                 }`}
                 data-testid="view-slate"
               >
-                <Calendar size={13} /> Today&apos;s Slate Matrix
+                <Calendar size={13} /> Today&apos;s Slate
               </button>
               <button
                 type="button"
                 onClick={() => setMainView("summary")}
-                className={`px-3 py-1.5 rounded-md text-xs font-bold flex items-center gap-1.5 ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-md text-[11px] sm:text-xs font-bold flex items-center gap-1.5 ${
                   mainView === "summary" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
                 }`}
                 data-testid="view-summary"
@@ -667,7 +678,7 @@ export default function DataBreakdown() {
             <button
               type="button"
               onClick={() => setRefreshNonce(n => n + 1)}
-              className="px-3 py-1.5 rounded-lg border border-border bg-card text-xs font-semibold text-foreground hover:bg-accent inline-flex items-center gap-1.5"
+              className="px-2.5 sm:px-3 py-1.5 rounded-lg border border-border bg-card text-xs font-semibold text-foreground hover:bg-accent inline-flex items-center gap-1.5 shrink-0"
               data-testid="btn-refresh-breakdown"
             >
               <RefreshCw size={13} className={isFetching ? "animate-spin" : ""} /> Refresh
