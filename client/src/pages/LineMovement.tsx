@@ -1658,44 +1658,51 @@ function GameGradeSummary({ game }: { game: GameLine }) {
     );
   }
 
-  // Original (opening) lines vs closing lines
+  // Original (opening) lines vs closing lines — assume the ORIGINAL FAVORITE for ML & Spread
   const openSpread = game.spread.open ?? game.spread.current;
   const closeSpread = game.spread.current;
   const openAts = grading.openAtsResult ?? grading.atsResult;
-  const closeAts = grading.atsResult;
 
   const openTotal = game.total.open ?? game.total.current;
   const closeTotal = game.total.current;
   const openTotRes = grading.openTotalResult ?? grading.totalResult;
-  const closeTotRes = grading.totalResult;
 
+  // Moneyline Favorite: lower (more negative) opening ML odds
+  const awayMlOpen = game.moneyline.awayOpen ?? game.moneyline.awayCurrent;
+  const homeMlOpen = game.moneyline.homeOpen ?? game.moneyline.homeCurrent;
+  const mlFavSide: "away" | "home" | null =
+    awayMlOpen != null && homeMlOpen != null
+      ? awayMlOpen <= homeMlOpen ? "away" : "home"
+      : openSpread != null && openSpread !== 0
+        ? openSpread < 0 ? "away" : "home"
+        : null;
+  const mlFavTeam = mlFavSide === "away" ? awayShort : mlFavSide === "home" ? homeShort : awayShort;
+  const mlFavOdds = mlFavSide === "away" ? awayMlOpen : mlFavSide === "home" ? homeMlOpen : null;
+  const mlFavWon = mlFavSide != null && grading.mlResult !== "tie" ? grading.mlResult === mlFavSide : null;
   const mlWinnerTeam = grading.mlResult === "away" ? awayShort : grading.mlResult === "home" ? homeShort : "Tie";
-  const mlWinnerOpenOdds = grading.mlResult === "away"
-    ? (game.moneyline.awayOpen ?? game.moneyline.awayCurrent)
-    : grading.mlResult === "home"
-      ? (game.moneyline.homeOpen ?? game.moneyline.homeCurrent)
-      : null;
-  const mlWinnerCloseOdds = grading.mlResult === "away"
-    ? game.moneyline.awayCurrent
-    : grading.mlResult === "home"
-      ? game.moneyline.homeCurrent
-      : null;
 
-  const openSpreadWinnerLabel = openAts === "push"
-    ? `PUSH (${fmtLine(openSpread)})`
-    : openAts === "away"
-      ? `${awayShort} ${fmtLine(openSpread)} WON`
-      : openAts === "home"
-        ? `${homeShort} ${fmtLine(openSpread != null ? -openSpread : null)} WON`
-        : "—";
-
-  const openTotalWinnerLabel = openTotRes === "push"
-    ? `PUSH (${openTotal})`
-    : openTotRes === "over"
-      ? `OVER ${openTotal} HIT`
-      : openTotRes === "under"
-        ? `UNDER ${openTotal} HIT`
-        : "—";
+  // Spread Favorite: openSpread < 0 means Away is favorite; openSpread > 0 means Home is favorite (-openSpread)
+  const spreadFavSide: "away" | "home" | null =
+    openSpread != null
+      ? openSpread < 0 ? "away" : openSpread > 0 ? "home" : mlFavSide
+      : null;
+  const spreadFavTeam = spreadFavSide === "away" ? awayShort : spreadFavSide === "home" ? homeShort : awayShort;
+  const spreadFavLine =
+    openSpread != null
+      ? spreadFavSide === "away" ? openSpread : -openSpread
+      : null;
+  const spreadFavWon =
+    spreadFavSide != null && openAts != null && openAts !== "push"
+      ? openAts === spreadFavSide
+      : null;
+  const spreadWinnerText =
+    openAts === "push"
+      ? "Push"
+      : openAts === "away"
+        ? `${awayShort} ${fmtLine(openSpread)} covered`
+        : openAts === "home"
+          ? `${homeShort} ${fmtLine(openSpread != null ? -openSpread : null)} covered`
+          : "";
 
   const sharpRows: { label: string; side: string; divergence: number | null; won: boolean | null }[] = [];
   if (grading.spreadSharpSide) {
@@ -1749,102 +1756,123 @@ function GameGradeSummary({ game }: { game: GameLine }) {
         </span>
       </div>
 
-      {/* 3-Market Original-Line Hit/Won Highlights: Moneyline, Spread, Total */}
+      {/* 3-Market Original-Line Favorite Grading: Moneyline Fav, Spread Fav, Over/Under */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2.5">
-        {/* Moneyline */}
-        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-2">
+        {/* Moneyline — Assumes Opening Favorite */}
+        <div
+          className={`rounded-lg border px-2.5 py-2 ${
+            mlFavWon === true
+              ? "border-emerald-500/35 bg-emerald-500/12"
+              : mlFavWon === false
+                ? "border-red-500/35 bg-red-500/10"
+                : "border-amber-500/30 bg-amber-500/10"
+          }`}
+        >
           <div className="flex items-center justify-between gap-1">
-            <span className="text-[10px] font-bold uppercase tracking-wide text-foreground/70">Moneyline</span>
-            <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-emerald-400">
-              <CheckCircle size={11} />
-              {grading.mlResult === "tie" ? "TIE" : `${mlWinnerTeam} WON`}
+            <span className="text-[10px] font-bold uppercase tracking-wide text-foreground/70">Moneyline (Fav)</span>
+            <span
+              className={`inline-flex items-center gap-1 text-[10px] font-extrabold ${
+                mlFavWon === true ? "text-emerald-400" : mlFavWon === false ? "text-red-400" : "text-amber-400"
+              }`}
+            >
+              {mlFavWon === true ? <CheckCircle size={11} /> : mlFavWon === false ? <XCircle size={11} /> : null}
+              {mlFavWon === true ? "WON" : mlFavWon === false ? "LOST (UPSET)" : "TIE"}
             </span>
           </div>
-          <div className="mt-1 text-[11px] font-mono text-foreground/85 flex items-center gap-1.5 flex-wrap">
-            <span className="text-foreground/60">Open:</span>
-            <span className="font-bold text-emerald-400">
-              {mlWinnerOpenOdds != null ? fmtOdds(mlWinnerOpenOdds) : "—"}
-            </span>
-            {mlWinnerCloseOdds != null && mlWinnerCloseOdds !== mlWinnerOpenOdds && (
-              <span className="text-foreground/60 text-[10px]">
-                → Close {fmtOdds(mlWinnerCloseOdds)}
-              </span>
-            )}
+          <div className="mt-1 text-[11px] font-mono text-foreground font-bold">
+            {mlFavTeam} {mlFavOdds != null ? fmtOdds(mlFavOdds) : ""}
           </div>
+          {mlFavWon === false && (
+            <div className="text-[10px] text-red-400/90 mt-0.5">
+              Winner: {mlWinnerTeam} ML
+            </div>
+          )}
         </div>
 
-        {/* Spread (ATS) */}
+        {/* Spread (ATS) — Assumes Opening Favorite */}
         <div
           className={`rounded-lg border px-2.5 py-2 ${
             openAts === "push"
-              ? "border-amber-500/30 bg-amber-500/10"
-              : openAts != null
-                ? "border-emerald-500/30 bg-emerald-500/10"
-                : "border-border/60 bg-card/40"
+              ? "border-amber-500/35 bg-amber-500/10"
+              : spreadFavWon === true
+                ? "border-emerald-500/35 bg-emerald-500/12"
+                : spreadFavWon === false
+                  ? "border-red-500/35 bg-red-500/10"
+                  : "border-border/60 bg-card/40"
           }`}
         >
           <div className="flex items-center justify-between gap-1">
-            <span className="text-[10px] font-bold uppercase tracking-wide text-foreground/70">Spread</span>
+            <span className="text-[10px] font-bold uppercase tracking-wide text-foreground/70">Spread (Fav)</span>
             {openAts != null && (
               <span
                 className={`inline-flex items-center gap-1 text-[10px] font-extrabold ${
-                  openAts === "push" ? "text-amber-400" : "text-emerald-400"
+                  openAts === "push"
+                    ? "text-amber-400"
+                    : spreadFavWon === true
+                      ? "text-emerald-400"
+                      : "text-red-400"
                 }`}
               >
-                <CheckCircle size={11} />
-                {openSpreadWinnerLabel}
+                {spreadFavWon === true ? <CheckCircle size={11} /> : spreadFavWon === false ? <XCircle size={11} /> : null}
+                {openAts === "push" ? "PUSH" : spreadFavWon === true ? "COVERED" : "MISSED"}
               </span>
             )}
           </div>
-          <div className="mt-1 text-[11px] font-mono text-foreground/85 flex items-center gap-1.5 flex-wrap">
-            <span className="text-foreground/60">Open:</span>
-            <span className="font-bold text-foreground">
-              {openSpread != null ? `${awayShort} ${fmtLine(openSpread)}` : "—"}
-            </span>
-            {closeSpread != null && closeSpread !== openSpread && (
-              <span className="text-foreground/60 text-[10px]">
-                → Close {fmtLine(closeSpread)}
-                {closeAts && closeAts !== openAts ? ` (${closeAts === "push" ? "Push" : closeAts === "away" ? `${awayShort} cov` : `${homeShort} cov`})` : ""}
+          <div className="mt-1 text-[11px] font-mono text-foreground font-bold flex items-center gap-1.5 flex-wrap">
+            <span>{spreadFavLine != null ? `${spreadFavTeam} ${fmtLine(spreadFavLine)}` : "—"}</span>
+            {closeSpread != null && openSpread != null && closeSpread !== openSpread && (
+              <span className="text-[10px] font-normal text-foreground/60">
+                (Close {fmtLine(spreadFavSide === "away" ? closeSpread : -closeSpread)})
               </span>
             )}
           </div>
+          {spreadFavWon === false && spreadWinnerText && (
+            <div className="text-[10px] text-red-400/90 mt-0.5">
+              {spreadWinnerText}
+            </div>
+          )}
         </div>
 
-        {/* Total (O/U) */}
+        {/* Over / Under — Original Opening Total */}
         <div
           className={`rounded-lg border px-2.5 py-2 ${
             openTotRes === "push"
-              ? "border-amber-500/30 bg-amber-500/10"
-              : openTotRes != null
-                ? "border-emerald-500/30 bg-emerald-500/10"
-                : "border-border/60 bg-card/40"
+              ? "border-amber-500/35 bg-amber-500/10"
+              : openTotRes === "over"
+                ? "border-emerald-500/35 bg-emerald-500/12"
+                : openTotRes === "under"
+                  ? "border-red-500/35 bg-red-500/10"
+                  : "border-border/60 bg-card/40"
           }`}
         >
           <div className="flex items-center justify-between gap-1">
-            <span className="text-[10px] font-bold uppercase tracking-wide text-foreground/70">Total</span>
+            <span className="text-[10px] font-bold uppercase tracking-wide text-foreground/70">Total (Over)</span>
             {openTotRes != null && (
               <span
                 className={`inline-flex items-center gap-1 text-[10px] font-extrabold ${
-                  openTotRes === "push" ? "text-amber-400" : "text-emerald-400"
+                  openTotRes === "push"
+                    ? "text-amber-400"
+                    : openTotRes === "over"
+                      ? "text-emerald-400"
+                      : "text-red-400"
                 }`}
               >
-                <CheckCircle size={11} />
-                {openTotalWinnerLabel}
+                {openTotRes === "over" ? <CheckCircle size={11} /> : openTotRes === "under" ? <XCircle size={11} /> : null}
+                {openTotRes === "push" ? "PUSH" : openTotRes === "over" ? "OVER HIT" : "UNDER HIT"}
               </span>
             )}
           </div>
-          <div className="mt-1 text-[11px] font-mono text-foreground/85 flex items-center gap-1.5 flex-wrap">
-            <span className="text-foreground/60">Open:</span>
-            <span className="font-bold text-foreground">
-              {openTotal != null ? openTotal : "—"}
+          <div className="mt-1 text-[11px] font-mono text-foreground font-bold flex items-center gap-1.5 flex-wrap">
+            <span>O/U {openTotal ?? "—"}</span>
+            <span className="text-[10px] font-normal text-foreground/60">
+              (Final {combinedPts}{closeTotal != null && openTotal != null && closeTotal !== openTotal ? ` · Close ${closeTotal}` : ""})
             </span>
-            {closeTotal != null && closeTotal !== openTotal && (
-              <span className="text-foreground/60 text-[10px]">
-                → Close {closeTotal}
-                {closeTotRes && closeTotRes !== openTotRes ? ` (${closeTotRes.toUpperCase()})` : ""}
-              </span>
-            )}
           </div>
+          {openTotRes === "under" && (
+            <div className="text-[10px] text-red-400/90 mt-0.5">
+              Over missed · Under {openTotal} won
+            </div>
+          )}
         </div>
       </div>
 

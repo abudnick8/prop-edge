@@ -1,0 +1,1118 @@
+import { useState, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import { RefreshCw, Search, TrendingUp, TrendingDown, Shield, Target, DollarSign, Flame, Activity } from "lucide-react";
+
+export type NewBreakdownModuleId =
+  | "nfl-qb-betrayal"
+  | "nfl-punter-epa"
+  | "mlb-swing-profiles"
+  | "mlb-pitch-movement"
+  | "mlb-october-shifts"
+  | "mlb-postseason-pool";
+
+function SeasonBar({
+  season,
+  setSeason,
+  resolvedSeason,
+  resolvedAuto,
+  updatedAt,
+  onRefresh,
+  isFetching,
+  sourceLabel,
+}: {
+  season: string;
+  setSeason: (s: string) => void;
+  resolvedSeason?: number;
+  resolvedAuto?: boolean;
+  updatedAt?: string;
+  onRefresh: () => void;
+  isFetching: boolean;
+  sourceLabel: string;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 bg-card border border-border rounded-xl px-4 py-2.5 text-xs">
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="font-bold text-foreground/70">Season:</span>
+        <select
+          value={season}
+          onChange={e => setSeason(e.target.value)}
+          className="px-2.5 py-1 rounded-lg bg-background border border-border text-foreground font-semibold text-xs"
+          data-testid="module-season-select"
+        >
+          <option value="auto">Auto ({resolvedSeason ?? "Current"} — Latest)</option>
+          <option value="2026">2026</option>
+          <option value="2025">2025</option>
+          <option value="2024">2024</option>
+        </select>
+        {resolvedAuto && resolvedSeason && (
+          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold">
+            Auto-updates for {resolvedSeason}+
+          </span>
+        )}
+        <span className="text-[11px] text-muted-foreground">Source: {sourceLabel}</span>
+      </div>
+      <div className="flex items-center gap-2">
+        {updatedAt && (
+          <span className="text-[10px] text-muted-foreground font-mono">
+            Updated {new Date(updatedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+          </span>
+        )}
+        <button
+          onClick={onRefresh}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border text-xs font-semibold hover:bg-accent"
+        >
+          <RefreshCw size={12} className={isFetching ? "animate-spin" : ""} /> Refresh
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function LoadingPanel({ label }: { label: string }) {
+  return (
+    <div className="bg-card border border-border rounded-xl p-10 text-center space-y-2">
+      <RefreshCw size={22} className="mx-auto animate-spin text-primary" />
+      <p className="text-sm font-semibold text-foreground">{label}</p>
+      <p className="text-xs text-muted-foreground">Fetching live season data and computing splits...</p>
+    </div>
+  );
+}
+
+function ErrorPanel({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="bg-card border border-red-500/30 rounded-xl p-6 text-center space-y-2">
+      <p className="text-sm font-bold text-red-400">Could not load breakdown data</p>
+      <p className="text-xs text-muted-foreground">{message}</p>
+      <button onClick={onRetry} className="px-3 py-1.5 rounded-lg bg-primary/15 text-primary text-xs font-bold">
+        Try Again
+      </button>
+    </div>
+  );
+}
+
+// ============================================================================
+// 1. NFL — QB BETRAYAL INDEX
+// ============================================================================
+
+function NflQbBetrayalView() {
+  const [season, setSeason] = useState("auto");
+  const [search, setSearch] = useState("");
+  const { data, isLoading, error, refetch, isFetching } = useQuery<any>({
+    queryKey: ["/api/data-breakdown/nfl-qb-betrayal", season],
+    queryFn: () => apiRequest("GET", `/api/data-breakdown/nfl-qb-betrayal?season=${season}`).then(r => r.json()),
+    staleTime: 30 * 60 * 1000,
+  });
+
+  const rows: any[] = data?.rows ?? [];
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(r => r.player.toLowerCase().includes(q) || r.team.toLowerCase().includes(q));
+  }, [rows, search]);
+
+  const tierStyle = (tier: string) => {
+    if (tier === "Severely Betrayed") return "bg-red-500/15 text-red-400 border-red-500/30";
+    if (tier === "Under-Supported") return "bg-amber-500/15 text-amber-400 border-amber-500/30";
+    if (tier === "Balanced") return "bg-slate-500/15 text-foreground/80 border-border";
+    if (tier === "Well-Supported") return "bg-sky-500/15 text-sky-400 border-sky-500/30";
+    return "bg-emerald-500/15 text-emerald-400 border-emerald-500/30";
+  };
+
+  return (
+    <div className="space-y-4" data-testid="module-nfl-qb-betrayal">
+      <SeasonBar
+        season={season}
+        setSeason={setSeason}
+        resolvedSeason={data?.season}
+        resolvedAuto={data?.resolvedAutomatically}
+        updatedAt={data?.updatedAt}
+        onRefresh={() => refetch()}
+        isFetching={isFetching}
+        sourceLabel="nflverse Live Play-by-Play"
+      />
+
+      {isLoading ? (
+        <LoadingPanel label="Computing NFL QB Betrayal Index..." />
+      ) : error || data?.error ? (
+        <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
+      ) : (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="bg-card border border-red-500/25 rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Most Betrayed QB</p>
+              <p className="text-lg font-extrabold text-red-400 mt-0.5 truncate">
+                {data.summary?.mostBetrayed ? `${data.summary.mostBetrayed.player} (${data.summary.mostBetrayed.team})` : "—"}
+              </p>
+              <p className="text-[11px] font-mono text-foreground/70">
+                Index: {data.summary?.mostBetrayed ? `+${data.summary.mostBetrayed.betrayalIndex}` : "—"}
+              </p>
+            </div>
+            <div className="bg-card border border-emerald-500/25 rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Most Supported QB</p>
+              <p className="text-lg font-extrabold text-emerald-400 mt-0.5 truncate">
+                {data.summary?.mostSupported ? `${data.summary.mostSupported.player} (${data.summary.mostSupported.team})` : "—"}
+              </p>
+              <p className="text-[11px] font-mono text-foreground/70">
+                Index: {data.summary?.mostSupported?.betrayalIndex ?? "—"}
+              </p>
+            </div>
+            <div className="bg-card border border-border rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Qualified QBs (60+ DB)</p>
+              <p className="text-2xl font-extrabold text-foreground mt-0.5">{data.summary?.totalQbs ?? 0}</p>
+              <p className="text-[11px] text-muted-foreground">Thru Week {data.maxWeek} · {data.gamesAnalyzed} games</p>
+            </div>
+            <div className="bg-card border border-border rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">League Avg QB EPA / Play</p>
+              <p className="text-2xl font-extrabold text-foreground mt-0.5 font-mono">
+                {data.summary?.avgPassEpaPerPlay >= 0 ? "+" : ""}{data.summary?.avgPassEpaPerPlay}
+              </p>
+              <p className="text-[11px] text-muted-foreground">Regular season dropbacks</p>
+            </div>
+          </div>
+
+          {/* Scatter Plot: QB EPA/Dropback vs Defense EPA Allowed/Game */}
+          <div className="bg-card border border-border rounded-xl p-4">
+            <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+              <div>
+                <h3 className="text-sm font-bold text-foreground">QB Performance vs. Defensive Support</h3>
+                <p className="text-xs text-muted-foreground">
+                  Top-right = elite QB play betrayed by a leaky defense. Bottom-left = carried by elite defense.
+                </p>
+              </div>
+            </div>
+            <svg viewBox="0 0 680 280" className="w-full h-auto max-h-[300px]">
+              <rect x="52" y="18" width="600" height="222" rx="6" fill="rgba(148,163,184,0.06)" stroke="rgba(148,163,184,0.2)" />
+              <line x1="352" y1="18" x2="352" y2="240" stroke="rgba(148,163,184,0.3)" strokeDasharray="4 4" />
+              <line x1="52" y1="129" x2="652" y2="129" stroke="rgba(148,163,184,0.3)" strokeDasharray="4 4" />
+              <text x="644" y="34" textAnchor="end" fontSize="10" fontWeight="700" fill="#f87171">BETRAYED STARS</text>
+              <text x="60" y="34" textAnchor="start" fontSize="10" fontWeight="700" fill="#fb923c">STRUGGLING TEAMS</text>
+              <text x="644" y="232" textAnchor="end" fontSize="10" fontWeight="700" fill="#4ade80">ELITE CONTENDERS</text>
+              <text x="60" y="232" textAnchor="start" fontSize="10" fontWeight="700" fill="#60a5fa">CARRIED BY DEFENSE</text>
+              {rows.map(r => {
+                // X: qbEpaPerDropback (-0.30..+0.35 -> 60..644)
+                const cx = Math.max(60, Math.min(644, 52 + ((r.qbEpaPerDropback + 0.3) / 0.65) * 600));
+                // Y: defEpaPerGame (+10 top .. -10 bottom -> 26..232)
+                const cy = Math.max(26, Math.min(232, 129 - (r.defEpaPerGame / 12) * 105));
+                const color = r.betrayalIndex >= 6 ? "#f87171" : r.betrayalIndex >= 2 ? "#fbbf24" : r.betrayalIndex <= -4 ? "#4ade80" : "#60a5fa";
+                return (
+                  <g key={`${r.playerId}-${r.team}`}>
+                    <circle cx={cx} cy={cy} r={5} fill={color} fillOpacity={0.85} stroke="#0f172a" strokeWidth={1} />
+                    {(r.betrayalIndex >= 5 || r.betrayalIndex <= -5 || r.qbEpaPerDropback >= 0.2) && (
+                      <text x={cx + 7} y={cy + 3} fontSize="9" fontWeight="600" fill="currentColor" opacity={0.85}>
+                        {r.player} ({r.team})
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+              <text x="352" y="268" textAnchor="middle" fontSize="10" fill="currentColor" opacity={0.65}>
+                QB EPA per Dropback → (Higher = Better QB Play)
+              </text>
+            </svg>
+          </div>
+
+          {/* Search + Leaderboard */}
+          <div className="bg-card border border-border rounded-xl overflow-hidden">
+            <div className="p-3 border-b border-border flex items-center justify-between gap-2 flex-wrap">
+              <h3 className="text-sm font-bold text-foreground">QB Betrayal Leaderboard</h3>
+              <div className="relative">
+                <Search size={13} className="absolute left-2.5 top-2 text-muted-foreground" />
+                <input
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  placeholder="Filter QB or team..."
+                  className="pl-8 pr-3 py-1 rounded-lg bg-background border border-border text-xs"
+                />
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-accent/40 text-foreground/70">
+                  <tr>
+                    <th className="text-left px-3 py-2">QB</th>
+                    <th className="text-left px-2 py-2">Team</th>
+                    <th className="text-right px-2 py-2">Rec</th>
+                    <th className="text-right px-2 py-2">DB</th>
+                    <th className="text-right px-2 py-2">QB EPA/DB</th>
+                    <th className="text-right px-2 py-2">Def EPA/G</th>
+                    <th className="text-right px-2 py-2">Pts Allowed/G</th>
+                    <th className="text-right px-2 py-2">Betrayal Idx</th>
+                    <th className="text-left px-3 py-2">Tier</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {filtered.map(r => (
+                    <tr key={`${r.playerId}-${r.team}`} className="hover:bg-accent/25">
+                      <td className="px-3 py-2 font-bold text-foreground">{r.player}</td>
+                      <td className="px-2 py-2 font-mono">{r.team}</td>
+                      <td className="px-2 py-2 text-right font-mono">{r.wins}-{r.losses}{r.ties ? `-${r.ties}` : ""}</td>
+                      <td className="px-2 py-2 text-right font-mono">{r.dropbacks}</td>
+                      <td className={`px-2 py-2 text-right font-mono font-bold ${r.qbEpaPerDropback >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                        {r.qbEpaPerDropback >= 0 ? "+" : ""}{r.qbEpaPerDropback.toFixed(3)}
+                      </td>
+                      <td className={`px-2 py-2 text-right font-mono ${r.defEpaPerGame > 0 ? "text-red-400" : "text-emerald-400"}`}>
+                        {r.defEpaPerGame >= 0 ? "+" : ""}{r.defEpaPerGame.toFixed(2)}
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono">{r.ptsAllowedPerGame.toFixed(1)}</td>
+                      <td className={`px-2 py-2 text-right font-mono font-extrabold ${r.betrayalIndex >= 2 ? "text-red-400" : r.betrayalIndex <= -2 ? "text-emerald-400" : "text-foreground"}`}>
+                        {r.betrayalIndex >= 0 ? "+" : ""}{r.betrayalIndex.toFixed(2)}
+                      </td>
+                      <td className="px-3 py-2">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${tierStyle(r.tier)}`}>
+                          {r.tier}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 2. NFL — PUNTER FIELD POSITION & EPA
+// ============================================================================
+
+function NflPunterEpaView() {
+  const [season, setSeason] = useState("auto");
+  const { data, isLoading, error, refetch, isFetching } = useQuery<any>({
+    queryKey: ["/api/data-breakdown/nfl-punter-epa", season],
+    queryFn: () => apiRequest("GET", `/api/data-breakdown/nfl-punter-epa?season=${season}`).then(r => r.json()),
+    staleTime: 30 * 60 * 1000,
+  });
+
+  const rows: any[] = data?.rows ?? [];
+
+  return (
+    <div className="space-y-4" data-testid="module-nfl-punter-epa">
+      <SeasonBar
+        season={season}
+        setSeason={setSeason}
+        resolvedSeason={data?.season}
+        resolvedAuto={data?.resolvedAutomatically}
+        updatedAt={data?.updatedAt}
+        onRefresh={() => refetch()}
+        isFetching={isFetching}
+        sourceLabel="nflverse Live Play-by-Play"
+      />
+
+      {isLoading ? (
+        <LoadingPanel label="Computing NFL Punter Field Position & EPA..." />
+      ) : error || data?.error ? (
+        <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
+      ) : (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="bg-card border border-emerald-500/25 rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Top EPA Punter</p>
+              <p className="text-lg font-extrabold text-emerald-400 mt-0.5 truncate">
+                {data.summary?.topEpaPunter ? `${data.summary.topEpaPunter.player} (${data.summary.topEpaPunter.team})` : "—"}
+              </p>
+              <p className="text-[11px] font-mono text-foreground/70">
+                Total EPA: {data.summary?.topEpaPunter ? `+${data.summary.topEpaPunter.totalEpa}` : "—"}
+              </p>
+            </div>
+            <div className="bg-card border border-border rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Qualified Punters (15+)</p>
+              <p className="text-2xl font-extrabold text-foreground mt-0.5">{data.summary?.totalPunters ?? 0}</p>
+              <p className="text-[11px] text-muted-foreground">Thru Week {data.maxWeek}</p>
+            </div>
+            <div className="bg-card border border-border rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Total Punts Tracked</p>
+              <p className="text-2xl font-extrabold text-foreground mt-0.5">{(data.summary?.totalPunts ?? 0).toLocaleString()}</p>
+              <p className="text-[11px] text-muted-foreground">{data.gamesAnalyzed} regular-season games</p>
+            </div>
+            <div className="bg-card border border-border rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Avg Opp Starting YL</p>
+              <p className="text-2xl font-extrabold text-foreground mt-0.5 font-mono">Own {data.summary?.avgOppStartYardline}</p>
+              <p className="text-[11px] text-muted-foreground">Lower = deeper pinned</p>
+            </div>
+          </div>
+
+          <div className="bg-card border border-border rounded-xl overflow-hidden">
+            <div className="p-3 border-b border-border flex items-center justify-between">
+              <h3 className="text-sm font-bold text-foreground">Punter Field Position &amp; EPA Leaderboard</h3>
+              <span className="text-[11px] text-muted-foreground">Sorted by Total Punt EPA</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-accent/40 text-foreground/70">
+                  <tr>
+                    <th className="text-left px-3 py-2">Punter</th>
+                    <th className="text-left px-2 py-2">Team</th>
+                    <th className="text-right px-2 py-2">Punts</th>
+                    <th className="text-right px-2 py-2">Avg Kick</th>
+                    <th className="text-right px-2 py-2">Inside 20%</th>
+                    <th className="text-right px-2 py-2">TB%</th>
+                    <th className="text-right px-2 py-2">Opp Start YL</th>
+                    <th className="text-right px-2 py-2">Opp TD%</th>
+                    <th className="text-right px-2 py-2">Total EPA</th>
+                    <th className="text-right px-2 py-2">EPA/Punt</th>
+                    <th className="text-left px-3 py-2">Tier</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {rows.map(r => (
+                    <tr key={`${r.playerId}-${r.team}`} className="hover:bg-accent/25">
+                      <td className="px-3 py-2 font-bold text-foreground">{r.player}</td>
+                      <td className="px-2 py-2 font-mono">{r.team}</td>
+                      <td className="px-2 py-2 text-right font-mono">{r.punts}</td>
+                      <td className="px-2 py-2 text-right font-mono">{r.avgKickYards.toFixed(1)}</td>
+                      <td className="px-2 py-2 text-right font-mono font-semibold text-emerald-400">{r.inside20Pct.toFixed(1)}%</td>
+                      <td className="px-2 py-2 text-right font-mono">{r.touchbackPct.toFixed(1)}%</td>
+                      <td className="px-2 py-2 text-right font-mono">Own {r.avgOppStartYardline.toFixed(1)}</td>
+                      <td className="px-2 py-2 text-right font-mono">{r.oppTdRateAfterPunt.toFixed(1)}%</td>
+                      <td className={`px-2 py-2 text-right font-mono font-extrabold ${r.puntEpaTotal >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                        {r.puntEpaTotal >= 0 ? "+" : ""}{r.puntEpaTotal.toFixed(2)}
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono">{r.puntEpaPerPunt >= 0 ? "+" : ""}{r.puntEpaPerPunt.toFixed(3)}</td>
+                      <td className="px-3 py-2">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          r.tier === "Elite Weapon" ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                          : r.tier === "Above Average" ? "bg-sky-500/15 text-sky-400 border-sky-500/30"
+                          : r.tier === "Steady" ? "bg-slate-500/15 text-foreground/80 border-border"
+                          : "bg-red-500/15 text-red-400 border-red-500/30"
+                        }`}>
+                          {r.tier}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 3. MLB — HITTER SWING PROFILES (BAT TRACKING)
+// ============================================================================
+
+function MlbSwingProfilesView() {
+  const [season, setSeason] = useState("auto");
+  const [search, setSearch] = useState("");
+  const [archetype, setArchetype] = useState("All");
+  const { data, isLoading, error, refetch, isFetching } = useQuery<any>({
+    queryKey: ["/api/data-breakdown/mlb-swing-profiles", season],
+    queryFn: () => apiRequest("GET", `/api/data-breakdown/mlb-swing-profiles?season=${season}`).then(r => r.json()),
+    staleTime: 30 * 60 * 1000,
+  });
+
+  const rows: any[] = data?.rows ?? [];
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return rows.filter(r => {
+      if (archetype !== "All" && r.archetype !== archetype) return false;
+      if (q && !r.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [rows, search, archetype]);
+
+  const archColor = (a: string) =>
+    a === "Compact Whip" ? "#4ade80" : a === "Power Lever" ? "#f87171" : a === "Contact Precision" ? "#60a5fa" : "#fbbf24";
+
+  return (
+    <div className="space-y-4" data-testid="module-mlb-swing-profiles">
+      <SeasonBar
+        season={season}
+        setSeason={setSeason}
+        resolvedSeason={data?.season}
+        resolvedAuto={data?.resolvedAutomatically}
+        updatedAt={data?.updatedAt}
+        onRefresh={() => refetch()}
+        isFetching={isFetching}
+        sourceLabel="Baseball Savant Statcast Bat Tracking"
+      />
+
+      {isLoading ? (
+        <LoadingPanel label="Loading Statcast Bat Tracking Swing Profiles..." />
+      ) : error || data?.error ? (
+        <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
+      ) : (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="bg-card border border-red-500/25 rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Fastest Bat Speed</p>
+              <p className="text-lg font-extrabold text-red-400 mt-0.5 truncate">{data.summary?.fastestSwing?.name ?? "—"}</p>
+              <p className="text-[11px] font-mono text-foreground/70">{data.summary?.fastestSwing?.batSpeed} mph avg</p>
+            </div>
+            <div className="bg-card border border-emerald-500/25 rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Top Blast %</p>
+              <p className="text-lg font-extrabold text-emerald-400 mt-0.5 truncate">{data.summary?.topBlast?.name ?? "—"}</p>
+              <p className="text-[11px] font-mono text-foreground/70">{data.summary?.topBlast?.blastPct}% blasts/swing</p>
+            </div>
+            <div className="bg-card border border-sky-500/25 rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Most Compact Swing</p>
+              <p className="text-lg font-extrabold text-sky-400 mt-0.5 truncate">{data.summary?.mostCompact?.name ?? "—"}</p>
+              <p className="text-[11px] font-mono text-foreground/70">{data.summary?.mostCompact?.swingLength} ft length</p>
+            </div>
+            <div className="bg-card border border-border rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">League Avg Profile</p>
+              <p className="text-lg font-extrabold text-foreground mt-0.5 font-mono">
+                {data.summary?.avgBatSpeed} mph · {data.summary?.avgSwingLength} ft
+              </p>
+              <p className="text-[11px] text-muted-foreground">{data.summary?.totalHitters} qualified hitters</p>
+            </div>
+          </div>
+
+          {/* Scatter Plot: Swing Length vs Bat Speed */}
+          <div className="bg-card border border-border rounded-xl p-4">
+            <h3 className="text-sm font-bold text-foreground mb-1">Bat Speed vs. Swing Length Map</h3>
+            <p className="text-xs text-muted-foreground mb-3">
+              Top-left (green) = Compact Whip (elite speed with short swing path). Top-right (red) = Power Lever.
+            </p>
+            <svg viewBox="0 0 680 270" className="w-full h-auto max-h-[290px]">
+              <rect x="52" y="16" width="600" height="214" rx="6" fill="rgba(148,163,184,0.06)" stroke="rgba(148,163,184,0.2)" />
+              <line x1="352" y1="16" x2="352" y2="230" stroke="rgba(148,163,184,0.3)" strokeDasharray="4 4" />
+              <line x1="52" y1="123" x2="652" y2="123" stroke="rgba(148,163,184,0.3)" strokeDasharray="4 4" />
+              <text x="60" y="32" fontSize="10" fontWeight="700" fill="#4ade80">COMPACT WHIP</text>
+              <text x="644" y="32" textAnchor="end" fontSize="10" fontWeight="700" fill="#f87171">POWER LEVER</text>
+              <text x="60" y="222" fontSize="10" fontWeight="700" fill="#60a5fa">CONTACT PRECISION</text>
+              <text x="644" y="222" textAnchor="end" fontSize="10" fontWeight="700" fill="#fbbf24">BALANCED PATH</text>
+              {rows.slice(0, 260).map(r => {
+                // X: swingLength 5.8..8.6 ft
+                const cx = Math.max(58, Math.min(646, 52 + ((r.swingLength - 5.8) / 2.8) * 600));
+                // Y: batSpeed 63..81 mph
+                const cy = Math.max(24, Math.min(224, 230 - ((r.batSpeed - 63) / 18) * 214));
+                return (
+                  <circle key={r.playerId} cx={cx} cy={cy} r={3.5} fill={archColor(r.archetype)} fillOpacity={0.78} />
+                );
+              })}
+              <text x="352" y="258" textAnchor="middle" fontSize="10" fill="currentColor" opacity={0.65}>
+                Swing Length (ft) → (Left = Shorter / More Compact)
+              </text>
+            </svg>
+          </div>
+
+          <div className="bg-card border border-border rounded-xl overflow-hidden">
+            <div className="p-3 border-b border-border flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {["All", "Compact Whip", "Power Lever", "Contact Precision", "Balanced Path"].map(a => (
+                  <button
+                    key={a}
+                    onClick={() => setArchetype(a)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                      archetype === a ? "bg-primary/15 text-primary border-primary/40" : "border-border text-muted-foreground hover:bg-accent"
+                    }`}
+                  >
+                    {a}
+                  </button>
+                ))}
+              </div>
+              <div className="relative">
+                <Search size={13} className="absolute left-2.5 top-2 text-muted-foreground" />
+                <input
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  placeholder="Search hitter..."
+                  className="pl-8 pr-3 py-1 rounded-lg bg-background border border-border text-xs"
+                />
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-accent/40 text-foreground/70">
+                  <tr>
+                    <th className="text-left px-3 py-2">Hitter</th>
+                    <th className="text-right px-2 py-2">Bat Speed</th>
+                    <th className="text-right px-2 py-2">Swing Len</th>
+                    <th className="text-right px-2 py-2">Fast Swing%</th>
+                    <th className="text-right px-2 py-2">Sq-Up%</th>
+                    <th className="text-right px-2 py-2">Blast%</th>
+                    <th className="text-right px-2 py-2">Whiff%</th>
+                    <th className="text-right px-2 py-2">Run Val</th>
+                    <th className="text-left px-3 py-2">Archetype</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {filtered.slice(0, 60).map(r => (
+                    <tr key={r.playerId} className="hover:bg-accent/25">
+                      <td className="px-3 py-2 font-bold text-foreground">{r.name}</td>
+                      <td className="px-2 py-2 text-right font-mono font-bold text-foreground">{r.batSpeed.toFixed(1)}</td>
+                      <td className="px-2 py-2 text-right font-mono">{r.swingLength.toFixed(2)} ft</td>
+                      <td className="px-2 py-2 text-right font-mono">{r.fastSwingRate.toFixed(1)}%</td>
+                      <td className="px-2 py-2 text-right font-mono">{r.squaredUpPct.toFixed(1)}%</td>
+                      <td className="px-2 py-2 text-right font-mono font-bold text-emerald-400">{r.blastPct.toFixed(1)}%</td>
+                      <td className="px-2 py-2 text-right font-mono">{r.whiffPct.toFixed(1)}%</td>
+                      <td className={`px-2 py-2 text-right font-mono font-bold ${r.runValue >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                        {r.runValue >= 0 ? "+" : ""}{r.runValue}
+                      </td>
+                      <td className="px-3 py-2">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-border" style={{ color: archColor(r.archetype) }}>
+                          {r.archetype}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 4. MLB — PITCHER MOVEMENT FINGERPRINTS
+// ============================================================================
+
+const PITCH_COLOR: Record<string, string> = {
+  FF: "#f87171",
+  SI: "#fb923c",
+  FC: "#fbbf24",
+  SL: "#60a5fa",
+  ST: "#38bdf8",
+  CU: "#a78bfa",
+  KC: "#c084fc",
+  CH: "#4ade80",
+  FS: "#2dd4bf",
+};
+
+function MlbPitchMovementView() {
+  const [season, setSeason] = useState("auto");
+  const [selectedPitcherId, setSelectedPitcherId] = useState<string>("");
+  const [search, setSearch] = useState("");
+  const { data, isLoading, error, refetch, isFetching } = useQuery<any>({
+    queryKey: ["/api/data-breakdown/mlb-pitch-movement", season],
+    queryFn: () => apiRequest("GET", `/api/data-breakdown/mlb-pitch-movement?season=${season}`).then(r => r.json()),
+    staleTime: 30 * 60 * 1000,
+  });
+
+  const pitchers: any[] = data?.pitchers ?? [];
+  const filteredPitchers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return pitchers;
+    return pitchers.filter(p => p.name.toLowerCase().includes(q) || p.team.toLowerCase().includes(q));
+  }, [pitchers, search]);
+
+  const activePitcher = useMemo(() => {
+    if (selectedPitcherId) {
+      const found = pitchers.find(p => p.pitcherId === selectedPitcherId);
+      if (found) return found;
+    }
+    return pitchers[0] ?? null;
+  }, [pitchers, selectedPitcherId]);
+
+  return (
+    <div className="space-y-4" data-testid="module-mlb-pitch-movement">
+      <SeasonBar
+        season={season}
+        setSeason={setSeason}
+        resolvedSeason={data?.season}
+        resolvedAuto={data?.resolvedAutomatically}
+        updatedAt={data?.updatedAt}
+        onRefresh={() => refetch()}
+        isFetching={isFetching}
+        sourceLabel="Baseball Savant Pitch Movement"
+      />
+
+      {isLoading ? (
+        <LoadingPanel label="Loading Statcast Pitch Movement Fingerprints..." />
+      ) : error || data?.error ? (
+        <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
+      ) : (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="bg-card border border-sky-500/25 rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Widest Movement Arsenal</p>
+              <p className="text-lg font-extrabold text-sky-400 mt-0.5 truncate">
+                {data.summary?.widestArsenal ? `${data.summary.widestArsenal.name} (${data.summary.widestArsenal.team})` : "—"}
+              </p>
+              <p className="text-[11px] font-mono text-foreground/70">{data.summary?.widestArsenal?.arsenalScore}" total spread</p>
+            </div>
+            <div className="bg-card border border-red-500/25 rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Hardest Qualified Pitch</p>
+              <p className="text-lg font-extrabold text-red-400 mt-0.5 truncate">{data.summary?.hardestPitch?.name ?? "—"}</p>
+              <p className="text-[11px] font-mono text-foreground/70">
+                {data.summary?.hardestPitch?.avgSpeed} mph ({data.summary?.hardestPitch?.pitchName})
+              </p>
+            </div>
+            <div className="bg-card border border-border rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Qualified Pitchers</p>
+              <p className="text-2xl font-extrabold text-foreground mt-0.5">{data.summary?.totalPitchers ?? 0}</p>
+            </div>
+            <div className="bg-card border border-border rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Pitch Offerings Mapped</p>
+              <p className="text-2xl font-extrabold text-foreground mt-0.5">{data.summary?.totalPitchOfferings ?? 0}</p>
+            </div>
+          </div>
+
+          {/* Pitcher Movement Fingerprint Explorer */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-5 bg-card border border-border rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-foreground">Select Pitcher</h3>
+                <input
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  placeholder="Search pitcher/team..."
+                  className="px-2.5 py-1 rounded-lg bg-background border border-border text-xs w-40"
+                />
+              </div>
+              <div className="max-h-[320px] overflow-y-auto divide-y divide-border/50">
+                {filteredPitchers.slice(0, 80).map(p => (
+                  <button
+                    key={p.pitcherId}
+                    onClick={() => setSelectedPitcherId(p.pitcherId)}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 text-left text-xs transition-colors ${
+                      activePitcher?.pitcherId === p.pitcherId ? "bg-primary/15 text-primary font-bold" : "hover:bg-accent/40 text-foreground"
+                    }`}
+                  >
+                    <span>
+                      {p.name} <span className="text-muted-foreground font-mono">({p.team} · {p.hand}HP)</span>
+                    </span>
+                    <span className="font-mono text-[11px] text-muted-foreground">{p.pitchCount}p · {p.maxVelo} mph</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 bg-card border border-border rounded-xl p-4 space-y-3">
+              {activePitcher ? (
+                <>
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div>
+                      <h3 className="text-base font-extrabold text-foreground">
+                        {activePitcher.name} <span className="text-xs font-mono text-muted-foreground">({activePitcher.team} · {activePitcher.hand}HP)</span>
+                      </h3>
+                      <p className="text-xs text-muted-foreground">
+                        Movement Fingerprint · Horizontal Break vs. Induced Vertical Break (inches)
+                      </p>
+                    </div>
+                    <span className="text-xs font-mono font-bold text-sky-400">
+                      Arsenal Spread: {activePitcher.arsenalScore}"
+                    </span>
+                  </div>
+
+                  {/* SVG Movement Plot (-24..+24 in X, -22..+24 in Y) */}
+                  <svg viewBox="0 0 420 260" className="w-full h-auto max-h-[260px]">
+                    <rect x="44" y="14" width="356" height="214" rx="8" fill="rgba(148,163,184,0.06)" stroke="rgba(148,163,184,0.22)" />
+                    <line x1="222" y1="14" x2="222" y2="228" stroke="rgba(148,163,184,0.35)" strokeDasharray="4 4" />
+                    <line x1="44" y1="121" x2="400" y2="121" stroke="rgba(148,163,184,0.35)" strokeDasharray="4 4" />
+                    <text x="222" y="28" textAnchor="middle" fontSize="9" fill="currentColor" opacity={0.6}>+24" Rise (IVB)</text>
+                    <text x="222" y="222" textAnchor="middle" fontSize="9" fill="currentColor" opacity={0.6}>-24" Drop (IVB)</text>
+                    <text x="52" y="116" fontSize="9" fill="currentColor" opacity={0.6}>-24" Glove/Arm</text>
+                    <text x="392" y="116" textAnchor="end" fontSize="9" fill="currentColor" opacity={0.6}>+24" Break</text>
+                    {activePitcher.pitches.map((pt: any) => {
+                      const cx = Math.max(54, Math.min(390, 222 + (pt.horizBreak / 24) * 168));
+                      const cy = Math.max(24, Math.min(218, 121 - (pt.ivb / 24) * 102));
+                      const r = Math.max(6, Math.min(18, 5 + pt.usagePct / 4));
+                      const col = PITCH_COLOR[pt.pitchType] ?? "#94a3b8";
+                      return (
+                        <g key={pt.pitchType}>
+                          <circle cx={cx} cy={cy} r={r} fill={col} fillOpacity={0.82} stroke="#0f172a" strokeWidth={1.5} />
+                          <text x={cx} y={cy + 3} textAnchor="middle" fontSize="9" fontWeight="800" fill="#0f172a">
+                            {pt.pitchType}
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+
+                  {/* Pitch Arsenal Table */}
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead className="bg-accent/40 text-foreground/70">
+                        <tr>
+                          <th className="text-left px-2.5 py-1.5">Pitch</th>
+                          <th className="text-right px-2 py-1.5">Usage</th>
+                          <th className="text-right px-2 py-1.5">Velo</th>
+                          <th className="text-right px-2 py-1.5">IVB (in)</th>
+                          <th className="text-right px-2 py-1.5">HB (in)</th>
+                          <th className="text-right px-2 py-1.5">vs Avg Z</th>
+                          <th className="text-right px-2 py-1.5">vs Avg X</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/50">
+                        {activePitcher.pitches.map((pt: any) => (
+                          <tr key={pt.pitchType}>
+                            <td className="px-2.5 py-1.5 font-bold flex items-center gap-1.5">
+                              <span className="w-2.5 h-2.5 rounded-full inline-block" style={{ background: PITCH_COLOR[pt.pitchType] ?? "#94a3b8" }} />
+                              {pt.pitchName}
+                            </td>
+                            <td className="px-2 py-1.5 text-right font-mono">{pt.usagePct.toFixed(1)}%</td>
+                            <td className="px-2 py-1.5 text-right font-mono font-bold">{pt.avgSpeed.toFixed(1)}</td>
+                            <td className="px-2 py-1.5 text-right font-mono">{pt.ivb >= 0 ? "+" : ""}{pt.ivb}"</td>
+                            <td className="px-2 py-1.5 text-right font-mono">{pt.horizBreak >= 0 ? "+" : ""}{pt.horizBreak}"</td>
+                            <td className="px-2 py-1.5 text-right font-mono">{pt.diffZ >= 0 ? "+" : ""}{pt.diffZ}"</td>
+                            <td className="px-2 py-1.5 text-right font-mono">{pt.diffX >= 0 ? "+" : ""}{pt.diffX}"</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              ) : null}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 5. MLB — OCTOBER SHIFTS (REGULAR SEASON VS POSTSEASON)
+// ============================================================================
+
+function MlbOctoberShiftsView() {
+  const [season, setSeason] = useState("auto");
+  const [tab, setTab] = useState<"hitters" | "pitchers">("hitters");
+  const [search, setSearch] = useState("");
+  const { data, isLoading, error, refetch, isFetching } = useQuery<any>({
+    queryKey: ["/api/data-breakdown/mlb-october-shifts", season],
+    queryFn: () => apiRequest("GET", `/api/data-breakdown/mlb-october-shifts?season=${season}`).then(r => r.json()),
+    staleTime: 30 * 60 * 1000,
+  });
+
+  const hitters: any[] = data?.hitters ?? [];
+  const pitchers: any[] = data?.pitchers ?? [];
+  const q = search.trim().toLowerCase();
+  const filteredHitters = hitters.filter(h => !q || h.name.toLowerCase().includes(q) || h.team.toLowerCase().includes(q));
+  const filteredPitchers = pitchers.filter(p => !q || p.name.toLowerCase().includes(q) || p.team.toLowerCase().includes(q));
+
+  return (
+    <div className="space-y-4" data-testid="module-mlb-october-shifts">
+      <SeasonBar
+        season={season}
+        setSeason={setSeason}
+        resolvedSeason={data?.season}
+        resolvedAuto={data?.resolvedAutomatically}
+        updatedAt={data?.updatedAt}
+        onRefresh={() => refetch()}
+        isFetching={isFetching}
+        sourceLabel="Official MLB Stats API (Reg vs. Postseason)"
+      />
+
+      {isLoading ? (
+        <LoadingPanel label="Comparing Regular Season vs. October Postseason..." />
+      ) : error || data?.error ? (
+        <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
+      ) : (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="bg-card border border-border rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">League OPS Shift (Oct)</p>
+              <p className={`text-2xl font-extrabold mt-0.5 font-mono ${(data.summary?.leagueOpsShift ?? 0) >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                {(data.summary?.leagueOpsShift ?? 0) >= 0 ? "+" : ""}{(data.summary?.leagueOpsShift ?? 0).toFixed(3)}
+              </p>
+              <p className="text-[11px] text-muted-foreground font-mono">
+                {data.summary?.avgRegOps?.toFixed(3)} → {data.summary?.avgPostOps?.toFixed(3)}
+              </p>
+            </div>
+            <div className="bg-card border border-border rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">League ERA Shift (Oct)</p>
+              <p className={`text-2xl font-extrabold mt-0.5 font-mono ${(data.summary?.leagueEraShift ?? 0) <= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                {(data.summary?.leagueEraShift ?? 0) >= 0 ? "+" : ""}{(data.summary?.leagueEraShift ?? 0).toFixed(2)}
+              </p>
+              <p className="text-[11px] text-muted-foreground font-mono">
+                {data.summary?.avgRegEra?.toFixed(2)} → {data.summary?.avgPostEra?.toFixed(2)}
+              </p>
+            </div>
+            <div className="bg-card border border-emerald-500/25 rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Biggest October Riser</p>
+              <p className="text-lg font-extrabold text-emerald-400 mt-0.5 truncate">{data.summary?.biggestRiser?.name ?? "—"}</p>
+              <p className="text-[11px] font-mono text-foreground/70">
+                +{data.summary?.biggestRiser?.opsDelta?.toFixed(3)} OPS ({data.summary?.biggestRiser?.postOps?.toFixed(3)} Oct)
+              </p>
+            </div>
+            <div className="bg-card border border-red-500/25 rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Biggest October Faller</p>
+              <p className="text-lg font-extrabold text-red-400 mt-0.5 truncate">{data.summary?.biggestFaller?.name ?? "—"}</p>
+              <p className="text-[11px] font-mono text-foreground/70">
+                {data.summary?.biggestFaller?.opsDelta?.toFixed(3)} OPS ({data.summary?.biggestFaller?.postOps?.toFixed(3)} Oct)
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-card border border-border rounded-xl overflow-hidden">
+            <div className="p-3 border-b border-border flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => setTab("hitters")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${tab === "hitters" ? "bg-primary/15 text-primary border-primary/40" : "border-border text-muted-foreground"}`}
+                >
+                  Hitters ({hitters.length})
+                </button>
+                <button
+                  onClick={() => setTab("pitchers")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${tab === "pitchers" ? "bg-primary/15 text-primary border-primary/40" : "border-border text-muted-foreground"}`}
+                >
+                  Pitchers ({pitchers.length})
+                </button>
+              </div>
+              <input
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Search player or team..."
+                className="px-2.5 py-1 rounded-lg bg-background border border-border text-xs"
+              />
+            </div>
+
+            {tab === "hitters" ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="bg-accent/40 text-foreground/70">
+                    <tr>
+                      <th className="text-left px-3 py-2">Hitter</th>
+                      <th className="text-left px-2 py-2">Team</th>
+                      <th className="text-right px-2 py-2">Oct PA</th>
+                      <th className="text-right px-2 py-2">Oct HR</th>
+                      <th className="text-right px-2 py-2">Reg OPS</th>
+                      <th className="text-right px-2 py-2">Oct OPS</th>
+                      <th className="text-right px-2 py-2">OPS Shift</th>
+                      <th className="text-right px-3 py-2">K% Shift</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {filteredHitters.map(h => (
+                      <tr key={h.playerId} className="hover:bg-accent/25">
+                        <td className="px-3 py-2 font-bold text-foreground">{h.name}</td>
+                        <td className="px-2 py-2 text-muted-foreground">{h.team}</td>
+                        <td className="px-2 py-2 text-right font-mono">{h.postPa}</td>
+                        <td className="px-2 py-2 text-right font-mono">{h.postHr}</td>
+                        <td className="px-2 py-2 text-right font-mono">{h.regOps.toFixed(3)}</td>
+                        <td className="px-2 py-2 text-right font-mono font-bold">{h.postOps.toFixed(3)}</td>
+                        <td className={`px-2 py-2 text-right font-mono font-extrabold ${h.opsDelta >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                          {h.opsDelta >= 0 ? "+" : ""}{h.opsDelta.toFixed(3)}
+                        </td>
+                        <td className={`px-3 py-2 text-right font-mono ${h.kPctDelta <= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                          {h.kPctDelta >= 0 ? "+" : ""}{h.kPctDelta.toFixed(1)}%
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="bg-accent/40 text-foreground/70">
+                    <tr>
+                      <th className="text-left px-3 py-2">Pitcher</th>
+                      <th className="text-left px-2 py-2">Team</th>
+                      <th className="text-right px-2 py-2">Oct IP</th>
+                      <th className="text-right px-2 py-2">Reg ERA</th>
+                      <th className="text-right px-2 py-2">Oct ERA</th>
+                      <th className="text-right px-2 py-2">ERA Shift</th>
+                      <th className="text-right px-2 py-2">Reg K/9</th>
+                      <th className="text-right px-3 py-2">Oct K/9</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {filteredPitchers.map(p => (
+                      <tr key={p.playerId} className="hover:bg-accent/25">
+                        <td className="px-3 py-2 font-bold text-foreground">{p.name}</td>
+                        <td className="px-2 py-2 text-muted-foreground">{p.team}</td>
+                        <td className="px-2 py-2 text-right font-mono">{p.postIp}</td>
+                        <td className="px-2 py-2 text-right font-mono">{p.regEra.toFixed(2)}</td>
+                        <td className="px-2 py-2 text-right font-mono font-bold">{p.postEra.toFixed(2)}</td>
+                        <td className={`px-2 py-2 text-right font-mono font-extrabold ${p.eraDelta <= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                          {p.eraDelta >= 0 ? "+" : ""}{p.eraDelta.toFixed(2)}
+                        </td>
+                        <td className="px-2 py-2 text-right font-mono">{p.regK9.toFixed(1)}</td>
+                        <td className="px-3 py-2 text-right font-mono font-bold">{p.postK9.toFixed(1)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 6. MLB — POSTSEASON BONUS POOL & ROSTER PAY LEVERAGE
+// ============================================================================
+
+function MlbPostseasonPoolView() {
+  const [season, setSeason] = useState("auto");
+  const [selectedTierIdx, setSelectedTierIdx] = useState(0);
+  const [baseSalary, setBaseSalary] = useState(780000);
+  const { data, isLoading, error, refetch, isFetching } = useQuery<any>({
+    queryKey: ["/api/data-breakdown/mlb-postseason-pool", season],
+    queryFn: () => apiRequest("GET", `/api/data-breakdown/mlb-postseason-pool?season=${season}`).then(r => r.json()),
+    staleTime: 30 * 60 * 1000,
+  });
+
+  const cbaTiers: any[] = data?.cbaTiers ?? [];
+  const activeTier = cbaTiers[selectedTierIdx] ?? cbaTiers[0];
+  const bonusPayout = activeTier?.fullShare ?? 0;
+  const salaryBoostPct = baseSalary > 0 ? (bonusPayout / baseSalary) * 100 : 0;
+
+  return (
+    <div className="space-y-4" data-testid="module-mlb-postseason-pool">
+      <SeasonBar
+        season={season}
+        setSeason={setSeason}
+        resolvedSeason={data?.season}
+        resolvedAuto={data?.resolvedAutomatically}
+        updatedAt={data?.updatedAt}
+        onRefresh={() => refetch()}
+        isFetching={isFetching}
+        sourceLabel="MLB Stats API Postseason Bracket + CBA Pool Formula"
+      />
+
+      {isLoading ? (
+        <LoadingPanel label="Loading MLB Postseason Pool & Roster Pay Leverage..." />
+      ) : error || data?.error ? (
+        <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
+      ) : (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="bg-card border border-amber-500/30 rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">World Series Champion</p>
+              <p className="text-lg font-extrabold text-amber-400 mt-0.5 truncate">{data.summary?.champion ?? "TBD"}</p>
+              <p className="text-[11px] font-mono text-foreground/70">{data.season} Postseason</p>
+            </div>
+            <div className="bg-card border border-emerald-500/25 rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Est. Champ Full Share</p>
+              <p className="text-2xl font-extrabold text-emerald-400 mt-0.5 font-mono">
+                ${(data.summary?.championFullShare ?? 0).toLocaleString()}
+              </p>
+              <p className="text-[11px] text-muted-foreground">36% of total players' pool</p>
+            </div>
+            <div className="bg-card border border-sky-500/25 rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Pre-Arb Pay Boost</p>
+              <p className="text-2xl font-extrabold text-sky-400 mt-0.5 font-mono">
+                +{data.summary?.minSalaryBoostPct ?? 0}%
+              </p>
+              <p className="text-[11px] text-muted-foreground">On ${(data.mlbMinSalary ?? 780000).toLocaleString()} MLB min</p>
+            </div>
+            <div className="bg-card border border-border rounded-xl p-3.5">
+              <p className="text-[11px] text-muted-foreground font-semibold">Est. Total Players' Pool</p>
+              <p className="text-2xl font-extrabold text-foreground mt-0.5 font-mono">
+                ${((data.totalPool ?? 0) / 1e6).toFixed(1)}M
+              </p>
+              <p className="text-[11px] text-muted-foreground">{data.summary?.playoffTeams ?? 12} playoff clubs</p>
+            </div>
+          </div>
+
+          {/* Interactive Roster Pay Leverage Calculator */}
+          <div className="bg-card border border-border rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-foreground">Interactive Roster Pay Leverage Calculator</h3>
+                <p className="text-xs text-muted-foreground">
+                  Compare how much a single postseason full share boosts a pre-arb rookie vs. a veteran star.
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+              <div>
+                <label className="block text-[11px] font-semibold text-foreground/70 mb-1">Team Postseason Finish</label>
+                <select
+                  value={selectedTierIdx}
+                  onChange={e => setSelectedTierIdx(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-lg bg-background border border-border text-xs font-semibold"
+                >
+                  {cbaTiers.map((t, i) => (
+                    <option key={t.round} value={i}>{t.round} ({t.perTeamPct}% pool)</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-foreground/70 mb-1">Player Base Salary</label>
+                <div className="flex gap-1.5 flex-wrap">
+                  {[
+                    { label: "$780K Min", val: 780000 },
+                    { label: "$2.5M Arb", val: 2500000 },
+                    { label: "$12M Vet", val: 12000000 },
+                    { label: "$35M Star", val: 35000000 },
+                  ].map(preset => (
+                    <button
+                      key={preset.val}
+                      onClick={() => setBaseSalary(preset.val)}
+                      className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border ${
+                        baseSalary === preset.val ? "bg-primary/15 text-primary border-primary/40" : "border-border text-muted-foreground"
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-3.5 py-2.5">
+                <p className="text-[10px] font-bold uppercase text-emerald-400">Effective Pay Boost</p>
+                <p className="text-xl font-extrabold font-mono text-emerald-400">
+                  +{salaryBoostPct.toFixed(1)}% <span className="text-xs font-normal text-foreground/75">(${bonusPayout.toLocaleString()})</span>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Playoff Teams Payout Table */}
+          <div className="bg-card border border-border rounded-xl overflow-hidden">
+            <div className="p-3 border-b border-border flex items-center justify-between">
+              <h3 className="text-sm font-bold text-foreground">{data.season} Postseason Clubs &amp; Estimated Shares</h3>
+              <span className="text-[11px] text-muted-foreground">Live MLB bracket results × CBA share rules</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-accent/40 text-foreground/70">
+                  <tr>
+                    <th className="text-left px-3 py-2">Club</th>
+                    <th className="text-left px-2 py-2">Finish</th>
+                    <th className="text-right px-2 py-2">Pool %</th>
+                    <th className="text-right px-2 py-2">Team Pool</th>
+                    <th className="text-right px-2 py-2">Est. Full Share</th>
+                    <th className="text-right px-3 py-2">Min-Salary Boost</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {(data.teams ?? []).map((t: any) => (
+                    <tr key={t.id} className="hover:bg-accent/25">
+                      <td className="px-3 py-2 font-bold text-foreground">{t.name}</td>
+                      <td className="px-2 py-2 text-muted-foreground">{t.round}</td>
+                      <td className="px-2 py-2 text-right font-mono">{t.poolPct}%</td>
+                      <td className="px-2 py-2 text-right font-mono">${t.teamPool.toLocaleString()}</td>
+                      <td className="px-2 py-2 text-right font-mono font-bold text-emerald-400">${t.estFullSharePayout.toLocaleString()}</td>
+                      <td className="px-3 py-2 text-right font-mono font-bold text-sky-400">+{t.minSalaryBoostPct}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// DISPATCHER
+// ============================================================================
+
+export function DataBreakdownModuleRenderer({ moduleId }: { moduleId: NewBreakdownModuleId }) {
+  switch (moduleId) {
+    case "nfl-qb-betrayal":
+      return <NflQbBetrayalView />;
+    case "nfl-punter-epa":
+      return <NflPunterEpaView />;
+    case "mlb-swing-profiles":
+      return <MlbSwingProfilesView />;
+    case "mlb-pitch-movement":
+      return <MlbPitchMovementView />;
+    case "mlb-october-shifts":
+      return <MlbOctoberShiftsView />;
+    case "mlb-postseason-pool":
+      return <MlbPostseasonPoolView />;
+  }
+}

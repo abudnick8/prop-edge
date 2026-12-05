@@ -17,6 +17,7 @@ import { buildRealSnapTrends } from "./nfl_snap_data";
 import { anScoreboardLegacy, anV2Games, anLineHistory, sharpRead, SHARP_RULES } from "./an-board";
 import { espnLines, pinnacleLines, verifyLines, findExt } from "./line-verify";
 import { getInningBreakdown, getInningSlate, getMatchupInningProfile, getBtsInningContext, startMlbBreakdownAutoRefresh } from "./mlb-inning-breakdown";
+import { registerDataBreakdownHubRoutes } from "./data-breakdown-hub";
 import { db } from "./db";
 import { signJWT, verifyJWT, hashPIN, checkPIN, isValidPIN, isValidEmail } from "./auth";
 import { requireAuth, requireBasic, requirePro, requireOwner } from "./middleware";
@@ -12862,6 +12863,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   // MLB Inning Data Breakdown endpoints (Data Breakdown tab, BTS, Stadium Intel, Bet Detail)
   // ─────────────────────────────────────────────────────────────────────
   startMlbBreakdownAutoRefresh();
+  registerDataBreakdownHubRoutes(app);
 
   app.get("/api/mlb/inning-breakdown", async (req, res) => {
     try {
