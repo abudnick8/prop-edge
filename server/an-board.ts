@@ -20,6 +20,7 @@
  *  - exposes line history and one shared sharp-money read used by every tab
  */
 import axios from "axios";
+import { db } from "./db";
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 const AN_HEADERS = { "User-Agent": UA, Accept: "application/json", Referer: "https://www.actionnetwork.com/" };
@@ -193,10 +194,163 @@ export function legacyOdds(g: any): any[] {
   return out;
 }
 
+// ── NFL week-open line ───────────────────────────────────────────────────────
+// Action Network's "opening" book (30) for NFL is the summer look-ahead line, posted
+// months before kickoff (e.g. July 22 for a Week 13 game). Comparing today's number to
+// that makes every injury, QB change and team-form swing since the summer look like a
+// 5–10 point "sharp move" and floods the board with false reverse-line-movement reads.
+// The meaningful opener is the line once the market re-opens for the game week. We
+// use the consensus (book 15) line in effect at 6 AM ET on the Monday of the game week
+// (after the prior Sunday's games) — or, if the consensus had not been updated since
+// the look-ahead, the first line posted after that Monday.
+export interface NflWeekOpen {
+  awaySpread: number | null; homeSpread: number | null; total: number | null; mlAway: number | null; mlHome: number | null;
+  at: string; lookahead: { awaySpread: number | null; total: number | null; mlAway: number | null; mlHome: number | null } | null;
+  basis?: "week-open" | "lookahead";
+}
+// Action Network clears a game's line history a few days after it goes final, so the week open
+// is saved (Postgres app_settings key/value) while the game is upcoming and read back for grading.
+const WO_KEY = (id: string) => `nfl_week_open:${id}`;
+const _woSaved = new Map<string, string>();
+async function saveWeekOpen(id: string, wo: NflWeekOpen) {
+  const v = JSON.stringify(wo);
+  if (_woSaved.get(id) === v) return;
+  try {
+    await db.query(`INSERT INTO app_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value=$2`, [WO_KEY(id), v]);
+    _woSaved.set(id, v);
+  } catch { /* DB optional — fall back to in-memory only */ }
+}
+async function loadWeekOpen(id: string): Promise<NflWeekOpen | null> {
+  try {
+    const row = await db.queryOne(`SELECT value FROM app_settings WHERE key=$1`, [WO_KEY(id)]);
+    if (!row?.value) return null;
+    _woSaved.set(id, row.value);
+    return JSON.parse(row.value);
+  } catch { return null; }
+}
+const _weekOpen = new Map<string, { ts: number; data: NflWeekOpen | null; final: boolean }>();
+
+/** 6 AM ET (11:00 UTC) on the Monday that starts the NFL game week for a kickoff. */
+export function nflWeekOpenCutoff(startIso: string): number {
+  const ref = new Date(new Date(startIso).getTime() - 24 * 3600 * 1000); // Monday-night kickoffs belong to the prior Monday
+  const d = new Date(Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth(), ref.getUTCDate(), 11, 0, 0));
+  const back = (d.getUTCDay() + 6) % 7; // days since Monday
+  let ms = d.getTime() - back * 86400000;
+  if (ms > ref.getTime()) ms -= 7 * 86400000;
+  return ms;
+}
+
+export async function anNflWeekOpen(gameId: string | number, startIso: string | null | undefined, isFinal = false): Promise<NflWeekOpen | null> {
+  if (!startIso) return null;
+  const key = String(gameId);
+  const c = _weekOpen.get(key);
+  if (c && (c.final || Date.now() - c.ts < 10 * 60 * 1000)) return c.data;
+  const url = `https://api.actionnetwork.com/web/v2/markets/event/${encodeURIComponent(key)}/history?bookIds=${BOOK_IDS.join(",")}`;
+  const { data } = await axios.get(url, { timeout: 12000, headers: AN_HEADERS });
+  const cutoff = nflWeekOpenCutoff(startIso);
+  const startMs = new Date(startIso).getTime();
+  const STALE_MS = 14 * 86400000;
+  type P = { t: number; v: number };
+  const pts = (book: string, typ: string, side: string): P[] => {
+    const o = (data?.[book]?.event?.[typ] ?? []).find((x: any) => x.side === side && !x.is_alt_market && !x.is_live);
+    const h: any[] = Array.isArray(o?.history) ? o.history : [];
+    const out: P[] = h.filter(p => p.line_status !== "suspended")
+      .map(p => ({ t: new Date(p.updated_at).getTime(), v: typ === "moneyline" ? p.odds : p.value }))
+      .filter(p => Number.isFinite(p.t) && p.t < startMs && typeof p.v === "number");
+    return out.sort((a, b) => a.t - b.t);
+  };
+  // Line in effect at the cutoff; if that point is the stale look-ahead, the first line after the cutoff.
+  const at = (xs: P[]): P | null => {
+    if (!xs.length) return null;
+    let inEffect: P | null = null;
+    for (const p of xs) { if (p.t <= cutoff) inEffect = p; else break; }
+    const after = xs.find(p => p.t > cutoff) ?? null;
+    if (inEffect && cutoff - inEffect.t <= STALE_MS) return inEffect;
+    return after ?? inEffect;
+  };
+  // Read each real book (and consensus as a fallback). A book's spread is only trusted when its
+  // away/home numbers are opposite signs and agree with its own moneyline favorite.
+  const reads = ["15", ...Object.keys(AN_BOOKS)].filter(b => data?.[b]).map(b => {
+    const sa = at(pts(b, "spread", "away")), sh = at(pts(b, "spread", "home"));
+    const tot = at(pts(b, "total", "over")), ma = at(pts(b, "moneyline", "away")), mh = at(pts(b, "moneyline", "home"));
+    let away: number | null = sa?.v ?? (sh ? -sh.v : null);
+    if (sa && sh && sa.v !== 0 && Math.sign(sa.v) === Math.sign(sh.v)) away = null;
+    if (away != null && away !== 0 && ma && mh && ma.v !== mh.v) {
+      const awayFavML = ma.v < mh.v;
+      if (awayFavML !== away < 0 && Math.abs(away) >= 1.5) away = null;
+    }
+    return { book: b, away, t: Math.max(sa?.t ?? 0, tot?.t ?? 0), total: tot?.v ?? null, mlAway: ma?.v ?? null, mlHome: mh?.v ?? null };
+  });
+  const real = reads.filter(r => r.book !== "15");
+  const cons = reads.find(r => r.book === "15");
+  const pick = (k: "away" | "total" | "mlAway" | "mlHome", odds = false): number | null => {
+    const xs = real.map(r => r[k]).filter((v): v is number => v != null);
+    if (xs.length) { const m = odds ? medianOdds(xs) : median(xs); return m == null || odds ? m : Math.round(m * 2) / 2; }
+    return cons?.[k] ?? null;
+  };
+  const awaySpread = pick("away"), total = pick("total"), mlAway = pick("mlAway", true), mlHome = pick("mlHome", true);
+  const la = readBook(data, "30");
+  const tMax = Math.max(cutoff, ...reads.map(r => r.t));
+  const res: NflWeekOpen | null = awaySpread != null || total != null || mlAway != null ? {
+    awaySpread, homeSpread: awaySpread != null ? -awaySpread : null, total, mlAway, mlHome,
+    at: new Date(Math.min(startMs - 2 * 60 * 1000, Math.min(tMax, cutoff + 7 * 86400000))).toISOString(),
+    lookahead: la ? { awaySpread: la.awaySpread, total: la.total, mlAway: la.mlAway, mlHome: la.mlHome } : null,
+  } : null;
+  let out = res;
+  const hasHistory = reads.some(r => r.t > 0);
+  if (res && hasHistory && Date.now() > cutoff) {
+    out = { ...res, basis: "week-open" };
+    void saveWeekOpen(key, out);
+  } else if (!hasHistory) {
+    // History already cleared (completed game) or not posted yet — use the saved week open if we have one,
+    // otherwise label the summer look-ahead honestly.
+    const saved = await loadWeekOpen(key);
+    out = saved ? { ...saved, basis: "week-open" } : la && (la.awaySpread != null || la.total != null) ? {
+      awaySpread: la.awaySpread, homeSpread: la.awaySpread != null ? -la.awaySpread : null, total: la.total, mlAway: la.mlAway, mlHome: la.mlHome,
+      at: "", lookahead: { awaySpread: la.awaySpread, total: la.total, mlAway: la.mlAway, mlHome: la.mlHome }, basis: "lookahead",
+    } : null;
+  } else if (res) {
+    out = { ...res, basis: "week-open" };
+  }
+  _weekOpen.set(key, { ts: Date.now(), data: out, final: isFinal && (hasHistory || !!out) });
+  return out;
+}
+
+/** Bounded-concurrency map so a full NFL week doesn't fire 16 history calls at once. */
+async function mapLimit<T, R>(xs: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(xs.length); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, xs.length) }, async () => { while (i < xs.length) { const k = i++; out[k] = await fn(xs[k]); } }));
+  return out;
+}
+export async function nflWeekOpens(games: { id: any; start_time?: string; status?: string }[]): Promise<Map<string, NflWeekOpen>> {
+  const m = new Map<string, NflWeekOpen>();
+  await mapLimit(games, 6, async g => {
+    const wo = await anNflWeekOpen(g.id, g.start_time, anIsFinal(g)).catch(() => null);
+    if (wo) m.set(String(g.id), wo);
+  });
+  return m;
+}
+
 /** Drop-in replacement for the retired v1 scoreboard: v2 games with a legacy odds[] array. */
 export async function anScoreboardLegacy(league: string, opts: { date?: string; week?: number } = {}): Promise<any[]> {
   const games = await anV2Games(league, opts);
-  return games.map(g => ({ ...g, odds: legacyOdds(g) }));
+  const out = games.map(g => ({ ...g, odds: legacyOdds(g) }));
+  if (league === "nfl") {
+    const opens = await nflWeekOpens(games);
+    for (const g of out) {
+      const wo = opens.get(String(g.id));
+      if (!wo) continue;
+      const o = g.odds.find((x: any) => x.book_id === 30);
+      const row = o ?? { book_id: 30, type: "game" };
+      Object.assign(row, {
+        inserted: wo.at || row.inserted || null, spread_away: wo.awaySpread ?? row.spread_away ?? null, spread_home: wo.homeSpread ?? row.spread_home ?? null,
+        total: wo.total ?? row.total ?? null, ml_away: wo.mlAway ?? row.ml_away ?? null, ml_home: wo.mlHome ?? row.ml_home ?? null,
+        open_basis: wo.basis ?? "week-open", lookahead: wo.lookahead,
+      });
+      if (!o) g.odds.unshift(row);
+    }
+  }
+  return out;
 }
 
 // ── Line history ─────────────────────────────────────────────────────────────
@@ -251,7 +405,7 @@ export async function anLineHistory(gameId: string | number): Promise<any> {
 //    (lean); ≥20 pts with ≥60% of the money = sharp.
 //  • Reverse line movement: ≥60% of tickets on one side while the line moved ≥0.5 the other way.
 export const SHARP_RULES = { leanDiv: 10, leanMoney: 50, sharpDiv: 20, sharpMoney: 60, rlmTickets: 60, rlmMove: 0.5 };
-export type SharpSide<S extends string> = { side: S | null; strength: "sharp" | "lean" | null; divergence: number | null; rlm: boolean; reason: string | null };
+export type SharpSide<S extends string> = { side: S | null; strength: "sharp" | "lean" | null; divergence: number | null; rlm: boolean; reason: string | null; mixed?: string | null };
 
 function splitRead<S extends string>(aM: number | null | undefined, aT: number | null | undefined, bM: number | null | undefined, bT: number | null | undefined, a: S, b: S): SharpSide<S> {
   const R = SHARP_RULES;
@@ -297,6 +451,11 @@ export function sharpRead(x: SharpReadInput): SharpRead {
       if (spread.side == null || spread.side === toward) {
         spread.side = toward; spread.rlm = true; spread.strength = "sharp";
         spread.reason = `${tAgainst}% of spread bets on ${team(against)}, but the line moved ${Math.abs(sMove)} toward ${team(toward)} (reverse line movement)`;
+      } else {
+        // Money split says one side, the line moved the other way against the tickets — conflicting reads, pass.
+        const m = against === "away" ? x.spreadAwayM : x.spreadHomeM;
+        spread.mixed = `Mixed: ${m}% of spread money on ${team(against)}, but the line moved ${Math.abs(sMove)} toward ${team(toward)} — pass`;
+        spread.side = null; spread.strength = null; spread.divergence = null;
       }
     }
   }
@@ -311,6 +470,10 @@ export function sharpRead(x: SharpReadInput): SharpRead {
     if (tAgainst != null && tAgainst >= R.rlmTickets && (total.side == null || total.side === toward)) {
       total.side = toward; total.rlm = true; total.strength = "sharp";
       total.reason = `${tAgainst}% of total bets on the ${toward === "over" ? "Under" : "Over"}, but the total moved ${toward === "over" ? "up" : "down"} ${Math.abs(tMove)} (reverse line movement)`;
+    } else if (tAgainst != null && tAgainst >= R.rlmTickets && total.side != null && total.side !== toward) {
+      const m = total.side === "over" ? x.overM : x.underM;
+      total.mixed = `Mixed: ${m}% of total money on the ${total.side === "over" ? "Over" : "Under"}, but the total moved ${toward === "over" ? "up" : "down"} ${Math.abs(tMove)} — pass`;
+      total.side = null; total.strength = null; total.divergence = null;
     }
   }
   if (total.side && !total.reason) {

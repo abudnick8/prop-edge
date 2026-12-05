@@ -7143,6 +7143,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
             sourceCheck: (game.odds ?? []).find((o: any) => o._resolved)?._resolved ?? null,
             status: "final",
             openingInserted: opening.inserted ?? null,
+            openBasis: opening.open_basis ?? null, lookahead: opening.lookahead ?? null,
             currentInserted: closing.inserted ?? null,
             numBets,
             finalScore: { away: awayScore, home: homeScore },
@@ -7379,6 +7380,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           // as a scheduled game with a "lines not posted yet" state, and still
           // try ESPN as a fallback source below.)
           let openingInsertedAt: string | null = null;
+          let openBasisAt: string | null = null; let lookaheadAt: any = null;
           let currentInsertedAt: string | null = null;
           let spreadOpen: number | null = null, spreadCurrent: number | null = null, spreadMove: number | null = null;
           let totalOpen: number | null = null, totalCurrent: number | null = null, totalMove: number | null = null;
@@ -7425,6 +7427,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
             const bestPublic = withPublic.length > 0 ? withPublic[withPublic.length - 1] : current;
 
             openingInsertedAt = opening.inserted ?? null;
+            openBasisAt = opening.open_basis ?? null; lookaheadAt = opening.lookahead ?? null;
             currentInsertedAt = current.inserted  ?? null;
 
             // Spread
@@ -7545,6 +7548,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
             status: game.status ?? "scheduled",
             linesPending,
             openingInserted: openingInsertedAt,
+            openBasis: openBasisAt, lookahead: lookaheadAt,
             currentInserted: currentInsertedAt,
             numBets,
             spread: {

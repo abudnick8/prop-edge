@@ -10,7 +10,7 @@
  *   - Action Network consensus/opening lines (NFL, MLB, …)       api.actionnetwork.com
  */
 import axios from "axios";
-import { resolveMarket } from "./an-board";
+import { resolveMarket, nflWeekOpens } from "./an-board";
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36";
 export const NFL_TEAMS = ["ARI","ATL","BAL","BUF","CAR","CHI","CIN","CLE","DAL","DEN","DET","GB","HOU","IND","JAX","KC",
@@ -375,6 +375,15 @@ export async function fetchActionNetworkBoard(league: string, opts: { date?: str
       start: g.start_time, status, week: g.week ?? null,
       cur: resolvedAnSide(g.markets, "event"), open: readAnSide(g.markets, "30", "event"),
       h1Cur: resolvedAnSide(g.markets, "firsthalf"), h1Open: readAnSide(g.markets, "30", "firsthalf") });
+  }
+  // NFL: book 30 is the summer look-ahead line — use the game-week open instead (see an-board.ts)
+  if (league === "nfl") {
+    const opens = await nflWeekOpens(out.map(g => ({ id: g.id, start_time: g.start, status: g.status })));
+    for (const g of out) {
+      const wo = opens.get(String(g.id));
+      if (!wo) continue;
+      g.open = { ...g.open, spreadHome: wo.homeSpread ?? g.open.spreadHome, total: wo.total ?? g.open.total, mlHome: wo.mlHome ?? g.open.mlHome, mlAway: wo.mlAway ?? g.open.mlAway };
+    }
   }
   out.sort((x, y) => String(x.start).localeCompare(String(y.start)));
   _anBoards.set(key, { ts: Date.now(), data: out });

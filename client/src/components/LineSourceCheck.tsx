@@ -4,7 +4,7 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianG
 import { ShieldCheck, ShieldAlert, ShieldQuestion, LineChart as LineChartIcon, DollarSign } from "lucide-react";
 
 // ── Types (mirror server/an-board.ts + server/line-verify.ts) ───────────────
-export interface SharpSideRead { side: string | null; strength: "sharp" | "lean" | null; divergence: number | null; rlm: boolean; reason: string | null }
+export interface SharpSideRead { side: string | null; strength: "sharp" | "lean" | null; divergence: number | null; rlm: boolean; reason: string | null; mixed?: string | null }
 export interface SharpReadData { spread: SharpSideRead; total: SharpSideRead; moneyline: SharpSideRead; hasSplits: boolean; headline: string | null }
 export interface VerifySource { source: string; awaySpread: number | null; total: number | null; mlAway: number | null; mlHome: number | null }
 export interface VerifyData {
@@ -82,7 +82,9 @@ export function SharpReadPanel({ sharp, awayTeam, homeTeam }: { sharp?: SharpRea
                   <p className="text-[10px] text-foreground/70 leading-snug mt-0.5">{r.reason}</p>
                 </>
               ) : (
-                <p className="text-[11px] text-foreground/60 mt-0.5">No sharp edge — money and tickets are in line</p>
+                r.mixed
+                  ? <p className="text-[11px] text-amber-700 mt-0.5 leading-snug" data-testid={`sharp-mixed-${market}`}>{r.mixed}</p>
+                  : <p className="text-[11px] text-foreground/60 mt-0.5">No sharp edge — money and tickets are in line</p>
               )}
             </div>
           ))}
