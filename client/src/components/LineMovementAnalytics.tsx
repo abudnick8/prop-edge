@@ -118,16 +118,17 @@ export function LineMovementAnalytics({
     const spreadTowardFav = { w: 0, l: 0, p: 0 };
     const spreadTowardDog = { w: 0, l: 0, p: 0 };
 
-    // Concrete completed examples where pre-game line moved in the winning bet's direction
-    const flaggedWinningMoves: Array<{
+    // Concrete completed examples where pre-game line moved (BOTH wins AND losses)
+    const flaggedMoves: Array<{
       id: string;
       sport: string;
       matchup: string;
       market: "Total" | "Spread" | "Moneyline";
       moveLabel: string;
-      winningBet: string;
+      betLabel: string;
+      result: "win" | "loss";
       magnitude: number;
-    }> = []; // >= 20 cents
+    }> = [];
 
     for (const g of filteredGames) {
       const gr = g.grading;
@@ -202,22 +203,38 @@ export function LineMovementAnalytics({
               followSpreadClose.w++;
               if (isBig) followSpreadBig.w++;
               if (Math.abs(delta) >= 1.0) {
-                const winTeam = moveDir === "away" ? g.awayTeam : g.homeTeam;
+                const betTeam = moveDir === "away" ? g.awayTeam : g.homeTeam;
                 const openTeamSpread = moveDir === "away" ? g.spread.open : -g.spread.open;
                 const closeTeamSpread = moveDir === "away" ? closeSpread : -closeSpread;
-                flaggedWinningMoves.push({
+                flaggedMoves.push({
                   id: `${g.id}-sp`,
                   sport: g.sport,
                   matchup: `${g.awayTeam} @ ${g.homeTeam}`,
                   market: "Spread",
-                  moveLabel: `${winTeam} ${openTeamSpread > 0 ? `+${openTeamSpread}` : openTeamSpread} → ${closeTeamSpread > 0 ? `+${closeTeamSpread}` : closeTeamSpread}`,
-                  winningBet: `${winTeam} ATS WON`,
+                  moveLabel: `${betTeam} ${openTeamSpread > 0 ? `+${openTeamSpread}` : openTeamSpread} → ${closeTeamSpread > 0 ? `+${closeTeamSpread}` : closeTeamSpread}`,
+                  betLabel: `${betTeam} ATS`,
+                  result: "win",
                   magnitude: Math.abs(delta),
                 });
               }
             } else {
               followSpreadClose.l++;
               if (isBig) followSpreadBig.l++;
+              if (Math.abs(delta) >= 1.0) {
+                const betTeam = moveDir === "away" ? g.awayTeam : g.homeTeam;
+                const openTeamSpread = moveDir === "away" ? g.spread.open : -g.spread.open;
+                const closeTeamSpread = moveDir === "away" ? closeSpread : -closeSpread;
+                flaggedMoves.push({
+                  id: `${g.id}-sp`,
+                  sport: g.sport,
+                  matchup: `${g.awayTeam} @ ${g.homeTeam}`,
+                  market: "Spread",
+                  moveLabel: `${betTeam} ${openTeamSpread > 0 ? `+${openTeamSpread}` : openTeamSpread} → ${closeTeamSpread > 0 ? `+${closeTeamSpread}` : closeTeamSpread}`,
+                  betLabel: `${betTeam} ATS`,
+                  result: "loss",
+                  magnitude: Math.abs(delta),
+                });
+              }
             }
 
             if (spreadFavSide) {
@@ -253,19 +270,32 @@ export function LineMovementAnalytics({
               followTotalClose.w++;
               if (isBig) followTotalBig.w++;
               if (Math.abs(delta) >= 1.0) {
-                flaggedWinningMoves.push({
+                flaggedMoves.push({
                   id: `${g.id}-tot`,
                   sport: g.sport,
                   matchup: `${g.awayTeam} @ ${g.homeTeam}`,
                   market: "Total",
                   moveLabel: `${g.total.open} → ${closeTotal} (${delta > 0 ? `+${delta}` : delta})`,
-                  winningBet: `${moveDir.toUpperCase()} WON`,
-                  magnitude: Math.abs(delta) + 0.5, // prioritize clear total moves
+                  betLabel: moveDir.toUpperCase(),
+                  result: "win",
+                  magnitude: Math.abs(delta) + 0.5,
                 });
               }
             } else {
               followTotalClose.l++;
               if (isBig) followTotalBig.l++;
+              if (Math.abs(delta) >= 1.0) {
+                flaggedMoves.push({
+                  id: `${g.id}-tot`,
+                  sport: g.sport,
+                  matchup: `${g.awayTeam} @ ${g.homeTeam}`,
+                  market: "Total",
+                  moveLabel: `${g.total.open} → ${closeTotal} (${delta > 0 ? `+${delta}` : delta})`,
+                  betLabel: moveDir.toUpperCase(),
+                  result: "loss",
+                  magnitude: Math.abs(delta) + 0.5,
+                });
+              }
             }
 
             const tBucket = moveDir === "under" ? totalDropUnder : totalRiseOver;
@@ -324,7 +354,7 @@ export function LineMovementAnalytics({
       totalRiseOver,
       spreadTowardFav,
       spreadTowardDog,
-      flaggedWinningMoves: flaggedWinningMoves.sort((a, b) => b.magnitude - a.magnitude).slice(0, 6),
+      flaggedMoves: flaggedMoves.sort((a, b) => b.magnitude - a.magnitude),
       combinedFollowW,
       combinedFollowL,
       combinedFollowPct: pct(combinedFollowW, combinedFollowL),
@@ -449,38 +479,114 @@ export function LineMovementAnalytics({
     return out.sort((a, b) => b.severity - a.severity).slice(0, 8);
   }, [currentViewGames, sportFilter, stats]);
 
-  const [alertsEnabled, setAlertsEnabled] = useState(false);
+  const [flaggedFilter, setFlaggedFilter] = useState<"all" | "win" | "loss">("all");
+  const [alertsEnabled, setAlertsEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("ciq_line_move_alerts") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [alertStatusNote, setAlertStatusNote] = useState<string>("");
+
+  const isIosDevice = useMemo(() => {
+    if (typeof navigator === "undefined") return false;
+    return /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  }, []);
+
+  const isStandalonePwa = useMemo(() => {
+    if (typeof window === "undefined") return false;
+    return (
+      window.matchMedia?.("(display-mode: standalone)").matches ||
+      (window.navigator as any)?.standalone === true
+    );
+  }, []);
+
+  // Register Service Worker so iPhone Home Screen PWA & desktop notifications work reliably
+  useEffect(() => {
+    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+  }, []);
+
+  const dispatchNativeNotification = async (title: string, body: string) => {
+    try {
+      if ("serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.ready;
+        if (reg && "showNotification" in reg) {
+          await reg.showNotification(title, {
+            body,
+            tag: "ciq-line-move-alert",
+            data: { url: "/#/line-movement" },
+          });
+          return true;
+        }
+      }
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification(title, { body });
+        return true;
+      }
+    } catch {
+      // Fallback handled by UI banner
+    }
+    return false;
+  };
 
   const toggleBrowserAlerts = async () => {
     if (alertsEnabled) {
       setAlertsEnabled(false);
+      setAlertStatusNote("");
+      try { localStorage.removeItem("ciq_line_move_alerts"); } catch {}
       return;
     }
+
+    // iPhone Safari (not yet added to Home Screen) requires PWA install for iOS lock-screen push
+    if (isIosDevice && !isStandalonePwa) {
+      setAlertsEnabled(true);
+      try { localStorage.setItem("ciq_line_move_alerts", "1"); } catch {}
+      setAlertStatusNote(
+        "In-app alerts enabled. For iPhone lock-screen notifications, tap Share → Add to Home Screen in Safari, open Clubhouse IQ from your Home Screen, and tap Notify Me again."
+      );
+      return;
+    }
+
     if (typeof window !== "undefined" && "Notification" in window) {
       try {
         const perm = await Notification.requestPermission();
         if (perm === "granted") {
           setAlertsEnabled(true);
+          try { localStorage.setItem("ciq_line_move_alerts", "1"); } catch {}
+          setAlertStatusNote(
+            isIosDevice
+              ? "iPhone Home Screen notifications active — you will be alerted when flagged pre-game moves appear."
+              : "Browser notifications active — you will be alerted when flagged pre-game moves appear."
+          );
           if (liveAlerts.length > 0) {
-            new Notification("Clubhouse IQ — Pre-Game Line Move Alert", {
-              body: `${liveAlerts.length} active pre-game move(s) flagged. Top: ${liveAlerts[0].matchup} — ${liveAlerts[0].recommendedBet}`,
-            });
+            await dispatchNativeNotification(
+              "Clubhouse IQ — Pre-Game Line Move Alert",
+              `${liveAlerts.length} active move(s) flagged. Top: ${liveAlerts[0].matchup} — ${liveAlerts[0].recommendedBet}`
+            );
           }
+          return;
+        } else if (perm === "denied") {
+          setAlertStatusNote("Notifications are blocked in browser/iPhone Settings. Enable notifications for Clubhouse IQ to receive push alerts.");
           return;
         }
       } catch {
-        // Fallback to in-app alert banner
+        // Fallback below
       }
     }
+
     setAlertsEnabled(true);
+    try { localStorage.setItem("ciq_line_move_alerts", "1"); } catch {}
+    setAlertStatusNote("In-app move alerts enabled.");
   };
 
-  useEffect(() => {
-    if (!alertsEnabled || liveAlerts.length === 0) return;
-    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-      // Notifications fire when user toggles alerts on or new flagged moves arrive
-    }
-  }, [alertsEnabled, liveAlerts.length]);
+  const flaggedWinsCount = stats.flaggedMoves.filter(m => m.result === "win").length;
+  const flaggedLossesCount = stats.flaggedMoves.filter(m => m.result === "loss").length;
+  const visibleFlaggedMoves = stats.flaggedMoves
+    .filter(m => flaggedFilter === "all" || m.result === flaggedFilter)
+    .slice(0, 12);
 
   return (
     <section
@@ -827,17 +933,51 @@ export function LineMovementAnalytics({
                     })}
                   </div>
 
-                  {/* Recent Flagged Winning Moves */}
-                  {stats.flaggedWinningMoves.length > 0 && (
-                    <div className="space-y-1.5">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                        Recent Completed Games Flagged — Line Moved in Direction of Winning Bet
-                      </p>
+                  {/* Recent Flagged Moves — BOTH Wins & Losses */}
+                  {stats.flaggedMoves.length > 0 && (
+                    <div className="space-y-2" data-testid="flagged-moves-log">
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                          Flagged Pre-Game Moves ({scope === "7d" ? "Past 7 Days" : "Current View"}) —{" "}
+                          <span className="text-emerald-400">{flaggedWinsCount} Won</span> ·{" "}
+                          <span className="text-red-400">{flaggedLossesCount} Lost</span>
+                        </p>
+                        <div className="inline-flex rounded-md border border-border bg-card p-0.5 text-[10px] font-bold">
+                          <button
+                            type="button"
+                            onClick={() => setFlaggedFilter("all")}
+                            className={`px-2 py-0.5 rounded ${flaggedFilter === "all" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                            data-testid="flagged-filter-all"
+                          >
+                            All ({stats.flaggedMoves.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setFlaggedFilter("win")}
+                            className={`px-2 py-0.5 rounded ${flaggedFilter === "win" ? "bg-emerald-600 text-white" : "text-muted-foreground hover:text-foreground"}`}
+                            data-testid="flagged-filter-win"
+                          >
+                            Wins ({flaggedWinsCount})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setFlaggedFilter("loss")}
+                            className={`px-2 py-0.5 rounded ${flaggedFilter === "loss" ? "bg-red-600 text-white" : "text-muted-foreground hover:text-foreground"}`}
+                            data-testid="flagged-filter-loss"
+                          >
+                            Losses ({flaggedLossesCount})
+                          </button>
+                        </div>
+                      </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
-                        {stats.flaggedWinningMoves.map(item => (
+                        {visibleFlaggedMoves.map(item => (
                           <div
                             key={item.id}
-                            className="rounded-lg border border-emerald-500/25 bg-card/70 px-2.5 py-2 flex items-center justify-between gap-2 text-[11px]"
+                            className={`rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 text-[11px] ${
+                              item.result === "win"
+                                ? "border-emerald-500/25 bg-emerald-500/5"
+                                : "border-red-500/25 bg-red-500/5"
+                            }`}
                           >
                             <div className="min-w-0">
                               <p className="font-bold text-foreground truncate">
@@ -847,8 +987,14 @@ export function LineMovementAnalytics({
                                 {item.market}: {item.moveLabel}
                               </p>
                             </div>
-                            <span className="text-[10px] font-extrabold font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
-                              {item.winningBet}
+                            <span
+                              className={`text-[10px] font-extrabold font-mono px-2 py-0.5 rounded border shrink-0 ${
+                                item.result === "win"
+                                  ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                                  : "bg-red-500/15 text-red-400 border-red-500/30"
+                              }`}
+                            >
+                              {item.betLabel} {item.result === "win" ? "WON" : "LOST"}
                             </span>
                           </div>
                         ))}
@@ -883,6 +1029,12 @@ export function LineMovementAnalytics({
                       {alertsEnabled ? "Move Alerts Active" : "Notify Me on Flagged Moves"}
                     </button>
                   </div>
+
+                  {alertStatusNote && (
+                    <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-[11px] text-sky-300 leading-relaxed">
+                      {alertStatusNote}
+                    </div>
+                  )}
 
                   {liveAlerts.length === 0 ? (
                     <div className="rounded-lg border border-border/60 bg-card/50 px-3 py-2.5 text-[11px] text-muted-foreground flex items-center gap-2">
