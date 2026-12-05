@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SteamIntelBanner } from "@/components/SteamIntelBanner";
 import { SharpMoneyPanel } from "@/components/SharpMoneyPanel";
+import { LineMovementAnalytics } from "@/components/LineMovementAnalytics";
 import { VerifyBadge, SharpHeadlineChip, SharpReadPanel, SourceCheckPanel, LineHistoryChart, type SharpReadData, type VerifyData, type EndZoneCheck } from "@/components/LineSourceCheck";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -2641,6 +2642,9 @@ export default function LineMovement() {
           <span className="text-[10px] text-muted-foreground">Lines verified against DraftKings, FanDuel, BetMGM, Caesars, BetRivers, bet365, ESPN &amp; Pinnacle</span>
         </div>
       )}
+
+      {/* Bet Type Hit Rates & Follow-the-Movement Analytics */}
+      <LineMovementAnalytics currentViewGames={games} currentSport={sport} />
 
       {/* Summary stat bar */}
       {!isLoading && (games as GameLine[]).length > 0 && (

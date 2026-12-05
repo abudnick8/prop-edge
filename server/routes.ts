@@ -7661,6 +7661,51 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     }
   });
 
+  // ── 7-Day Completed Games Rollup for Line Movement Hit-Rate & Follow-the-Move Analytics ──
+  app.get("/api/line-movement/analytics", async (req, res) => {
+    try {
+      const days = Math.max(1, Math.min(7, parseInt(String(req.query.days ?? "7"), 10) || 7));
+      const cacheKey = `lm:analytics:${days}`;
+      const cached = LINE_MOVEMENT_CACHE.get(cacheKey);
+      if (cached && Date.now() - cached.ts < 20 * 60 * 1000) {
+        return res.json(cached.data);
+      }
+
+      const dayBuckets = await Promise.all(
+        Array.from({ length: days }, (_, idx) => idx + 1).map(async (d) => {
+          const dk = `lm:previous:${d}`;
+          const hit = LINE_MOVEMENT_CACHE.get(dk);
+          if (hit && Date.now() - hit.ts < 30 * 60 * 1000) return hit.data as any[];
+          const rows = await buildPreviousDayLines(undefined, d).catch(() => [] as any[]);
+          LINE_MOVEMENT_CACHE.set(dk, { data: rows, ts: Date.now() });
+          return rows;
+        }),
+      );
+
+      // Deduplicate completed games by id across all days
+      const seen = new Set<string>();
+      const games: any[] = [];
+      for (const bucket of dayBuckets) {
+        for (const g of bucket) {
+          if (!g?.id || seen.has(g.id)) continue;
+          seen.add(g.id);
+          games.push(g);
+        }
+      }
+
+      const payload = {
+        days,
+        totalGames: games.length,
+        updatedAt: new Date().toISOString(),
+        games,
+      };
+      LINE_MOVEMENT_CACHE.set(cacheKey, { data: payload, ts: Date.now() });
+      res.json(payload);
+    } catch (e: any) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
   // ── Line Movement Intelligence: auto-research significant moves ─────────────
   const LM_RESEARCH_CACHE = new Map<string, { data: any; ts: number }>();
   const LM_RESEARCH_TTL = 30 * 60 * 1000; // 30-min cache per game

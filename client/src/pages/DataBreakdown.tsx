@@ -1,11 +1,12 @@
 import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { BarChart3, Filter, Flame, RefreshCw, Shield, Layers, Calendar, ArrowUpRight, X, Clock, ChevronDown } from "lucide-react";
+import { BarChart3, Filter, Flame, RefreshCw, Shield, Layers, Calendar, ArrowUpRight, X, Clock, ChevronDown, BookOpen } from "lucide-react";
 import { DataBreakdownModuleRenderer, type NewBreakdownModuleId } from "@/components/DataBreakdownModules";
+import { BreakdownSummaryGuide } from "@/components/BreakdownSummaryGuide";
 
 type MetricKey = "runs" | "hits" | "scoringFreq" | "hitFreq";
-type MainView = "explorer" | "slate";
+type MainView = "explorer" | "slate" | "summary";
 type ExplorerMode = "radial" | "teams" | "split";
 type BreakdownModuleId = "mlb-innings" | NewBreakdownModuleId;
 
@@ -652,6 +653,16 @@ export default function DataBreakdown() {
               >
                 <Calendar size={13} /> Today&apos;s Slate Matrix
               </button>
+              <button
+                type="button"
+                onClick={() => setMainView("summary")}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold flex items-center gap-1.5 ${
+                  mainView === "summary" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                }`}
+                data-testid="view-summary"
+              >
+                <BookOpen size={13} /> Summary &amp; Guide
+              </button>
             </div>
             <button
               type="button"
@@ -1280,6 +1291,8 @@ export default function DataBreakdown() {
           )}
         </div>
       )}
+
+      {mainView === "summary" && <BreakdownSummaryGuide moduleId="mlb-innings" />}
         </>
       )}
 
