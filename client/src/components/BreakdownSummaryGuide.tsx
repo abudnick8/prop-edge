@@ -19,7 +19,10 @@ export type AllBreakdownId =
   | "nfl-usage"
   | "nfl-pressure-blitz"
   | "nfl-play-style"
-  | "nfl-epa-wp";
+  | "nfl-epa-wp"
+  | "mlb-park-factors"
+  | "mlb-umpire-zones"
+  | "mlb-bullpen-fatigue";
 
 interface GuideSection {
   title: string;
@@ -911,6 +914,116 @@ function buildLiveInsight(moduleId: AllBreakdownId, ctx: any): LiveInsight | nul
     };
   }
 
+  if (moduleId === "mlb-park-factors" && ctx.data) {
+    const d = ctx.data, parks: any[] = d.parks ?? [], sk = ctx.side ?? "all", st = ctx.stat ?? "hr", lab = ctx.statLabel ?? "HR";
+    const sideName = sk === "L" ? "left-handed hitters" : sk === "R" ? "right-handed hitters" : "all hitters";
+    const badge = `${d.yearRange ?? d.season} · ${d.rolling ?? 3}-yr rolling`;
+    if (ctx.selected) {
+      const p = ctx.selected;
+      const hrL = p.L?.hr, hrR = p.R?.hr;
+      return {
+        scopeBadge: badge,
+        selectionLabel: p.venue,
+        headline: `${p.venue} (${p.team}): runs ${p.all?.runs ?? "—"}, HR ${p.all?.hr ?? "—"} (LHB ${hrL ?? "—"} / RHB ${hrR ?? "—"}), hits ${p.all?.hits ?? "—"}. 100 is a neutral park.`,
+        fanTakeaway: hrL != null && hrR != null && Math.abs(hrL - hrR) >= 10 ? `This park plays very differently by side: home runs favor ${hrL > hrR ? "lefties" : "righties"} by ${Math.abs(hrL - hrR)} points.` : `This park treats lefties and righties about the same for home runs.`,
+        fantasyTakeaway: (p.all?.runs ?? 100) >= 105 ? `Hitters get a boost here; pitchers lose a bit of value when they start here.` : (p.all?.runs ?? 100) <= 95 ? `A pitcher-friendly park: stream pitchers here, temper hitter expectations.` : `A fairly neutral run environment.`,
+        bettingTakeaway: `Combine the side-specific HR factor with the lineup's handedness when pricing home-run props and totals.`,
+        keyStats: [
+          { label: "Runs", value: String(p.all?.runs ?? "—") },
+          { label: "HR (LHB)", value: String(hrL ?? "—") },
+          { label: "HR (RHB)", value: String(hrR ?? "—") },
+          { label: "PA sample", value: (p.all?.pa ?? 0).toLocaleString() },
+        ],
+      };
+    }
+    const sorted = parks.filter(p => p[sk]?.[st] != null).sort((a, b) => b[sk][st] - a[sk][st]);
+    const top = sorted[0], low = sorted[sorted.length - 1];
+    return {
+      scopeBadge: badge,
+      headline: `For ${sideName}, ${top?.venue ?? "—"} boosts ${lab} the most (${top?.[sk]?.[st] ?? "—"}) and ${low?.venue ?? "—"} suppresses it the most (${low?.[sk]?.[st] ?? "—"}).`,
+      fanTakeaway: `Park factors compare what happens in each park to what the same hitters do elsewhere, so they isolate the ballpark itself.`,
+      fantasyTakeaway: `Use the LHB/RHB toggle: many parks help one side much more than the other.`,
+      bettingTakeaway: `Run and HR factors are a starting point for totals and HR props; the 3-year view is more stable than a single season.`,
+      keyStats: [
+        { label: `Top ${lab}`, value: `${top?.team ?? "—"} ${top?.[sk]?.[st] ?? ""}` },
+        { label: `Lowest ${lab}`, value: `${low?.team ?? "—"} ${low?.[sk]?.[st] ?? ""}` },
+        { label: "Parks", value: String(parks.length) },
+        { label: "Years", value: String(d.yearRange ?? "—") },
+      ],
+    };
+  }
+
+  if (moduleId === "mlb-umpire-zones" && ctx.data) {
+    const d = ctx.data, s = d.summary ?? {};
+    const f2 = (v: any) => (v == null ? "—" : `${+v > 0 ? "+" : ""}${(+v).toFixed(2)}`);
+    if (ctx.selected) {
+      const u = ctx.selected;
+      const lean = u.hitterFavor >= 0.15 ? "hitters" : u.hitterFavor <= -0.15 ? "pitchers" : null;
+      return {
+        scopeBadge: `${d.season} · ${u.games} games`,
+        selectionLabel: u.name,
+        headline: `${u.name}: ${u.accuracy}% accuracy (${f2(u.aboveExpected)} vs expected), ${u.consistency}% consistency, missed calls net ${f2(u.hitterFavor)} runs per game for hitters.`,
+        fanTakeaway: `${u.overturnPct ?? "—"}% of his ABS challenges were overturned (league ${s.leagueOverturnPct ?? "—"}%).`,
+        fantasyTakeaway: lean === "pitchers" ? `His misses help pitchers: a small boost for strikeout props and pitcher streams.` : lean === "hitters" ? `His misses help hitters: a small boost for walks and run scoring.` : `No strong lean either way.`,
+        bettingTakeaway: `Umpire effects are small per game; use them as a tiebreaker on totals and strikeout props, not a primary reason to bet.`,
+        keyStats: [
+          { label: "Accuracy", value: `${u.accuracy}%` },
+          { label: "Vs expected", value: f2(u.aboveExpected) },
+          { label: "Hitter favor/g", value: f2(u.hitterFavor) },
+          { label: "ABS overturned", value: `${u.overturnPct ?? "—"}%` },
+        ],
+      };
+    }
+    return {
+      scopeBadge: `${d.season} · ${s.umpires ?? 0} umpires`,
+      headline: `League umpires call ${s.leagueAccuracy ?? "—"}% of pitches correctly. ${s.mostAccurate?.name ?? "—"} grades best against expectation; ${s.mostHitterFriendly?.name ?? "—"} leans most toward hitters and ${s.mostPitcherFriendly?.name ?? "—"} most toward pitchers.`,
+      fanTakeaway: `Accuracy above expected adjusts for how hard the pitches were to call, so it's fairer than raw accuracy.`,
+      fantasyTakeaway: `Check the home-plate umpire on Player Intel for each hitter's and pitcher's next game.`,
+      bettingTakeaway: `A pitcher-friendly umpire can nudge strikeout overs and game unders by a fraction of a run.`,
+      keyStats: [
+        { label: "League accuracy", value: `${s.leagueAccuracy ?? "—"}%` },
+        { label: "ABS overturned", value: `${s.leagueOverturnPct ?? "—"}%` },
+        { label: "Games graded", value: (s.games ?? 0).toLocaleString() },
+        { label: "Umpires", value: String(s.umpires ?? 0) },
+      ],
+    };
+  }
+
+  if (moduleId === "mlb-bullpen-fatigue" && ctx.data) {
+    const d = ctx.data, s = d.summary ?? {}, t = ctx.team;
+    const off = d.mode === "offseason" ? " (final 5 days of the regular season)" : "";
+    if (t) {
+      const tired = (t.arms ?? []).filter((a: any) => a.status === "Unavailable").map((a: any) => a.name);
+      return {
+        scopeBadge: `${d.mode === "offseason" ? "Offseason" : "Live"} · last 5 days`,
+        selectionLabel: t.name,
+        headline: `${t.name}: freshness ${t.freshness ?? "—"}/100, ${t.last3} reliever pitches in the last 3 days${off}. ${t.available} available, ${t.limited} limited, ${t.unavailable} unavailable.`,
+        fanTakeaway: tired.length ? `Likely unavailable: ${tired.slice(0, 4).join(", ")}${tired.length > 4 ? "…" : ""}.` : `No relievers flagged unavailable.`,
+        fantasyTakeaway: (t.freshness ?? 100) < 50 ? `A tired bullpen helps opposing hitters late in games and can cost the starter a win.` : `A rested bullpen protects leads; saves chances are more reliable.`,
+        bettingTakeaway: `Tired bullpens matter most for full-game totals and late-inning live bets, less for first-5-inning lines.`,
+        keyStats: [
+          { label: "Freshness", value: `${t.freshness ?? "—"}/100` },
+          { label: "Last 3 days", value: `${t.last3} pitches` },
+          { label: "Unavailable", value: String(t.unavailable) },
+          { label: "League avg L3", value: String(s.leagueLast3 ?? "—") },
+        ],
+      };
+    }
+    return {
+      scopeBadge: `${d.mode === "offseason" ? "Offseason" : "Live"} · last 5 days`,
+      headline: `${s.mostTaxed?.name ?? "—"} has the most taxed bullpen${off}; ${s.freshest?.name ?? "—"} has the freshest.`,
+      fanTakeaway: `Pitch counts in the grid come straight from MLB box scores.`,
+      fantasyTakeaway: `Closers who pitched the last two days are often unavailable tonight.`,
+      bettingTakeaway: `Fade tired bullpens on full-game totals.`,
+      keyStats: [
+        { label: "Teams", value: String(s.teams ?? 0) },
+        { label: "Games", value: String(s.games ?? 0) },
+        { label: "Unavailable arms", value: String(s.unavailableArms ?? 0) },
+        { label: "League avg L3", value: String(s.leagueLast3 ?? "—") },
+      ],
+    };
+  }
+
   return null;
 }
 
@@ -1399,6 +1512,57 @@ const GUIDES: Record<AllBreakdownId, GuideSection> = {
     glossary: [
       { term: "Net EPA", meaning: "Offense EPA per play minus defense EPA per play allowed." },
       { term: "WPA", meaning: "Win probability added by a single play." },
+    ],
+  },
+  "mlb-park-factors": {
+    title: "MLB — Park Factors",
+    overview: "Statcast park factors for every MLB ballpark: how much each park raises or lowers home runs, runs, hits, doubles, triples, wOBA, hard contact, strikeouts and walks, split by left- and right-handed hitters.",
+    viewsAndFilters: [
+      { name: "Factor bars", whatItShows: "All parks ranked for the chosen stat. Bars start at 100 (neutral); red helps hitters, blue helps pitchers." },
+      { name: "1-year / 3-year", whatItShows: "Single-season factors react faster; 3-year rolling factors are steadier." },
+      { name: "All / LHB / RHB", whatItShows: "Shows the park effect for one side of the plate." },
+      { name: "Park detail", whatItShows: "Tap a park for every stat split by LHB, RHB and all hitters." },
+    ],
+    followingSport: ["Factors compare results in a park to what the same hitters and pitchers do elsewhere."],
+    fantasyUse: ["Stream pitchers in low-run parks and start platoon hitters where their side gets a big HR boost."],
+    bettingUse: ["Use side-specific HR factors with the lineup's handedness for HR props and totals."],
+    glossary: [
+      { term: "Park factor", meaning: "Index where 100 is average; 110 means 10% more of that stat than a neutral park." },
+      { term: "xwOBAcon", meaning: "Expected wOBA on contact, based on exit velocity and launch angle." },
+    ],
+  },
+  "mlb-umpire-zones": {
+    title: "MLB — Umpire Zones",
+    overview: "Home-plate umpire scorecards: accuracy, accuracy above expected, consistency, run impact, which side missed calls help, and ABS challenge results.",
+    viewsAndFilters: [
+      { name: "Accuracy map", whatItShows: "Accuracy above expected vs. runs gained by hitters per game. Tap an umpire for a summary." },
+      { name: "Sort pills", whatItShows: "Rank by accuracy, hitter-friendly, pitcher-friendly, run impact or ABS overturn rate." },
+      { name: "Min games", whatItShows: "Hide umpires with fewer than 10 games behind the plate." },
+    ],
+    followingSport: ["Grades come from UmpScorecards and use the official ABS strike zone."],
+    fantasyUse: ["Pitcher-friendly umpires give a small edge to strikeout-heavy starters."],
+    bettingUse: ["Umpire lean is a tiebreaker for totals and strikeout props; the effect is a fraction of a run per game."],
+    glossary: [
+      { term: "Accuracy above expected", meaning: "Actual accuracy minus what an average umpire would get on the same pitches." },
+      { term: "Consistency", meaning: "How often his calls match his own zone across the game." },
+      { term: "Hitter favor", meaning: "Net runs that missed calls added for batters per game (negative helps pitchers)." },
+      { term: "ABS overturn", meaning: "Share of automated ball-strike challenges that reversed his call." },
+    ],
+  },
+  "mlb-bullpen-fatigue": {
+    title: "MLB — Bullpen Fatigue",
+    overview: "Every reliever's pitch count over the last five days from MLB box scores, with availability status and a 0–100 freshness score for each bullpen.",
+    viewsAndFilters: [
+      { name: "Freshness list", whatItShows: "All 30 bullpens from most tired to freshest. Tap a team." },
+      { name: "Workload grid", whatItShows: "Pitches thrown by each reliever on each of the last five days; darker = more pitches." },
+      { name: "Status", whatItShows: "Available, Limited or Unavailable based on back-to-back days, recent pitch counts and 3-of-4-day use." },
+    ],
+    followingSport: ["Refreshes every 15 minutes during the season. In the offseason it shows the final 5 days of the regular season."],
+    fantasyUse: ["Closers flagged Unavailable are unlikely to get a save chance tonight."],
+    bettingUse: ["Tired bullpens matter most for full-game totals and late live bets, not first-5-inning lines."],
+    glossary: [
+      { term: "Freshness", meaning: "0–100 score; lower means the bullpen threw more pitches recently, weighted toward yesterday." },
+      { term: "B2B", meaning: "Pitched on back-to-back days." },
     ],
   },
 };
