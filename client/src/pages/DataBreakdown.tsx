@@ -1,11 +1,32 @@
 import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { BarChart3, Filter, Flame, RefreshCw, Shield, Layers, Calendar, ArrowUpRight, X } from "lucide-react";
+import { BarChart3, Filter, Flame, RefreshCw, Shield, Layers, Calendar, ArrowUpRight, X, Clock, ChevronDown } from "lucide-react";
 
 type MetricKey = "runs" | "hits" | "scoringFreq" | "hitFreq";
 type MainView = "explorer" | "slate";
 type ExplorerMode = "radial" | "teams" | "split";
+type BreakdownModuleId = "mlb-innings";
+
+interface BreakdownModuleDef {
+  id: BreakdownModuleId;
+  sport: "MLB" | "NFL";
+  title: string;
+  subtitle: string;
+}
+
+/**
+ * Registry of live Data Breakdown views. Each new breakdown idea added to the
+ * app registers here and appears automatically in the top title dropdown.
+ */
+const BREAKDOWN_MODULES: BreakdownModuleDef[] = [
+  {
+    id: "mlb-innings",
+    sport: "MLB",
+    title: "MLB — Runs & Hits by Inning",
+    subtitle: "Every MLB run & hit by inning · home vs. road splits · linked with Beat the Streak",
+  },
+];
 
 interface InningBucket {
   inning: number;
@@ -66,6 +87,11 @@ interface TeamRow {
 interface BreakdownResponse {
   meta: {
     season: number;
+    activeSeason?: number;
+    availableSeasons?: number[];
+    isLiveSeason?: boolean;
+    autoRefreshMinutes?: number;
+    lastUpdated?: string;
     gameType: string;
     window: string;
     split: string;
@@ -396,10 +422,15 @@ export default function DataBreakdown() {
     return new URLSearchParams(qs);
   }, []);
 
+  const initModule = (initParams.get("module") as BreakdownModuleId) || "mlb-innings";
+  const validInitModule = BREAKDOWN_MODULES.some(m => m.id === initModule) ? initModule : "mlb-innings";
+
+  const [activeModuleId, setActiveModuleId] = useState<BreakdownModuleId>(validInitModule);
   const [mainView, setMainView] = useState<MainView>(initParams.get("view") === "slate" ? "slate" : "explorer");
   const [explorerMode, setExplorerMode] = useState<ExplorerMode>("radial");
   const [metric, setMetric] = useState<MetricKey>("runs");
-  const [season, setSeason] = useState<number>(2026);
+  const [season, setSeason] = useState<string>(initParams.get("season") || "auto");
+  const [refreshNonce, setRefreshNonce] = useState<number>(0);
   const [gameType, setGameType] = useState<"all" | "regular" | "postseason">("all");
   const [windowRange, setWindowRange] = useState<"full" | "30d" | "14d">("full");
   const [split, setSplit] = useState<"all" | "home" | "away">("all");
@@ -410,29 +441,37 @@ export default function DataBreakdown() {
   const [slateTag, setSlateTag] = useState<string>("all");
   const [expandedGame, setExpandedGame] = useState<number | null>(null);
 
+  const activeModule = useMemo(
+    () => BREAKDOWN_MODULES.find(m => m.id === activeModuleId) ?? BREAKDOWN_MODULES[0],
+    [activeModuleId],
+  );
+
   useEffect(() => {
     if (teamFilter) setDrillTeamAbbr(teamFilter);
   }, [teamFilter]);
 
   const queryParams = new URLSearchParams({
-    season: String(season),
+    ...(season !== "auto" ? { season } : {}),
     gameType,
     window: windowRange,
     split,
     ...(division !== "All" ? { division } : {}),
     ...(teamFilter ? { team: teamFilter } : {}),
+    ...(refreshNonce > 0 ? { refresh: "1" } : {}),
   }).toString();
 
-  const { data, isLoading, isFetching, refetch } = useQuery<BreakdownResponse>({
-    queryKey: ["/api/mlb/inning-breakdown", queryParams],
+  const { data, isLoading, isFetching } = useQuery<BreakdownResponse>({
+    queryKey: ["/api/mlb/inning-breakdown", queryParams, refreshNonce],
     queryFn: () => apiRequest("GET", `/api/mlb/inning-breakdown?${queryParams}`).then(r => r.json()),
+    enabled: activeModuleId === "mlb-innings",
     staleTime: 15 * 60 * 1000,
+    refetchInterval: 30 * 60 * 1000,
   });
 
   const { data: slateData, isLoading: slateLoading } = useQuery<SlateResponse>({
-    queryKey: ["/api/mlb/inning-slate", season],
-    queryFn: () => apiRequest("GET", `/api/mlb/inning-slate?season=${season}`).then(r => r.json()),
-    enabled: mainView === "slate",
+    queryKey: ["/api/mlb/inning-slate", season, refreshNonce],
+    queryFn: () => apiRequest("GET", `/api/mlb/inning-slate${season !== "auto" ? `?season=${season}` : ""}`).then(r => r.json()),
+    enabled: activeModuleId === "mlb-innings" && mainView === "slate",
     staleTime: 10 * 60 * 1000,
   });
 
@@ -440,10 +479,27 @@ export default function DataBreakdown() {
   const { data: btsData } = useQuery<any>({
     queryKey: ["/api/bts-picks"],
     queryFn: () => apiRequest("GET", "/api/bts-picks").then(r => r.json()),
-    enabled: mainView === "slate",
+    enabled: activeModuleId === "mlb-innings" && mainView === "slate",
     staleTime: 10 * 60 * 1000,
     retry: false,
   });
+
+  const availableSeasons = useMemo(() => {
+    if (data?.meta.availableSeasons && data.meta.availableSeasons.length > 0) {
+      return data.meta.availableSeasons;
+    }
+    const y = new Date().getFullYear();
+    return [y, y - 1, y - 2];
+  }, [data]);
+
+  const lastUpdatedLabel = useMemo(() => {
+    if (!data?.meta.lastUpdated) return null;
+    try {
+      return new Date(data.meta.lastUpdated).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    } catch {
+      return null;
+    }
+  }, [data]);
 
   const activeTeam = useMemo(
     () => (drillTeamAbbr ? data?.teams.find(t => t.abbr.toLowerCase() === drillTeamAbbr.toLowerCase()) ?? null : null),
@@ -479,51 +535,97 @@ export default function DataBreakdown() {
 
   return (
     <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-5" data-testid="data-breakdown-page">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-black tracking-tight text-foreground flex items-center gap-2">
-            <BarChart3 size={22} className="text-primary" /> Data Breakdown
-          </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            {data
-              ? `${data.meta.season} MLB · ${data.meta.totalGames.toLocaleString()} games (${data.meta.regGames.toLocaleString()} reg + ${data.meta.postGames} post) · ${data.meta.dateRange} · ${data.meta.source}`
-              : "Every MLB run & hit by inning · home vs. road splits · linked with Beat the Streak"}
-          </p>
+      {/* Header with Breakdown Title Dropdown */}
+      <div className="flex flex-col md:flex-row md:items-start justify-between gap-3">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <BarChart3 size={22} className="text-primary shrink-0" />
+            <div className="relative inline-flex items-center">
+              <select
+                aria-label="Select Data Breakdown"
+                value={activeModuleId}
+                onChange={e => setActiveModuleId(e.target.value as BreakdownModuleId)}
+                className="appearance-none bg-card border border-border hover:border-primary/50 rounded-xl pl-3.5 pr-9 py-1.5 text-lg md:text-xl font-black tracking-tight text-foreground cursor-pointer shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/30"
+                data-testid="select-breakdown-module"
+              >
+                {BREAKDOWN_MODULES.map(m => (
+                  <option key={m.id} value={m.id}>
+                    {m.title}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={18} className="pointer-events-none absolute right-2.5 text-muted-foreground" />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>
+              {activeModuleId === "mlb-innings" && data
+                ? `${data.meta.season} MLB · ${data.meta.totalGames.toLocaleString()} games (${data.meta.regGames.toLocaleString()} reg + ${data.meta.postGames} post) · ${data.meta.dateRange}`
+                : activeModule.subtitle}
+            </span>
+            {activeModuleId === "mlb-innings" && data && (
+              <span
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                  data.meta.isLiveSeason
+                    ? "bg-green-500/10 text-green-700 border-green-500/30"
+                    : "bg-blue-500/10 text-blue-700 border-blue-500/30"
+                }`}
+                data-testid="auto-update-status"
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${data.meta.isLiveSeason ? "bg-green-500 animate-pulse" : "bg-blue-500"}`} />
+                {data.meta.isLiveSeason
+                  ? `Live ${data.meta.activeSeason} · Auto-updates every ${data.meta.autoRefreshMinutes ?? 30}m`
+                  : `Offseason · Auto-updates when ${(data.meta.activeSeason ?? 2026) + 1} season starts`}
+              </span>
+            )}
+            {lastUpdatedLabel && (
+              <span className="inline-flex items-center gap-1 font-mono text-[10px]">
+                <Clock size={11} /> Synced {lastUpdatedLabel}
+              </span>
+            )}
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-lg border border-border bg-card p-0.5">
+        {activeModuleId === "mlb-innings" && (
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="inline-flex rounded-lg border border-border bg-card p-0.5">
+              <button
+                type="button"
+                onClick={() => setMainView("explorer")}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold flex items-center gap-1.5 ${
+                  mainView === "explorer" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                }`}
+                data-testid="view-explorer"
+              >
+                <Layers size={13} /> Season Explorer
+              </button>
+              <button
+                type="button"
+                onClick={() => setMainView("slate")}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold flex items-center gap-1.5 ${
+                  mainView === "slate" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                }`}
+                data-testid="view-slate"
+              >
+                <Calendar size={13} /> Today&apos;s Slate Matrix
+              </button>
+            </div>
             <button
               type="button"
-              onClick={() => setMainView("explorer")}
-              className={`px-3 py-1.5 rounded-md text-xs font-bold flex items-center gap-1.5 ${
-                mainView === "explorer" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-              }`}
-              data-testid="view-explorer"
+              onClick={() => setRefreshNonce(n => n + 1)}
+              className="px-3 py-1.5 rounded-lg border border-border bg-card text-xs font-semibold text-foreground hover:bg-accent inline-flex items-center gap-1.5"
+              data-testid="btn-refresh-breakdown"
             >
-              <Layers size={13} /> Season Explorer
-            </button>
-            <button
-              type="button"
-              onClick={() => setMainView("slate")}
-              className={`px-3 py-1.5 rounded-md text-xs font-bold flex items-center gap-1.5 ${
-                mainView === "slate" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-              }`}
-              data-testid="view-slate"
-            >
-              <Calendar size={13} /> Today&apos;s Slate Matrix
+              <RefreshCw size={13} className={isFetching ? "animate-spin" : ""} /> Refresh
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => refetch()}
-            className="px-3 py-1.5 rounded-lg border border-border bg-card text-xs font-semibold text-foreground hover:bg-accent inline-flex items-center gap-1.5"
-          >
-            <RefreshCw size={13} className={isFetching ? "animate-spin" : ""} /> Refresh
-          </button>
-        </div>
+        )}
       </div>
+
+      {/* ── MODULE 1: MLB RUNS & HITS BY INNING ───────────────────────────── */}
+      {activeModuleId === "mlb-innings" && (
+        <>
 
       {/* Highlights Stat Bar */}
       {data && (
@@ -617,13 +719,16 @@ export default function DataBreakdown() {
             <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/60 text-xs">
               <select
                 value={season}
-                onChange={e => setSeason(Number(e.target.value))}
+                onChange={e => setSeason(e.target.value)}
                 className="px-2.5 py-1.5 rounded-lg border border-border bg-background text-foreground font-semibold"
                 data-testid="filter-season"
               >
-                <option value={2026}>2026 Season</option>
-                <option value={2025}>2025 Season</option>
-                <option value={2024}>2024 Season</option>
+                <option value="auto">
+                  Auto ({data?.meta.activeSeason ?? availableSeasons[0]} — Current)
+                </option>
+                {availableSeasons.map(y => (
+                  <option key={y} value={String(y)}>{y} Season</option>
+                ))}
               </select>
 
               <select
@@ -1119,6 +1224,8 @@ export default function DataBreakdown() {
             </div>
           )}
         </div>
+      )}
+        </>
       )}
     </div>
   );

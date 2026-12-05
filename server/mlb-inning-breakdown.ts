@@ -100,21 +100,109 @@ interface CachedGame {
 
 const _seasonCache = new Map<number, { ts: number; games: CachedGame[] }>();
 const _inflight = new Map<number, Promise<CachedGame[]>>();
+let _activeSeasonCache: { ts: number; season: number; isLiveSeason: boolean } | null = null;
+let _autoRefreshTimer: ReturnType<typeof setInterval> | null = null;
+
+export function isMlbInSeasonWindow(now = new Date()): boolean {
+  const m = now.getMonth() + 1;
+  const d = now.getDate();
+  // MLB regular season + postseason runs late March through early November
+  if (m > 3 && m < 11) return true;
+  if (m === 3 && d >= 15) return true;
+  if (m === 11 && d <= 10) return true;
+  return false;
+}
 
 export function defaultMlbSeason(): number {
   const now = new Date();
   const y = now.getFullYear();
   const m = now.getMonth() + 1;
-  // Before April, use previous completed season; from April onward use current year
-  return m < 4 ? y - 1 : y;
+  // Sync fallback: before late March, default to previous completed season; from late March onward, current year
+  if (m < 3 || (m === 3 && now.getDate() < 20)) return y - 1;
+  return y;
 }
 
-export async function loadSeasonGames(season = defaultMlbSeason()): Promise<CachedGame[]> {
+export function getAvailableMlbSeasons(activeSeason: number): number[] {
+  const minYear = Math.min(2024, activeSeason - 2);
+  const years: number[] = [];
+  for (let y = activeSeason; y >= minYear; y--) years.push(y);
+  return years;
+}
+
+/**
+ * Dynamically resolves the active MLB season by checking whether the current
+ * calendar year has any completed regular/postseason games. During the
+ * offseason (before Opening Day), automatically falls back to the most recent
+ * completed season; the moment Opening Day games finish, flips to the new year.
+ */
+export async function resolveActiveMlbSeason(forceRefresh = false): Promise<{
+  season: number;
+  isLiveSeason: boolean;
+  autoRefreshMinutes: number;
+}> {
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const inWindow = isMlbInSeasonWindow(now);
+  const autoRefreshMinutes = inWindow ? 30 : 360;
+  const checkTtl = autoRefreshMinutes * 60_000;
+
+  if (!forceRefresh && _activeSeasonCache && Date.now() - _activeSeasonCache.ts < checkTtl) {
+    return {
+      season: _activeSeasonCache.season,
+      isLiveSeason: _activeSeasonCache.isLiveSeason,
+      autoRefreshMinutes,
+    };
+  }
+
+  try {
+    const currentGames = await loadSeasonGames(currentYear, forceRefresh);
+    if (currentGames.length > 0) {
+      _activeSeasonCache = { ts: Date.now(), season: currentYear, isLiveSeason: inWindow };
+      return { season: currentYear, isLiveSeason: inWindow, autoRefreshMinutes };
+    }
+  } catch {
+    // Fall back to previous season if current year schedule is unavailable
+  }
+
+  const fallbackSeason = currentYear - 1;
+  _activeSeasonCache = { ts: Date.now(), season: fallbackSeason, isLiveSeason: false };
+  return { season: fallbackSeason, isLiveSeason: false, autoRefreshMinutes };
+}
+
+/**
+ * Starts a lightweight background refresh loop that keeps the active MLB
+ * season cache updated automatically every 30 minutes during MLB months.
+ */
+export function startMlbBreakdownAutoRefresh(): void {
+  if (_autoRefreshTimer) return;
+  _autoRefreshTimer = setInterval(async () => {
+    try {
+      if (!isMlbInSeasonWindow()) return;
+      const { season } = await resolveActiveMlbSeason(true);
+      await loadSeasonGames(season, true);
+    } catch {
+      // Non-fatal background refresh; next cycle or request will retry
+    }
+  }, 30 * 60_000);
+  if (typeof _autoRefreshTimer.unref === "function") {
+    _autoRefreshTimer.unref();
+  }
+}
+
+export async function loadSeasonGames(season = defaultMlbSeason(), forceRefresh = false): Promise<CachedGame[]> {
   const cached = _seasonCache.get(season);
-  const ttl = season < new Date().getFullYear() ? 24 * 3600_000 : 6 * 3600_000;
-  if (cached && Date.now() - cached.ts < ttl) return cached.games;
-  const existing = _inflight.get(season);
-  if (existing) return existing;
+  const currentYear = new Date().getFullYear();
+  const ttl =
+    season < currentYear
+      ? 24 * 3600_000
+      : isMlbInSeasonWindow()
+      ? 30 * 60_000
+      : 6 * 3600_000;
+  if (!forceRefresh && cached && Date.now() - cached.ts < ttl) return cached.games;
+  if (!forceRefresh) {
+    const existing = _inflight.get(season);
+    if (existing) return existing;
+  }
 
   const p = (async () => {
     const url = `${MLB_API}/schedule?sportId=1&season=${season}&gameTypes=R,F,D,L,W&hydrate=linescore`;
@@ -173,6 +261,7 @@ export interface InningBreakdownQuery {
   split?: "all" | "home" | "away";
   team?: string;
   division?: string;
+  forceRefresh?: boolean;
 }
 
 export interface InningBucketStat {
@@ -250,14 +339,17 @@ function subtractDays(isoDate: string, days: number): string {
 }
 
 export async function getInningBreakdown(q: InningBreakdownQuery = {}) {
-  const season = q.season || defaultMlbSeason();
+  const activeInfo = await resolveActiveMlbSeason(Boolean(q.forceRefresh));
+  const season = q.season || activeInfo.season;
   const gameType = q.gameType || "all";
   const window = q.window || "full";
   const split = q.split || "all";
   const filterTeam = q.team ? findMlbTeam(q.team) : null;
   const filterDiv = q.division && q.division !== "All" ? q.division : null;
 
-  const allGames = await loadSeasonGames(season);
+  const allGames = await loadSeasonGames(season, Boolean(q.forceRefresh));
+  const cacheEntry = _seasonCache.get(season);
+  const lastUpdated = new Date(cacheEntry?.ts ?? Date.now()).toISOString();
   let games = allGames.filter(g => {
     if (gameType === "regular" && g.gameType !== "R") return false;
     if (gameType === "postseason" && g.gameType !== "P") return false;
@@ -525,6 +617,11 @@ export async function getInningBreakdown(q: InningBreakdownQuery = {}) {
   return {
     meta: {
       season,
+      activeSeason: activeInfo.season,
+      availableSeasons: getAvailableMlbSeasons(activeInfo.season),
+      isLiveSeason: activeInfo.isLiveSeason && season === activeInfo.season,
+      autoRefreshMinutes: activeInfo.autoRefreshMinutes,
+      lastUpdated,
       gameType,
       window,
       split,
@@ -597,12 +694,13 @@ export interface MatchupInningProfile {
   season: number;
 }
 
-export async function getMatchupInningProfile(awayQuery: string, homeQuery: string, season = defaultMlbSeason()): Promise<MatchupInningProfile | null> {
+export async function getMatchupInningProfile(awayQuery: string, homeQuery: string, season?: number): Promise<MatchupInningProfile | null> {
   const awayMeta = findMlbTeam(awayQuery);
   const homeMeta = findMlbTeam(homeQuery);
   if (!awayMeta || !homeMeta) return null;
 
-  const bd = await getInningBreakdown({ season, gameType: "all", window: "full" });
+  const resolvedSeason = season || (await resolveActiveMlbSeason()).season;
+  const bd = await getInningBreakdown({ season: resolvedSeason, gameType: "all", window: "full" });
   const a = bd.teams.find(t => t.id === awayMeta.id);
   const h = bd.teams.find(t => t.id === homeMeta.id);
   if (!a || !h) return null;
@@ -682,13 +780,13 @@ export async function getMatchupInningProfile(awayQuery: string, homeQuery: stri
     f5VsFull: { projectedF5Total, projectedLateTotal, lean: f5Lean },
     innings,
     tags,
-    season,
+    season: resolvedSeason,
   };
 }
 
 // ── Today's Slate Inning Matrix ──────────────────────────────────────────────
 export async function getInningSlate(opts: { date?: string; season?: number } = {}) {
-  const season = opts.season || defaultMlbSeason();
+  const season = opts.season || (await resolveActiveMlbSeason()).season;
   const today = opts.date || new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
   let slateDate = today;
   let isOffseasonFallback = false;
