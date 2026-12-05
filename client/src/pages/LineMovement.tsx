@@ -74,6 +74,8 @@ interface GameLine {
   status: string;
   linesPending?: boolean;
   openingInserted: string | null;
+  openBasis?: string | null;
+  lookahead?: { awaySpread: number | null; total: number | null; mlAway: number | null; mlHome: number | null } | null;
   currentInserted: string | null;
   numBets: number | null;
   spread: LineData;
@@ -441,7 +443,7 @@ function WeekSharpTable({ games, week }: { games: GameLine[]; week: number | nul
                     <td className="px-3 py-1.5 whitespace-nowrap">
                       {g.sharp?.headline
                         ? <span className={`font-bold ${g.sharp.headline.startsWith("Sharp") ? "text-green-700" : "text-teal-700"}`}>{g.sharp.headline}</span>
-                        : <span className="text-muted-foreground">{g.linesPending ? "Lines not posted" : g.sharp?.hasSplits ? "No edge — pass" : "No splits yet"}</span>}
+                        : <span className={g.sharp?.spread?.mixed || g.sharp?.total?.mixed ? "text-amber-700 font-semibold" : "text-muted-foreground"} title={g.sharp?.spread?.mixed || g.sharp?.total?.mixed || undefined}>{g.linesPending ? "Lines not posted" : g.sharp?.hasSplits ? (g.sharp?.spread?.mixed || g.sharp?.total?.mixed ? "Mixed — pass" : "No edge — pass") : "No splits yet"}</span>}
                     </td>
                   </tr>
                 );
@@ -703,7 +705,7 @@ function buildBetRec(game: GameLine): BetRec | null {
   }
 
   // ── SIGNAL 3: Reverse Line Movement on spread ─────────────────────────
-  if (abSpread >= 1 && game.spread.awayPublic != null && game.spread.homePublic != null) {
+  if (abSpread >= 1 && game.spread.awayPublic != null && game.spread.homePublic != null && !game.sharp?.spread?.mixed) {
     const publicOnAway    = awayPublic >= 60;
     const publicOnHome    = homePublic >= 60;
     const lineMovedToHome = spreadMove > 0;
@@ -742,7 +744,7 @@ function buildBetRec(game: GameLine): BetRec | null {
   }
 
   // ── SIGNAL 4: Reverse Line Movement on total ─────────────────────────
-  if (abTotal >= 1 && game.total.overPublic != null) {
+  if (abTotal >= 1 && game.total.overPublic != null && !game.sharp?.total?.mixed) {
     const publicOnOver  = overPublic >= 60;
     const lineMovedDown = totalMove < 0;
     const publicOnUnder = overPublic <= 40;
@@ -2010,8 +2012,13 @@ function GameCard({ game }: { game: GameLine }) {
                 {game.numBets != null && (
                   <span className="text-[10px] text-foreground/70">{game.numBets.toLocaleString()} bets</span>
                 )}
+                {game.openBasis === "lookahead" && (
+                  <span className="text-[10px] text-amber-700" title="This game finished before Clubhouse IQ recorded its week-open line, so the open shown is Action Network's summer look-ahead number. Treat the open-to-close move with caution." data-testid={`lookahead-open-${game.id}`}>look-ahead open</span>
+                )}
                 {game.openingInserted && (
-                  <span className="text-[10px] text-foreground/70">opened {fmtRelTime(game.openingInserted)}</span>
+                  <span className="text-[10px] text-foreground/70" title={game.openBasis === "week-open" ? "NFL open = the consensus line when this game week's market opened (Monday 6 AM ET), not the summer look-ahead line" : undefined}>
+                    {game.openBasis === "week-open" ? "week open" : "opened"} {fmtRelTime(game.openingInserted)}
+                  </span>
                 )}
                 <VerifyBadge verify={game.verify} />
                 <SharpHeadlineChip sharp={game.sharp} />
@@ -2339,7 +2346,10 @@ function GameCard({ game }: { game: GameLine }) {
 
           {/* Footer metadata */}
           <div className="flex items-center gap-4 pt-2 border-t border-border/50 text-[10px] text-foreground/70">
-            {game.openingInserted && <span>Opened: {new Date(game.openingInserted).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</span>}
+            {game.openingInserted && <span>{game.openBasis === "week-open" ? "Week open" : "Opened"}: {new Date(game.openingInserted).toLocaleString("en-US", game.openBasis === "week-open" ? { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" } : { hour: "numeric", minute: "2-digit" })}</span>}
+            {game.openBasis === "week-open" && game.lookahead && (game.lookahead.awaySpread != null || game.lookahead.total != null) && (
+              <span data-testid={`lookahead-${game.id}`}>Summer look-ahead: {game.lookahead.awaySpread != null ? `${game.awayTeam.split(" ").pop()} ${game.lookahead.awaySpread > 0 ? "+" : ""}${game.lookahead.awaySpread}` : ""}{game.lookahead.total != null ? ` · O/U ${game.lookahead.total}` : ""}</span>
+            )}
             {game.currentInserted && <span>Updated: {new Date(game.currentInserted).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</span>}
             {game.numBets != null && <span>{game.numBets.toLocaleString()} total bets tracked</span>}
             <span className="ml-auto">via ActionNetwork</span>
