@@ -1,15 +1,17 @@
 import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { BarChart2, TrendingUp, Activity, CheckCircle, XCircle, ChevronDown, ChevronUp, Bell, Flame, AlertTriangle } from "lucide-react";
+import { BarChart2, TrendingUp, Activity, CheckCircle, XCircle, ChevronDown, ChevronUp, Bell, Flame, AlertTriangle, Clock } from "lucide-react";
 
 interface AnalyticsGame {
   id: string;
   sport: string;
   awayTeam: string;
   homeTeam: string;
-  gameTime?: string;
+  gameTime?: string | null;
   status?: string;
+  openingInserted?: string | null;
+  currentInserted?: string | null;
   finalScore?: { away: number; home: number } | null;
   spread: { open: number | null; current: number | null; move: number | null };
   total: { open: number | null; current: number | null; move: number | null };
@@ -51,6 +53,32 @@ function fmtMinsBefore(mins: number | null | undefined): string | null {
     return m > 0 ? `${h}h ${m}m pre-game` : `${h}h pre-game`;
   }
   return `${mins}m pre-game`;
+}
+
+function fmtDateTime(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return null;
+  return d.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function fmtRelativeAge(iso: string | null | undefined, nowMs: number): string | null {
+  if (!iso) return null;
+  const ms = new Date(iso).getTime();
+  if (!Number.isFinite(ms)) return null;
+  const diffMins = Math.round((nowMs - ms) / 60000);
+  if (diffMins < 1) return "just now";
+  if (diffMins < 60) return `${diffMins}m ago`;
+  const h = Math.floor(diffMins / 60);
+  const m = diffMins % 60;
+  if (h < 24) return m > 0 ? `${h}h ${m}m ago` : `${h}h ago`;
+  const days = Math.floor(h / 24);
+  return `${days}d ago`;
 }
 
 function gradeSpreadAt(awayScore: number, homeScore: number, awaySpread: number): "away" | "home" | "push" {
@@ -428,7 +456,13 @@ export function LineMovementAnalytics({
   const spreadFavMovePct = pct(stats.spreadTowardFav.w, stats.spreadTowardFav.l);
   const spreadDogMovePct = pct(stats.spreadTowardDog.w, stats.spreadTowardDog.l);
 
-  // Scan upcoming (at least 15 minutes before start) games in currentViewGames for live pre-game moves
+  // Scan games in currentViewGames for flagged line moves:
+  // - Upcoming games appear at the top, sorted chronologically by game start time
+  // - Started (live) and completed (final) games automatically move to the bottom while remaining viewable
+  // - Completed games are graded Win (green), Loss (red), or Push (neutral)
+  const [alertStatusFilter, setAlertStatusFilter] = useState<"all" | "upcoming" | "live" | "final">("all");
+  const [showAllAlerts, setShowAllAlerts] = useState(false);
+
   const liveAlerts = useMemo(() => {
     const nowMs = Date.now();
     const out: Array<{
@@ -444,55 +478,105 @@ export function LineMovementAnalytics({
       hotPattern: boolean;
       severity: number;
       minsUntilStart: number | null;
+      phase: "upcoming" | "live" | "final";
+      outcome: "win" | "loss" | "push" | null;
+      gameTimeIso: string | null;
+      startMs: number;
+      updatedAtIso: string | null;
+      updatedAtMs: number;
+      finalScoreText: string | null;
+      isPre15mEligible: boolean;
     }> = [];
 
     for (const g of currentViewGames || []) {
-      if (isFinalGame(g)) continue;
-      const st = (g.status ?? "").toLowerCase();
-      if (st === "live" || st === "inprogress" || st === "in_progress" || st === "active") continue;
       if (sportFilter !== "All" && (g.sport ?? "").toUpperCase() !== sportFilter) continue;
 
-      // Strictly enforce ≥15 minutes prior to game start for all live flagged alerts
+      const st = (g.status ?? "").toLowerCase();
       const startMs = g.gameTime ? new Date(g.gameTime).getTime() : NaN;
       const minsUntilStart = Number.isFinite(startMs) ? Math.floor((startMs - nowMs) / 60000) : null;
-      if (minsUntilStart !== null && minsUntilStart < 15) continue;
+
+      const isFinal =
+        isFinalGame(g) ||
+        st === "final" ||
+        st === "complete" ||
+        st === "closed";
+      const isLive =
+        !isFinal &&
+        (st === "live" ||
+          st === "inprogress" ||
+          st === "in_progress" ||
+          st === "active" ||
+          (Number.isFinite(startMs) && startMs <= nowMs));
+      const phase: "upcoming" | "live" | "final" = isFinal ? "final" : isLive ? "live" : "upcoming";
+      const isPre15mEligible = phase === "upcoming" && (minsUntilStart === null || minsUntilStart >= 15);
+      const finalScoreText =
+        g.finalScore != null ? `${g.awayTeam} ${g.finalScore.away} – ${g.homeTeam} ${g.finalScore.home}` : null;
 
       // 1. Pre-game Total movement >= 1.0 pt
-      if (g.total?.open != null && g.total?.current != null) {
-        const delta = +(g.total.current - g.total.open).toFixed(1);
+      const evalTotal =
+        (isFinal || isLive) && g.pre15m?.verified && g.pre15m.total != null
+          ? g.pre15m.total
+          : g.total?.current;
+      if (g.total?.open != null && evalTotal != null) {
+        const delta = +(evalTotal - g.total.open).toFixed(1);
         if (Math.abs(delta) >= 1.0) {
           const isDrop = delta < 0;
           const pRec = isDrop ? stats.totalDropUnder : stats.totalRiseOver;
           const pPct = pct(pRec.w, pRec.l);
+          let outcome: "win" | "loss" | "push" | null = null;
+          if (isFinal && g.finalScore != null) {
+            const res = gradeTotalAt(g.finalScore.away, g.finalScore.home, evalTotal);
+            const recSide = isDrop ? "under" : "over";
+            outcome = res === "push" ? "push" : res === recSide ? "win" : "loss";
+          }
+          const updatedAtIso = g.pre15m?.totalTimestamp ?? g.currentInserted ?? g.openingInserted ?? null;
           out.push({
             id: `${g.id}-live-tot`,
             sport: g.sport,
             matchup: `${g.awayTeam} @ ${g.homeTeam}`,
             market: "Total",
-            moveDetail: `Total ${g.total.open} → ${g.total.current} (${delta > 0 ? `+${delta}` : delta} pts)`,
-            recommendedBet: isDrop ? `BET UNDER ${g.total.current}` : `BET OVER ${g.total.current}`,
+            moveDetail: `Total ${g.total.open} → ${evalTotal} (${delta > 0 ? `+${delta}` : delta} pts)`,
+            recommendedBet: isDrop ? `BET UNDER ${evalTotal}` : `BET OVER ${evalTotal}`,
             patternLabel: isDrop ? "Total Drops → Under" : "Total Rises → Over",
             patternPct: pPct,
             patternRecord: `${pRec.w}-${pRec.l}`,
             hotPattern: (pPct ?? 0) >= 55 && pRec.w + pRec.l >= 3,
             severity: Math.abs(delta) + ((pPct ?? 0) >= 55 ? 2 : 0),
             minsUntilStart,
+            phase,
+            outcome,
+            gameTimeIso: g.gameTime ?? null,
+            startMs: Number.isFinite(startMs) ? startMs : Number.MAX_SAFE_INTEGER,
+            updatedAtIso,
+            updatedAtMs: updatedAtIso ? new Date(updatedAtIso).getTime() || 0 : 0,
+            finalScoreText,
+            isPre15mEligible,
           });
         }
       }
 
       // 2. Pre-game Spread movement >= 1.0 pt
-      if (g.spread?.open != null && g.spread?.current != null) {
-        const delta = +(g.spread.current - g.spread.open).toFixed(1);
+      const evalSpread =
+        (isFinal || isLive) && g.pre15m?.verified && g.pre15m.spread != null
+          ? g.pre15m.spread
+          : g.spread?.current;
+      if (g.spread?.open != null && evalSpread != null) {
+        const delta = +(evalSpread - g.spread.open).toFixed(1);
         if (Math.abs(delta) >= 1.0) {
           const moveDir: "away" | "home" = delta < 0 ? "away" : "home";
           const betTeam = moveDir === "away" ? g.awayTeam : g.homeTeam;
           const openTeamSp = moveDir === "away" ? g.spread.open : -g.spread.open;
-          const curTeamSp = moveDir === "away" ? g.spread.current : -g.spread.current;
+          const curTeamSp = moveDir === "away" ? evalSpread : -evalSpread;
           const openFavSide: "away" | "home" = g.spread.open < 0 ? "away" : "home";
           const towardFav = moveDir === openFavSide;
           const pRec = towardFav ? stats.spreadTowardFav : stats.spreadTowardDog;
           const pPct = pct(pRec.w, pRec.l);
+          let outcome: "win" | "loss" | "push" | null = null;
+          if (isFinal && g.finalScore != null) {
+            const res = gradeSpreadAt(g.finalScore.away, g.finalScore.home, evalSpread);
+            outcome = res === "push" ? "push" : res === moveDir ? "win" : "loss";
+          }
+          const updatedAtIso = g.pre15m?.spreadTimestamp ?? g.currentInserted ?? g.openingInserted ?? null;
           out.push({
             id: `${g.id}-live-sp`,
             sport: g.sport,
@@ -506,6 +590,14 @@ export function LineMovementAnalytics({
             hotPattern: (pPct ?? 0) >= 55 && pRec.w + pRec.l >= 3,
             severity: Math.abs(delta) + ((pPct ?? 0) >= 55 ? 2 : 0),
             minsUntilStart,
+            phase,
+            outcome,
+            gameTimeIso: g.gameTime ?? null,
+            startMs: Number.isFinite(startMs) ? startMs : Number.MAX_SAFE_INTEGER,
+            updatedAtIso,
+            updatedAtMs: updatedAtIso ? new Date(updatedAtIso).getTime() || 0 : 0,
+            finalScoreText,
+            isPre15mEligible,
           });
         }
       }
@@ -515,10 +607,23 @@ export function LineMovementAnalytics({
         const shift = g.moneyline.awayCurrent - g.moneyline.awayOpen;
         if (Math.abs(shift) >= 15) {
           const towardAway = shift < 0;
+          const moveDir: "away" | "home" = towardAway ? "away" : "home";
           const betTeam = towardAway ? g.awayTeam : g.homeTeam;
           const openMl = towardAway ? g.moneyline.awayOpen : g.moneyline.homeOpen;
           const curMl = towardAway ? g.moneyline.awayCurrent : g.moneyline.homeCurrent;
           const pPct = pct(stats.followMl.w, stats.followMl.l);
+          let outcome: "win" | "loss" | "push" | null = null;
+          if (isFinal && g.finalScore != null) {
+            const res =
+              g.grading?.mlResult ??
+              (g.finalScore.away > g.finalScore.home
+                ? "away"
+                : g.finalScore.home > g.finalScore.away
+                  ? "home"
+                  : "tie");
+            outcome = res === "tie" ? "push" : res === moveDir ? "win" : "loss";
+          }
+          const updatedAtIso = g.currentInserted ?? g.openingInserted ?? null;
           out.push({
             id: `${g.id}-live-ml`,
             sport: g.sport,
@@ -532,12 +637,70 @@ export function LineMovementAnalytics({
             hotPattern: (pPct ?? 0) >= 55 && stats.followMl.w + stats.followMl.l >= 3,
             severity: Math.abs(shift) / 15 + ((pPct ?? 0) >= 55 ? 1.5 : 0),
             minsUntilStart,
+            phase,
+            outcome,
+            gameTimeIso: g.gameTime ?? null,
+            startMs: Number.isFinite(startMs) ? startMs : Number.MAX_SAFE_INTEGER,
+            updatedAtIso,
+            updatedAtMs: updatedAtIso ? new Date(updatedAtIso).getTime() || 0 : 0,
+            finalScoreText,
+            isPre15mEligible,
           });
         }
       }
     }
-    return out.sort((a, b) => b.severity - a.severity).slice(0, 8);
+
+    const phaseRank: Record<"upcoming" | "live" | "final", number> = {
+      upcoming: 0,
+      live: 1,
+      final: 2,
+    };
+
+    return out.sort((a, b) => {
+      if (phaseRank[a.phase] !== phaseRank[b.phase]) {
+        return phaseRank[a.phase] - phaseRank[b.phase];
+      }
+      if (a.phase === "final") {
+        // Most recently finished games first at the bottom, ties by newest move
+        if (b.startMs !== a.startMs) return b.startMs - a.startMs;
+        return b.updatedAtMs - a.updatedAtMs;
+      }
+      // Upcoming & Live: soonest game start time first, ties by newest move
+      if (a.startMs !== b.startMs) return a.startMs - b.startMs;
+      return b.updatedAtMs - a.updatedAtMs;
+    });
   }, [currentViewGames, sportFilter, stats]);
+
+  const alertCounts = useMemo(() => {
+    let upcoming = 0;
+    let live = 0;
+    let final = 0;
+    for (const a of liveAlerts) {
+      if (a.phase === "upcoming") upcoming++;
+      else if (a.phase === "live") live++;
+      else final++;
+    }
+    return { all: liveAlerts.length, upcoming, live, final };
+  }, [liveAlerts]);
+
+  const filteredLiveAlerts = useMemo(() => {
+    const base =
+      alertStatusFilter === "all"
+        ? liveAlerts
+        : liveAlerts.filter(a => a.phase === alertStatusFilter);
+    return showAllAlerts ? base : base.slice(0, 12);
+  }, [liveAlerts, alertStatusFilter, showAllAlerts]);
+
+  const totalFilteredAlertsCount = useMemo(() => {
+    return alertStatusFilter === "all"
+      ? liveAlerts.length
+      : liveAlerts.filter(a => a.phase === alertStatusFilter).length;
+  }, [liveAlerts, alertStatusFilter]);
+
+  const upcomingPre15mAlerts = useMemo(
+    () => liveAlerts.filter(a => a.isPre15mEligible),
+    [liveAlerts],
+  );
 
   const [flaggedFilter, setFlaggedFilter] = useState<"all" | "win" | "loss">("all");
   const [alertsEnabled, setAlertsEnabled] = useState<boolean>(() => {
@@ -621,10 +784,10 @@ export function LineMovementAnalytics({
               ? "iPhone Home Screen notifications active — you will be alerted when flagged pre-game moves appear."
               : "Browser notifications active — you will be alerted when flagged pre-game moves appear."
           );
-          if (liveAlerts.length > 0) {
+          if (upcomingPre15mAlerts.length > 0) {
             await dispatchNativeNotification(
               "Clubhouse IQ — Pre-Game Line Move Alert",
-              `${liveAlerts.length} active move(s) flagged. Top: ${liveAlerts[0].matchup} — ${liveAlerts[0].recommendedBet}`
+              `${upcomingPre15mAlerts.length} active move(s) flagged. Top: ${upcomingPre15mAlerts[0].matchup} — ${upcomingPre15mAlerts[0].recommendedBet}`
             );
           }
           return;
@@ -1073,19 +1236,19 @@ export function LineMovementAnalytics({
                   )}
                 </div>
 
-                {/* Live Pre-Game Move Alerts for Upcoming Games */}
+                {/* Live Move Alerts — Upcoming by Start Time + Started/Final at Bottom */}
                 <div
                   className="pt-2.5 border-t border-border/60 space-y-2.5"
                   data-testid="live-move-alerts"
                 >
                   <div className="flex items-center justify-between flex-wrap gap-2">
                     <div className="flex items-center flex-wrap gap-2">
-                      <Bell size={14} className={liveAlerts.length > 0 ? "text-amber-400" : "text-muted-foreground"} />
+                      <Bell size={14} className={alertCounts.upcoming > 0 ? "text-amber-400" : "text-muted-foreground"} />
                       <p className="text-xs font-extrabold uppercase tracking-wider text-foreground">
-                        Live Pre-Game Move Alerts ({liveAlerts.length} Flagged Upcoming)
+                        Live Move Alerts ({alertCounts.upcoming} Upcoming{alertCounts.live > 0 ? ` · ${alertCounts.live} Live` : ""}{alertCounts.final > 0 ? ` · ${alertCounts.final} Final` : ""})
                       </p>
                       <span className="text-[9px] font-bold px-1.5 py-0.5 rounded border border-sky-500/35 bg-sky-500/10 text-sky-300">
-                        ≥15m before start only
+                        Sorted by start time · started games at bottom
                       </span>
                     </div>
                     <button
@@ -1103,18 +1266,57 @@ export function LineMovementAnalytics({
                     </button>
                   </div>
 
-                  {/* Color legend explaining yellow Hot Pattern highlight */}
+                  {/* Status filter pills by game start lifecycle */}
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex items-center flex-wrap gap-1.5" data-testid="alert-status-filters">
+                      {(
+                        [
+                          { id: "all", label: `All (${alertCounts.all})` },
+                          { id: "upcoming", label: `Upcoming (${alertCounts.upcoming})` },
+                          { id: "live", label: `Live (${alertCounts.live})` },
+                          { id: "final", label: `Final (${alertCounts.final})` },
+                        ] as const
+                      ).map(tab => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => {
+                            setAlertStatusFilter(tab.id);
+                            setShowAllAlerts(false);
+                          }}
+                          data-testid={`alert-filter-${tab.id}`}
+                          className={`px-2.5 py-1 rounded-md text-[10px] font-bold border transition-colors ${
+                            alertStatusFilter === tab.id
+                              ? "bg-primary/20 text-primary border-primary/50"
+                              : "bg-card/70 text-muted-foreground border-border/70 hover:text-foreground"
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Color legend explaining Hot Pattern, Won, Lost, and Standard */}
                   <div
-                    className="flex flex-wrap items-center gap-3 text-[10px] text-muted-foreground"
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground"
                     data-testid="alert-color-legend"
                   >
                     <span className="inline-flex items-center gap-1.5">
                       <span className="w-2.5 h-2.5 rounded-sm border border-amber-500/70 bg-amber-500/25 inline-block" />
-                      <strong className="text-amber-300">Yellow = Hot Pattern:</strong> matches a 7-day movement theme hitting ≥55% (3+ games)
+                      <strong className="text-amber-300">Yellow:</strong> Hot Pattern (≥55%, 3+ games)
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-sm border border-emerald-500/70 bg-emerald-500/25 inline-block" />
+                      <strong className="text-emerald-400">Green:</strong> Final — Bet Won
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-sm border border-rose-500/70 bg-rose-500/25 inline-block" />
+                      <strong className="text-rose-400">Red:</strong> Final — Bet Lost
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <span className="w-2.5 h-2.5 rounded-sm border border-border bg-card inline-block" />
-                      <strong className="text-foreground">Standard:</strong> active pre-game move ≥15m out (theme &lt;55% or small sample)
+                      <strong className="text-foreground">Standard:</strong> Active pre-game move
                     </span>
                   </div>
 
@@ -1124,56 +1326,178 @@ export function LineMovementAnalytics({
                     </div>
                   )}
 
-                  {liveAlerts.length === 0 ? (
+                  {filteredLiveAlerts.length === 0 ? (
                     <div className="rounded-lg border border-border/60 bg-card/50 px-3 py-2.5 text-[11px] text-muted-foreground flex items-center gap-2">
                       <AlertTriangle size={13} className="shrink-0" />
-                      No upcoming games ≥15 minutes before start have crossed the pre-game move alert threshold yet (≥1.0 pt Spread/Total or ≥15¢ ML). Switch to Today&apos;s slate or NFL Current Week to scan upcoming matchups.
+                      {alertStatusFilter === "all"
+                        ? "No games in this slate have crossed the line move alert threshold yet (≥1.0 pt Spread/Total or ≥15¢ ML). Switch to Today's slate, Yesterday's slate, or NFL Current Week."
+                        : `No ${alertStatusFilter} move alerts in the current slate.`}
                     </div>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                      {liveAlerts.map(al => (
+                  ) : (() => {
+                    const nowRenderMs = Date.now();
+                    const renderAlertCard = (al: (typeof liveAlerts)[number]) => {
+                      const isWin = al.phase === "final" && al.outcome === "win";
+                      const isLoss = al.phase === "final" && al.outcome === "loss";
+                      const isPush = al.phase === "final" && al.outcome === "push";
+                      const cardStyle = isWin
+                        ? "border-emerald-500/60 bg-emerald-500/10"
+                        : isLoss
+                          ? "border-rose-500/60 bg-rose-500/10"
+                          : isPush
+                            ? "border-slate-500/50 bg-slate-500/10"
+                            : al.phase === "live"
+                              ? "border-sky-500/45 bg-sky-500/5"
+                              : al.hotPattern
+                                ? "border-amber-500/45 bg-amber-500/5"
+                                : "border-border bg-card/80";
+                      const betPillStyle = isWin
+                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/50"
+                        : isLoss
+                          ? "bg-rose-500/20 text-rose-300 border border-rose-500/50"
+                          : isPush
+                            ? "bg-slate-500/20 text-slate-300 border border-slate-500/40"
+                            : al.hotPattern
+                              ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                              : "bg-primary/15 text-primary border border-primary/30";
+                      const updatedStamp = fmtDateTime(al.updatedAtIso);
+                      const updatedAge = fmtRelativeAge(al.updatedAtIso, nowRenderMs);
+                      const startStamp = fmtDateTime(al.gameTimeIso);
+
+                      return (
                         <div
                           key={al.id}
-                          className={`rounded-lg border p-3 space-y-1.5 ${
-                            al.hotPattern
-                              ? "border-amber-500/45 bg-amber-500/5"
-                              : "border-border bg-card/80"
-                          }`}
+                          data-testid={`move-alert-card-${al.phase}`}
+                          data-outcome={al.outcome ?? "pending"}
+                          className={`rounded-lg border p-3 space-y-1.5 transition-colors ${cardStyle}`}
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="min-w-0 flex items-center gap-1.5">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
                               <span className="text-xs font-extrabold text-foreground truncate">
                                 {SPORT_EMOJI[al.sport] ?? ""} {al.matchup}
                               </span>
-                              {al.hotPattern && (
+                              {al.phase === "live" && (
+                                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40 shrink-0">
+                                  Live
+                                </span>
+                              )}
+                              {isWin && (
+                                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-300 border border-emerald-500/50 inline-flex items-center gap-0.5 shrink-0">
+                                  <CheckCircle size={10} /> Won
+                                </span>
+                              )}
+                              {isLoss && (
+                                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-300 border border-rose-500/50 inline-flex items-center gap-0.5 shrink-0">
+                                  <XCircle size={10} /> Lost
+                                </span>
+                              )}
+                              {isPush && (
+                                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-slate-500/25 text-slate-300 border border-slate-500/40 shrink-0">
+                                  Push
+                                </span>
+                              )}
+                              {al.phase === "upcoming" && al.hotPattern && (
                                 <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
                                   Hot Pattern
                                 </span>
                               )}
                             </div>
                             <span
-                              className={`text-[10px] font-extrabold font-mono px-2 py-0.5 rounded shrink-0 ${
-                                al.hotPattern
-                                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                                  : "bg-primary/15 text-primary border border-primary/30"
-                              }`}
+                              className={`text-[10px] font-extrabold font-mono px-2 py-0.5 rounded shrink-0 ${betPillStyle}`}
                             >
                               {al.recommendedBet}
                             </span>
                           </div>
+
                           <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-muted-foreground flex-wrap">
-                            <span>
-                              {al.moveDetail}
-                              {al.minsUntilStart != null ? ` · Starts in ${fmtMinsBefore(al.minsUntilStart)?.replace(" pre-game", "")}` : ""}
-                            </span>
+                            <span>{al.moveDetail}</span>
                             <span className={al.hotPattern ? "text-emerald-400 font-bold" : ""}>
                               {al.patternLabel}: {fmtPct(al.patternPct)} ({al.patternRecord})
                             </span>
                           </div>
+
+                          {/* Date/time stamps row: move timestamp + game start / final score */}
+                          <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/40 text-[10px] font-mono text-muted-foreground flex-wrap">
+                            <span className="inline-flex items-center gap-1" data-testid="alert-timestamp">
+                              <Clock size={10} className="shrink-0 opacity-75" />
+                              {updatedStamp ? (
+                                <>
+                                  Alert: {updatedStamp}
+                                  {updatedAge ? ` (${updatedAge})` : ""}
+                                </>
+                              ) : startStamp ? (
+                                <>Posted: {startStamp}</>
+                              ) : (
+                                <>Timestamp pending</>
+                              )}
+                            </span>
+                            <span data-testid="alert-game-time">
+                              {al.phase === "final" ? (
+                                <span className="text-foreground/85 font-semibold">
+                                  Final{al.finalScoreText ? ` · ${al.finalScoreText}` : ""}
+                                  {startStamp ? ` · ${startStamp}` : ""}
+                                </span>
+                              ) : al.phase === "live" ? (
+                                <span className="text-sky-300 font-semibold">
+                                  In Progress{startStamp ? ` · Started ${startStamp}` : ""}
+                                </span>
+                              ) : (
+                                <>
+                                  {startStamp ? `Starts ${startStamp}` : ""}
+                                  {al.minsUntilStart != null && al.minsUntilStart > 0
+                                    ? `${startStamp ? " · " : ""}${fmtMinsBefore(al.minsUntilStart)?.replace(" pre-game", "")} out`
+                                    : ""}
+                                </>
+                              )}
+                            </span>
+                          </div>
                         </div>
-                      ))}
-                    </div>
-                  )}
+                      );
+                    };
+
+                    const upcomingCards = filteredLiveAlerts.filter(a => a.phase === "upcoming");
+                    const startedOrFinalCards = filteredLiveAlerts.filter(a => a.phase !== "upcoming");
+
+                    return (
+                      <div className="space-y-3">
+                        {upcomingCards.length > 0 && (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5" data-testid="alerts-upcoming-grid">
+                            {upcomingCards.map(renderAlertCard)}
+                          </div>
+                        )}
+
+                        {startedOrFinalCards.length > 0 && (
+                          <div className="space-y-2" data-testid="alerts-started-section">
+                            {upcomingCards.length > 0 && (
+                              <div className="flex items-center gap-2 pt-1">
+                                <span className="h-px flex-1 bg-border/60" />
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                                  Started &amp; Completed Games ({startedOrFinalCards.length})
+                                </span>
+                                <span className="h-px flex-1 bg-border/60" />
+                              </div>
+                            )}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5" data-testid="alerts-started-grid">
+                              {startedOrFinalCards.map(renderAlertCard)}
+                            </div>
+                          </div>
+                        )}
+
+                        {totalFilteredAlertsCount > 12 && (
+                          <div className="flex justify-center pt-1">
+                            <button
+                              type="button"
+                              onClick={() => setShowAllAlerts(v => !v)}
+                              className="px-3 py-1 rounded-md text-[11px] font-bold border border-border bg-card/80 text-muted-foreground hover:text-foreground transition-colors"
+                            >
+                              {showAllAlerts
+                                ? "Show fewer alerts"
+                                : `Show all ${totalFilteredAlertsCount} alerts`}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             </>
