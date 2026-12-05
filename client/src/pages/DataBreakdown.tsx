@@ -119,6 +119,9 @@ interface BreakdownResponse {
 interface SlateMatchup {
   gamePk: number;
   gameDate: string;
+  dateOnly?: string;
+  gameType?: string;
+  stageLabel?: string;
   venue: string;
   awayPitcher: string | null;
   homePitcher: string | null;
@@ -133,6 +136,8 @@ interface SlateMatchup {
 interface SlateResponse {
   season: number;
   slateDate: string;
+  slateKind?: "today" | "next_game" | "offseason_upcoming";
+  slateLabel?: string;
   isOffseasonFallback: boolean;
   count: number;
   matchups: SlateMatchup[];
@@ -1079,9 +1084,9 @@ export default function DataBreakdown() {
               ))}
             </div>
             {slateData && (
-              <span className="text-[11px] text-muted-foreground">
-                Slate date: <strong className="text-foreground">{slateData.slateDate}</strong>
-                {slateData.isOffseasonFallback ? " (offseason preview — latest full MLB slate)" : ""}
+              <span className="text-[11px] text-muted-foreground" data-testid="slate-header-label">
+                <strong className="text-foreground">{slateData.slateLabel || `Slate date: ${slateData.slateDate}`}</strong>
+                {slateData.isOffseasonFallback ? ` · projected with ${slateData.season} inning profiles` : ""}
               </span>
             )}
           </div>
@@ -1120,6 +1125,19 @@ export default function DataBreakdown() {
                             <span className="text-sm font-black text-foreground">
                               {m.away.abbr} @ {m.home.abbr}
                             </span>
+                            {m.stageLabel && (
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                  m.stageLabel === "Opening Day"
+                                    ? "bg-primary/15 text-primary border border-primary/30"
+                                    : m.stageLabel === "Postseason"
+                                    ? "bg-purple-500/15 text-purple-700"
+                                    : "bg-slate-500/10 text-muted-foreground"
+                                }`}
+                              >
+                                {m.stageLabel}{m.dateOnly ? ` · ${m.dateOnly}` : ""}
+                              </span>
+                            )}
                             <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${yrfiStyle}`}>
                               {m.yrfi.lean === "PASS" ? `YRFI ${m.yrfi.combinedProb}%` : `${m.yrfi.lean} ${m.yrfi.combinedProb}%`}
                             </span>

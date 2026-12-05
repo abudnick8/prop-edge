@@ -785,56 +785,125 @@ export async function getMatchupInningProfile(awayQuery: string, homeQuery: stri
 }
 
 // ── Today's Slate Inning Matrix ──────────────────────────────────────────────
+function addDaysIso(isoDate: string, days: number): string {
+  const d = new Date(isoDate + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function gameTypeStageLabel(gameType: string, isFirstRegDate = false): string {
+  if (gameType === "S") return "Spring Training";
+  if (["F", "D", "L", "W"].includes(gameType)) return "Postseason";
+  if (isFirstRegDate) return "Opening Day";
+  return "Regular Season";
+}
+
 export async function getInningSlate(opts: { date?: string; season?: number } = {}) {
   const season = opts.season || (await resolveActiveMlbSeason()).season;
   const today = opts.date || new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
   let slateDate = today;
+  let slateKind: "today" | "next_game" | "offseason_upcoming" = "today";
+  let slateLabel = `Today's MLB Slate (${today})`;
   let isOffseasonFallback = false;
-  let scheduleGames: Array<{ gamePk: number; gameDate: string; venue: string; awayName: string; homeName: string; awayPitcher: string | null; homePitcher: string | null }> = [];
 
+  interface ScheduledSlateGame {
+    gamePk: number;
+    gameDate: string;
+    dateOnly: string;
+    gameType: string;
+    stageLabel: string;
+    venue: string;
+    awayName: string;
+    homeName: string;
+    awayPitcher: string | null;
+    homePitcher: string | null;
+  }
+
+  let scheduleGames: ScheduledSlateGame[] = [];
+
+  const mapApiGame = (g: any, dateStr: string, isFirstReg = false): ScheduledSlateGame => ({
+    gamePk: g.gamePk,
+    gameDate: g.gameDate,
+    dateOnly: dateStr,
+    gameType: g.gameType || "R",
+    stageLabel: gameTypeStageLabel(g.gameType || "R", isFirstReg),
+    venue: g.venue?.name ?? "",
+    awayName: g.teams?.away?.team?.name ?? "",
+    homeName: g.teams?.home?.team?.name ?? "",
+    awayPitcher: g.teams?.away?.probablePitcher?.fullName ?? null,
+    homePitcher: g.teams?.home?.probablePitcher?.fullName ?? null,
+  });
+
+  // 1. Check today's scheduled games (Spring Training, Regular Season, or Postseason)
   try {
-    const url = `${MLB_API}/schedule?sportId=1&date=${today}&hydrate=probablePitcher`;
+    const url = `${MLB_API}/schedule?sportId=1&date=${today}&gameTypes=S,R,F,D,L,W&hydrate=probablePitcher`;
     const { data } = await axios.get(url, { timeout: 10000, headers: HEADERS });
     for (const d of data?.dates ?? []) {
       for (const g of d.games ?? []) {
-        scheduleGames.push({
-          gamePk: g.gamePk,
-          gameDate: g.gameDate,
-          venue: g.venue?.name ?? "",
-          awayName: g.teams?.away?.team?.name ?? "",
-          homeName: g.teams?.home?.team?.name ?? "",
-          awayPitcher: g.teams?.away?.probablePitcher?.fullName ?? null,
-          homePitcher: g.teams?.home?.probablePitcher?.fullName ?? null,
-        });
+        scheduleGames.push(mapApiGame(g, d.date));
       }
     }
   } catch {
-    // ignore live schedule failure and fall back to latest season date
+    // ignore and check upcoming schedule
   }
 
+  // 2. If no games today, fetch the next upcoming games (next regular/playoff game, or offseason Spring Training + Opening Day)
   if (!scheduleGames.length) {
-    const allGames = await loadSeasonGames(season);
-    // Pick the latest date that has a full regular-season slate (>= 8 games) so the matrix is rich
-    const byDate = new Map<string, CachedGame[]>();
-    for (const g of allGames) {
-      if (g.gameType !== "R") continue;
-      const arr = byDate.get(g.date) ?? [];
-      arr.push(g);
-      byDate.set(g.date, arr);
-    }
-    const fullDates = Array.from(byDate.entries()).filter(([, arr]) => arr.length >= 8).sort((a, b) => b[0].localeCompare(a[0]));
-    if (fullDates.length) {
-      isOffseasonFallback = true;
-      slateDate = fullDates[0][0];
-      scheduleGames = fullDates[0][1].map(g => ({
-        gamePk: g.pk,
-        gameDate: `${g.date}T19:00:00Z`,
-        venue: g.venue,
-        awayName: g.awayName,
-        homeName: g.homeName,
-        awayPitcher: null,
-        homePitcher: null,
-      }));
+    try {
+      const tomorrow = addDaysIso(today, 1);
+      const currentYear = Number(today.slice(0, 4));
+      const targetEnd = `${currentYear + 1}-04-15`;
+      const url = `${MLB_API}/schedule?sportId=1&startDate=${tomorrow}&endDate=${targetEnd}&gameTypes=S,R,F,D,L,W&hydrate=probablePitcher`;
+      const { data } = await axios.get(url, { timeout: 15000, headers: HEADERS });
+      const dates: Array<{ date: string; games: any[] }> = (data?.dates ?? []).filter((d: any) => (d.games ?? []).length > 0);
+
+      if (dates.length > 0) {
+        const firstUpcomingDate = dates[0].date;
+        const daysAway = Math.round(
+          (new Date(firstUpcomingDate + "T12:00:00Z").getTime() - new Date(today + "T12:00:00Z").getTime()) / 86400_000,
+        );
+        const firstDateHasRegOrPost = dates[0].games.some((g: any) => ["R", "F", "D", "L", "W"].includes(g.gameType));
+
+        if (daysAway <= 10 && firstDateHasRegOrPost) {
+          // In-season off-day or between playoff rounds: show the very next game date
+          slateKind = "next_game";
+          slateDate = firstUpcomingDate;
+          const isPost = dates[0].games.some((g: any) => ["F", "D", "L", "W"].includes(g.gameType));
+          slateLabel = isPost
+            ? `Next Postseason Slate (${firstUpcomingDate})`
+            : `Next MLB Slate (${firstUpcomingDate})`;
+          scheduleGames = dates[0].games.map((g: any) => mapApiGame(g, firstUpcomingDate));
+        } else {
+          // Offseason / pre-Spring Training: show Spring Training Opener + First Game(s) of the Next Regular Season
+          isOffseasonFallback = true;
+          slateKind = "offseason_upcoming";
+          const nextSeasonYear = Number(firstUpcomingDate.slice(0, 4));
+
+          const firstSpringDate = dates.find(d => d.games.some((g: any) => g.gameType === "S"));
+          const firstRegDate = dates.find(d => d.games.some((g: any) => g.gameType === "R"));
+
+          const picked: ScheduledSlateGame[] = [];
+          if (firstRegDate) {
+            const regGames = firstRegDate.games.filter((g: any) => g.gameType === "R");
+            for (const g of regGames) picked.push(mapApiGame(g, firstRegDate.date, true));
+          }
+          if (firstSpringDate) {
+            const springGames = firstSpringDate.games.filter((g: any) => g.gameType === "S");
+            for (const g of springGames) picked.push(mapApiGame(g, firstSpringDate.date, false));
+          }
+
+          if (picked.length > 0) {
+            scheduleGames = picked;
+            slateDate = firstSpringDate?.date || firstRegDate?.date || firstUpcomingDate;
+            const parts: string[] = [];
+            if (firstRegDate) parts.push(`${nextSeasonYear} Opening Game (${firstRegDate.date})`);
+            if (firstSpringDate) parts.push(`Spring Training Opener (${firstSpringDate.date})`);
+            slateLabel = `Upcoming ${parts.join(" & ")}`;
+          }
+        }
+      }
+    } catch {
+      // ignore upcoming fetch error
     }
   }
 
@@ -845,6 +914,9 @@ export async function getInningSlate(opts: { date?: string; season?: number } = 
     matchups.push({
       gamePk: g.gamePk,
       gameDate: g.gameDate,
+      dateOnly: g.dateOnly,
+      gameType: g.gameType,
+      stageLabel: g.stageLabel,
       venue: g.venue,
       awayPitcher: g.awayPitcher,
       homePitcher: g.homePitcher,
@@ -855,6 +927,8 @@ export async function getInningSlate(opts: { date?: string; season?: number } = 
   return {
     season,
     slateDate,
+    slateKind,
+    slateLabel,
     isOffseasonFallback,
     count: matchups.length,
     matchups,
