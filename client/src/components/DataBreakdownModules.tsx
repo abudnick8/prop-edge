@@ -99,6 +99,7 @@ function ErrorPanel({ message, onRetry }: { message: string; onRetry: () => void
 function NflQbBetrayalView({ showSummary }: { showSummary: boolean }) {
   const [season, setSeason] = useState("auto");
   const [search, setSearch] = useState("");
+  const [selectedQb, setSelectedQb] = useState<any | null>(null);
   const { data, isLoading, error, refetch, isFetching } = useQuery<any>({
     queryKey: ["/api/data-breakdown/nfl-qb-betrayal", season],
     queryFn: () => apiRequest("GET", `/api/data-breakdown/nfl-qb-betrayal?season=${season}`).then(r => r.json()),
@@ -141,7 +142,11 @@ function NflQbBetrayalView({ showSummary }: { showSummary: boolean }) {
         <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
       ) : (
         <>
-          <LiveDataSummaryCard moduleId="nfl-qb-betrayal" liveContext={{ data }} />
+          <LiveDataSummaryCard
+            moduleId="nfl-qb-betrayal"
+            liveContext={{ data, selectedQb }}
+            onClearSelection={selectedQb ? () => setSelectedQb(null) : undefined}
+          />
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-card border border-red-500/25 rounded-xl p-3.5">
               <p className="text-[11px] text-muted-foreground font-semibold">Most Betrayed QB</p>
@@ -199,11 +204,19 @@ function NflQbBetrayalView({ showSummary }: { showSummary: boolean }) {
                 // Y: defEpaPerGame (+10 top .. -10 bottom -> 26..232)
                 const cy = Math.max(26, Math.min(232, 129 - (r.defEpaPerGame / 12) * 105));
                 const color = r.betrayalIndex >= 6 ? "#f87171" : r.betrayalIndex >= 2 ? "#fbbf24" : r.betrayalIndex <= -4 ? "#4ade80" : "#60a5fa";
+                const isSel = selectedQb && selectedQb.playerId === r.playerId && selectedQb.team === r.team;
                 return (
-                  <g key={`${r.playerId}-${r.team}`}>
-                    <circle cx={cx} cy={cy} r={5} fill={color} fillOpacity={0.85} stroke="#0f172a" strokeWidth={1} />
-                    {(r.betrayalIndex >= 5 || r.betrayalIndex <= -5 || r.qbEpaPerDropback >= 0.2) && (
-                      <text x={cx + 7} y={cy + 3} fontSize="9" fontWeight="600" fill="currentColor" opacity={0.85}>
+                  <g
+                    key={`${r.playerId}-${r.team}`}
+                    onClick={() => setSelectedQb((prev: any) => (prev?.playerId === r.playerId && prev?.team === r.team ? null : r))}
+                    className="cursor-pointer"
+                    data-testid={`qb-dot-${r.team}`}
+                  >
+                    <title>{`${r.player} (${r.team}) — Click to break down in Live Data Summary`}</title>
+                    {isSel && <circle cx={cx} cy={cy} r={10} fill="none" stroke="#f59e0b" strokeWidth={2} />}
+                    <circle cx={cx} cy={cy} r={isSel ? 6.5 : 5} fill={color} fillOpacity={0.9} stroke={isSel ? "#ffffff" : "#0f172a"} strokeWidth={isSel ? 1.5 : 1} />
+                    {(isSel || r.betrayalIndex >= 5 || r.betrayalIndex <= -5 || r.qbEpaPerDropback >= 0.2) && (
+                      <text x={cx + 8} y={cy + 3} fontSize={isSel ? "10" : "9"} fontWeight={isSel ? "800" : "600"} fill={isSel ? "#fbbf24" : "currentColor"} opacity={isSel ? 1 : 0.85}>
                         {r.player} ({r.team})
                       </text>
                     )}
@@ -409,6 +422,7 @@ function MlbSwingProfilesView({ showSummary }: { showSummary: boolean }) {
   const [season, setSeason] = useState("auto");
   const [search, setSearch] = useState("");
   const [archetype, setArchetype] = useState("All");
+  const [selectedHitter, setSelectedHitter] = useState<any | null>(null);
   const { data, isLoading, error, refetch, isFetching } = useQuery<any>({
     queryKey: ["/api/data-breakdown/mlb-swing-profiles", season],
     queryFn: () => apiRequest("GET", `/api/data-breakdown/mlb-swing-profiles?season=${season}`).then(r => r.json()),
@@ -449,7 +463,11 @@ function MlbSwingProfilesView({ showSummary }: { showSummary: boolean }) {
         <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
       ) : (
         <>
-          <LiveDataSummaryCard moduleId="mlb-swing-profiles" liveContext={{ data, archetype }} />
+          <LiveDataSummaryCard
+            moduleId="mlb-swing-profiles"
+            liveContext={{ data, archetype, selectedHitter }}
+            onClearSelection={selectedHitter ? () => setSelectedHitter(null) : undefined}
+          />
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-card border border-red-500/25 rounded-xl p-3.5">
               <p className="text-[11px] text-muted-foreground font-semibold">Fastest Bat Speed</p>
@@ -494,8 +512,22 @@ function MlbSwingProfilesView({ showSummary }: { showSummary: boolean }) {
                 const cx = Math.max(58, Math.min(646, 52 + ((r.swingLength - 5.8) / 2.8) * 600));
                 // Y: batSpeed 63..81 mph
                 const cy = Math.max(24, Math.min(224, 230 - ((r.batSpeed - 63) / 18) * 214));
+                const isSel = selectedHitter && selectedHitter.playerId === r.playerId;
                 return (
-                  <circle key={r.playerId} cx={cx} cy={cy} r={3.5} fill={archColor(r.archetype)} fillOpacity={0.78} />
+                  <g
+                    key={r.playerId}
+                    onClick={() => setSelectedHitter((prev: any) => (prev?.playerId === r.playerId ? null : r))}
+                    className="cursor-pointer"
+                  >
+                    <title>{`${r.name} (${r.batSpeed} mph, ${r.swingLength} ft) — Click to break down in Live Data Summary`}</title>
+                    {isSel && <circle cx={cx} cy={cy} r={8.5} fill="none" stroke="#f59e0b" strokeWidth={2} />}
+                    <circle cx={cx} cy={cy} r={isSel ? 5.5 : 3.8} fill={archColor(r.archetype)} fillOpacity={isSel ? 1 : 0.8} stroke={isSel ? "#ffffff" : "none"} strokeWidth={isSel ? 1.2 : 0} />
+                    {isSel && (
+                      <text x={cx > 500 ? cx - 9 : cx + 9} y={cy + 3} textAnchor={cx > 500 ? "end" : "start"} fontSize="10" fontWeight="800" fill="#fbbf24">
+                        {r.name}
+                      </text>
+                    )}
+                  </g>
                 );
               })}
               <text x="352" y="258" textAnchor="middle" fontSize="10" fill="currentColor" opacity={0.65}>
@@ -593,6 +625,7 @@ const PITCH_COLOR: Record<string, string> = {
 function MlbPitchMovementView({ showSummary }: { showSummary: boolean }) {
   const [season, setSeason] = useState("auto");
   const [selectedPitcherId, setSelectedPitcherId] = useState<string>("");
+  const [selectedPitchType, setSelectedPitchType] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const { data, isLoading, error, refetch, isFetching } = useQuery<any>({
     queryKey: ["/api/data-breakdown/mlb-pitch-movement", season],
@@ -615,6 +648,11 @@ function MlbPitchMovementView({ showSummary }: { showSummary: boolean }) {
     return pitchers[0] ?? null;
   }, [pitchers, selectedPitcherId]);
 
+  const selectedPitch = useMemo(() => {
+    if (!selectedPitchType || !activePitcher?.pitches) return null;
+    return activePitcher.pitches.find((pt: any) => pt.pitchType === selectedPitchType) ?? null;
+  }, [activePitcher, selectedPitchType]);
+
   return (
     <div className="space-y-4" data-testid="module-mlb-pitch-movement">
       <SeasonBar
@@ -636,7 +674,11 @@ function MlbPitchMovementView({ showSummary }: { showSummary: boolean }) {
         <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
       ) : (
         <>
-          <LiveDataSummaryCard moduleId="mlb-pitch-movement" liveContext={{ data, activePitcher }} />
+          <LiveDataSummaryCard
+            moduleId="mlb-pitch-movement"
+            liveContext={{ data, activePitcher, selectedPitch }}
+            onClearSelection={selectedPitch ? () => setSelectedPitchType(null) : undefined}
+          />
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-card border border-sky-500/25 rounded-xl p-3.5">
               <p className="text-[11px] text-muted-foreground font-semibold">Widest Movement Arsenal</p>
@@ -678,7 +720,7 @@ function MlbPitchMovementView({ showSummary }: { showSummary: boolean }) {
                 {filteredPitchers.slice(0, 80).map(p => (
                   <button
                     key={p.pitcherId}
-                    onClick={() => setSelectedPitcherId(p.pitcherId)}
+                    onClick={() => { setSelectedPitcherId(p.pitcherId); setSelectedPitchType(null); }}
                     className={`w-full flex items-center justify-between px-2.5 py-2 text-left text-xs transition-colors ${
                       activePitcher?.pitcherId === p.pitcherId ? "bg-primary/15 text-primary font-bold" : "hover:bg-accent/40 text-foreground"
                     }`}
@@ -723,9 +765,17 @@ function MlbPitchMovementView({ showSummary }: { showSummary: boolean }) {
                       const cy = Math.max(24, Math.min(218, 121 - (pt.ivb / 24) * 102));
                       const r = Math.max(6, Math.min(18, 5 + pt.usagePct / 4));
                       const col = PITCH_COLOR[pt.pitchType] ?? "#94a3b8";
+                      const isSel = selectedPitchType === pt.pitchType;
                       return (
-                        <g key={pt.pitchType}>
-                          <circle cx={cx} cy={cy} r={r} fill={col} fillOpacity={0.82} stroke="#0f172a" strokeWidth={1.5} />
+                        <g
+                          key={pt.pitchType}
+                          onClick={() => setSelectedPitchType(prev => (prev === pt.pitchType ? null : pt.pitchType))}
+                          className="cursor-pointer"
+                          data-testid={`pitch-bubble-${pt.pitchType}`}
+                        >
+                          <title>{`${pt.pitchName} (${pt.avgSpeed} mph, ${pt.usagePct}% usage) — Click to break down in Live Data Summary`}</title>
+                          {isSel && <circle cx={cx} cy={cy} r={r + 4} fill="none" stroke="#f59e0b" strokeWidth={2.2} />}
+                          <circle cx={cx} cy={cy} r={r} fill={col} fillOpacity={isSel ? 0.98 : 0.82} stroke={isSel ? "#ffffff" : "#0f172a"} strokeWidth={isSel ? 2 : 1.5} />
                           <text x={cx} y={cy + 3} textAnchor="middle" fontSize="9" fontWeight="800" fill="#0f172a">
                             {pt.pitchType}
                           </text>

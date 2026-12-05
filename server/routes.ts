@@ -7661,6 +7661,80 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     }
   });
 
+  // Permanent in-memory cache of ≥15-minute pre-game line verification for completed games
+  const PRE15M_CACHE = new Map<string, any>();
+
+  async function enrichPre15mHistory(games: any[]) {
+    const FIFTEEN_MIN_MS = 15 * 60 * 1000;
+    const candidates = games.filter((g) => {
+      if (!g?.id || !g?.gameTime) return false;
+      const sm = g.spread?.open != null && g.spread?.current != null ? Math.abs(g.spread.current - g.spread.open) : 0;
+      const tm = g.total?.open != null && g.total?.current != null ? Math.abs(g.total.current - g.total.open) : 0;
+      return sm >= 1.0 || tm >= 1.0;
+    });
+
+    const toFetch: any[] = [];
+    for (const g of candidates) {
+      if (PRE15M_CACHE.has(g.id)) {
+        g.pre15m = PRE15M_CACHE.get(g.id);
+      } else {
+        toFetch.push(g);
+      }
+    }
+
+    const BATCH = 10;
+    for (let i = 0; i < toFetch.length; i += BATCH) {
+      const slice = toFetch.slice(i, i + BATCH);
+      await Promise.all(
+        slice.map(async (g) => {
+          const idMatch = String(g.id).match(/(\d+)$/);
+          const startMs = new Date(g.gameTime).getTime();
+          if (!idMatch || !Number.isFinite(startMs)) return;
+          const cutoffMs = startMs - FIFTEEN_MIN_MS;
+          try {
+            const hist = await anLineHistory(idMatch[1]);
+            const books: any[] = Array.isArray(hist?.books) ? hist.books : [];
+            const book = books.find((b) => b.book === "Consensus") ?? books[0];
+            if (!book) return;
+
+            const lastPre = (pts: any[]) => {
+              if (!Array.isArray(pts)) return null;
+              let best: any = null;
+              for (const p of pts) {
+                if (p?.v == null || !p?.t) continue;
+                const ms = new Date(p.t).getTime();
+                if (Number.isFinite(ms) && ms <= cutoffMs) best = p;
+              }
+              return best;
+            };
+
+            const spPt = lastPre(book.spreadAway);
+            const totPt = lastPre(book.total);
+            const spread = spPt?.v != null ? Number(spPt.v) : null;
+            const total = totPt?.v != null ? Number(totPt.v) : null;
+
+            const pre15m = {
+              verified: spread != null || total != null,
+              cutoffIso: new Date(cutoffMs).toISOString(),
+              spread,
+              spreadMove: spread != null && g.spread?.open != null ? +(spread - g.spread.open).toFixed(1) : null,
+              spreadMinsBefore: spPt?.t ? Math.max(15, Math.round((startMs - new Date(spPt.t).getTime()) / 60000)) : null,
+              spreadTimestamp: spPt?.t ?? null,
+              total,
+              totalMove: total != null && g.total?.open != null ? +(total - g.total.open).toFixed(1) : null,
+              totalMinsBefore: totPt?.t ? Math.max(15, Math.round((startMs - new Date(totPt.t).getTime()) / 60000)) : null,
+              totalTimestamp: totPt?.t ?? null,
+            };
+            PRE15M_CACHE.set(g.id, pre15m);
+            g.pre15m = pre15m;
+          } catch {
+            // Skip silently if Action Network history is unavailable for this game
+          }
+        }),
+      );
+    }
+  }
+
   // ── 7-Day Completed Games Rollup for Line Movement Hit-Rate & Follow-the-Move Analytics ──
   app.get("/api/line-movement/analytics", async (req, res) => {
     try {
@@ -7693,9 +7767,13 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         }
       }
 
+      // Verify ≥15-minute pre-game line snapshots via Action Network timestamped history
+      await enrichPre15mHistory(games);
+
       const payload = {
         days,
         totalGames: games.length,
+        verifiedPre15mCount: games.filter((g) => g.pre15m?.verified).length,
         updatedAt: new Date().toISOString(),
         games,
       };

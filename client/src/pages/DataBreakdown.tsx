@@ -859,12 +859,14 @@ export default function DataBreakdown() {
                 data,
                 activeTeam,
                 activeInning,
+                selectedInning,
                 metric,
                 gameType,
                 windowRange,
                 split,
                 division,
               }}
+              onClearSelection={selectedInning != null ? () => setSelectedInning(null) : undefined}
             />
           )}
           {isLoading ? (

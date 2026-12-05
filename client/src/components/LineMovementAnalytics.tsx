@@ -8,6 +8,7 @@ interface AnalyticsGame {
   sport: string;
   awayTeam: string;
   homeTeam: string;
+  gameTime?: string;
   status?: string;
   finalScore?: { away: number; home: number } | null;
   spread: { open: number | null; current: number | null; move: number | null };
@@ -18,6 +19,18 @@ interface AnalyticsGame {
     homeOpen: number | null;
     homeCurrent: number | null;
   };
+  pre15m?: {
+    verified: boolean;
+    cutoffIso?: string;
+    spread: number | null;
+    spreadMove: number | null;
+    spreadMinsBefore: number | null;
+    spreadTimestamp?: string | null;
+    total: number | null;
+    totalMove: number | null;
+    totalMinsBefore: number | null;
+    totalTimestamp?: string | null;
+  } | null;
   grading?: {
     openAtsResult?: "away" | "home" | "push" | null;
     openTotalResult?: "over" | "under" | "push" | null;
@@ -29,6 +42,28 @@ interface AnalyticsGame {
 
 const SPORT_TABS = ["All", "NBA", "MLB", "NHL", "NFL"] as const;
 const SPORT_EMOJI: Record<string, string> = { NBA: "🏀", MLB: "⚾", NHL: "🏒", NFL: "🏈" };
+
+function fmtMinsBefore(mins: number | null | undefined): string | null {
+  if (mins == null || !Number.isFinite(mins)) return null;
+  if (mins >= 60) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h}h ${m}m pre-game` : `${h}h pre-game`;
+  }
+  return `${mins}m pre-game`;
+}
+
+function gradeSpreadAt(awayScore: number, homeScore: number, awaySpread: number): "away" | "home" | "push" {
+  const diff = awayScore + awaySpread - homeScore;
+  if (Math.abs(diff) < 1e-6) return "push";
+  return diff > 0 ? "away" : "home";
+}
+
+function gradeTotalAt(awayScore: number, homeScore: number, totalLine: number): "over" | "under" | "push" {
+  const sum = awayScore + homeScore;
+  if (Math.abs(sum - totalLine) < 1e-6) return "push";
+  return sum > totalLine ? "over" : "under";
+}
 
 function pct(wins: number, losses: number): number | null {
   const denom = wins + losses;
@@ -118,7 +153,7 @@ export function LineMovementAnalytics({
     const spreadTowardFav = { w: 0, l: 0, p: 0 };
     const spreadTowardDog = { w: 0, l: 0, p: 0 };
 
-    // Concrete completed examples where pre-game line moved (BOTH wins AND losses)
+    // Concrete completed examples where pre-game line moved ≥15 min before start (BOTH wins AND losses)
     const flaggedMoves: Array<{
       id: string;
       sport: string;
@@ -128,7 +163,10 @@ export function LineMovementAnalytics({
       betLabel: string;
       result: "win" | "loss";
       magnitude: number;
+      minsBefore: number | null;
+      verified15m: boolean;
     }> = [];
+    let excludedLateMoves = 0;
 
     for (const g of filteredGames) {
       const gr = g.grading;
@@ -202,38 +240,41 @@ export function LineMovementAnalytics({
             } else if (closeAts === moveDir) {
               followSpreadClose.w++;
               if (isBig) followSpreadBig.w++;
-              if (Math.abs(delta) >= 1.0) {
-                const betTeam = moveDir === "away" ? g.awayTeam : g.homeTeam;
-                const openTeamSpread = moveDir === "away" ? g.spread.open : -g.spread.open;
-                const closeTeamSpread = moveDir === "away" ? closeSpread : -closeSpread;
-                flaggedMoves.push({
-                  id: `${g.id}-sp`,
-                  sport: g.sport,
-                  matchup: `${g.awayTeam} @ ${g.homeTeam}`,
-                  market: "Spread",
-                  moveLabel: `${betTeam} ${openTeamSpread > 0 ? `+${openTeamSpread}` : openTeamSpread} → ${closeTeamSpread > 0 ? `+${closeTeamSpread}` : closeTeamSpread}`,
-                  betLabel: `${betTeam} ATS`,
-                  result: "win",
-                  magnitude: Math.abs(delta),
-                });
-              }
             } else {
               followSpreadClose.l++;
               if (isBig) followSpreadBig.l++;
-              if (Math.abs(delta) >= 1.0) {
-                const betTeam = moveDir === "away" ? g.awayTeam : g.homeTeam;
-                const openTeamSpread = moveDir === "away" ? g.spread.open : -g.spread.open;
-                const closeTeamSpread = moveDir === "away" ? closeSpread : -closeSpread;
-                flaggedMoves.push({
-                  id: `${g.id}-sp`,
-                  sport: g.sport,
-                  matchup: `${g.awayTeam} @ ${g.homeTeam}`,
-                  market: "Spread",
-                  moveLabel: `${betTeam} ${openTeamSpread > 0 ? `+${openTeamSpread}` : openTeamSpread} → ${closeTeamSpread > 0 ? `+${closeTeamSpread}` : closeTeamSpread}`,
-                  betLabel: `${betTeam} ATS`,
-                  result: "loss",
-                  magnitude: Math.abs(delta),
-                });
+            }
+
+            // Flagged Spread move: verify ≥15 min before start when timestamped history is available
+            if (Math.abs(delta) >= 1.0) {
+              const hasPre = g.pre15m?.verified && g.pre15m.spread != null && g.pre15m.spreadMove != null;
+              if (hasPre && Math.abs(g.pre15m!.spreadMove!) < 1.0) {
+                excludedLateMoves++;
+              } else {
+                const effSpread = hasPre ? g.pre15m!.spread! : closeSpread;
+                const effDelta = hasPre ? g.pre15m!.spreadMove! : delta;
+                const effDir: "away" | "home" = effDelta < 0 ? "away" : "home";
+                const effAts =
+                  hasPre && g.finalScore
+                    ? gradeSpreadAt(g.finalScore.away, g.finalScore.home, effSpread)
+                    : closeAts;
+                if (effAts && effAts !== "push") {
+                  const betTeam = effDir === "away" ? g.awayTeam : g.homeTeam;
+                  const openTeamSpread = effDir === "away" ? g.spread.open : -g.spread.open;
+                  const effTeamSpread = effDir === "away" ? effSpread : -effSpread;
+                  flaggedMoves.push({
+                    id: `${g.id}-sp`,
+                    sport: g.sport,
+                    matchup: `${g.awayTeam} @ ${g.homeTeam}`,
+                    market: "Spread",
+                    moveLabel: `${betTeam} ${openTeamSpread > 0 ? `+${openTeamSpread}` : openTeamSpread} → ${effTeamSpread > 0 ? `+${effTeamSpread}` : effTeamSpread}`,
+                    betLabel: `${betTeam} ATS`,
+                    result: effAts === effDir ? "win" : "loss",
+                    magnitude: Math.abs(effDelta),
+                    minsBefore: hasPre ? g.pre15m!.spreadMinsBefore : null,
+                    verified15m: Boolean(hasPre),
+                  });
+                }
               }
             }
 
@@ -269,32 +310,38 @@ export function LineMovementAnalytics({
             } else if (closeTot === moveDir) {
               followTotalClose.w++;
               if (isBig) followTotalBig.w++;
-              if (Math.abs(delta) >= 1.0) {
-                flaggedMoves.push({
-                  id: `${g.id}-tot`,
-                  sport: g.sport,
-                  matchup: `${g.awayTeam} @ ${g.homeTeam}`,
-                  market: "Total",
-                  moveLabel: `${g.total.open} → ${closeTotal} (${delta > 0 ? `+${delta}` : delta})`,
-                  betLabel: moveDir.toUpperCase(),
-                  result: "win",
-                  magnitude: Math.abs(delta) + 0.5,
-                });
-              }
             } else {
               followTotalClose.l++;
               if (isBig) followTotalBig.l++;
-              if (Math.abs(delta) >= 1.0) {
-                flaggedMoves.push({
-                  id: `${g.id}-tot`,
-                  sport: g.sport,
-                  matchup: `${g.awayTeam} @ ${g.homeTeam}`,
-                  market: "Total",
-                  moveLabel: `${g.total.open} → ${closeTotal} (${delta > 0 ? `+${delta}` : delta})`,
-                  betLabel: moveDir.toUpperCase(),
-                  result: "loss",
-                  magnitude: Math.abs(delta) + 0.5,
-                });
+            }
+
+            // Flagged Total move: verify ≥15 min before start when timestamped history is available
+            if (Math.abs(delta) >= 1.0) {
+              const hasPre = g.pre15m?.verified && g.pre15m.total != null && g.pre15m.totalMove != null;
+              if (hasPre && Math.abs(g.pre15m!.totalMove!) < 1.0) {
+                excludedLateMoves++;
+              } else {
+                const effTotal = hasPre ? g.pre15m!.total! : closeTotal;
+                const effDelta = hasPre ? g.pre15m!.totalMove! : delta;
+                const effDir: "over" | "under" = effDelta > 0 ? "over" : "under";
+                const effTot =
+                  hasPre && g.finalScore
+                    ? gradeTotalAt(g.finalScore.away, g.finalScore.home, effTotal)
+                    : closeTot;
+                if (effTot && effTot !== "push") {
+                  flaggedMoves.push({
+                    id: `${g.id}-tot`,
+                    sport: g.sport,
+                    matchup: `${g.awayTeam} @ ${g.homeTeam}`,
+                    market: "Total",
+                    moveLabel: `${g.total.open} → ${effTotal} (${effDelta > 0 ? `+${effDelta}` : effDelta})`,
+                    betLabel: effDir.toUpperCase(),
+                    result: effTot === effDir ? "win" : "loss",
+                    magnitude: Math.abs(effDelta) + 0.5,
+                    minsBefore: hasPre ? g.pre15m!.totalMinsBefore : null,
+                    verified15m: Boolean(hasPre),
+                  });
+                }
               }
             }
 
@@ -355,6 +402,7 @@ export function LineMovementAnalytics({
       spreadTowardFav,
       spreadTowardDog,
       flaggedMoves: flaggedMoves.sort((a, b) => b.magnitude - a.magnitude),
+      excludedLateMoves,
       combinedFollowW,
       combinedFollowL,
       combinedFollowPct: pct(combinedFollowW, combinedFollowL),
@@ -380,8 +428,9 @@ export function LineMovementAnalytics({
   const spreadFavMovePct = pct(stats.spreadTowardFav.w, stats.spreadTowardFav.l);
   const spreadDogMovePct = pct(stats.spreadTowardDog.w, stats.spreadTowardDog.l);
 
-  // Scan upcoming (not yet started) games in currentViewGames for live pre-game moves
+  // Scan upcoming (at least 15 minutes before start) games in currentViewGames for live pre-game moves
   const liveAlerts = useMemo(() => {
+    const nowMs = Date.now();
     const out: Array<{
       id: string;
       sport: string;
@@ -394,11 +443,19 @@ export function LineMovementAnalytics({
       patternRecord: string;
       hotPattern: boolean;
       severity: number;
+      minsUntilStart: number | null;
     }> = [];
 
     for (const g of currentViewGames || []) {
       if (isFinalGame(g)) continue;
+      const st = (g.status ?? "").toLowerCase();
+      if (st === "live" || st === "inprogress" || st === "in_progress" || st === "active") continue;
       if (sportFilter !== "All" && (g.sport ?? "").toUpperCase() !== sportFilter) continue;
+
+      // Strictly enforce ≥15 minutes prior to game start for all live flagged alerts
+      const startMs = g.gameTime ? new Date(g.gameTime).getTime() : NaN;
+      const minsUntilStart = Number.isFinite(startMs) ? Math.floor((startMs - nowMs) / 60000) : null;
+      if (minsUntilStart !== null && minsUntilStart < 15) continue;
 
       // 1. Pre-game Total movement >= 1.0 pt
       if (g.total?.open != null && g.total?.current != null) {
@@ -419,6 +476,7 @@ export function LineMovementAnalytics({
             patternRecord: `${pRec.w}-${pRec.l}`,
             hotPattern: (pPct ?? 0) >= 55 && pRec.w + pRec.l >= 3,
             severity: Math.abs(delta) + ((pPct ?? 0) >= 55 ? 2 : 0),
+            minsUntilStart,
           });
         }
       }
@@ -447,6 +505,7 @@ export function LineMovementAnalytics({
             patternRecord: `${pRec.w}-${pRec.l}`,
             hotPattern: (pPct ?? 0) >= 55 && pRec.w + pRec.l >= 3,
             severity: Math.abs(delta) + ((pPct ?? 0) >= 55 ? 2 : 0),
+            minsUntilStart,
           });
         }
       }
@@ -472,6 +531,7 @@ export function LineMovementAnalytics({
             patternRecord: `${stats.followMl.w}-${stats.followMl.l}`,
             hotPattern: (pPct ?? 0) >= 55 && stats.followMl.w + stats.followMl.l >= 3,
             severity: Math.abs(shift) / 15 + ((pPct ?? 0) >= 55 ? 1.5 : 0),
+            minsUntilStart,
           });
         }
       }
@@ -933,15 +993,24 @@ export function LineMovementAnalytics({
                     })}
                   </div>
 
-                  {/* Recent Flagged Moves — BOTH Wins & Losses */}
+                  {/* Recent Flagged Moves — BOTH Wins & Losses (Verified ≥15m Pre-Game) */}
                   {stats.flaggedMoves.length > 0 && (
                     <div className="space-y-2" data-testid="flagged-moves-log">
                       <div className="flex items-center justify-between flex-wrap gap-2">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                          Flagged Pre-Game Moves ({scope === "7d" ? "Past 7 Days" : "Current View"}) —{" "}
-                          <span className="text-emerald-400">{flaggedWinsCount} Won</span> ·{" "}
-                          <span className="text-red-400">{flaggedLossesCount} Lost</span>
-                        </p>
+                        <div className="flex items-center flex-wrap gap-2">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                            Flagged Pre-Game Moves ({scope === "7d" ? "Past 7 Days" : "Current View"}) —{" "}
+                            <span className="text-emerald-400">{flaggedWinsCount} Won</span> ·{" "}
+                            <span className="text-red-400">{flaggedLossesCount} Lost</span>
+                          </p>
+                          <span
+                            className="text-[9px] font-bold px-1.5 py-0.5 rounded border border-sky-500/35 bg-sky-500/10 text-sky-300"
+                            data-testid="verified-15m-badge"
+                          >
+                            Verified ≥15m before start
+                            {stats.excludedLateMoves > 0 ? ` (${stats.excludedLateMoves} late <15m excluded)` : ""}
+                          </span>
+                        </div>
                         <div className="inline-flex rounded-md border border-border bg-card p-0.5 text-[10px] font-bold">
                           <button
                             type="button"
@@ -985,6 +1054,7 @@ export function LineMovementAnalytics({
                               </p>
                               <p className="text-[10px] font-mono text-muted-foreground truncate">
                                 {item.market}: {item.moveLabel}
+                                {item.verified15m && item.minsBefore != null ? ` · ${fmtMinsBefore(item.minsBefore)}` : ""}
                               </p>
                             </div>
                             <span
@@ -1009,11 +1079,14 @@ export function LineMovementAnalytics({
                   data-testid="live-move-alerts"
                 >
                   <div className="flex items-center justify-between flex-wrap gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center flex-wrap gap-2">
                       <Bell size={14} className={liveAlerts.length > 0 ? "text-amber-400" : "text-muted-foreground"} />
                       <p className="text-xs font-extrabold uppercase tracking-wider text-foreground">
                         Live Pre-Game Move Alerts ({liveAlerts.length} Flagged Upcoming)
                       </p>
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded border border-sky-500/35 bg-sky-500/10 text-sky-300">
+                        ≥15m before start only
+                      </span>
                     </div>
                     <button
                       type="button"
@@ -1030,6 +1103,21 @@ export function LineMovementAnalytics({
                     </button>
                   </div>
 
+                  {/* Color legend explaining yellow Hot Pattern highlight */}
+                  <div
+                    className="flex flex-wrap items-center gap-3 text-[10px] text-muted-foreground"
+                    data-testid="alert-color-legend"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-sm border border-amber-500/70 bg-amber-500/25 inline-block" />
+                      <strong className="text-amber-300">Yellow = Hot Pattern:</strong> matches a 7-day movement theme hitting ≥55% (3+ games)
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-sm border border-border bg-card inline-block" />
+                      <strong className="text-foreground">Standard:</strong> active pre-game move ≥15m out (theme &lt;55% or small sample)
+                    </span>
+                  </div>
+
                   {alertStatusNote && (
                     <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-[11px] text-sky-300 leading-relaxed">
                       {alertStatusNote}
@@ -1039,7 +1127,7 @@ export function LineMovementAnalytics({
                   {liveAlerts.length === 0 ? (
                     <div className="rounded-lg border border-border/60 bg-card/50 px-3 py-2.5 text-[11px] text-muted-foreground flex items-center gap-2">
                       <AlertTriangle size={13} className="shrink-0" />
-                      No upcoming games in the current view have crossed the pre-game move alert threshold yet (≥1.0 pt Spread/Total or ≥15¢ ML). Switch to Today&apos;s slate or NFL Current Week to scan upcoming matchups.
+                      No upcoming games ≥15 minutes before start have crossed the pre-game move alert threshold yet (≥1.0 pt Spread/Total or ≥15¢ ML). Switch to Today&apos;s slate or NFL Current Week to scan upcoming matchups.
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -1053,9 +1141,16 @@ export function LineMovementAnalytics({
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-extrabold text-foreground truncate">
-                              {SPORT_EMOJI[al.sport] ?? ""} {al.matchup}
-                            </span>
+                            <div className="min-w-0 flex items-center gap-1.5">
+                              <span className="text-xs font-extrabold text-foreground truncate">
+                                {SPORT_EMOJI[al.sport] ?? ""} {al.matchup}
+                              </span>
+                              {al.hotPattern && (
+                                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
+                                  Hot Pattern
+                                </span>
+                              )}
+                            </div>
                             <span
                               className={`text-[10px] font-extrabold font-mono px-2 py-0.5 rounded shrink-0 ${
                                 al.hotPattern
@@ -1066,8 +1161,11 @@ export function LineMovementAnalytics({
                               {al.recommendedBet}
                             </span>
                           </div>
-                          <div className="flex items-center justify-between text-[11px] font-mono text-muted-foreground">
-                            <span>{al.moveDetail}</span>
+                          <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-muted-foreground flex-wrap">
+                            <span>
+                              {al.moveDetail}
+                              {al.minsUntilStart != null ? ` · Starts in ${fmtMinsBefore(al.minsUntilStart)?.replace(" pre-game", "")}` : ""}
+                            </span>
                             <span className={al.hotPattern ? "text-emerald-400 font-bold" : ""}>
                               {al.patternLabel}: {fmtPct(al.patternPct)} ({al.patternRecord})
                             </span>
