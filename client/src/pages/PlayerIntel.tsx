@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import StadiumIntel from "./StadiumIntel";
 import StatcastPlayerTab from "@/components/StatcastPlayerTab";
+import NflAdvancedTab from "@/components/NflAdvancedTab";
 import {
   Search, User, BarChart2, TrendingUp, ChevronDown, ChevronUp,
   RefreshCw, Target, Zap, Activity, Filter, X, MapPin, Users,
@@ -11,7 +12,7 @@ import {
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type Sport = "All" | "MLB" | "NBA" | "NFL" | "NHL";
-type Tab = "overview" | "matchups" | "park" | "deepdive" | "arsenal" | "statcast";
+type Tab = "overview" | "matchups" | "park" | "deepdive" | "arsenal" | "statcast" | "nfladv";
 
 interface PlayerSearchResult {
   espnId: string;
@@ -99,6 +100,7 @@ const DETAIL_TABS: { key: Tab; label: string }[] = [
   { key: "deepdive", label: "Deep Dive" },
   { key: "arsenal", label: "Pitches" }, // MLB pitchers only (filtered at render)
   { key: "statcast", label: "Statcast" }, // MLB players only (filtered at render)
+  { key: "nfladv", label: "NFL Advanced" }, // NFL players only (filtered at render)
 ];
 
 const MLB_PARKS = [
@@ -3833,7 +3835,7 @@ export default function PlayerIntel() {
                 padding: "0.25rem",
               }}
             >
-              {DETAIL_TABS.filter(tab => (tab.key !== "arsenal" || isMlbPitcher(selectedPlayer)) && (tab.key !== "statcast" || selectedPlayer.sport === "MLB")).map((tab) => (
+              {DETAIL_TABS.filter(tab => (tab.key !== "arsenal" || isMlbPitcher(selectedPlayer)) && (tab.key !== "statcast" || selectedPlayer.sport === "MLB") && (tab.key !== "nfladv" || selectedPlayer.sport === "NFL")).map((tab) => (
                 <button
                   key={tab.key}
                   onClick={() => setActiveTab(tab.key)}
@@ -3857,7 +3859,7 @@ export default function PlayerIntel() {
             </div>
 
             {/* ── Tab Content ── */}
-            {(activeTab === "overview" || (activeTab === "arsenal" && !isMlbPitcher(selectedPlayer)) || (activeTab === "statcast" && selectedPlayer.sport !== "MLB")) && <OverviewTab player={selectedPlayer} />}
+            {(activeTab === "overview" || (activeTab === "arsenal" && !isMlbPitcher(selectedPlayer)) || (activeTab === "statcast" && selectedPlayer.sport !== "MLB") || (activeTab === "nfladv" && selectedPlayer.sport !== "NFL")) && <OverviewTab player={selectedPlayer} />}
             {activeTab === "matchups" && (isMlbPitcher(selectedPlayer)
               ? <PitcherMatchupsTab player={selectedPlayer} />
               : <MatchupsTab player={selectedPlayer} />)}
@@ -3865,6 +3867,7 @@ export default function PlayerIntel() {
             {activeTab === "deepdive" && <DeepDiveTab player={selectedPlayer} />}
             {activeTab === "arsenal" && isMlbPitcher(selectedPlayer) && <PitchArsenalTab player={selectedPlayer} />}
             {activeTab === "statcast" && selectedPlayer.sport === "MLB" && <StatcastPlayerTab player={selectedPlayer} isPitcher={isMlbPitcher(selectedPlayer)} />}
+            {activeTab === "nfladv" && selectedPlayer.sport === "NFL" && <NflAdvancedTab player={selectedPlayer} />}
           </>
         )}
       </div>

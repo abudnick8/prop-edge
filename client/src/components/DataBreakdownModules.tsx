@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { RefreshCw, Search, TrendingUp, TrendingDown, Shield, Target, DollarSign, Flame, Activity, Layers, BookOpen } from "lucide-react";
 import { BreakdownSummaryGuide, LiveDataSummaryCard, type AllBreakdownId } from "@/components/BreakdownSummaryGuide";
+import { ZoneGrid, ZONE_METRICS, LaneChart, LANE_METRICS, LineChart, WpChart, MetricPills, type ZoneMetric, type LaneMetric } from "@/components/nfl/NflVisuals";
 
 export type NewBreakdownModuleId =
   | "nfl-qb-betrayal"
@@ -15,7 +16,13 @@ export type NewBreakdownModuleId =
   | "mlb-hr-quality"
   | "mlb-speed-steals"
   | "mlb-swing-take"
-  | "mlb-plate-discipline";
+  | "mlb-plate-discipline"
+  | "nfl-qb-zones"
+  | "nfl-rush-direction"
+  | "nfl-usage"
+  | "nfl-pressure-blitz"
+  | "nfl-play-style"
+  | "nfl-epa-wp";
 
 function SeasonBar({
   season,
@@ -1794,15 +1801,15 @@ function useSavantModule(key: string, season: string) {
   });
 }
 
-function ModuleShell({ moduleKey, season, setSeason, q, showSummary, loadingLabel, children }: {
+function ModuleShell({ moduleKey, season, setSeason, q, showSummary, loadingLabel, children, sourceLabel = "Baseball Savant (Statcast)" }: {
   moduleKey: AllBreakdownId; season: string; setSeason: (s: string) => void; q: ReturnType<typeof useSavantModule>;
-  showSummary: boolean; loadingLabel: string; children: React.ReactNode;
+  showSummary: boolean; loadingLabel: string; children: React.ReactNode; sourceLabel?: string;
 }) {
   const { data, isLoading, error, refetch, isFetching } = q;
   return (
     <div className="space-y-4" data-testid={`module-${moduleKey}`}>
       <SeasonBar season={season} setSeason={setSeason} resolvedSeason={data?.season} resolvedAuto={data?.resolvedAutomatically}
-        updatedAt={data?.updatedAt} onRefresh={() => refetch()} isFetching={isFetching} sourceLabel="Baseball Savant (Statcast)" />
+        updatedAt={data?.updatedAt} onRefresh={() => refetch()} isFetching={isFetching} sourceLabel={data?.source ?? sourceLabel} />
       {showSummary ? <BreakdownSummaryGuide moduleId={moduleKey} />
         : isLoading ? <LoadingPanel label={loadingLabel} />
         : error || data?.error ? <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
@@ -2255,6 +2262,579 @@ function MlbPlateDisciplineView({ showSummary }: { showSummary: boolean }) {
 }
 
 // ============================================================================
+// NFL ADVANCED MODULES (nflverse play-by-play · FTN Data via nflverse)
+// ============================================================================
+
+const NFL_SRC = "nflverse play-by-play";
+const NFL_POS_COLOR: Record<string, string> = { WR: "#13233A", TE: "#a16207", RB: "#15803d" };
+const sg2 = (v: any) => sgn(v, 2);
+const pc = (v: any, d = 1) => (v == null || !Number.isFinite(+v) ? "—" : `${(+v).toFixed(d)}%`);
+const zoneAt = (zones: any[], depth: number, width?: number) => {
+  const cells = width == null ? zones.slice(depth * 3, depth * 3 + 3) : [zones[depth * 3 + width]];
+  const att = cells.reduce((s, c) => s + (c?.att ?? 0), 0);
+  const epaSum = cells.reduce((s, c) => s + (c?.epa ?? 0) * (c?.att ?? 0), 0);
+  const cmp = cells.reduce((s, c) => s + (c?.cmp ?? 0), 0);
+  return { att, epa: att ? epaSum / att : null, cmpPct: att ? (cmp / att) * 100 : null };
+};
+
+function NflPickList({ items, value, onChange, label }: { items: { id: string; label: string }[]; value: string | null; onChange: (id: string) => void; label: string }) {
+  return (
+    <select value={value ?? ""} onChange={e => onChange(e.target.value)} aria-label={label}
+      className="px-2.5 py-1 rounded-lg bg-background border border-border text-foreground font-semibold text-xs max-w-[220px]">
+      {items.map(i => <option key={i.id} value={i.id}>{i.label}</option>)}
+    </select>
+  );
+}
+
+// ── QB Passing Zones ────────────────────────────────────────────────────────
+function NflQbZonesView({ showSummary }: { showSummary: boolean }) {
+  const [season, setSeason] = useState("auto");
+  const [view, setView] = useState("Quarterbacks");
+  const [metric, setMetric] = useState<ZoneMetric>("epa");
+  const [selected, setSelected] = useState<any | null>(null);
+  const [search, setSearch] = useState("");
+  const q = useSavantModule("nfl-qb-zones", season);
+  const data = q.data;
+  const list: any[] = (view === "Quarterbacks" ? data?.qbs : data?.defenses) ?? [];
+  const active = selected && list.some(r => r.id === selected.id) ? selected : list[0] ?? null;
+  const league: any[] = data?.league ?? [];
+  const rows = useMemo(() => {
+    const s = search.trim().toLowerCase();
+    return list.map(r => ({ ...r, deep: zoneAt(r.zones, 3), short: zoneAt(r.zones, 1), mid: zoneAt(r.zones, 2), middle: [0, 1, 2, 3].reduce((a, d) => a + (r.zones[d * 3 + 1]?.att ?? 0), 0) }))
+      .filter(r => !s || r.name.toLowerCase().includes(s) || r.team.toLowerCase().includes(s));
+  }, [list, search]);
+  const qbs = (data?.qbs ?? []).map((r: any) => ({ ...r, deep: zoneAt(r.zones, 3) }));
+  const bestDeep = [...qbs].filter(r => r.deep.att >= 15).sort((a, b) => (b.deep.epa ?? -9) - (a.deep.epa ?? -9))[0];
+  const defs = (data?.defenses ?? []).map((r: any) => ({ ...r, deep: zoneAt(r.zones, 3), short: zoneAt(r.zones, 1) }));
+  const softDeep = [...defs].sort((a, b) => (b.deep.epa ?? -9) - (a.deep.epa ?? -9))[0];
+  const stingyShort = [...defs].sort((a, b) => (a.short.epa ?? 9) - (b.short.epa ?? 9))[0];
+  const lgDeep = league.length ? zoneAt(league, 3) : null;
+  return (
+    <ModuleShell moduleKey="nfl-qb-zones" season={season} setSeason={setSeason} q={q} showSummary={showSummary} loadingLabel="Loading NFL passing zones..." sourceLabel={NFL_SRC}>
+      <LiveDataSummaryCard moduleId="nfl-qb-zones" liveContext={{ data, view, selected: selected ? active : null }} onClearSelection={selected ? () => setSelected(null) : undefined} />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <KpiCard tone="green" label="Best Deep Passer (20+ yds)" name={bestDeep?.name} detail={bestDeep ? `${sg2(bestDeep.deep.epa)} EPA/att · ${bestDeep.deep.att} att` : undefined} />
+        <KpiCard tone="red" label="Softest Deep Defense" name={softDeep?.team} detail={softDeep ? `${sg2(softDeep.deep.epa)} EPA/att allowed` : undefined} />
+        <KpiCard tone="blue" label="Stingiest Short Defense" name={stingyShort?.team} detail={stingyShort ? `${sg2(stingyShort.short.epa)} EPA/att on 0–9 yd throws` : undefined} />
+        <KpiCard tone="neutral" label="League Deep Comp %" name={pc(lgDeep?.cmpPct)} detail={lgDeep ? `${lgDeep.att} deep attempts · ${sg2(lgDeep.epa)} EPA/att` : undefined} />
+      </div>
+      <div className="bg-card border border-border rounded-xl p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h3 className="text-sm font-bold text-foreground">{active ? `${active.name}${view === "Defenses" ? " defense — allowed" : ` (${active.team})`}` : "Passing zones"}</h3>
+            <p className="text-xs text-muted-foreground">4 depth bands × 3 field sides. Each cell is compared with the league in that same zone; green is good for the offense.</p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <FilterPills value={view} options={["Quarterbacks", "Defenses"]} onChange={v => { setView(v); setSelected(null); }} />
+            <NflPickList label="Choose player or defense" value={active?.id ?? null} onChange={id => setSelected(list.find(r => r.id === id) ?? null)}
+              items={list.map(r => ({ id: r.id, label: view === "Quarterbacks" ? `${r.name} (${r.team})` : r.team }))} />
+          </div>
+        </div>
+        <MetricPills ariaLabel="Zone metric" value={metric} onChange={setMetric} options={ZONE_METRICS} />
+        {active && <div className="max-w-[560px]"><ZoneGrid zones={active.zones} league={league} metric={metric} minAtt={view === "Defenses" ? 8 : 5} testId="module-zone-grid" /></div>}
+      </div>
+      <div className="bg-card border border-border rounded-xl overflow-hidden">
+        <div className="p-3 border-b border-border flex items-center justify-between gap-2 flex-wrap">
+          <p className="text-xs font-bold text-foreground">{view === "Quarterbacks" ? "Quarterbacks (100+ located attempts)" : "Pass defenses (allowed)"} · click a row to map it</p>
+          <SearchBox value={search} onChange={setSearch} placeholder={view === "Quarterbacks" ? "Search QB..." : "Search team..."} />
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs whitespace-nowrap">
+            <thead className="bg-accent/40 text-foreground/70"><tr>
+              <th className="text-left px-3 py-2">{view === "Quarterbacks" ? "QB" : "Defense"}</th><th className="text-right px-2 py-2">Att</th>
+              {view === "Quarterbacks" && <th className="text-right px-2 py-2">EPA/db</th>}
+              <th className="text-right px-2 py-2">0–9 EPA</th><th className="text-right px-2 py-2">10–19 EPA</th><th className="text-right px-2 py-2">20+ EPA</th>
+              <th className="text-right px-2 py-2">20+ Comp%</th><th className="text-right px-2 py-2">Deep Att %</th><th className="text-right px-2 py-2">Middle %</th>
+            </tr></thead>
+            <tbody className="divide-y divide-border/60">
+              {rows.slice(0, 70).map(r => (
+                <tr key={r.id} onClick={() => setSelected(r)} className={`cursor-pointer hover:bg-accent/25 ${active?.id === r.id ? "bg-amber-500/10" : ""}`}>
+                  <td className="px-3 py-2 font-bold text-foreground">{view === "Quarterbacks" ? <>{r.name} <span className="text-muted-foreground font-normal">{r.team}</span></> : r.team}</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.att}</td>
+                  {view === "Quarterbacks" && <td className={`px-2 py-2 text-right font-mono font-bold ${toneCls(r.epa, 0.02)}`}>{sg2(r.epa)}</td>}
+                  <td className={`px-2 py-2 text-right font-mono ${toneCls(r.short.epa, 0.02)}`}>{sg2(r.short.epa)}</td>
+                  <td className={`px-2 py-2 text-right font-mono ${toneCls(r.mid.epa, 0.02)}`}>{sg2(r.mid.epa)}</td>
+                  <td className={`px-2 py-2 text-right font-mono ${toneCls(r.deep.epa, 0.02)}`}>{sg2(r.deep.epa)}</td>
+                  <td className="px-2 py-2 text-right font-mono">{pc(r.deep.cmpPct)}</td>
+                  <td className="px-2 py-2 text-right font-mono">{pc(r.att ? (r.deep.att / r.att) * 100 : null)}</td>
+                  <td className="px-2 py-2 text-right font-mono">{pc(r.att ? (r.middle / r.att) * 100 : null)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </ModuleShell>
+  );
+}
+
+// ── Rush Direction ──────────────────────────────────────────────────────────
+function NflRushDirectionView({ showSummary }: { showSummary: boolean }) {
+  const [season, setSeason] = useState("auto");
+  const [view, setView] = useState("Rushers");
+  const [metric, setMetric] = useState<LaneMetric>("ypc");
+  const [selected, setSelected] = useState<any | null>(null);
+  const [compareId, setCompareId] = useState<string>("");
+  const [search, setSearch] = useState("");
+  const q = useSavantModule("nfl-rush-direction", season);
+  const data = q.data;
+  const list: any[] = (view === "Rushers" ? data?.rushers : data?.defenses) ?? [];
+  const active = selected && list.some(r => r.id === selected.id) ? selected : list[0] ?? null;
+  const defenses: any[] = data?.defenses ?? [];
+  const compare = view === "Rushers" && compareId ? defenses.find(d => d.id === compareId) : null;
+  const outside = (lanes: any[]) => { const ls = [lanes[0], lanes[6]]; const a = ls.reduce((s, l) => s + l.att, 0); return { att: a, ypc: a ? ls.reduce((s, l) => s + l.yds, 0) / a : null }; };
+  const inside = (lanes: any[]) => { const ls = [lanes[2], lanes[3], lanes[4]]; const a = ls.reduce((s, l) => s + l.att, 0); return { att: a, ypc: a ? ls.reduce((s, l) => s + l.yds, 0) / a : null }; };
+  const rows = useMemo(() => {
+    const s = search.trim().toLowerCase();
+    return list.map(r => {
+      const yds = r.lanes.reduce((a: number, l: any) => a + l.yds, 0), succ = r.lanes.reduce((a: number, l: any) => a + (l.successPct ?? 0) * l.att / 100, 0);
+      const expl = r.lanes.reduce((a: number, l: any) => a + (l.explosivePct ?? 0) * l.att / 100, 0);
+      const best = [...r.lanes].filter((l: any) => l.att >= (view === "Rushers" ? 8 : 15)).sort((a: any, b: any) => (b.ypc ?? 0) - (a.ypc ?? 0))[0];
+      return { ...r, ypc: r.att ? yds / r.att : null, successPct: r.att ? (succ / r.att) * 100 : null, explPct: r.att ? (expl / r.att) * 100 : null, out: outside(r.lanes), ins: inside(r.lanes), best };
+    }).filter(r => !s || r.name.toLowerCase().includes(s) || r.team.toLowerCase().includes(s));
+  }, [list, search, view]);
+  const rushRows = (data?.rushers ?? []).map((r: any) => ({ ...r, out: outside(r.lanes), ins: inside(r.lanes) }));
+  const bestOut = [...rushRows].filter(r => r.out.att >= 20).sort((a, b) => (b.out.ypc ?? 0) - (a.out.ypc ?? 0))[0];
+  const bestIn = [...rushRows].filter(r => r.ins.att >= 40).sort((a, b) => (b.ins.ypc ?? 0) - (a.ins.ypc ?? 0))[0];
+  const defRows = defenses.map(d => ({ ...d, out: outside(d.lanes), ins: inside(d.lanes) }));
+  const leakyOut = [...defRows].sort((a, b) => (b.out.ypc ?? 0) - (a.out.ypc ?? 0))[0];
+  const wallIn = [...defRows].sort((a, b) => (a.ins.ypc ?? 9) - (b.ins.ypc ?? 9))[0];
+  return (
+    <ModuleShell moduleKey="nfl-rush-direction" season={season} setSeason={setSeason} q={q} showSummary={showSummary} loadingLabel="Loading NFL rush direction..." sourceLabel={NFL_SRC}>
+      <LiveDataSummaryCard moduleId="nfl-rush-direction" liveContext={{ data, view, selected: selected ? active : null, compare }} onClearSelection={selected ? () => setSelected(null) : undefined} />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <KpiCard tone="green" label="Best Outside Runner" name={bestOut?.name} detail={bestOut ? `${bestOut.out.ypc?.toFixed(1)} YPC on ${bestOut.out.att} end runs` : undefined} />
+        <KpiCard tone="blue" label="Best Inside Runner" name={bestIn?.name} detail={bestIn ? `${bestIn.ins.ypc?.toFixed(1)} YPC between the guards` : undefined} />
+        <KpiCard tone="red" label="Leakiest Edge Defense" name={leakyOut?.team} detail={leakyOut ? `${leakyOut.out.ypc?.toFixed(1)} YPC allowed outside` : undefined} />
+        <KpiCard tone="amber" label="Best Interior Run D" name={wallIn?.team} detail={wallIn ? `${wallIn.ins.ypc?.toFixed(1)} YPC allowed inside` : undefined} />
+      </div>
+      <div className="bg-card border border-border rounded-xl p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h3 className="text-sm font-bold text-foreground">{active ? `${active.name}${view === "Defenses" ? " run defense — allowed" : ` (${active.team})`}` : "Rush lanes"}</h3>
+            <p className="text-xs text-muted-foreground">Designed runs by gap (scrambles excluded). Red dashed line = league average in that gap.</p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <FilterPills value={view} options={["Rushers", "Defenses"]} onChange={v => { setView(v); setSelected(null); }} />
+            <NflPickList label="Choose rusher or defense" value={active?.id ?? null} onChange={id => setSelected(list.find(r => r.id === id) ?? null)}
+              items={list.map(r => ({ id: r.id, label: view === "Rushers" ? `${r.name} (${r.team})` : r.team }))} />
+            {view === "Rushers" && (
+              <select value={compareId} onChange={e => setCompareId(e.target.value)} aria-label="Compare with defense" className="px-2.5 py-1 rounded-lg bg-background border border-border text-foreground font-semibold text-xs">
+                <option value="">Compare vs defense…</option>
+                {defenses.map(d => <option key={d.id} value={d.id}>{d.team} defense</option>)}
+              </select>
+            )}
+          </div>
+        </div>
+        <MetricPills ariaLabel="Lane metric" value={metric} onChange={setMetric} options={LANE_METRICS} />
+        {active && <LaneChart lanes={active.lanes} compare={compare?.lanes ?? null} league={data?.league ?? []} metric={metric} minAtt={view === "Rushers" ? 3 : 8}
+          labels={[view === "Rushers" ? active.name : `${active.team} allowed`, compare ? `${compare.team} defense allowed` : undefined]} testId="module-lane-chart" />}
+      </div>
+      <div className="bg-card border border-border rounded-xl overflow-hidden">
+        <div className="p-3 border-b border-border flex items-center justify-between gap-2 flex-wrap">
+          <p className="text-xs font-bold text-foreground">{view === "Rushers" ? "Rushers (40+ designed runs)" : "Run defenses (allowed)"} · click a row to chart it</p>
+          <SearchBox value={search} onChange={setSearch} placeholder={view === "Rushers" ? "Search rusher..." : "Search team..."} />
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs whitespace-nowrap">
+            <thead className="bg-accent/40 text-foreground/70"><tr>
+              <th className="text-left px-3 py-2">{view === "Rushers" ? "Rusher" : "Defense"}</th><th className="text-right px-2 py-2">Att</th><th className="text-right px-2 py-2">YPC</th>
+              <th className="text-right px-2 py-2">Success%</th><th className="text-right px-2 py-2">10+ %</th><th className="text-right px-2 py-2">Inside YPC</th>
+              <th className="text-right px-2 py-2">Outside YPC</th><th className="text-right px-2 py-2">Outside %</th><th className="text-left px-3 py-2">{view === "Rushers" ? "Best gap" : "Weakest gap"}</th>
+            </tr></thead>
+            <tbody className="divide-y divide-border/60">
+              {rows.slice(0, 70).map(r => (
+                <tr key={r.id} onClick={() => setSelected(r)} className={`cursor-pointer hover:bg-accent/25 ${active?.id === r.id ? "bg-amber-500/10" : ""}`}>
+                  <td className="px-3 py-2 font-bold text-foreground">{view === "Rushers" ? <>{r.name} <span className="text-muted-foreground font-normal">{r.team}</span></> : r.team}</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.att}</td>
+                  <td className="px-2 py-2 text-right font-mono font-bold">{r.ypc?.toFixed(1) ?? "—"}</td>
+                  <td className="px-2 py-2 text-right font-mono">{pc(r.successPct)}</td>
+                  <td className="px-2 py-2 text-right font-mono">{pc(r.explPct)}</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.ins.ypc?.toFixed(1) ?? "—"}</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.out.ypc?.toFixed(1) ?? "—"}</td>
+                  <td className="px-2 py-2 text-right font-mono">{pc(r.att ? (r.out.att / r.att) * 100 : null)}</td>
+                  <td className="px-3 py-2">{r.best ? `${r.best.lane} (${r.best.ypc?.toFixed(1)})` : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </ModuleShell>
+  );
+}
+
+// ── Usage & Air Yards ───────────────────────────────────────────────────────
+function NflUsageView({ showSummary }: { showSummary: boolean }) {
+  const [season, setSeason] = useState("auto");
+  const [pos, setPos] = useState("All");
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<any | null>(null);
+  const q = useSavantModule("nfl-usage", season);
+  const data = q.data;
+  const all: any[] = data?.rows ?? [];
+  const rows = useMemo(() => {
+    const s = search.trim().toLowerCase();
+    return all.filter(r => (pos === "All" || r.pos === pos) && (!s || r.name.toLowerCase().includes(s) || r.team.toLowerCase().includes(s)));
+  }, [all, pos, search]);
+  const points: ScatterPoint[] = rows.filter(r => r.targetShare != null && r.airShare != null).map(r => ({ id: r.id, x: r.targetShare, y: r.airShare, color: NFL_POS_COLOR[r.pos] ?? "#64748b", tip: `${r.name} (${r.team} ${r.pos}) · ${r.targetShare}% tgt · ${r.airShare}% air · WOPR ${r.wopr ?? "—"}`, row: r }));
+  const topW = [...all].sort((a, b) => (b.wopr ?? 0) - (a.wopr ?? 0))[0];
+  const topTs = [...all].sort((a, b) => (b.targetShare ?? 0) - (a.targetShare ?? 0))[0];
+  const topRacr = [...all].filter(r => r.targets >= 40).sort((a, b) => (b.racr ?? 0) - (a.racr ?? 0))[0];
+  const topTe = [...all].filter(r => r.pos === "TE").sort((a, b) => (b.wopr ?? 0) - (a.wopr ?? 0))[0];
+  return (
+    <ModuleShell moduleKey="nfl-usage" season={season} setSeason={setSeason} q={q} showSummary={showSummary} loadingLabel="Loading NFL usage data..." sourceLabel="nflverse weekly player stats">
+      <LiveDataSummaryCard moduleId="nfl-usage" liveContext={{ data, pos, selected }} onClearSelection={selected ? () => setSelected(null) : undefined} />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <KpiCard tone="green" label="Highest WOPR" name={topW?.name} detail={topW ? `${topW.wopr?.toFixed(2)} · ${topW.team} ${topW.pos}` : undefined} />
+        <KpiCard tone="blue" label="Top Target Share" name={topTs?.name} detail={topTs ? `${topTs.targetShare}% of team targets` : undefined} />
+        <KpiCard tone="amber" label="Most Efficient (RACR)" name={topRacr?.name} detail={topRacr ? `${topRacr.racr?.toFixed(2)} yds per air yard (40+ tgt)` : undefined} />
+        <KpiCard tone="neutral" label="Top TE by WOPR" name={topTe?.name} detail={topTe ? `${topTe.wopr?.toFixed(2)} WOPR · ${topTe.targetShare}% tgt` : undefined} />
+      </div>
+      <div className="bg-card border border-border rounded-xl p-4">
+        <div className="mb-3">
+          <h3 className="text-sm font-bold text-foreground">Target Share vs. Air-Yards Share</h3>
+          <p className="text-xs text-muted-foreground">Top-right = the true No. 1 options who own both volume and downfield looks. Above the diagonal = deep threats; below it = short-area volume. Navy WR · gold TE · green RB.</p>
+        </div>
+        <SavantScatter points={points} selectedId={selected?.id} onSelect={setSelected} diagonal
+          xLabel="Target share % →" yLabel="Air-yards share % ↑" xFmt={v => `${v.toFixed(0)}%`} yFmt={v => `${v.toFixed(0)}%`}
+          quadrants={[{ pos: "tr", text: "ALPHA OPTION", color: "#15803d" }, { pos: "tl", text: "DEEP THREAT", color: "#0284c7" }, { pos: "br", text: "SHORT VOLUME", color: "#a16207" }]} />
+      </div>
+      <div className="bg-card border border-border rounded-xl overflow-hidden">
+        <div className="p-3 border-b border-border flex items-center justify-between gap-2 flex-wrap">
+          <FilterPills value={pos} options={["All", "WR", "TE", "RB"]} onChange={setPos} />
+          <SearchBox value={search} onChange={setSearch} placeholder="Search player or team..." />
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs whitespace-nowrap">
+            <thead className="bg-accent/40 text-foreground/70"><tr>
+              <th className="text-left px-3 py-2">Player</th><th className="text-right px-2 py-2">G</th><th className="text-right px-2 py-2">Tgt</th>
+              <th className="text-right px-2 py-2">Tgt Share</th><th className="text-right px-2 py-2">Air Share</th><th className="text-right px-2 py-2">WOPR</th>
+              <th className="text-right px-2 py-2">RACR</th><th className="text-right px-2 py-2">aDOT</th><th className="text-right px-2 py-2">Rec-Yds-TD</th>
+            </tr></thead>
+            <tbody className="divide-y divide-border/60">
+              {rows.slice(0, 80).map(r => (
+                <tr key={r.id} onClick={() => setSelected(r)} className={`cursor-pointer hover:bg-accent/25 ${selected?.id === r.id ? "bg-amber-500/10" : ""}`}>
+                  <td className="px-3 py-2 font-bold text-foreground">{r.name} <span className="text-muted-foreground font-normal">{r.team} {r.pos}</span></td>
+                  <td className="px-2 py-2 text-right font-mono">{r.games}</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.targets}</td>
+                  <td className="px-2 py-2 text-right font-mono font-bold">{pc(r.targetShare)}</td>
+                  <td className="px-2 py-2 text-right font-mono">{pc(r.airShare)}</td>
+                  <td className="px-2 py-2 text-right font-mono font-bold">{r.wopr?.toFixed(2) ?? "—"}</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.racr?.toFixed(2) ?? "—"}</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.adot?.toFixed(1) ?? "—"}</td>
+                  <td className="px-2 py-2 text-right font-mono">{r.rec}-{r.recYds}-{r.recTd}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </ModuleShell>
+  );
+}
+
+// ── Pressure & Blitz ────────────────────────────────────────────────────────
+function NflPressureBlitzView({ showSummary }: { showSummary: boolean }) {
+  const [season, setSeason] = useState("auto");
+  const [view, setView] = useState("Defenses");
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<any | null>(null);
+  const q = useSavantModule("nfl-pressure-blitz", season);
+  const data = q.data;
+  const L = data?.league ?? {};
+  const defs: any[] = data?.defenses ?? [];
+  const qbs: any[] = data?.qbs ?? [];
+  const s = search.trim().toLowerCase();
+  const defRows = defs.filter(r => !s || r.team.toLowerCase().includes(s));
+  const qbRows = qbs.filter(r => !s || r.name.toLowerCase().includes(s) || r.team.toLowerCase().includes(s));
+  const defPts: ScatterPoint[] = defRows.filter(r => r.blitzPct != null && r.pressurePct != null).map(r => ({ id: r.team, x: r.blitzPct, y: r.pressurePct, color: (r.epaAllowed ?? 0) < 0 ? "#15803d" : "#b91c1c", tip: `${r.team} · ${r.blitzPct}% blitz · ${r.pressurePct}% pressure · ${sg2(r.epaAllowed)} EPA/db allowed`, row: { ...r, id: r.team, kind: "def" } }));
+  const qbPts: ScatterPoint[] = qbRows.filter(r => r.blitz?.epa != null && r.noBlitz?.epa != null).map(r => ({ id: r.id, x: r.noBlitz.epa, y: r.blitz.epa, color: r.blitz.epa >= r.noBlitz.epa ? "#15803d" : "#b91c1c", tip: `${r.name} · ${sg2(r.blitz.epa)} vs blitz · ${sg2(r.noBlitz.epa)} no blitz`, row: { ...r, kind: "qb" } }));
+  const mostBlitz = defs[0];
+  const bestPress = [...defs].sort((a, b) => (b.pressurePct ?? 0) - (a.pressurePct ?? 0))[0];
+  const blitzBeater = [...qbs].filter(r => r.blitz.dropbacks >= 40).sort((a, b) => (b.blitz.epa ?? -9) - (a.blitz.epa ?? -9))[0];
+  const pressureProof = [...qbs].filter(r => r.pressured.dropbacks >= 40).sort((a, b) => (b.pressured.epa ?? -9) - (a.pressured.epa ?? -9))[0];
+  const charted = data?.charted !== false;
+  return (
+    <ModuleShell moduleKey="nfl-pressure-blitz" season={season} setSeason={setSeason} q={q} showSummary={showSummary} loadingLabel="Loading pressure & blitz data..." sourceLabel="FTN Data via nflverse">
+      <LiveDataSummaryCard moduleId="nfl-pressure-blitz" liveContext={{ data, view, selected }} onClearSelection={selected ? () => setSelected(null) : undefined} />
+      {!charted && <div className="bg-card border border-amber-500/30 rounded-xl p-3 text-xs text-amber-700">FTN charting is not published yet for this season, so blitz and pressure splits are unavailable.</div>}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <KpiCard tone="amber" label="Blitz-Heaviest Defense" name={mostBlitz?.team} detail={mostBlitz ? `${mostBlitz.blitzPct}% blitz · lg ${L.blitzPct ?? "—"}%` : undefined} />
+        <KpiCard tone="red" label="Top Pressure Rate (proxy)" name={bestPress?.team} detail={bestPress ? `${bestPress.pressurePct}% · lg ${L.pressurePct ?? "—"}%` : undefined} />
+        <KpiCard tone="green" label="Best QB vs Blitz" name={blitzBeater?.name} detail={blitzBeater ? `${sg2(blitzBeater.blitz.epa)} EPA/db · lg ${sg2(L.blitz?.epa)}` : undefined} />
+        <KpiCard tone="blue" label="Best QB Under Pressure" name={pressureProof?.name} detail={pressureProof ? `${sg2(pressureProof.pressured.epa)} EPA/db · lg ${sg2(L.pressured?.epa)}` : undefined} />
+      </div>
+      <div className="bg-card border border-border rounded-xl p-4">
+        <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+          <div>
+            <h3 className="text-sm font-bold text-foreground">{view === "Defenses" ? "Blitz % vs. Pressure %" : "EPA vs. Blitz vs. No Blitz"}</h3>
+            <p className="text-xs text-muted-foreground">{view === "Defenses"
+              ? "Top-left = gets home without blitzing (the most dangerous rush). Green dots allow negative EPA per dropback. Pressure = sack, QB hit or QB forced out of the pocket."
+              : "Above the diagonal = QB is better when blitzed. Dots right of center are efficient against a standard rush."}</p>
+          </div>
+          <FilterPills value={view} options={["Defenses", "Quarterbacks"]} onChange={v => { setView(v); setSelected(null); }} />
+        </div>
+        {view === "Defenses"
+          ? <SavantScatter points={defPts} selectedId={selected?.id} onSelect={setSelected} refX={L.blitzPct} refY={L.pressurePct} xLabel="Blitz rate % →" yLabel="Pressure rate % ↑" xFmt={v => `${v.toFixed(0)}%`} yFmt={v => `${v.toFixed(0)}%`}
+              quadrants={[{ pos: "tl", text: "4-MAN HEAT", color: "#15803d" }, { pos: "tr", text: "BLITZ & GET THERE", color: "#a16207" }, { pos: "br", text: "BLITZ, NO HOME", color: "#b91c1c" }]} />
+          : <SavantScatter points={qbPts} selectedId={selected?.id} onSelect={setSelected} diagonal refX={L.noBlitz?.epa} refY={L.blitz?.epa} xLabel="EPA/db, no blitz →" yLabel="EPA/db vs blitz ↑" xFmt={v => v.toFixed(2)} yFmt={v => v.toFixed(2)}
+              quadrants={[{ pos: "tr", text: "BEATS EVERYTHING", color: "#15803d" }, { pos: "bl", text: "STRUGGLES", color: "#b91c1c" }]} />}
+      </div>
+      <div className="bg-card border border-border rounded-xl overflow-hidden">
+        <div className="p-3 border-b border-border flex items-center justify-between gap-2 flex-wrap">
+          <p className="text-xs font-bold text-foreground">{view === "Defenses" ? "Pass rush by defense" : "Quarterbacks (150+ dropbacks)"}</p>
+          <SearchBox value={search} onChange={setSearch} placeholder={view === "Defenses" ? "Search team..." : "Search QB..."} />
+        </div>
+        <div className="overflow-x-auto">
+          {view === "Defenses" ? (
+            <table className="w-full text-xs whitespace-nowrap">
+              <thead className="bg-accent/40 text-foreground/70"><tr>
+                <th className="text-left px-3 py-2">Defense</th><th className="text-right px-2 py-2">Blitz%</th><th className="text-right px-2 py-2">Avg Rushers</th>
+                <th className="text-right px-2 py-2">Pressure%</th><th className="text-right px-2 py-2">Sack%</th><th className="text-right px-2 py-2">EPA/db</th>
+                <th className="text-right px-2 py-2">EPA vs Blitz</th><th className="text-right px-2 py-2">EPA no Blitz</th>
+              </tr></thead>
+              <tbody className="divide-y divide-border/60">
+                {defRows.map(r => (
+                  <tr key={r.team} onClick={() => setSelected({ ...r, id: r.team, kind: "def" })} className={`cursor-pointer hover:bg-accent/25 ${selected?.id === r.team ? "bg-amber-500/10" : ""}`}>
+                    <td className="px-3 py-2 font-bold text-foreground">{r.team}</td>
+                    <td className="px-2 py-2 text-right font-mono font-bold">{pc(r.blitzPct)}</td>
+                    <td className="px-2 py-2 text-right font-mono">{r.avgRushers?.toFixed(2) ?? "—"}</td>
+                    <td className="px-2 py-2 text-right font-mono">{pc(r.pressurePct)}</td>
+                    <td className="px-2 py-2 text-right font-mono">{pc(r.sackPct)}</td>
+                    <td className={`px-2 py-2 text-right font-mono font-bold ${toneCls(r.epaAllowed == null ? null : -r.epaAllowed, 0.02)}`}>{sg2(r.epaAllowed)}</td>
+                    <td className="px-2 py-2 text-right font-mono">{sg2(r.epaVsBlitz)}</td>
+                    <td className="px-2 py-2 text-right font-mono">{sg2(r.epaVsNoBlitz)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <table className="w-full text-xs whitespace-nowrap">
+              <thead className="bg-accent/40 text-foreground/70"><tr>
+                <th className="text-left px-3 py-2">QB</th><th className="text-right px-2 py-2">Dropbacks</th><th className="text-right px-2 py-2">EPA/db</th>
+                <th className="text-right px-2 py-2">vs Blitz</th><th className="text-right px-2 py-2">No Blitz</th><th className="text-right px-2 py-2">Pressured</th>
+                <th className="text-right px-2 py-2">Clean</th><th className="text-right px-2 py-2">Sack% Pressured</th>
+              </tr></thead>
+              <tbody className="divide-y divide-border/60">
+                {qbRows.map(r => (
+                  <tr key={r.id} onClick={() => setSelected({ ...r, kind: "qb" })} className={`cursor-pointer hover:bg-accent/25 ${selected?.id === r.id ? "bg-amber-500/10" : ""}`}>
+                    <td className="px-3 py-2 font-bold text-foreground">{r.name} <span className="text-muted-foreground font-normal">{r.team}</span></td>
+                    <td className="px-2 py-2 text-right font-mono">{r.dropbacks}</td>
+                    <td className={`px-2 py-2 text-right font-mono font-bold ${toneCls(r.epa, 0.02)}`}>{sg2(r.epa)}</td>
+                    <td className={`px-2 py-2 text-right font-mono ${toneCls(r.blitz.epa, 0.02)}`}>{sg2(r.blitz.epa)}</td>
+                    <td className={`px-2 py-2 text-right font-mono ${toneCls(r.noBlitz.epa, 0.02)}`}>{sg2(r.noBlitz.epa)}</td>
+                    <td className={`px-2 py-2 text-right font-mono ${toneCls(r.pressured.epa, 0.02)}`}>{sg2(r.pressured.epa)}</td>
+                    <td className={`px-2 py-2 text-right font-mono ${toneCls(r.clean.epa, 0.02)}`}>{sg2(r.clean.epa)}</td>
+                    <td className="px-2 py-2 text-right font-mono">{pc(r.pressured.sackPct)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+    </ModuleShell>
+  );
+}
+
+// ── Play-Style Tendencies ───────────────────────────────────────────────────
+function NflPlayStyleView({ showSummary }: { showSummary: boolean }) {
+  const [season, setSeason] = useState("auto");
+  const [view, setView] = useState("Offenses");
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<any | null>(null);
+  const q = useSavantModule("nfl-play-style", season);
+  const data = q.data;
+  const L = data?.league ?? {};
+  const teams: any[] = data?.teams ?? [];
+  const recs: any[] = data?.receivers ?? [];
+  const s = search.trim().toLowerCase();
+  const teamRows = teams.filter(r => !s || r.team.toLowerCase().includes(s));
+  const recRows = recs.filter(r => !s || r.name.toLowerCase().includes(s) || r.team.toLowerCase().includes(s));
+  const pts: ScatterPoint[] = teamRows.filter(r => r.playActionPct != null && r.motionPct != null).map(r => ({ id: r.team, x: r.motionPct, y: r.playActionPct, color: (r.paEpa ?? 0) > (r.nonPaEpa ?? 0) ? "#15803d" : "#b91c1c", tip: `${r.team} · ${r.motionPct}% motion · ${r.playActionPct}% play-action · PA EPA ${sg2(r.paEpa)}`, row: { ...r, id: r.team, kind: "team" } }));
+  const topPa = [...teams].sort((a, b) => (b.playActionPct ?? 0) - (a.playActionPct ?? 0))[0];
+  const topMo = [...teams].sort((a, b) => (b.motionPct ?? 0) - (a.motionPct ?? 0))[0];
+  const paGain = [...teams].filter(t => t.paEpa != null && t.nonPaEpa != null).sort((a, b) => (b.paEpa - b.nonPaEpa) - (a.paEpa - a.nonPaEpa))[0];
+  const dropper = [...recs].filter(r => r.drops >= 3).sort((a, b) => (b.dropPct ?? 0) - (a.dropPct ?? 0))[0];
+  return (
+    <ModuleShell moduleKey="nfl-play-style" season={season} setSeason={setSeason} q={q} showSummary={showSummary} loadingLabel="Loading play-style tendencies..." sourceLabel="FTN Data via nflverse">
+      <LiveDataSummaryCard moduleId="nfl-play-style" liveContext={{ data, view, selected }} onClearSelection={selected ? () => setSelected(null) : undefined} />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <KpiCard tone="blue" label="Most Play-Action" name={topPa?.team} detail={topPa ? `${topPa.playActionPct}% of dropbacks · lg ${L.playActionPct ?? "—"}%` : undefined} />
+        <KpiCard tone="amber" label="Most Pre-Snap Motion" name={topMo?.team} detail={topMo ? `${topMo.motionPct}% of plays · lg ${L.motionPct ?? "—"}%` : undefined} />
+        <KpiCard tone="green" label="Biggest Play-Action Boost" name={paGain?.team} detail={paGain ? `${sg2(paGain.paEpa)} vs ${sg2(paGain.nonPaEpa)} EPA/db` : undefined} />
+        <KpiCard tone="red" label="Highest Drop Rate (3+ drops)" name={dropper?.name} detail={dropper ? `${dropper.dropPct}% of catchable · ${dropper.drops} drops` : undefined} />
+      </div>
+      <div className="bg-card border border-border rounded-xl p-4">
+        <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+          <div>
+            <h3 className="text-sm font-bold text-foreground">Motion % vs. Play-Action %</h3>
+            <p className="text-xs text-muted-foreground">Top-right = the most schemed-up offenses. Green dots gain EPA on play-action compared with their own straight dropbacks.</p>
+          </div>
+          <FilterPills value={view} options={["Offenses", "Receivers"]} onChange={v => { setView(v); setSelected(null); }} />
+        </div>
+        <SavantScatter points={pts} selectedId={selected?.id} onSelect={setSelected} refX={L.motionPct} refY={L.playActionPct} xLabel="Pre-snap motion % →" yLabel="Play-action % of dropbacks ↑" xFmt={v => `${v.toFixed(0)}%`} yFmt={v => `${v.toFixed(0)}%`}
+          quadrants={[{ pos: "tr", text: "SCHEME-HEAVY", color: "#15803d" }, { pos: "bl", text: "STRAIGHT-AHEAD", color: "#64748b" }]} />
+      </div>
+      <div className="bg-card border border-border rounded-xl overflow-hidden">
+        <div className="p-3 border-b border-border flex items-center justify-between gap-2 flex-wrap">
+          <p className="text-xs font-bold text-foreground">{view === "Offenses" ? "Offensive tendencies (FTN charted plays)" : "Receiver ball skills (30+ charted targets)"}</p>
+          <SearchBox value={search} onChange={setSearch} placeholder={view === "Offenses" ? "Search team..." : "Search receiver..."} />
+        </div>
+        <div className="overflow-x-auto">
+          {view === "Offenses" ? (
+            <table className="w-full text-xs whitespace-nowrap">
+              <thead className="bg-accent/40 text-foreground/70"><tr>
+                <th className="text-left px-3 py-2">Offense</th><th className="text-right px-2 py-2">Play-Action%</th><th className="text-right px-2 py-2">Motion%</th>
+                <th className="text-right px-2 py-2">RPO%</th><th className="text-right px-2 py-2">Screen%</th><th className="text-right px-2 py-2">Shotgun%</th>
+                <th className="text-right px-2 py-2">No-Huddle%</th><th className="text-right px-2 py-2">Avg Box</th><th className="text-right px-2 py-2">PA EPA</th><th className="text-right px-2 py-2">Non-PA EPA</th>
+              </tr></thead>
+              <tbody className="divide-y divide-border/60">
+                {teamRows.map(r => (
+                  <tr key={r.team} onClick={() => setSelected({ ...r, id: r.team, kind: "team" })} className={`cursor-pointer hover:bg-accent/25 ${selected?.id === r.team ? "bg-amber-500/10" : ""}`}>
+                    <td className="px-3 py-2 font-bold text-foreground">{r.team}</td>
+                    <td className="px-2 py-2 text-right font-mono font-bold">{pc(r.playActionPct)}</td>
+                    <td className="px-2 py-2 text-right font-mono">{pc(r.motionPct)}</td>
+                    <td className="px-2 py-2 text-right font-mono">{pc(r.rpoPct)}</td>
+                    <td className="px-2 py-2 text-right font-mono">{pc(r.screenPct)}</td>
+                    <td className="px-2 py-2 text-right font-mono">{pc(r.shotgunPct)}</td>
+                    <td className="px-2 py-2 text-right font-mono">{pc(r.noHuddlePct)}</td>
+                    <td className="px-2 py-2 text-right font-mono">{r.avgBox?.toFixed(2) ?? "—"}</td>
+                    <td className={`px-2 py-2 text-right font-mono ${toneCls(r.paEpa, 0.02)}`}>{sg2(r.paEpa)}</td>
+                    <td className={`px-2 py-2 text-right font-mono ${toneCls(r.nonPaEpa, 0.02)}`}>{sg2(r.nonPaEpa)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <table className="w-full text-xs whitespace-nowrap">
+              <thead className="bg-accent/40 text-foreground/70"><tr>
+                <th className="text-left px-3 py-2">Receiver</th><th className="text-right px-2 py-2">Targets</th><th className="text-right px-2 py-2">Charted</th>
+                <th className="text-right px-2 py-2">Catchable%</th><th className="text-right px-2 py-2">Drops</th><th className="text-right px-2 py-2">Drop%</th>
+                <th className="text-right px-2 py-2">Contested%</th><th className="text-right px-2 py-2">Created</th>
+              </tr></thead>
+              <tbody className="divide-y divide-border/60">
+                {recRows.slice(0, 80).map(r => (
+                  <tr key={r.id} onClick={() => setSelected({ ...r, kind: "rec" })} className={`cursor-pointer hover:bg-accent/25 ${selected?.id === r.id ? "bg-amber-500/10" : ""}`}>
+                    <td className="px-3 py-2 font-bold text-foreground">{r.name} <span className="text-muted-foreground font-normal">{r.team}</span></td>
+                    <td className="px-2 py-2 text-right font-mono">{r.targets}</td>
+                    <td className="px-2 py-2 text-right font-mono">{r.charted}</td>
+                    <td className="px-2 py-2 text-right font-mono">{pc(r.catchablePct)}</td>
+                    <td className="px-2 py-2 text-right font-mono font-bold">{r.drops}</td>
+                    <td className={`px-2 py-2 text-right font-mono ${r.dropPct >= 8 ? "text-red-700" : r.dropPct <= 3 ? "text-emerald-700" : ""}`}>{pc(r.dropPct)}</td>
+                    <td className="px-2 py-2 text-right font-mono">{pc(r.contestedPct)}</td>
+                    <td className="px-2 py-2 text-right font-mono">{r.created}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+    </ModuleShell>
+  );
+}
+
+// ── EPA & Win Probability ───────────────────────────────────────────────────
+function NflEpaWpView({ showSummary }: { showSummary: boolean }) {
+  const [season, setSeason] = useState("auto");
+  const [selected, setSelected] = useState<any | null>(null);
+  const [gameId, setGameId] = useState<string>("");
+  const [week, setWeek] = useState<string>("");
+  const q = useSavantModule("nfl-epa-wp", season);
+  const data = q.data;
+  const teams: any[] = data?.teams ?? [];
+  const games: any[] = data?.games ?? [];
+  const weeks = useMemo(() => Array.from(new Set(games.map(g => g.week))).sort((a, b) => b - a), [games]);
+  const wk = week || String(weeks[0] ?? "");
+  const weekGames = games.filter(g => String(g.week) === wk);
+  const gid = gameId && weekGames.some(g => g.id === gameId) ? gameId : weekGames[0]?.id ?? "";
+  const gq = useQuery<any>({
+    queryKey: ["/api/data-breakdown/nfl-epa-wp/game", gid, season],
+    queryFn: () => apiRequest("GET", `/api/data-breakdown/nfl-epa-wp/game/${gid}?season=${season}`).then(r => r.json()),
+    enabled: !!gid && !showSummary,
+    staleTime: 30 * 60 * 1000,
+  });
+  const game = gq.data?.game;
+  const pts: ScatterPoint[] = teams.filter(t => t.offEpa != null && t.defEpa != null).map(t => ({ id: t.team, x: t.offEpa, y: t.defEpa, color: t.offEpa - t.defEpa > 0 ? "#15803d" : "#b91c1c", tip: `${t.team} · offense ${sg2(t.offEpa)} · defense ${sg2(t.defEpa)} allowed · net ${sg2(t.offEpa - t.defEpa)}`, row: t }));
+  const best = teams[0], worst = teams[teams.length - 1];
+  const bestO = [...teams].sort((a, b) => (b.offEpa ?? 0) - (a.offEpa ?? 0))[0];
+  const bestD = [...teams].sort((a, b) => (a.defEpa ?? 9) - (b.defEpa ?? 9))[0];
+  const sel = selected ? teams.find(t => t.id === selected.id) ?? selected : null;
+  return (
+    <ModuleShell moduleKey="nfl-epa-wp" season={season} setSeason={setSeason} q={q} showSummary={showSummary} loadingLabel="Loading EPA & win probability..." sourceLabel={NFL_SRC}>
+      <LiveDataSummaryCard moduleId="nfl-epa-wp" liveContext={{ data, selected: sel, game }} onClearSelection={selected ? () => setSelected(null) : undefined} />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <KpiCard tone="green" label="Best Net EPA" name={best?.team} detail={best ? `${sg2((best.offEpa ?? 0) - (best.defEpa ?? 0))} per play` : undefined} />
+        <KpiCard tone="blue" label="Best Offense" name={bestO?.team} detail={bestO ? `${sg2(bestO.offEpa)} EPA/play · ${pc(bestO.offSuccess)} success` : undefined} />
+        <KpiCard tone="amber" label="Best Defense" name={bestD?.team} detail={bestD ? `${sg2(bestD.defEpa)} EPA/play allowed` : undefined} />
+        <KpiCard tone="red" label="Worst Net EPA" name={worst?.team} detail={worst ? `${sg2((worst.offEpa ?? 0) - (worst.defEpa ?? 0))} per play` : undefined} />
+      </div>
+      <div className="bg-card border border-border rounded-xl p-4">
+        <div className="mb-3">
+          <h3 className="text-sm font-bold text-foreground">Offense EPA vs. Defense EPA Allowed</h3>
+          <p className="text-xs text-muted-foreground">Top-right = good offense and good defense (the defense axis is flipped so up is better). Click a team for its week-by-week trend.</p>
+        </div>
+        <SavantScatter points={pts} selectedId={sel?.id} onSelect={setSelected} invertY refX={0} refY={0} xLabel="Offense EPA / play →" yLabel="Defense EPA / play allowed (up = better) ↑" xFmt={v => v.toFixed(2)} yFmt={v => v.toFixed(2)}
+          quadrants={[{ pos: "tr", text: "CONTENDERS", color: "#15803d" }, { pos: "bl", text: "STRUGGLING", color: "#b91c1c" }, { pos: "tl", text: "DEFENSE-LED", color: "#0284c7" }, { pos: "br", text: "OFFENSE-LED", color: "#a16207" }]} />
+        {sel && (
+          <div className="mt-4" data-testid="module-team-weekly">
+            <h4 className="text-xs font-bold text-foreground mb-1">{sel.team} — weekly EPA per play</h4>
+            <LineChart refY={0} refLabel="Zero EPA" yFmt={v => v.toFixed(2)} series={[
+              { label: "Offense", color: "#13233A", points: sel.weekly.map((w: any) => ({ x: w.week, y: w.offEpa, tip: `W${w.week} vs ${w.opp}: offense ${sg2(w.offEpa)}` })) },
+              { label: "Defense allowed", color: "#B8862B", dashed: true, points: sel.weekly.map((w: any) => ({ x: w.week, y: w.defEpa, tip: `W${w.week} vs ${w.opp}: defense ${sg2(w.defEpa)} allowed` })) },
+            ]} />
+          </div>
+        )}
+      </div>
+      <div className="bg-card border border-border rounded-xl p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h3 className="text-sm font-bold text-foreground">Win Probability</h3>
+            <p className="text-xs text-muted-foreground">Home win probability after every play (nflverse model). Numbered dots mark the six biggest swings.</p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <select value={wk} onChange={e => { setWeek(e.target.value); setGameId(""); }} aria-label="Week" className="px-2.5 py-1 rounded-lg bg-background border border-border text-foreground font-semibold text-xs">
+              {weeks.map(w => <option key={w} value={String(w)}>Week {w}</option>)}
+            </select>
+            <select value={gid} onChange={e => setGameId(e.target.value)} aria-label="Game" data-testid="select-wp-game" className="px-2.5 py-1 rounded-lg bg-background border border-border text-foreground font-semibold text-xs max-w-[220px]">
+              {weekGames.map(g => <option key={g.id} value={g.id}>{g.away} {g.awayScore ?? ""} @ {g.home} {g.homeScore ?? ""}</option>)}
+            </select>
+          </div>
+        </div>
+        {gq.isLoading ? <p className="text-xs text-muted-foreground">Loading game…</p>
+          : game ? <WpChart wp={game.wp} home={game.home} away={game.away} bigPlays={game.bigPlays} testId="module-wp-chart" />
+          : <p className="text-xs text-muted-foreground">Pick a game to see its win-probability chart.</p>}
+      </div>
+      <div className="bg-card border border-border rounded-xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs whitespace-nowrap">
+            <thead className="bg-accent/40 text-foreground/70"><tr>
+              <th className="text-left px-3 py-2">#</th><th className="text-left px-3 py-2">Team</th><th className="text-right px-2 py-2">Net EPA</th>
+              <th className="text-right px-2 py-2">Off EPA</th><th className="text-right px-2 py-2">Off Success%</th><th className="text-right px-2 py-2">Def EPA</th><th className="text-right px-2 py-2">Def Success%</th>
+            </tr></thead>
+            <tbody className="divide-y divide-border/60">
+              {teams.map((t, i) => (
+                <tr key={t.team} onClick={() => setSelected(t)} className={`cursor-pointer hover:bg-accent/25 ${sel?.id === t.id ? "bg-amber-500/10" : ""}`}>
+                  <td className="px-3 py-2 font-mono text-muted-foreground">{i + 1}</td>
+                  <td className="px-3 py-2 font-bold text-foreground">{t.team}</td>
+                  <td className={`px-2 py-2 text-right font-mono font-bold ${toneCls((t.offEpa ?? 0) - (t.defEpa ?? 0), 0.02)}`}>{sg2((t.offEpa ?? 0) - (t.defEpa ?? 0))}</td>
+                  <td className={`px-2 py-2 text-right font-mono ${toneCls(t.offEpa, 0.02)}`}>{sg2(t.offEpa)}</td>
+                  <td className="px-2 py-2 text-right font-mono">{pc(t.offSuccess)}</td>
+                  <td className={`px-2 py-2 text-right font-mono ${toneCls(t.defEpa == null ? null : -t.defEpa, 0.02)}`}>{sg2(t.defEpa)}</td>
+                  <td className="px-2 py-2 text-right font-mono">{pc(t.defSuccess)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </ModuleShell>
+  );
+}
+
+// ============================================================================
 // DISPATCHER
 // ============================================================================
 
@@ -2291,6 +2871,18 @@ export function DataBreakdownModuleRenderer({ moduleId }: { moduleId: NewBreakdo
         return <MlbSwingTakeView showSummary={showSummary} />;
       case "mlb-plate-discipline":
         return <MlbPlateDisciplineView showSummary={showSummary} />;
+      case "nfl-qb-zones":
+        return <NflQbZonesView showSummary={showSummary} />;
+      case "nfl-rush-direction":
+        return <NflRushDirectionView showSummary={showSummary} />;
+      case "nfl-usage":
+        return <NflUsageView showSummary={showSummary} />;
+      case "nfl-pressure-blitz":
+        return <NflPressureBlitzView showSummary={showSummary} />;
+      case "nfl-play-style":
+        return <NflPlayStyleView showSummary={showSummary} />;
+      case "nfl-epa-wp":
+        return <NflEpaWpView showSummary={showSummary} />;
     }
   };
 
