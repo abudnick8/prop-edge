@@ -298,6 +298,7 @@ function NflQbBetrayalView({ showSummary }: { showSummary: boolean }) {
 
 function NflPunterEpaView({ showSummary }: { showSummary: boolean }) {
   const [season, setSeason] = useState("auto");
+  const [selectedPunter, setSelectedPunter] = useState<any | null>(null);
   const { data, isLoading, error, refetch, isFetching } = useQuery<any>({
     queryKey: ["/api/data-breakdown/nfl-punter-epa", season],
     queryFn: () => apiRequest("GET", `/api/data-breakdown/nfl-punter-epa?season=${season}`).then(r => r.json()),
@@ -305,6 +306,10 @@ function NflPunterEpaView({ showSummary }: { showSummary: boolean }) {
   });
 
   const rows: any[] = data?.rows ?? [];
+  const leagueOppYl = Number(data?.summary?.avgOppStartYardline ?? 27.0);
+  const minYl = rows.length ? Math.min(20, Math.floor(Math.min(...rows.map(r => r.avgOppStartYardline)) - 1)) : 20;
+  const maxYl = rows.length ? Math.max(33, Math.ceil(Math.max(...rows.map(r => r.avgOppStartYardline)) + 1)) : 34;
+  const maxAbsEpa = rows.length ? Math.max(8, Math.ceil(Math.max(...rows.map(r => Math.abs(r.puntEpaTotal))) + 2)) : 12;
 
   return (
     <div className="space-y-4" data-testid="module-nfl-punter-epa">
@@ -327,7 +332,11 @@ function NflPunterEpaView({ showSummary }: { showSummary: boolean }) {
         <ErrorPanel message={data?.error ?? (error as Error)?.message ?? "Request failed"} onRetry={() => refetch()} />
       ) : (
         <>
-          <LiveDataSummaryCard moduleId="nfl-punter-epa" liveContext={{ data }} />
+          <LiveDataSummaryCard
+            moduleId="nfl-punter-epa"
+            liveContext={{ data, selectedPunter }}
+            onClearSelection={selectedPunter ? () => setSelectedPunter(null) : undefined}
+          />
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-card border border-emerald-500/25 rounded-xl p-3.5">
               <p className="text-[11px] text-muted-foreground font-semibold">Top EPA Punter</p>
@@ -355,10 +364,89 @@ function NflPunterEpaView({ showSummary }: { showSummary: boolean }) {
             </div>
           </div>
 
+          {/* Interactive Field Position vs. Total Punt EPA Quadrant Chart */}
+          <div className="bg-card border border-border rounded-xl p-4" data-testid="punter-field-position-chart">
+            <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-foreground">Field Position Pinning vs. Total Punt EPA</h3>
+                <p className="text-xs text-muted-foreground">
+                  Top-left = Elite Field Flippers (deepest opponent starting yardline + highest Punt EPA). Click any dot to break down that punter above.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" /> Elite Weapon</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-sky-400 inline-block" /> Above Avg</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400 inline-block" /> Steady</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-400 inline-block" /> Below Avg</span>
+              </div>
+            </div>
+            <svg viewBox="0 0 680 280" className="w-full h-auto max-h-[300px]">
+              <rect x="52" y="18" width="600" height="222" rx="6" fill="rgba(148,163,184,0.06)" stroke="rgba(148,163,184,0.2)" />
+              {/* League Avg Opp Start YL vertical divider */}
+              {(() => {
+                const avgX = Math.max(60, Math.min(644, 52 + ((leagueOppYl - minYl) / Math.max(1, maxYl - minYl)) * 600));
+                return (
+                  <>
+                    <line x1={avgX} y1="18" x2={avgX} y2="240" stroke="rgba(148,163,184,0.35)" strokeDasharray="4 4" />
+                    <text x={avgX} y="13" textAnchor="middle" fontSize="9" fill="currentColor" opacity={0.6}>
+                      Avg Own {leagueOppYl.toFixed(1)}
+                    </text>
+                  </>
+                );
+              })()}
+              {/* 0.0 Punt EPA horizontal divider */}
+              <line x1="52" y1="129" x2="652" y2="129" stroke="rgba(148,163,184,0.35)" strokeDasharray="4 4" />
+              <text x="60" y="34" textAnchor="start" fontSize="10" fontWeight="700" fill="#4ade80">ELITE FIELD FLIPPERS</text>
+              <text x="644" y="34" textAnchor="end" fontSize="10" fontWeight="700" fill="#60a5fa">HIGH-EPA LEGS</text>
+              <text x="60" y="232" textAnchor="start" fontSize="10" fontWeight="700" fill="#fbbf24">DEEP PIN / LOW EPA</text>
+              <text x="644" y="232" textAnchor="end" fontSize="10" fontWeight="700" fill="#f87171">SHORT FIELD / LIABILITY</text>
+              {rows.map(r => {
+                const cx = Math.max(60, Math.min(644, 52 + ((r.avgOppStartYardline - minYl) / Math.max(1, maxYl - minYl)) * 600));
+                const cy = Math.max(26, Math.min(232, 129 - (r.puntEpaTotal / maxAbsEpa) * 102));
+                const color =
+                  r.tier === "Elite Weapon" ? "#4ade80"
+                  : r.tier === "Above Average" ? "#60a5fa"
+                  : r.tier === "Steady" ? "#fbbf24"
+                  : "#f87171";
+                const isSel = selectedPunter && selectedPunter.playerId === r.playerId && selectedPunter.team === r.team;
+                const rad = isSel ? 7 : Math.max(4.5, Math.min(7, 3.8 + (r.punts ?? 30) / 25));
+                const showLabel = isSel || r.tier === "Elite Weapon" || r.puntEpaTotal <= -4 || r.puntEpaTotal >= maxAbsEpa * 0.55;
+                return (
+                  <g
+                    key={`${r.playerId}-${r.team}`}
+                    onClick={() => setSelectedPunter((prev: any) => (prev?.playerId === r.playerId && prev?.team === r.team ? null : r))}
+                    className="cursor-pointer"
+                    data-testid={`punter-dot-${r.team}`}
+                  >
+                    <title>{`${r.player} (${r.team}) — Opp Start: Own ${r.avgOppStartYardline.toFixed(1)}, Punt EPA: ${r.puntEpaTotal >= 0 ? "+" : ""}${r.puntEpaTotal.toFixed(2)} — Click to break down`}</title>
+                    {isSel && <circle cx={cx} cy={cy} r={rad + 4} fill="none" stroke="#f59e0b" strokeWidth={2} />}
+                    <circle cx={cx} cy={cy} r={rad} fill={color} fillOpacity={isSel ? 1 : 0.85} stroke={isSel ? "#ffffff" : "#0f172a"} strokeWidth={isSel ? 1.5 : 1} />
+                    {showLabel && (
+                      <text
+                        x={cx > 540 ? cx - 9 : cx + 8}
+                        y={cy + 3}
+                        textAnchor={cx > 540 ? "end" : "start"}
+                        fontSize={isSel ? "10" : "9"}
+                        fontWeight={isSel ? "800" : "600"}
+                        fill={isSel ? "#fbbf24" : "currentColor"}
+                        opacity={isSel ? 1 : 0.85}
+                      >
+                        {r.player} ({r.team})
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+              <text x="352" y="268" textAnchor="middle" fontSize="10" fill="currentColor" opacity={0.65}>
+                ← Deeper Pinned (Own {minYl} YL) · Avg Opponent Starting Yardline · Shorter Field (Own {maxYl} YL) →
+              </text>
+            </svg>
+          </div>
+
           <div className="bg-card border border-border rounded-xl overflow-hidden">
             <div className="p-3 border-b border-border flex items-center justify-between">
               <h3 className="text-sm font-bold text-foreground">Punter Field Position &amp; EPA Leaderboard</h3>
-              <span className="text-[11px] text-muted-foreground">Sorted by Total Punt EPA</span>
+              <span className="text-[11px] text-muted-foreground">Sorted by Total Punt EPA · Click any row to break down</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
@@ -378,8 +466,14 @@ function NflPunterEpaView({ showSummary }: { showSummary: boolean }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
-                  {rows.map(r => (
-                    <tr key={`${r.playerId}-${r.team}`} className="hover:bg-accent/25">
+                  {rows.map(r => {
+                    const isSel = selectedPunter && selectedPunter.playerId === r.playerId && selectedPunter.team === r.team;
+                    return (
+                    <tr
+                      key={`${r.playerId}-${r.team}`}
+                      onClick={() => setSelectedPunter((prev: any) => (prev?.playerId === r.playerId && prev?.team === r.team ? null : r))}
+                      className={`cursor-pointer transition-colors ${isSel ? "bg-amber-500/10" : "hover:bg-accent/25"}`}
+                    >
                       <td className="px-3 py-2 font-bold text-foreground">{r.player}</td>
                       <td className="px-2 py-2 font-mono">{r.team}</td>
                       <td className="px-2 py-2 text-right font-mono">{r.punts}</td>
@@ -403,7 +497,8 @@ function NflPunterEpaView({ showSummary }: { showSummary: boolean }) {
                         </span>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
