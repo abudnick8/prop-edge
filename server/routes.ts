@@ -16,6 +16,7 @@ import { fetchSharpMoneyAllSports, fetchSharpMoneyBySport, fetchSharpMoneyForGam
 import { buildRealSnapTrends } from "./nfl_snap_data";
 import { anScoreboardLegacy, anV2Games, anLineHistory, sharpRead, SHARP_RULES } from "./an-board";
 import { espnLines, pinnacleLines, verifyLines, findExt } from "./line-verify";
+import { getInningBreakdown, getInningSlate, getMatchupInningProfile, getBtsInningContext, defaultMlbSeason } from "./mlb-inning-breakdown";
 import { db } from "./db";
 import { signJWT, verifyJWT, hashPIN, checkPIN, isValidPIN, isValidEmail } from "./auth";
 import { requireAuth, requireBasic, requirePro, requireOwner } from "./middleware";
@@ -12784,6 +12785,16 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         ? (picksForClient.find((p: any) => p.playerId === doubleDownPick.playerId) ?? doubleDownPick)
         : null;
 
+      // Enrich BTS picks with MLB inning-by-inning PA & lineup traffic context (non-fatal)
+      try {
+        await Promise.all(picksForClient.map(async (p: any) => {
+          const isHome = Boolean(p.isHome ?? (p.homeTeam && p.team && String(p.homeTeam).toLowerCase() === String(p.team).toLowerCase()));
+          const opp = p.opponent || p.oppTeam || (isHome ? p.awayTeam : p.homeTeam);
+          const slot = p.battingOrder ?? p.lineupOrder ?? p.lineupPos ?? null;
+          p.inningContext = await getBtsInningContext(p.team || p.teamAbbr, opp, isHome, slot, p.expectedPA);
+        }));
+      } catch { /* non-fatal */ }
+
       res.json({
         date:          targetDate,
         generatedAt:   new Date().toISOString(),
@@ -12808,6 +12819,49 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       });
     } catch (e: any) {
       res.status(500).json({ error: e.message });
+    }
+  });
+
+  // ─────────────────────────────────────────────────────────────────────
+  // MLB Inning Data Breakdown endpoints (Data Breakdown tab, BTS, Stadium Intel, Bet Detail)
+  // ─────────────────────────────────────────────────────────────────────
+  app.get("/api/mlb/inning-breakdown", async (req, res) => {
+    try {
+      const season = req.query.season ? Number(req.query.season) : defaultMlbSeason();
+      const gameType = (["all", "regular", "postseason"].includes(String(req.query.gameType)) ? String(req.query.gameType) : "all") as "all" | "regular" | "postseason";
+      const window = (["full", "30d", "14d"].includes(String(req.query.window)) ? String(req.query.window) : "full") as "full" | "30d" | "14d";
+      const split = (["all", "home", "away"].includes(String(req.query.split)) ? String(req.query.split) : "all") as "all" | "home" | "away";
+      const team = req.query.team ? String(req.query.team) : undefined;
+      const division = req.query.division ? String(req.query.division) : undefined;
+      const data = await getInningBreakdown({ season, gameType, window, split, team, division });
+      res.json(data);
+    } catch (e: any) {
+      res.status(500).json({ error: e?.message ?? "Failed to load MLB inning breakdown" });
+    }
+  });
+
+  app.get("/api/mlb/inning-slate", async (req, res) => {
+    try {
+      const season = req.query.season ? Number(req.query.season) : defaultMlbSeason();
+      const date = req.query.date ? String(req.query.date) : undefined;
+      const data = await getInningSlate({ date, season });
+      res.json(data);
+    } catch (e: any) {
+      res.status(500).json({ error: e?.message ?? "Failed to load MLB inning slate" });
+    }
+  });
+
+  app.get("/api/mlb/inning-matchup", async (req, res) => {
+    try {
+      const away = String(req.query.away ?? "");
+      const home = String(req.query.home ?? "");
+      const season = req.query.season ? Number(req.query.season) : defaultMlbSeason();
+      if (!away || !home) return res.status(400).json({ error: "away and home query params required" });
+      const data = await getMatchupInningProfile(away, home, season);
+      if (!data) return res.status(404).json({ error: "MLB matchup not recognized" });
+      res.json(data);
+    } catch (e: any) {
+      res.status(500).json({ error: e?.message ?? "Failed to load matchup inning profile" });
     }
   });
 

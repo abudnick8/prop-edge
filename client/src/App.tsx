@@ -25,6 +25,7 @@ import LiveScores from "@/pages/LiveScores";
 import MLInsights from "@/pages/MLInsights";
 import NotFound from "@/pages/not-found";
 import BTS from "@/pages/BTS";
+import DataBreakdown from "@/pages/DataBreakdown";
 import EndZone from "@/pages/EndZone";
 import Book from "@/pages/Book";
 import AppInsights from "@/pages/AppInsights";
@@ -423,6 +424,7 @@ function AppInner() {
               <Route path="/conviction"    component={RouteConviction} />
               <Route path="/ml-insights"   component={RouteMLInsights} />
               <Route path="/bts"           component={RouteBTS} />
+              <Route path="/data-breakdown" component={DataBreakdown} />
               <Route path="/endzone"       component={RouteEndZone} />
               <Route path="/intel"         component={RouteIntel} />
               <Route path="/book"          component={RouteBook} />

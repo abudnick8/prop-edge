@@ -16,6 +16,7 @@
 import axios from "axios";
 import { fetchFreeOdds } from "./free-odds";
 import { broadcast } from "./ws";
+import { checkLiveInningTrigger } from "./mlb-inning-breakdown";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -697,6 +698,51 @@ async function pollGame(gamePk: number) {
     broadcastSse("trigger", preAlert);
     if (preAlert.tier === 1) fireDiscord(preAlert);
   }
+
+  // Evaluate inning-profile fatigue / bullpen transition trigger (5th–8th innings)
+  try {
+    if (curr.abstractGameState === "Live" && curr.inning >= 5 && curr.inning <= 8) {
+      const offTeam = curr.isTopInning ? curr.awayTeam : curr.homeTeam;
+      const defTeam = curr.isTopInning ? curr.homeTeam : curr.awayTeam;
+      const innKey = `inning_${curr.gamePk}_${curr.inning}${curr.isTopInning ? "T" : "B"}`;
+      const prevInn = lastAlertByType.get(innKey);
+      if (!prevInn) {
+        const hit = await checkLiveInningTrigger(offTeam, defTeam, curr.inning, curr.currentPitchCount);
+        if (hit) {
+          lastAlertByType.set(innKey, { ts: Date.now(), edge: null });
+          const nowTs = Date.now();
+          const innAlert: TriggerAlert = {
+            id: `${innKey}_${nowTs}`,
+            gamePk: curr.gamePk,
+            tier: 2,
+            type: hit.type,
+            headline: hit.headline,
+            body: hit.detail,
+            situation: `${curr.inning}${curr.isTopInning ? "T" : "B"} · ${curr.awayTeam} ${curr.awayScore} - ${curr.homeTeam} ${curr.homeScore}`,
+            swingTeam: offTeam,
+            swingScenarios: [
+              `${offTeam} inning rate: ${hit.offenseRate} R/G`,
+              `${defTeam} allowed rate: ${hit.defenseAllowedRate} R/G`,
+            ],
+            favoredTeam: curr.homeProbWin >= 0.5 ? curr.homeTeam : curr.awayTeam,
+            underdogTeam: curr.homeProbWin >= 0.5 ? curr.awayTeam : curr.homeTeam,
+            modelEdge: curr.edge,
+            triggerScore: 72,
+            sourceTs: curr.sourceTs,
+            receiveTs: curr.receiveTs,
+            computeTs: curr.computeTs,
+            alertTs: nowTs,
+            latencyMs: { ingest: curr.receiveTs - curr.sourceTs, compute: curr.computeTs - curr.receiveTs, total: nowTs - curr.sourceTs },
+          };
+          alertHistory.unshift(innAlert);
+          if (alertHistory.length > 50) alertHistory.pop();
+          engineStatus.alertCount++;
+          broadcast("mlb:trigger", innAlert);
+          broadcastSse("trigger", innAlert);
+        }
+      }
+    }
+  } catch { /* non-fatal */ }
 
   // Remove finished games
   if (curr.abstractGameState === "Final") {

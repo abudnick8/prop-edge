@@ -1,4 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { InningProfileCard } from "@/components/InningProfileCard";
 import { useParams } from "wouter";
 import { Bet } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -2247,6 +2248,11 @@ export default function BetDetail() {
         );
         return Object.keys(cleaned).length > 0 ? <RawStatsGrid data={cleaned} title="Market Data" /> : null;
       })()}
+
+      {/* ── MLB Inning Scoring Profile & 1st-Inning Edge (YRFI/NRFI + F5 vs Bullpen) ── */}
+      {bet.sport?.toUpperCase() === "MLB" && bet.awayTeam && bet.homeTeam && (
+        <InningProfileCard away={bet.awayTeam} home={bet.homeTeam} />
+      )}
 
       {/* ── Similar Bets ── */}
       <SimilarBets bet={bet} />
