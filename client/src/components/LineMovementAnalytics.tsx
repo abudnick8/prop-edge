@@ -712,36 +712,107 @@ export function LineMovementAnalytics({
     });
   }, [currentViewGames, sportFilter, stats]);
 
+  // Combine alerts for the same game (Moneyline + Spread + Total) into one card per game.
+  // liveAlerts is already sorted by phase/start time, so first-seen order preserves card ordering.
+  const gameAlerts = useMemo(() => {
+    const MARKET_ORDER: Record<string, number> = { Moneyline: 0, Spread: 1, Total: 2 };
+    const groups = new Map<string, {
+      id: string;
+      sport: string;
+      matchup: string;
+      phase: "upcoming" | "live" | "final";
+      startMs: number;
+      gameTimeIso: string | null;
+      minsUntilStart: number | null;
+      finalScoreText: string | null;
+      isPre15mEligible: boolean;
+      updatedAtIso: string | null;
+      updatedAtMs: number;
+      bets: (typeof liveAlerts)[number][];
+    }>();
+    for (const a of liveAlerts) {
+      const gameId = a.id.replace(/-live-(tot|sp|ml)$/, "");
+      const existing = groups.get(gameId);
+      if (!existing) {
+        groups.set(gameId, {
+          id: gameId,
+          sport: a.sport,
+          matchup: a.matchup,
+          phase: a.phase,
+          startMs: a.startMs,
+          gameTimeIso: a.gameTimeIso,
+          minsUntilStart: a.minsUntilStart,
+          finalScoreText: a.finalScoreText,
+          isPre15mEligible: a.isPre15mEligible,
+          updatedAtIso: a.updatedAtIso,
+          updatedAtMs: a.updatedAtMs,
+          bets: [a],
+        });
+      } else {
+        existing.bets.push(a);
+        if (a.updatedAtMs > existing.updatedAtMs) {
+          existing.updatedAtMs = a.updatedAtMs;
+          existing.updatedAtIso = a.updatedAtIso;
+        }
+      }
+    }
+    return Array.from(groups.values()).map(g => {
+      const bets = [...g.bets].sort((x, y) => (MARKET_ORDER[x.market] ?? 9) - (MARKET_ORDER[y.market] ?? 9));
+      const w = bets.filter(b => b.outcome === "win").length;
+      const l = bets.filter(b => b.outcome === "loss").length;
+      const p = bets.filter(b => b.outcome === "push").length;
+      let outcome: "win" | "loss" | "push" | "split" | null = null;
+      if (g.phase === "final" && w + l + p > 0) {
+        if (w > 0 && l === 0) outcome = "win";
+        else if (l > 0 && w === 0) outcome = "loss";
+        else if (w === 0 && l === 0) outcome = "push";
+        else outcome = "split";
+      }
+      return {
+        ...g,
+        bets,
+        record: { w, l, p },
+        outcome,
+        hotPattern: bets.some(b => b.hotPattern),
+        significantMove: bets.some(b => b.significantMove),
+      };
+    });
+  }, [liveAlerts]);
+
   const alertCounts = useMemo(() => {
     let upcoming = 0;
     let live = 0;
     let final = 0;
-    for (const a of liveAlerts) {
-      if (a.phase === "upcoming") upcoming++;
-      else if (a.phase === "live") live++;
+    for (const g of gameAlerts) {
+      if (g.phase === "upcoming") upcoming++;
+      else if (g.phase === "live") live++;
       else final++;
     }
-    return { all: liveAlerts.length, upcoming, live, final };
-  }, [liveAlerts]);
+    return { all: gameAlerts.length, upcoming, live, final, bets: liveAlerts.length };
+  }, [gameAlerts, liveAlerts]);
 
-  const filteredLiveAlerts = useMemo(() => {
+  const filteredGameAlerts = useMemo(() => {
     const base =
       alertStatusFilter === "all"
-        ? liveAlerts
-        : liveAlerts.filter(a => a.phase === alertStatusFilter);
+        ? gameAlerts
+        : gameAlerts.filter(g => g.phase === alertStatusFilter);
     return showAllAlerts ? base : base.slice(0, 12);
-  }, [liveAlerts, alertStatusFilter, showAllAlerts]);
+  }, [gameAlerts, alertStatusFilter, showAllAlerts]);
 
   const totalFilteredAlertsCount = useMemo(() => {
     return alertStatusFilter === "all"
-      ? liveAlerts.length
-      : liveAlerts.filter(a => a.phase === alertStatusFilter).length;
-  }, [liveAlerts, alertStatusFilter]);
+      ? gameAlerts.length
+      : gameAlerts.filter(g => g.phase === alertStatusFilter).length;
+  }, [gameAlerts, alertStatusFilter]);
 
-  const upcomingPre15mAlerts = useMemo(
-    () => liveAlerts.filter(a => a.isPre15mEligible),
-    [liveAlerts],
+  const upcomingPre15mGames = useMemo(
+    () => gameAlerts.filter(g => g.isPre15mEligible),
+    [gameAlerts],
   );
+
+  const MARKET_SHORT: Record<string, string> = { Moneyline: "ML", Spread: "Spread", Total: "Total" };
+  const fmtBetForNotify = (b: (typeof liveAlerts)[number]) =>
+    `${MARKET_SHORT[b.market] ?? b.market} (${b.recommendedBet.replace(/^BET\s+/, "")})`;
 
   const [flaggedFilter, setFlaggedFilter] = useState<"all" | "win" | "loss">("all");
   const [alertsEnabled, setAlertsEnabled] = useState<boolean>(() => {
@@ -825,10 +896,15 @@ export function LineMovementAnalytics({
               ? "iPhone Home Screen notifications active — you will be alerted when flagged pre-game moves appear."
               : "Browser notifications active — you will be alerted when flagged pre-game moves appear."
           );
-          if (upcomingPre15mAlerts.length > 0) {
+          if (upcomingPre15mGames.length > 0) {
+            const top = upcomingPre15mGames[0];
+            const topBets =
+              top.bets.length > 1
+                ? `${top.bets.length} bets: ${top.bets.map(fmtBetForNotify).join(", ")}`
+                : top.bets[0].recommendedBet;
             await dispatchNativeNotification(
               "Clubhouse IQ — Pre-Game Line Move Alert",
-              `${upcomingPre15mAlerts.length} active move(s) flagged. Top: ${upcomingPre15mAlerts[0].matchup} — ${upcomingPre15mAlerts[0].recommendedBet}`
+              `${upcomingPre15mGames.length} game(s) flagged. Top: ${top.matchup} — ${topBets}`
             );
           }
           return;
@@ -1286,7 +1362,7 @@ export function LineMovementAnalytics({
                     <div className="flex items-center flex-wrap gap-2">
                       <Bell size={14} className={alertCounts.upcoming > 0 ? "text-amber-400" : "text-muted-foreground"} />
                       <p className="text-xs font-extrabold uppercase tracking-wider text-foreground">
-                        Live Move Alerts ({alertCounts.upcoming} Upcoming{alertCounts.live > 0 ? ` · ${alertCounts.live} Live` : ""}{alertCounts.final > 0 ? ` · ${alertCounts.final} Final` : ""})
+                        Live Move Alerts ({alertCounts.upcoming} Upcoming{alertCounts.live > 0 ? ` · ${alertCounts.live} Live` : ""}{alertCounts.final > 0 ? ` · ${alertCounts.final} Final` : ""}{alertCounts.bets > alertCounts.all ? ` · ${alertCounts.bets} Bets` : ""})
                       </p>
                       <span className="text-[9px] font-bold px-1.5 py-0.5 rounded border border-sky-500/35 bg-sky-500/10 text-sky-300">
                         ≥55% bet-type hit rate or &gt;5% move
@@ -1359,6 +1435,10 @@ export function LineMovementAnalytics({
                       <span className="w-2.5 h-2.5 rounded-sm border border-rose-500/70 bg-rose-500/25 inline-block" />
                       <strong className="text-rose-400">Red:</strong> Final — Bet Lost
                     </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-sm border border-slate-400/70 bg-slate-500/25 inline-block" />
+                      <strong className="text-slate-600">Gray:</strong> Split — multi-bet game with wins &amp; losses
+                    </span>
                   </div>
 
                   {alertStatusNote && (
@@ -1367,7 +1447,7 @@ export function LineMovementAnalytics({
                     </div>
                   )}
 
-                  {filteredLiveAlerts.length === 0 ? (
+                  {filteredGameAlerts.length === 0 ? (
                     <div className="rounded-lg border border-border/60 bg-card/50 px-3 py-2.5 text-[11px] text-muted-foreground flex items-center gap-2">
                       <AlertTriangle size={13} className="shrink-0" />
                       {alertStatusFilter === "all"
@@ -1376,24 +1456,22 @@ export function LineMovementAnalytics({
                     </div>
                   ) : (() => {
                     const nowRenderMs = Date.now();
-                    const renderAlertCard = (al: (typeof liveAlerts)[number]) => {
-                      const isWin = al.phase === "final" && al.outcome === "win";
-                      const isLoss = al.phase === "final" && al.outcome === "loss";
-                      const isPush = al.phase === "final" && al.outcome === "push";
-                      const isSigOverride = al.significantMove && (al.patternPct == null || al.patternPct < 55);
-                      const cardStyle = isWin
-                        ? "border-emerald-500/60 bg-emerald-500/10"
-                        : isLoss
-                          ? "border-rose-500/60 bg-rose-500/10"
-                          : isPush
-                            ? "border-slate-500/50 bg-slate-500/10"
-                            : al.phase === "live"
-                              ? "border-sky-500/45 bg-sky-500/5"
-                              : isSigOverride
-                                ? "border-violet-500/50 bg-violet-500/5"
-                                : al.hotPattern
-                                  ? "border-amber-500/45 bg-amber-500/5"
-                                  : "border-border bg-card/80";
+                    const MARKET_LABEL: Record<string, string> = { Moneyline: "ML", Spread: "Spread", Total: "Total" };
+
+                    const renderBetRow = (b: (typeof liveAlerts)[number], multi: boolean) => {
+                      const isWin = b.phase === "final" && b.outcome === "win";
+                      const isLoss = b.phase === "final" && b.outcome === "loss";
+                      const isPush = b.phase === "final" && b.outcome === "push";
+                      const isSigOverride = b.significantMove && (b.patternPct == null || b.patternPct < 55);
+                      const rowStyle = !multi
+                        ? ""
+                        : isWin
+                          ? "border-emerald-500/50 bg-emerald-500/10"
+                          : isLoss
+                            ? "border-rose-500/50 bg-rose-500/10"
+                            : isPush
+                              ? "border-slate-500/40 bg-slate-500/10"
+                              : "border-border/60 bg-background/40";
                       const betPillStyle = isWin
                         ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/50"
                         : isLoss
@@ -1402,31 +1480,25 @@ export function LineMovementAnalytics({
                             ? "bg-slate-500/20 text-slate-300 border border-slate-500/40"
                             : isSigOverride
                               ? "bg-violet-500/20 text-violet-300 border border-violet-500/45"
-                              : al.hotPattern
+                              : b.hotPattern
                                 ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
                                 : "bg-primary/15 text-primary border border-primary/30";
-                      const updatedStamp = fmtDateTime(al.updatedAtIso);
-                      const updatedAge = fmtRelativeAge(al.updatedAtIso, nowRenderMs);
-                      const startStamp = fmtDateTime(al.gameTimeIso);
-
                       return (
                         <div
-                          key={al.id}
-                          data-testid={`move-alert-card-${al.phase}`}
-                          data-outcome={al.outcome ?? "pending"}
-                          data-significant={al.significantMove ? "true" : "false"}
-                          className={`rounded-lg border p-3 space-y-1.5 transition-colors ${cardStyle}`}
+                          key={b.id}
+                          data-testid="alert-bet-row"
+                          data-market={b.market}
+                          data-outcome={b.outcome ?? "pending"}
+                          className={multi ? `rounded-md border px-2.5 py-2 space-y-1 ${rowStyle}` : "space-y-1.5"}
                         >
                           <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
-                              <span className="text-xs font-extrabold text-foreground truncate">
-                                {SPORT_EMOJI[al.sport] ?? ""} {al.matchup}
+                            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                              <span
+                                data-testid="alert-bet-type"
+                                className="text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-foreground/10 text-foreground border border-border shrink-0"
+                              >
+                                {MARKET_LABEL[b.market] ?? b.market}
                               </span>
-                              {al.phase === "live" && (
-                                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40 shrink-0">
-                                  Live
-                                </span>
-                              )}
                               {isWin && (
                                 <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-300 border border-emerald-500/50 inline-flex items-center gap-0.5 shrink-0">
                                   <CheckCircle size={10} /> Won
@@ -1442,41 +1514,121 @@ export function LineMovementAnalytics({
                                   Push
                                 </span>
                               )}
-                              {al.significantMove && (
+                              {b.significantMove && (
                                 <span
                                   data-testid="badge-significant-move"
                                   className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 border border-violet-500/45 shrink-0"
                                 >
-                                  Significant Move{al.movePct != null ? ` (${al.movePct.toFixed(1)}%)` : ""}
+                                  Significant Move{b.movePct != null ? ` (${b.movePct.toFixed(1)}%)` : ""}
                                 </span>
                               )}
-                              {al.phase === "upcoming" && al.hotPattern && (
+                              {b.phase === "upcoming" && b.hotPattern && (
                                 <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
                                   Hot Pattern
                                 </span>
                               )}
                             </div>
-                            <span
-                              className={`text-[10px] font-extrabold font-mono px-2 py-0.5 rounded shrink-0 ${betPillStyle}`}
-                            >
-                              {al.recommendedBet}
+                            <span className={`text-[10px] font-extrabold font-mono px-2 py-0.5 rounded shrink-0 ${betPillStyle}`}>
+                              {b.recommendedBet}
                             </span>
                           </div>
-
                           <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-muted-foreground flex-wrap">
-                            <span>{al.moveDetail}</span>
-                            <span className={al.hotPattern ? "text-emerald-400 font-bold" : ""}>
-                              {al.patternLabel}: {fmtPct(al.patternPct)} ({al.patternRecord})
+                            <span>{b.moveDetail}</span>
+                            <span className={b.hotPattern ? "text-emerald-400 font-bold" : ""}>
+                              {b.patternLabel}: <span className="whitespace-nowrap">{fmtPct(b.patternPct)} ({b.patternRecord})</span>
                             </span>
                           </div>
+                        </div>
+                      );
+                    };
 
-                          {/* Date/time stamps row: move timestamp + game start / final score */}
+                    const renderGameCard = (g: (typeof gameAlerts)[number]) => {
+                      const multi = g.bets.length > 1;
+                      const single = g.bets[0];
+                      const singleSigOverride = !multi && single.significantMove && (single.patternPct == null || single.patternPct < 55);
+                      const cardStyle =
+                        g.outcome === "win"
+                          ? "border-emerald-500/60 bg-emerald-500/10"
+                          : g.outcome === "loss"
+                            ? "border-rose-500/60 bg-rose-500/10"
+                            : g.outcome === "push"
+                              ? "border-slate-500/50 bg-slate-500/10"
+                              : g.outcome === "split"
+                                ? "border-slate-500/70 bg-slate-500/5"
+                                : g.phase === "live"
+                                  ? "border-sky-500/45 bg-sky-500/5"
+                                  : singleSigOverride
+                                    ? "border-violet-500/50 bg-violet-500/5"
+                                    : g.hotPattern
+                                      ? "border-amber-500/45 bg-amber-500/5"
+                                      : g.significantMove
+                                        ? "border-violet-500/50 bg-violet-500/5"
+                                        : "border-border bg-card/80";
+                      const updatedStamp = fmtDateTime(g.updatedAtIso);
+                      const updatedAge = fmtRelativeAge(g.updatedAtIso, nowRenderMs);
+                      const startStamp = fmtDateTime(g.gameTimeIso);
+                      const betTypes = g.bets.map(b => MARKET_LABEL[b.market] ?? b.market).join(" + ");
+                      const { w, l, p } = g.record;
+
+                      return (
+                        <div
+                          key={g.id}
+                          data-testid={`move-alert-card-${g.phase}`}
+                          data-outcome={g.outcome ?? "pending"}
+                          data-bet-count={g.bets.length}
+                          data-significant={g.significantMove ? "true" : "false"}
+                          className={`rounded-lg border p-3 space-y-2 transition-colors ${cardStyle}`}
+                        >
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
+                              <span className="text-xs font-extrabold text-foreground truncate">
+                                {SPORT_EMOJI[g.sport] ?? ""} {g.matchup}
+                              </span>
+                              {g.phase === "live" && (
+                                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40 shrink-0">
+                                  Live
+                                </span>
+                              )}
+                              {multi && g.phase === "final" && g.outcome === "win" && (
+                                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-300 border border-emerald-500/50 inline-flex items-center gap-0.5 shrink-0">
+                                  <CheckCircle size={10} /> All Won {w}-{l}{p > 0 ? `-${p}` : ""}
+                                </span>
+                              )}
+                              {multi && g.phase === "final" && g.outcome === "loss" && (
+                                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-300 border border-rose-500/50 inline-flex items-center gap-0.5 shrink-0">
+                                  <XCircle size={10} /> All Lost {w}-{l}{p > 0 ? `-${p}` : ""}
+                                </span>
+                              )}
+                              {multi && g.outcome === "split" && (
+                                <span
+                                  data-testid="badge-split"
+                                  className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-slate-700 text-white border border-slate-600 shrink-0"
+                                >
+                                  Split {w}-{l}{p > 0 ? `-${p}` : ""}
+                                </span>
+                              )}
+                            </div>
+                            {multi && (
+                              <span
+                                data-testid="badge-bet-count"
+                                className="text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-primary/15 text-primary border border-primary/35 shrink-0"
+                              >
+                                {g.bets.length} Bets · {betTypes}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className={multi ? "space-y-1.5" : ""}>
+                            {g.bets.map(b => renderBetRow(b, multi))}
+                          </div>
+
+                          {/* Date/time stamps row: latest move timestamp + game start / final score */}
                           <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/40 text-[10px] font-mono text-muted-foreground flex-wrap">
                             <span className="inline-flex items-center gap-1" data-testid="alert-timestamp">
                               <Clock size={10} className="shrink-0 opacity-75" />
                               {updatedStamp ? (
                                 <>
-                                  Alert: {updatedStamp}
+                                  {multi ? "Latest alert" : "Alert"}: {updatedStamp}
                                   {updatedAge ? ` (${updatedAge})` : ""}
                                 </>
                               ) : startStamp ? (
@@ -1486,20 +1638,20 @@ export function LineMovementAnalytics({
                               )}
                             </span>
                             <span data-testid="alert-game-time">
-                              {al.phase === "final" ? (
+                              {g.phase === "final" ? (
                                 <span className="text-foreground/85 font-semibold">
-                                  Final{al.finalScoreText ? ` · ${al.finalScoreText}` : ""}
+                                  Final{g.finalScoreText ? ` · ${g.finalScoreText}` : ""}
                                   {startStamp ? ` · ${startStamp}` : ""}
                                 </span>
-                              ) : al.phase === "live" ? (
+                              ) : g.phase === "live" ? (
                                 <span className="text-sky-300 font-semibold">
                                   In Progress{startStamp ? ` · Started ${startStamp}` : ""}
                                 </span>
                               ) : (
                                 <>
                                   {startStamp ? `Starts ${startStamp}` : ""}
-                                  {al.minsUntilStart != null && al.minsUntilStart > 0
-                                    ? `${startStamp ? " · " : ""}${fmtMinsBefore(al.minsUntilStart)?.replace(" pre-game", "")} out`
+                                  {g.minsUntilStart != null && g.minsUntilStart > 0
+                                    ? `${startStamp ? " · " : ""}${fmtMinsBefore(g.minsUntilStart)?.replace(" pre-game", "")} out`
                                     : ""}
                                 </>
                               )}
@@ -1509,14 +1661,14 @@ export function LineMovementAnalytics({
                       );
                     };
 
-                    const upcomingCards = filteredLiveAlerts.filter(a => a.phase === "upcoming");
-                    const startedOrFinalCards = filteredLiveAlerts.filter(a => a.phase !== "upcoming");
+                    const upcomingCards = filteredGameAlerts.filter(g => g.phase === "upcoming");
+                    const startedOrFinalCards = filteredGameAlerts.filter(g => g.phase !== "upcoming");
 
                     return (
                       <div className="space-y-3">
                         {upcomingCards.length > 0 && (
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5" data-testid="alerts-upcoming-grid">
-                            {upcomingCards.map(renderAlertCard)}
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 items-start" data-testid="alerts-upcoming-grid">
+                            {upcomingCards.map(renderGameCard)}
                           </div>
                         )}
 
@@ -1531,8 +1683,8 @@ export function LineMovementAnalytics({
                                 <span className="h-px flex-1 bg-border/60" />
                               </div>
                             )}
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5" data-testid="alerts-started-grid">
-                              {startedOrFinalCards.map(renderAlertCard)}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 items-start" data-testid="alerts-started-grid">
+                              {startedOrFinalCards.map(renderGameCard)}
                             </div>
                           </div>
                         )}
@@ -1545,8 +1697,8 @@ export function LineMovementAnalytics({
                               className="px-3 py-1 rounded-md text-[11px] font-bold border border-border bg-card/80 text-muted-foreground hover:text-foreground transition-colors"
                             >
                               {showAllAlerts
-                                ? "Show fewer alerts"
-                                : `Show all ${totalFilteredAlertsCount} alerts`}
+                                ? "Show fewer games"
+                                : `Show all ${totalFilteredAlertsCount} games`}
                             </button>
                           </div>
                         )}
