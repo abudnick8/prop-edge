@@ -212,12 +212,39 @@ function buildLiveInsight(moduleId: AllBreakdownId, ctx: any): LiveInsight | nul
   // ── 3. NFL — Punter Field Position & EPA ──────────────────────────────────
   if (moduleId === "nfl-punter-epa" && ctx.data) {
     const d = ctx.data;
-    const punters: any[] = d.punters ?? d.players ?? [];
+    const punters: any[] = d.rows ?? d.punters ?? d.players ?? [];
+    const pName = (p: any) => p?.player ?? p?.name ?? "—";
+    const leagueStart = Number(d.summary?.avgOppStartYardline ?? d.summary?.leagueAvgStartYl ?? 27.0);
+
+    // Interactive chart click: specific punter selected on Field Position vs Punt EPA chart
+    if (ctx.selectedPunter) {
+      const p = ctx.selectedPunter;
+      const totEpa = Number(p.puntEpaTotal ?? p.totalEpa ?? 0);
+      const epaPer = Number(p.puntEpaPerPunt ?? 0);
+      const oppYl = Number(p.avgOppStartYardline ?? leagueStart);
+      const i20 = Number(p.inside20Pct ?? 0);
+      const tb = Number(p.touchbackPct ?? 0);
+      const oppTd = Number(p.oppTdRateAfterPunt ?? p.oppTdPct ?? 0);
+      const ylDiff = +(leagueStart - oppYl).toFixed(1); // positive = pins deeper than league avg
+      return {
+        scopeBadge: `${d.season} NFL · ${pName(p)} (${p.team}) · ${p.tier ?? "Punter"}`,
+        selectionLabel: `${pName(p)} (${p.team})`,
+        headline: `${pName(p)} (${p.team}) has generated ${totEpa >= 0 ? "+" : ""}${totEpa.toFixed(2)} Total Punt EPA (${epaPer >= 0 ? "+" : ""}${epaPer.toFixed(3)}/punt across ${p.punts} punts), forcing opponents to start at their Own ${oppYl.toFixed(1)} (${ylDiff >= 0 ? `${ylDiff} yds deeper` : `${Math.abs(ylDiff)} yds shorter`} than the Own ${leagueStart.toFixed(1)} league average).`,
+        fanTakeaway: `${pName(p)} pins ${i20.toFixed(1)}% of punts Inside the 20 with a ${tb.toFixed(1)}% touchback rate and ${Number(p.avgKickYards ?? 0).toFixed(1)}-yard average kick. Opposing offenses score touchdowns on ${oppTd.toFixed(1)}% of drives following his punts.`,
+        fantasyTakeaway: `${totEpa >= 4 ? `Strong tiebreaker boost for ${p.team} Fantasy D/ST: ${pName(p)}'s field-flipping (${i20.toFixed(1)}% I20, Own ${oppYl.toFixed(1)} start) forces opposing offenses into longer drives and more 3rd-and-long sack/turnover spots.` : `Neutral-to-negative field-position support for ${p.team} D/ST (${totEpa >= 0 ? "+" : ""}${totEpa.toFixed(2)} Punt EPA, Own ${oppYl.toFixed(1)} opp start) — rely on defensive pass-rush and matchup rather than special teams.`}`,
+        bettingTakeaway: `${totEpa >= 4 && oppYl <= leagueStart ? `Elite field-position weapon: ${p.team} opponents start backed up (Own ${oppYl.toFixed(1)}) and score TDs on ${oppTd.toFixed(1)}% of post-punt drives — a subtle tailwind for Game Unders and ${p.team} as a tight-spread underdog.` : `With opponents starting at Own ${oppYl.toFixed(1)} and scoring TDs on ${oppTd.toFixed(1)}% of post-punt drives, ${p.team} does not gain a hidden field-position Under edge from punting.`}`,
+        keyStats: [
+          { label: "Total / Per-Punt EPA", value: `${totEpa >= 0 ? "+" : ""}${totEpa.toFixed(2)} (${epaPer >= 0 ? "+" : ""}${epaPer.toFixed(3)})` },
+          { label: "Opp Start YL", value: `Own ${oppYl.toFixed(1)} (Avg ${leagueStart.toFixed(1)})` },
+          { label: "Inside-20 / TB%", value: `${i20.toFixed(1)}% I20 · ${tb.toFixed(1)}% TB` },
+          { label: "Opp TD% After Punt", value: `${oppTd.toFixed(1)}% (${p.punts} punts)` },
+        ],
+      };
+    }
+
     const topP = d.summary?.topEpaPunter ?? d.summary?.topPunter ?? punters[0];
     const bottomP = punters[punters.length - 1];
-    const pName = (p: any) => p?.player ?? p?.name ?? "—";
     const elites = punters.filter(p => (p.tier ?? p.weaponTier) === "Elite Weapon").slice(0, 3);
-    const leagueStart = d.summary?.avgOppStartYardline ?? d.summary?.leagueAvgStartYl;
     return {
       scopeBadge: `${d.season} NFL · ${d.summary?.totalPunters ?? punters.length} Qualified Punters (${(d.summary?.totalPunts ?? 0).toLocaleString()} Punts)`,
       headline: topP
