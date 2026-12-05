@@ -81,6 +81,11 @@ function fmtRelativeAge(iso: string | null | undefined, nowMs: number): string |
   return `${days}d ago`;
 }
 
+function americanToImpliedProb(odds: number): number {
+  if (odds < 0) return -odds / (-odds + 100);
+  return 100 / (odds + 100);
+}
+
 function gradeSpreadAt(awayScore: number, homeScore: number, awaySpread: number): "away" | "home" | "push" {
   const diff = awayScore + awaySpread - homeScore;
   if (Math.abs(diff) < 1e-6) return "push";
@@ -486,6 +491,8 @@ export function LineMovementAnalytics({
       updatedAtMs: number;
       finalScoreText: string | null;
       isPre15mEligible: boolean;
+      significantMove: boolean;
+      movePct: number | null;
     }> = [];
 
     for (const g of currentViewGames || []) {
@@ -523,35 +530,45 @@ export function LineMovementAnalytics({
           const isDrop = delta < 0;
           const pRec = isDrop ? stats.totalDropUnder : stats.totalRiseOver;
           const pPct = pct(pRec.w, pRec.l);
-          let outcome: "win" | "loss" | "push" | null = null;
-          if (isFinal && g.finalScore != null) {
-            const res = gradeTotalAt(g.finalScore.away, g.finalScore.home, evalTotal);
-            const recSide = isDrop ? "under" : "over";
-            outcome = res === "push" ? "push" : res === recSide ? "win" : "loss";
+          const movePct =
+            g.total.open !== 0
+              ? Math.round((Math.abs(delta) / Math.abs(g.total.open)) * 1000) / 10
+              : null;
+          const significantMove = movePct != null && movePct > 5;
+          const meetsHitRate = pPct != null && pPct >= 55;
+          if (meetsHitRate || significantMove) {
+            let outcome: "win" | "loss" | "push" | null = null;
+            if (isFinal && g.finalScore != null) {
+              const res = gradeTotalAt(g.finalScore.away, g.finalScore.home, evalTotal);
+              const recSide = isDrop ? "under" : "over";
+              outcome = res === "push" ? "push" : res === recSide ? "win" : "loss";
+            }
+            const updatedAtIso = g.pre15m?.totalTimestamp ?? g.currentInserted ?? g.openingInserted ?? null;
+            out.push({
+              id: `${g.id}-live-tot`,
+              sport: g.sport,
+              matchup: `${g.awayTeam} @ ${g.homeTeam}`,
+              market: "Total",
+              moveDetail: `Total ${g.total.open} → ${evalTotal} (${delta > 0 ? `+${delta}` : delta} pts)`,
+              recommendedBet: isDrop ? `BET UNDER ${evalTotal}` : `BET OVER ${evalTotal}`,
+              patternLabel: isDrop ? "Total Drops → Under" : "Total Rises → Over",
+              patternPct: pPct,
+              patternRecord: `${pRec.w}-${pRec.l}`,
+              hotPattern: (pPct ?? 0) >= 55 && pRec.w + pRec.l >= 3,
+              severity: Math.abs(delta) + ((pPct ?? 0) >= 55 ? 2 : 0),
+              minsUntilStart,
+              phase,
+              outcome,
+              gameTimeIso: g.gameTime ?? null,
+              startMs: Number.isFinite(startMs) ? startMs : Number.MAX_SAFE_INTEGER,
+              updatedAtIso,
+              updatedAtMs: updatedAtIso ? new Date(updatedAtIso).getTime() || 0 : 0,
+              finalScoreText,
+              isPre15mEligible,
+              significantMove,
+              movePct,
+            });
           }
-          const updatedAtIso = g.pre15m?.totalTimestamp ?? g.currentInserted ?? g.openingInserted ?? null;
-          out.push({
-            id: `${g.id}-live-tot`,
-            sport: g.sport,
-            matchup: `${g.awayTeam} @ ${g.homeTeam}`,
-            market: "Total",
-            moveDetail: `Total ${g.total.open} → ${evalTotal} (${delta > 0 ? `+${delta}` : delta} pts)`,
-            recommendedBet: isDrop ? `BET UNDER ${evalTotal}` : `BET OVER ${evalTotal}`,
-            patternLabel: isDrop ? "Total Drops → Under" : "Total Rises → Over",
-            patternPct: pPct,
-            patternRecord: `${pRec.w}-${pRec.l}`,
-            hotPattern: (pPct ?? 0) >= 55 && pRec.w + pRec.l >= 3,
-            severity: Math.abs(delta) + ((pPct ?? 0) >= 55 ? 2 : 0),
-            minsUntilStart,
-            phase,
-            outcome,
-            gameTimeIso: g.gameTime ?? null,
-            startMs: Number.isFinite(startMs) ? startMs : Number.MAX_SAFE_INTEGER,
-            updatedAtIso,
-            updatedAtMs: updatedAtIso ? new Date(updatedAtIso).getTime() || 0 : 0,
-            finalScoreText,
-            isPre15mEligible,
-          });
         }
       }
 
@@ -571,34 +588,46 @@ export function LineMovementAnalytics({
           const towardFav = moveDir === openFavSide;
           const pRec = towardFav ? stats.spreadTowardFav : stats.spreadTowardDog;
           const pPct = pct(pRec.w, pRec.l);
-          let outcome: "win" | "loss" | "push" | null = null;
-          if (isFinal && g.finalScore != null) {
-            const res = gradeSpreadAt(g.finalScore.away, g.finalScore.home, evalSpread);
-            outcome = res === "push" ? "push" : res === moveDir ? "win" : "loss";
+          const movePct =
+            g.spread.open !== 0
+              ? Math.round((Math.abs(delta) / Math.abs(g.spread.open)) * 1000) / 10
+              : Math.abs(delta) >= 2.5
+                ? 100
+                : null;
+          const significantMove = Math.abs(delta) >= 2.5 && (movePct == null || movePct > 5);
+          const meetsHitRate = pPct != null && pPct >= 55;
+          if (meetsHitRate || significantMove) {
+            let outcome: "win" | "loss" | "push" | null = null;
+            if (isFinal && g.finalScore != null) {
+              const res = gradeSpreadAt(g.finalScore.away, g.finalScore.home, evalSpread);
+              outcome = res === "push" ? "push" : res === moveDir ? "win" : "loss";
+            }
+            const updatedAtIso = g.pre15m?.spreadTimestamp ?? g.currentInserted ?? g.openingInserted ?? null;
+            out.push({
+              id: `${g.id}-live-sp`,
+              sport: g.sport,
+              matchup: `${g.awayTeam} @ ${g.homeTeam}`,
+              market: "Spread",
+              moveDetail: `${betTeam} ${openTeamSp > 0 ? `+${openTeamSp}` : openTeamSp} → ${curTeamSp > 0 ? `+${curTeamSp}` : curTeamSp}`,
+              recommendedBet: `BET ${betTeam} ${curTeamSp > 0 ? `+${curTeamSp}` : curTeamSp}`,
+              patternLabel: towardFav ? "Spread Steam → Favorite" : "Spread Move → Underdog",
+              patternPct: pPct,
+              patternRecord: `${pRec.w}-${pRec.l}`,
+              hotPattern: (pPct ?? 0) >= 55 && pRec.w + pRec.l >= 3,
+              severity: Math.abs(delta) + ((pPct ?? 0) >= 55 ? 2 : 0),
+              minsUntilStart,
+              phase,
+              outcome,
+              gameTimeIso: g.gameTime ?? null,
+              startMs: Number.isFinite(startMs) ? startMs : Number.MAX_SAFE_INTEGER,
+              updatedAtIso,
+              updatedAtMs: updatedAtIso ? new Date(updatedAtIso).getTime() || 0 : 0,
+              finalScoreText,
+              isPre15mEligible,
+              significantMove,
+              movePct,
+            });
           }
-          const updatedAtIso = g.pre15m?.spreadTimestamp ?? g.currentInserted ?? g.openingInserted ?? null;
-          out.push({
-            id: `${g.id}-live-sp`,
-            sport: g.sport,
-            matchup: `${g.awayTeam} @ ${g.homeTeam}`,
-            market: "Spread",
-            moveDetail: `${betTeam} ${openTeamSp > 0 ? `+${openTeamSp}` : openTeamSp} → ${curTeamSp > 0 ? `+${curTeamSp}` : curTeamSp}`,
-            recommendedBet: `BET ${betTeam} ${curTeamSp > 0 ? `+${curTeamSp}` : curTeamSp}`,
-            patternLabel: towardFav ? "Spread Steam → Favorite" : "Spread Move → Underdog",
-            patternPct: pPct,
-            patternRecord: `${pRec.w}-${pRec.l}`,
-            hotPattern: (pPct ?? 0) >= 55 && pRec.w + pRec.l >= 3,
-            severity: Math.abs(delta) + ((pPct ?? 0) >= 55 ? 2 : 0),
-            minsUntilStart,
-            phase,
-            outcome,
-            gameTimeIso: g.gameTime ?? null,
-            startMs: Number.isFinite(startMs) ? startMs : Number.MAX_SAFE_INTEGER,
-            updatedAtIso,
-            updatedAtMs: updatedAtIso ? new Date(updatedAtIso).getTime() || 0 : 0,
-            finalScoreText,
-            isPre15mEligible,
-          });
         }
       }
 
@@ -612,40 +641,52 @@ export function LineMovementAnalytics({
           const openMl = towardAway ? g.moneyline.awayOpen : g.moneyline.homeOpen;
           const curMl = towardAway ? g.moneyline.awayCurrent : g.moneyline.homeCurrent;
           const pPct = pct(stats.followMl.w, stats.followMl.l);
-          let outcome: "win" | "loss" | "push" | null = null;
-          if (isFinal && g.finalScore != null) {
-            const res =
-              g.grading?.mlResult ??
-              (g.finalScore.away > g.finalScore.home
-                ? "away"
-                : g.finalScore.home > g.finalScore.away
-                  ? "home"
-                  : "tie");
-            outcome = res === "tie" ? "push" : res === moveDir ? "win" : "loss";
+          const openProb = openMl != null ? americanToImpliedProb(openMl) : null;
+          const curProb = curMl != null ? americanToImpliedProb(curMl) : null;
+          const movePct =
+            openProb != null && curProb != null
+              ? Math.round(Math.abs(curProb - openProb) * 1000) / 10
+              : null;
+          const significantMove = movePct != null && movePct > 5;
+          const meetsHitRate = pPct != null && pPct >= 55;
+          if (meetsHitRate || significantMove) {
+            let outcome: "win" | "loss" | "push" | null = null;
+            if (isFinal && g.finalScore != null) {
+              const res =
+                g.grading?.mlResult ??
+                (g.finalScore.away > g.finalScore.home
+                  ? "away"
+                  : g.finalScore.home > g.finalScore.away
+                    ? "home"
+                    : "tie");
+              outcome = res === "tie" ? "push" : res === moveDir ? "win" : "loss";
+            }
+            const updatedAtIso = g.currentInserted ?? g.openingInserted ?? null;
+            out.push({
+              id: `${g.id}-live-ml`,
+              sport: g.sport,
+              matchup: `${g.awayTeam} @ ${g.homeTeam}`,
+              market: "Moneyline",
+              moveDetail: `${betTeam} ML ${openMl != null && openMl > 0 ? `+${openMl}` : openMl} → ${curMl != null && curMl > 0 ? `+${curMl}` : curMl}`,
+              recommendedBet: `BET ${betTeam} ML (${curMl != null && curMl > 0 ? `+${curMl}` : curMl})`,
+              patternLabel: "Sharp Moneyline Steam",
+              patternPct: pPct,
+              patternRecord: `${stats.followMl.w}-${stats.followMl.l}`,
+              hotPattern: (pPct ?? 0) >= 55 && stats.followMl.w + stats.followMl.l >= 3,
+              severity: Math.abs(shift) / 15 + ((pPct ?? 0) >= 55 ? 1.5 : 0),
+              minsUntilStart,
+              phase,
+              outcome,
+              gameTimeIso: g.gameTime ?? null,
+              startMs: Number.isFinite(startMs) ? startMs : Number.MAX_SAFE_INTEGER,
+              updatedAtIso,
+              updatedAtMs: updatedAtIso ? new Date(updatedAtIso).getTime() || 0 : 0,
+              finalScoreText,
+              isPre15mEligible,
+              significantMove,
+              movePct,
+            });
           }
-          const updatedAtIso = g.currentInserted ?? g.openingInserted ?? null;
-          out.push({
-            id: `${g.id}-live-ml`,
-            sport: g.sport,
-            matchup: `${g.awayTeam} @ ${g.homeTeam}`,
-            market: "Moneyline",
-            moveDetail: `${betTeam} ML ${openMl != null && openMl > 0 ? `+${openMl}` : openMl} → ${curMl != null && curMl > 0 ? `+${curMl}` : curMl}`,
-            recommendedBet: `BET ${betTeam} ML (${curMl != null && curMl > 0 ? `+${curMl}` : curMl})`,
-            patternLabel: "Sharp Moneyline Steam",
-            patternPct: pPct,
-            patternRecord: `${stats.followMl.w}-${stats.followMl.l}`,
-            hotPattern: (pPct ?? 0) >= 55 && stats.followMl.w + stats.followMl.l >= 3,
-            severity: Math.abs(shift) / 15 + ((pPct ?? 0) >= 55 ? 1.5 : 0),
-            minsUntilStart,
-            phase,
-            outcome,
-            gameTimeIso: g.gameTime ?? null,
-            startMs: Number.isFinite(startMs) ? startMs : Number.MAX_SAFE_INTEGER,
-            updatedAtIso,
-            updatedAtMs: updatedAtIso ? new Date(updatedAtIso).getTime() || 0 : 0,
-            finalScoreText,
-            isPre15mEligible,
-          });
         }
       }
     }
@@ -1248,7 +1289,7 @@ export function LineMovementAnalytics({
                         Live Move Alerts ({alertCounts.upcoming} Upcoming{alertCounts.live > 0 ? ` · ${alertCounts.live} Live` : ""}{alertCounts.final > 0 ? ` · ${alertCounts.final} Final` : ""})
                       </p>
                       <span className="text-[9px] font-bold px-1.5 py-0.5 rounded border border-sky-500/35 bg-sky-500/10 text-sky-300">
-                        Sorted by start time · started games at bottom
+                        ≥55% bet-type hit rate or &gt;5% move
                       </span>
                     </div>
                     <button
@@ -1297,7 +1338,7 @@ export function LineMovementAnalytics({
                     </div>
                   </div>
 
-                  {/* Color legend explaining Hot Pattern, Won, Lost, and Standard */}
+                  {/* Color legend explaining Hot Pattern, Significant Move, Won, Lost */}
                   <div
                     className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground"
                     data-testid="alert-color-legend"
@@ -1307,16 +1348,16 @@ export function LineMovementAnalytics({
                       <strong className="text-amber-300">Yellow:</strong> Hot Pattern (≥55%, 3+ games)
                     </span>
                     <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-sm border border-violet-500/70 bg-violet-500/25 inline-block" />
+                      <strong className="text-violet-400">Purple:</strong> Significant Move (&gt;5% override)
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
                       <span className="w-2.5 h-2.5 rounded-sm border border-emerald-500/70 bg-emerald-500/25 inline-block" />
                       <strong className="text-emerald-400">Green:</strong> Final — Bet Won
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <span className="w-2.5 h-2.5 rounded-sm border border-rose-500/70 bg-rose-500/25 inline-block" />
                       <strong className="text-rose-400">Red:</strong> Final — Bet Lost
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-sm border border-border bg-card inline-block" />
-                      <strong className="text-foreground">Standard:</strong> Active pre-game move
                     </span>
                   </div>
 
@@ -1330,8 +1371,8 @@ export function LineMovementAnalytics({
                     <div className="rounded-lg border border-border/60 bg-card/50 px-3 py-2.5 text-[11px] text-muted-foreground flex items-center gap-2">
                       <AlertTriangle size={13} className="shrink-0" />
                       {alertStatusFilter === "all"
-                        ? "No games in this slate have crossed the line move alert threshold yet (≥1.0 pt Spread/Total or ≥15¢ ML). Switch to Today's slate, Yesterday's slate, or NFL Current Week."
-                        : `No ${alertStatusFilter} move alerts in the current slate.`}
+                        ? "No games in this slate currently meet the ≥55% bet-type hit-rate cutoff or the >5% significant-movement override. Switch slates or check back as lines move."
+                        : `No ${alertStatusFilter} move alerts meet the ≥55% hit-rate or >5% move threshold in this slate.`}
                     </div>
                   ) : (() => {
                     const nowRenderMs = Date.now();
@@ -1339,6 +1380,7 @@ export function LineMovementAnalytics({
                       const isWin = al.phase === "final" && al.outcome === "win";
                       const isLoss = al.phase === "final" && al.outcome === "loss";
                       const isPush = al.phase === "final" && al.outcome === "push";
+                      const isSigOverride = al.significantMove && (al.patternPct == null || al.patternPct < 55);
                       const cardStyle = isWin
                         ? "border-emerald-500/60 bg-emerald-500/10"
                         : isLoss
@@ -1347,18 +1389,22 @@ export function LineMovementAnalytics({
                             ? "border-slate-500/50 bg-slate-500/10"
                             : al.phase === "live"
                               ? "border-sky-500/45 bg-sky-500/5"
-                              : al.hotPattern
-                                ? "border-amber-500/45 bg-amber-500/5"
-                                : "border-border bg-card/80";
+                              : isSigOverride
+                                ? "border-violet-500/50 bg-violet-500/5"
+                                : al.hotPattern
+                                  ? "border-amber-500/45 bg-amber-500/5"
+                                  : "border-border bg-card/80";
                       const betPillStyle = isWin
                         ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/50"
                         : isLoss
                           ? "bg-rose-500/20 text-rose-300 border border-rose-500/50"
                           : isPush
                             ? "bg-slate-500/20 text-slate-300 border border-slate-500/40"
-                            : al.hotPattern
-                              ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                              : "bg-primary/15 text-primary border border-primary/30";
+                            : isSigOverride
+                              ? "bg-violet-500/20 text-violet-300 border border-violet-500/45"
+                              : al.hotPattern
+                                ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                                : "bg-primary/15 text-primary border border-primary/30";
                       const updatedStamp = fmtDateTime(al.updatedAtIso);
                       const updatedAge = fmtRelativeAge(al.updatedAtIso, nowRenderMs);
                       const startStamp = fmtDateTime(al.gameTimeIso);
@@ -1368,6 +1414,7 @@ export function LineMovementAnalytics({
                           key={al.id}
                           data-testid={`move-alert-card-${al.phase}`}
                           data-outcome={al.outcome ?? "pending"}
+                          data-significant={al.significantMove ? "true" : "false"}
                           className={`rounded-lg border p-3 space-y-1.5 transition-colors ${cardStyle}`}
                         >
                           <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1393,6 +1440,14 @@ export function LineMovementAnalytics({
                               {isPush && (
                                 <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-slate-500/25 text-slate-300 border border-slate-500/40 shrink-0">
                                   Push
+                                </span>
+                              )}
+                              {al.significantMove && (
+                                <span
+                                  data-testid="badge-significant-move"
+                                  className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 border border-violet-500/45 shrink-0"
+                                >
+                                  Significant Move{al.movePct != null ? ` (${al.movePct.toFixed(1)}%)` : ""}
                                 </span>
                               )}
                               {al.phase === "upcoming" && al.hotPattern && (
