@@ -145,6 +145,27 @@ function sharpNote(g: any, market: "ml" | "spread" | "total", side: string): str
   return null;
 }
 
+
+/** Daily-minimum fill candidates from a day's games, best first:
+ *  NHL/MLB +1.5 underdog with ≥50% of tickets (dog ML +150 or shorter), then the heaviest ML favorite (−150 or shorter). */
+export type MinCand = { g: any; market: "ml" | "spread"; side: "away" | "home"; rank: number; why: string };
+export function dailyMinimumCands(games: any[]): MinCand[] {
+  const dogs: MinCand[] = [], favs: MinCand[] = [];
+  for (const g of games) {
+    const sp = String(g.sport ?? "").toLowerCase();
+    for (const side of ["away", "home"] as const) {
+      const ml = side === "away" ? g.moneyline?.awayCurrent : g.moneyline?.homeCurrent;
+      const tix = side === "away" ? g.spread?.awayPublic : g.spread?.homePublic;
+      if (typeof ml !== "number") continue;
+      if ((sp === "nhl" || sp === "mlb") && isPlusSpread(g, side) && typeof tix === "number" && tix >= 50 && ml <= 150)
+        dogs.push({ g, market: "spread", side, rank: tix, why: `${tix}% of tickets on the +1.5 underdog, ML ${fmtOdds(ml)}` });
+      if (ml <= -150) favs.push({ g, market: "ml", side, rank: -ml, why: `Heaviest favorite on the board (${fmtOdds(ml)})` });
+    }
+  }
+  dogs.sort((a, b) => b.rank - a.rank); favs.sort((a, b) => b.rank - a.rank);
+  return [...dogs, ...favs];
+}
+
 /** True when the team is getting points (e.g. +3.5, puck line +1.5). Line API reports the away side's spread. */
 function isPlusSpread(g: any, side: string): boolean {
   const cur = g?.spread?.current;
@@ -376,21 +397,7 @@ export function useBestBets() {
           grade: { kind: "bts", playerId: b.playerId ?? null, name: b.name },
         });
       }
-      type Cand = { g: any; market: "ml" | "spread"; side: "away" | "home"; rank: number; why: string };
-      const dogs: Cand[] = [], favs: Cand[] = [];
-      for (const g of open) {
-        const sp = String(g.sport ?? "").toLowerCase();
-        for (const side of ["away", "home"] as const) {
-          const ml = side === "away" ? g.moneyline?.awayCurrent : g.moneyline?.homeCurrent;
-          const tix = side === "away" ? g.spread?.awayPublic : g.spread?.homePublic;
-          if (typeof ml !== "number") continue;
-          if ((sp === "nhl" || sp === "mlb") && isPlusSpread(g, side) && typeof tix === "number" && tix >= 50 && ml <= 150)
-            dogs.push({ g, market: "spread", side, rank: tix, why: `${tix}% of tickets on the +1.5 underdog, ML ${fmtOdds(ml)}` });
-          if (ml <= -150) favs.push({ g, market: "ml", side, rank: -ml, why: `Heaviest favorite on the board (${fmtOdds(ml)})` });
-        }
-      }
-      dogs.sort((a, b) => b.rank - a.rank); favs.sort((a, b) => b.rank - a.rank);
-      for (const c of [...dogs, ...favs]) {
+      for (const c of dailyMinimumCands(open)) {
         if (out.length >= MIN_PLAYS) break;
         const g = c.g; const matchup = `${g.awayTeam} @ ${g.homeTeam}`;
         if (used.has(matchup)) continue;
@@ -460,7 +467,7 @@ export interface ResultPick {
   id: string;
   date: string;          // YYYY-MM-DD (Central)
   sport: string;
-  source: "Verified Strategy" | "Favorite" | "Beat the Streak";
+  source: "Verified Strategy" | "Favorite" | "Beat the Streak" | "Daily Minimum";
   pick: string;
   odds?: string;
   matchup?: string;
@@ -526,7 +533,7 @@ function teamResultPicks(g: any, strategies: any[]): ResultPick[] {
 export function useBestBetsResults(daysBack = 5) {
   const fade = useFadePublicData("all");
   const today = useJson<any>(["/api/line-movement", "today", ""], "/api/line-movement?day=today", 5 * 60 * 1000);
-  const past = useJson<any>(["/api/line-movement/analytics", daysBack], `/api/line-movement/analytics?days=${daysBack}`, 20 * 60 * 1000);
+  const past = useJson<any>(["/api/line-movement/analytics", daysBack + 1], `/api/line-movement/analytics?days=${daysBack + 1}`, 20 * 60 * 1000);
   const btsHist = useJson<any>(["/api/bts-history"], "/api/bts-history", 30 * 60 * 1000);
 
   const days = useMemo<ResultDay[]>(() => {
@@ -542,16 +549,52 @@ export function useBestBetsResults(daysBack = 5) {
     for (const g of todayGames) byId.set(g.id, g);
     const picks: ResultPick[] = [];
     for (const g of Array.from(byId.values())) picks.push(...teamResultPicks(g, strategies));
+    const btsSpare = new Map<string, any[]>();
     for (const d of btsHist.data?.days ?? []) {
       if (!allowed.includes(d.date)) continue;
-      for (const p of d.picks ?? []) {
-        const hp = Number(p.hitProbability);
-        const pct = hp > 0 && hp <= 1 ? hp * 100 : hp;
-        if (!(pct >= 75)) continue;
+      const hpOf = (p: any) => { const hp = Number(p.hitProbability); return hp > 0 && hp <= 1 ? hp * 100 : hp; };
+      const sorted = [...(d.picks ?? [])].sort((a: any, b: any) => (hpOf(b) || 0) - (hpOf(a) || 0));
+      sorted.forEach((p: any, i: number) => {
+        if (!(hpOf(p) >= 75) && i > 0) { (btsSpare.get(d.date) ?? btsSpare.set(d.date, []).get(d.date)!).push(p); return; }
         picks.push({
           id: `r-bts-${d.date}-${p.playerId}`, date: d.date, sport: "MLB", source: "Beat the Streak",
           pick: `${p.name} 1+ Hit`, matchup: p.team, score: p.ab != null ? `${p.hits ?? 0}-for-${p.ab}` : undefined,
           result: p.result === "win" ? "won" : p.result === "loss" ? "lost" : "pending",
+        });
+      });
+    }
+    // Daily minimum: at least 2 plays per day with games — next BTS pick, then +1.5 public dog, then heaviest favorite.
+    const MIN_PLAYS = 2;
+    const gamesByDay = new Map<string, any[]>();
+    for (const g of Array.from(byId.values())) { const d = ctDate(g.gameTime); if (d) (gamesByDay.get(d) ?? gamesByDay.set(d, []).get(d)!).push(g); }
+    for (const ds of allowed) {
+      const dayPicks = () => picks.filter(p => p.date === ds);
+      for (const p of btsSpare.get(ds) ?? []) {
+        if (dayPicks().length >= MIN_PLAYS) break;
+        picks.push({
+          id: `r-min-bts-${ds}-${p.playerId}`, date: ds, sport: "MLB", source: "Daily Minimum",
+          pick: `${p.name} 1+ Hit`, matchup: p.team, score: p.ab != null ? `${p.hits ?? 0}-for-${p.ab}` : undefined,
+          result: p.result === "win" ? "won" : p.result === "loss" ? "lost" : "pending",
+        });
+      }
+      if (dayPicks().length >= MIN_PLAYS) continue;
+      const used = new Set(dayPicks().map(p => p.matchup));
+      for (const c of dailyMinimumCands(gamesByDay.get(ds) ?? [])) {
+        if (dayPicks().length >= MIN_PLAYS) break;
+        const g = c.g; const matchup = `${g.awayTeam} @ ${g.homeTeam}`;
+        if (used.has(matchup)) continue;
+        used.add(matchup);
+        const team = c.side === "away" ? g.awayTeam : g.homeTeam;
+        const cur = g.spread?.current;
+        const line = typeof cur === "number" ? Math.abs(cur) : 1.5;
+        const lineTxt = String(g.sport ?? "").toLowerCase() === "mlb" ? "Run Line" : "Puck Line";
+        const ml = c.side === "away" ? g.moneyline?.awayCurrent : g.moneyline?.homeCurrent;
+        picks.push({
+          id: `r-min-${g.id}-${c.market}-${c.side}`, date: ds, sport: String(g.sport ?? "").toUpperCase(), source: "Daily Minimum",
+          pick: c.market === "spread" ? `${team} +${line} ${lineTxt}` : `${team} ML`,
+          odds: c.market === "ml" ? fmtOdds(ml) : undefined, matchup, gameTime: g.gameTime,
+          score: g.finalScore ? `${g.finalScore.away}-${g.finalScore.home}` : undefined,
+          result: gradeSide(g, c.market, c.side),
         });
       }
     }
