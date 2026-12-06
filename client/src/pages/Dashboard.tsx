@@ -3,6 +3,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/context/AuthContext";
 import { Link } from "wouter";
 import { TodaysHighlights } from "@/components/TodaysHighlights";
+import { BetsToTakeToday } from "@/components/BetsToTakeToday";
 import { useState } from "react";
 import {
   Trophy, Target, Flame, TrendingUp, Activity, Brain,
@@ -577,15 +578,9 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* ── Stats Row ───────────────────────────────────────────────────────── */}
-      <div style={{ display: "flex", gap: 8, padding: "14px 16px 0", overflowX: "auto" }}>
-        {statCards.map(card => (
-          <div key={card.label} style={{ background: "#fff", border: "1px solid rgba(19,35,58,0.07)", borderRadius: 14, padding: "11px 13px", minWidth: 80, flex: "0 0 auto", display: "flex", flexDirection: "column", gap: 5 }}>
-            <div style={{ width: 26, height: 26, background: card.bg, borderRadius: 7, display: "flex", alignItems: "center", justifyContent: "center" }}>{card.icon}</div>
-            <span style={{ fontSize: 20, fontWeight: 900, color: "#131A24", lineHeight: 1 }}>{card.value}</span>
-            <span style={{ fontSize: 10, color: "#64748b", fontWeight: 500 }}>{card.label}</span>
-          </div>
-        ))}
+      {/* ── Bets to Take Today (replaces the old count-only stats row) ─────── */}
+      <div style={{ padding: "14px 16px 0" }}>
+        <BetsToTakeToday />
       </div>
 
       {/* ── Live Games (active sport) ────────────────────────────────────────── */}
