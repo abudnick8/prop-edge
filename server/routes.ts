@@ -1491,6 +1491,33 @@ let livePollInterval: NodeJS.Timeout | null = null;
 // Track last live-poll result for the /api/live-poll status endpoint
 let lastLivePoll: { ts: number; changed: number } = { ts: 0, changed: 0 };
 
+/**
+ * Moneyball grade v2 — weighted on 1,542 graded BTS picks (Apr–Oct 2026).
+ * Only inputs that actually separated hits from misses are used:
+ *   final hit probability (50), lineup slot (15), xBA (15) → scaled to 100.
+ * Graded result with these weights: A 77% · B 72% · C 70% · D 64% · F 66%
+ * (old v1 grade was backwards: A 66% · B 60% · C 71% · D 72%).
+ * Pitcher xERA, hard-hit %, Ballpark Pal and value-over-baseline showed no
+ * predictive value, so they're shown as context but no longer graded.
+ */
+export const BTS_LOCK_PCT = 75;
+export function btsHitPct(p: any): number {
+  const v = Number(p?.hitProbabilityPct ?? p?.hitProbability ?? 0);
+  if (!Number.isFinite(v)) return 0;
+  return v > 0 && v <= 1 ? Math.round(v * 100) : Math.round(v);
+}
+export function computeMoneyballV2(p: any): { mbScore: number; mbGrade: string } {
+  const hp = btsHitPct(p);
+  let pts = hp >= 78 ? 50 : hp >= 75 ? 42 : hp >= 72 ? 32 : hp >= 69 ? 22 : hp >= 67 ? 14 : 5;
+  const slot = Number(p?.lineupSlot ?? 9);
+  pts += slot === 1 ? 15 : slot === 2 ? 9 : slot <= 4 ? 6 : 0;
+  const xba = Number(p?.stats?.xba ?? 0);
+  pts += xba >= 0.289 ? 15 : xba >= 0.271 ? 11 : xba >= 0.251 ? 4 : 0;
+  const mbScore = Math.round((pts / 80) * 100);
+  const mbGrade = mbScore >= 80 ? "A" : mbScore >= 64 ? "B" : mbScore >= 46 ? "C" : mbScore >= 29 ? "D" : "F";
+  return { mbScore, mbGrade };
+}
+
 export async function registerRoutes(httpServer: Server, app: Express) {
   // ── Build version endpoint — used by PWA to detect stale cache and force reload ──
   const BUILD_HASH = process.env.BUILD_HASH ?? Date.now().toString(36);
@@ -12383,70 +12410,14 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       // (rebalanced to include Ballpark Pal's simulated matchup+park signal when available).
       // A small boost/penalty is then applied back into hitProbability so that
       // the final displayed score and ranking reflect the full analytical picture.
+      // v2: evidence-weighted grade (see computeMoneyballV2). It no longer writes
+      // back into hitProbability — v1 did that on a 0–1 value with ±pp math,
+      // which clamped most players to 45 and scrambled backup ordering.
       for (const p of candidatePicks) {
-        let mbPts = 0;
-        const hasBpp = p.subScores?.bppComponent !== null && p.subScores?.bppComponent !== undefined;
-
-        // 1. Hit probability (30 pts, was 35 — diluted to make room for BPP)
-        const hp = p.hitProbability ?? 0;
-        if (hp >= 80)      mbPts += 30;
-        else if (hp >= 74) mbPts += 24;
-        else if (hp >= 68) mbPts += 17;
-        else if (hp >= 62) mbPts += 10;
-        else               mbPts += 4;
-
-        // 2. Value over baseline / slate median (17 pts, was 20)
-        const vob = p.valueOverBaseline ?? 0;
-        if (vob >= 12)     mbPts += 17;
-        else if (vob >= 7) mbPts += 13;
-        else if (vob >= 3) mbPts += 9;
-        else if (vob >= 0) mbPts += 4;
-
-        // 3. Opposing pitcher xERA (17 pts, was 20) — hittable arm = grade boost
-        const xera = p.subScores?.pitcherXera ?? 0;
-        if (xera >= 5.20)      mbPts += 17;
-        else if (xera >= 4.60) mbPts += 13;
-        else if (xera >= 4.00) mbPts += 9;
-        else if (xera >= 3.40) mbPts += 4;
-
-        // 4. Hard contact % (13 pts, was 15)
-        const hh = p.stats?.hardHitPct ?? 0;
-        if (hh >= 50)      mbPts += 13;
-        else if (hh >= 44) mbPts += 10;
-        else if (hh >= 38) mbPts += 6;
-        else if (hh >= 32) mbPts += 3;
-
-        // 5. xBA vs recent avg divergence bonus (8 pts, was 10)
-        const xba  = p.stats?.xba  ?? 0;
-        const surf = p.stats?.avg14 ?? p.stats?.avgSeason ?? 0;
-        if (xba > 0 && surf > 0 && (xba - surf) >= 0.040) mbPts += 8;
-        else if (xba > 0 && surf > 0 && (xba - surf) >= 0.020) mbPts += 4;
-
-        // 6. Ballpark Pal simulated matchup + park factor (15 pts, only when BPP available)
-        if (hasBpp) {
-          const bpp = p.subScores.bppComponent;
-          if (bpp >= 0.75)      mbPts += 15;
-          else if (bpp >= 0.62) mbPts += 11;
-          else if (bpp >= 0.50) mbPts += 7;
-          else if (bpp >= 0.38) mbPts += 3;
-        }
-
-        // Grade thresholds scale to whichever max applies (100 w/ BPP, 85 without)
-        // so BPP availability never systematically inflates or deflates grades.
-        const mbPtsScaled = hasBpp ? mbPts : (mbPts / 85) * 100;
-        const mbGrade: string = mbPtsScaled >= 78 ? "A" : mbPtsScaled >= 62 ? "B" : mbPtsScaled >= 46 ? "C" : mbPtsScaled >= 30 ? "D" : "F";
-        mbPts = Math.round(mbPtsScaled);
+        const { mbScore, mbGrade } = computeMoneyballV2(p);
         p.mbGrade = mbGrade;
-        p.mbScore = mbPts;
-
-        // Apply Moneyball boost into hitProbability:
-        // A = +2pp, B = +1pp, C = 0, D = -1pp, F = -2pp
-        // Capped so final prob stays within [45, 95]
-        const mbBoostPp = mbGrade === "A" ? 2 : mbGrade === "B" ? 1 : mbGrade === "C" ? 0 : mbGrade === "D" ? -1 : -2;
-        if (mbBoostPp !== 0) {
-          const boosted = Math.min(95, Math.max(45, p.hitProbability + mbBoostPp));
-          p.hitProbability = boosted;
-        }
+        p.mbScore = mbScore;
+        p.isLock = btsHitPct(p) >= BTS_LOCK_PCT;
       }
 
       // ── Carry-over cap ──────────────────────────────────────────────────────
@@ -12508,9 +12479,9 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         ...candidatePicks.filter((p: any) => !mainPickIds.has(p.playerId)),
         ...mbSubCandidatePicks,
       ].map((p: any) => {
-        const aScore = mbAnalyticsScore(p);
-        const aGrade = mbGradeFromAnalytics(aScore);
-        return { ...p, mbScore: aScore, mbGrade: aGrade, _mbExtraSlot: true };
+        const { mbScore: aScore, mbGrade: aGrade } = computeMoneyballV2(p);
+        void mbAnalyticsScore; void mbGradeFromAnalytics; // v1 extras scale retired (not predictive)
+        return { ...p, mbScore: aScore, mbGrade: aGrade, isLock: btsHitPct(p) >= BTS_LOCK_PCT, _mbExtraSlot: true };
       }).filter((p: any) => p.mbGrade === "A" || p.mbGrade === "B")
         .filter((p: any) => !p.isScratched)
         .sort((a: any, b: any) => b.mbScore - a.mbScore);
@@ -13415,6 +13386,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       const bySide: Record<string, Split> = {};
       const byProb: Record<string, Split> = {};
       const byDay:  Record<string, Split> = {};
+      const byMoneyball: Record<string, Split> = {};
+      const byLock: Record<string, Split> = {};
       const byDate: { date: string; wins: number; losses: number; pct: number }[] = [];
       const probBands = ["60-64%","65-69%","70-74%","75-79%","80-84%","85%+"];
 
@@ -13484,6 +13457,18 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
                        : prob >= 70 ? "70-74%" : prob >= 65 ? "65-69%" : "60-64%";
             if (!byProb[band]) byProb[band] = mk();
             add(byProb[band], r);
+          }
+
+          // Moneyball v2 grade + Lock tier, re-scored from the saved snapshot so the
+          // record always reflects the current grading rules.
+          {
+            const snapForGrade = { ...snap, hitProbabilityPct: snap.hitProbabilityPct ?? (e as any).hitProbability };
+            const g2 = computeMoneyballV2(snapForGrade).mbGrade;
+            if (!byMoneyball[g2]) byMoneyball[g2] = mk();
+            add(byMoneyball[g2], r);
+            const lockKey = btsHitPct(snapForGrade) >= BTS_LOCK_PCT ? "Lock (75%+)" : "Other picks";
+            if (!byLock[lockKey]) byLock[lockKey] = mk();
+            add(byLock[lockKey], r);
           }
 
           if (r === "win") dayW++; else dayL++;
@@ -13568,6 +13553,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         byDate: byDate.reverse(), // most recent first
         byDriver: fmt(byDriver),
         byVob: fmt(byVob, ["Above median +5%", "Near median", "Below median"]),
+        byMoneyball: fmt(byMoneyball, ["A", "B", "C", "D", "F"]),
+        byLock: fmt(byLock, ["Lock (75%+)", "Other picks"]),
         teamWin: {
           wins: twWins,
           losses: twLosses,
@@ -13819,11 +13806,9 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         }
         return true;
       })
-      .sort((a, b) => {
-        const aScore = (a.snapshot?.rawScore ?? 0);
-        const bScore = (b.snapshot?.rawScore ?? 0);
-        return bScore - aScore;
-      });
+      // Highest displayed hit probability first (graded best: 74% replayed vs 73% by rawScore),
+      // rawScore breaks ties at the 82% cap.
+      .sort((a, b) => (computeEntryProb(b) - computeEntryProb(a)) || ((b.snapshot?.rawScore ?? 0) - (a.snapshot?.rawScore ?? 0)));
 
     if (scored.length === 0) {
       console.log(`[CIQ Select] ${dateStr}: no unstarted-game players available — skipping pick`);
@@ -13834,7 +13819,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     const top2 = scored[1];
     const prob1 = computeEntryProb(top1);
     const prob2 = top2 ? computeEntryProb(top2) : 0;
-    const isDouble = prob1 >= 75 && prob2 >= 72 && top2 != null;
+    const isDouble = prob1 >= BTS_LOCK_PCT && prob2 >= BTS_LOCK_PCT && top2 != null; // double down only on two Locks
     const chosen = isDouble ? [top1, top2] : [top1];
 
     const picks: CiqStreakPick[] = chosen.map(e => ({

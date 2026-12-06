@@ -109,7 +109,7 @@ export default function BestBets() {
 }
 
 /** Beat the Streak players — always shown on Best Bets so the daily hit picks sit next to the team bets. */
-function BtsSection({ info }: { info: { picks: any[]; note?: string; streak: any; isLoading: boolean } }) {
+function BtsSection({ info }: { info: { picks: any[]; note?: string; streak: any; lock?: { wins: number; total: number; pct: number }; isLoading: boolean } }) {
   const st = info.streak;
   const games = st ? (st.totalWins ?? 0) + (st.totalLosses ?? 0) : 0;
   const pct = games ? Math.round((st.totalWins / games) * 100) : null;
@@ -124,6 +124,11 @@ function BtsSection({ info }: { info: { picks: any[]; note?: string; streak: any
           Season record <b>{st.totalWins}-{st.totalLosses}</b>{pct != null && <> (<b style={{ color: pct >= 70 ? "#15803D" : pct >= 60 ? "#a16207" : "#b91c1c" }}>{pct}%</b>)</>} · current streak <b>{st.currentStreak}</b> · best <b>{st.bestStreak}</b>
         </p>
       )}
+      {info.lock && info.lock.total > 0 && (
+        <p data-testid="best-bets-bts-lock-record" style={{ fontSize: 11.5, margin: 0, color: "#334155" }}>
+          🔒 <b>Lock</b> = hit probability 75%+. Graded <b>{info.lock.wins}-{info.lock.total - info.lock.wins}</b> (<b style={{ color: info.lock.pct >= 70 ? "#15803D" : "#a16207" }}>{info.lock.pct}%</b>). Bet Locks first.
+        </p>
+      )}
       {info.isLoading ? (
         <p style={{ fontSize: 12, color: "#94a3b8", margin: 0 }}>Loading today's BTS picks…</p>
       ) : info.picks.length ? (
@@ -133,6 +138,7 @@ function BtsSection({ info }: { info: { picks: any[]; note?: string; streak: any
             <Link key={b.name} href="/bts">
               <div data-testid="best-bets-bts-pick" style={{ cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "7px 9px", borderRadius: 10, border: "1px solid rgba(19,35,58,0.08)", background: i === 0 ? "rgba(21,128,61,0.06)" : "#fff" }}>
                 <span style={{ minWidth: 0 }}>
+                  {hp >= 75 && <span data-testid="best-bets-bts-lock" style={{ fontSize: 9, fontWeight: 900, color: "#fff", background: "#15803D", borderRadius: 5, padding: "1px 5px", marginRight: 5 }}>🔒 LOCK</span>}
                   <span style={{ fontSize: 9.5, fontWeight: 800, color: "#15803D", marginRight: 5 }}>BET</span>
                   <b style={{ fontSize: 13 }}>{b.name} 1+ Hit</b>
                   <span style={{ display: "block", fontSize: 11, color: "#64748b" }}>{[b.team, b.opponentPitcher?.name && b.opponentPitcher.name !== "TBD" ? `vs SP ${b.opponentPitcher.name}` : null].filter(Boolean).join(" · ")}</span>

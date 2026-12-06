@@ -452,6 +452,7 @@ function PickCard({ pick, rank, isOwner, onRemove, isDoubleDown = false, reason 
 
         {/* Probability ring + Moneyball badge + owner remove button */}
         <div className="flex flex-col items-center gap-1.5">
+          {isBtsLock(pick) && <LockBadge />}
           <ProbRing pct={pick.hitProbability} />
           {pick.valueOverBaseline !== undefined && pick.valueOverBaseline !== null && (
             <span style={{
@@ -3193,52 +3194,86 @@ function DailyPickPanel({ alwaysShowHistory = false }: { alwaysShowHistory?: boo
 type MbGrade = "A" | "B" | "C" | "D" | "F";
 
 /** Score a hitter pick on the Moneyball grading scale */
+/** Moneyball grade v2 — mirrors server computeMoneyballV2 (weighted on graded BTS history). */
+/** The hit % shown in the card's ring (falls back to hitProbabilityPct). */
+const shownHitPct = (pick: any): number => {
+  const v = Number(pick?.hitProbability);
+  if (Number.isFinite(v) && v > 1) return v;
+  const pct = Number(pick?.hitProbabilityPct);
+  if (Number.isFinite(pct) && pct > 1) return pct;
+  return Number.isFinite(v) ? v * 100 : 0;
+};
 function calcMbGrade(pick: any): MbGrade {
-  let pts = 0;
+  const hp = shownHitPct(pick);
+  let pts = hp >= 78 ? 50 : hp >= 75 ? 42 : hp >= 72 ? 32 : hp >= 69 ? 22 : hp >= 67 ? 14 : 5;
+  const slot = Number(pick.lineupSlot ?? 9);
+  pts += slot === 1 ? 15 : slot === 2 ? 9 : slot <= 4 ? 6 : 0;
+  const xba = Number(pick.stats?.xba ?? 0);
+  pts += xba >= 0.289 ? 15 : xba >= 0.271 ? 11 : xba >= 0.251 ? 4 : 0;
+  const score = (pts / 80) * 100;
+  return (score >= 80 ? "A" : score >= 64 ? "B" : score >= 46 ? "C" : score >= 29 ? "D" : "F") as MbGrade;
+}
 
-  // Hit probability (0-35 pts)
-  const hp = pick.hitProbability ?? 0;
-  if (hp >= 80)      pts += 35;
-  else if (hp >= 74) pts += 28;
-  else if (hp >= 68) pts += 20;
-  else if (hp >= 62) pts += 12;
-  else               pts += 5;
+/** BTS Lock = hit probability 75%+ — the band that has graded 76% historically. */
+export const BTS_LOCK_PCT = 75;
+const isBtsLock = (pick: any) => shownHitPct(pick) >= BTS_LOCK_PCT;
 
-  // Value over baseline / slate median (0-20 pts)
-  const vob = pick.valueOverBaseline ?? 0;
-  if (vob >= 12)     pts += 20;
-  else if (vob >= 7) pts += 15;
-  else if (vob >= 3) pts += 10;
-  else if (vob >= 0) pts += 5;
-  else               pts += 0;
+function LockBadge() {
+  return (
+    <span data-testid="bts-lock-badge" title="Hit probability 75%+ — this band has hit about 76% in graded history"
+      style={{ fontSize: 9.5, fontWeight: 900, letterSpacing: 0.4, color: "#fff", background: "#15803D", borderRadius: 6, padding: "2px 6px", whiteSpace: "nowrap" }}>
+      🔒 LOCK
+    </span>
+  );
+}
 
-  // Opposing pitcher xERA — hittable arm boosts grade (0-20 pts)
-  const xera = pick.subScores?.pitcherXera ?? 0;
-  if (xera >= 5.20)      pts += 20;
-  else if (xera >= 4.60) pts += 15;
-  else if (xera >= 4.00) pts += 10;
-  else if (xera >= 3.40) pts += 5;
-  else                   pts += 0; // elite arm, no boost
-
-  // Hard contact % (0-15 pts)
-  const hh = pick.stats?.hardHitPct ?? 0;
-  if (hh >= 50)      pts += 15;
-  else if (hh >= 44) pts += 11;
-  else if (hh >= 38) pts += 7;
-  else if (hh >= 32) pts += 3;
-
-  // xBA vs recent avg divergence bonus — undervalued by surface stats (0-10 pts)
-  const xba = pick.stats?.xba ?? 0;
-  const surf = pick.stats?.avg14 ?? pick.stats?.avgSeason ?? 0;
-  if (xba > 0 && surf > 0 && (xba - surf) >= 0.040) pts += 10;
-  else if (xba > 0 && surf > 0 && (xba - surf) >= 0.020) pts += 5;
-
-  // Convert 0-100 pts to letter grade
-  if (pts >= 78) return "A";
-  if (pts >= 62) return "B";
-  if (pts >= 46) return "C";
-  if (pts >= 30) return "D";
-  return "F";
+/** Graded track record: Lock tier, Moneyball grade and probability calibration — all from /api/bts-analytics. */
+function BtsTrackRecord() {
+  const { data } = useQuery<any>({
+    queryKey: ["/api/bts-analytics"],
+    queryFn: () => fetch("/api/bts-analytics").then(r => r.json()),
+    staleTime: 10 * 60 * 1000,
+  });
+  if (!data?.total) return null;
+  const lock = (data.byLock ?? []).find((x: any) => x.label.startsWith("Lock"));
+  const other = (data.byLock ?? []).find((x: any) => x.label.startsWith("Other"));
+  const color = (p: number | null) => (p == null ? "#64748b" : p >= 70 ? "#15803D" : p >= 65 ? "#a16207" : "#b91c1c");
+  const cell = (label: string, x: any, testid?: string) => x && (
+    <div key={label} data-testid={testid} style={{ background: "#fff", border: "1px solid rgba(19,35,58,0.10)", borderRadius: 10, padding: "6px 8px", minWidth: 0 }}>
+      <div style={{ fontSize: 10, fontWeight: 800, color: "#64748b", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</div>
+      <div style={{ fontSize: 16, fontWeight: 900, color: color(x.pct) }}>{x.pct ?? "—"}%</div>
+      <div style={{ fontSize: 10, color: "#64748b" }}>{x.wins}-{x.total - x.wins}</div>
+    </div>
+  );
+  return (
+    <section data-testid="bts-track-record" style={{ background: "rgba(21,128,61,0.05)", border: "1px solid rgba(21,128,61,0.2)", borderRadius: 14, padding: "10px 12px", display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+        <b style={{ fontSize: 13.5 }}>🎯 Graded Track Record</b>
+        <span style={{ fontSize: 10.5, color: "#64748b" }}>{data.total.toLocaleString()} graded picks · target 70%+</span>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: 6 }}>
+        {cell("🔒 Lock picks (75%+)", lock, "bts-record-lock")}
+        {cell("All other picks", other)}
+      </div>
+      <div>
+        <div style={{ fontSize: 10.5, fontWeight: 800, color: "#334155", marginBottom: 4 }}>Hit rate by Moneyball grade</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0,1fr))", gap: 4 }}>
+          {(data.byMoneyball ?? []).map((x: any) => cell(`${x.label}`, x, `bts-record-grade-${x.label}`))}
+        </div>
+      </div>
+      <div>
+        <div style={{ fontSize: 10.5, fontWeight: 800, color: "#334155", marginBottom: 4 }}>Model says → actually hit</div>
+        <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+          {(data.byProb ?? []).filter((x: any) => x.total >= 10).map((x: any) => (
+            <span key={x.label} style={{ fontSize: 10.5, padding: "2px 7px", borderRadius: 8, background: "#fff", border: "1px solid rgba(19,35,58,0.10)" }}>
+              {x.label} → <b style={{ color: color(x.pct) }}>{x.pct}%</b> <span style={{ color: "#94a3b8" }}>({x.total})</span>
+            </span>
+          ))}
+        </div>
+      </div>
+      <p style={{ fontSize: 10, color: "#64748b", margin: 0 }}>Grades re-scored with the current Moneyball formula (hit probability, lineup slot, xBA). Updates automatically as picks are graded.</p>
+    </section>
+  );
 }
 
 /** Score a team pick on the Moneyball grading scale */
@@ -5508,6 +5543,7 @@ export default function BTS() {
       {/* ── Hitter Picks Tab ────────────────────────────────────────── */}
       {btsTab === "hitters" && (<>
 
+      <BtsTrackRecord />
       <BtsAnalyticsPanel />
 
       {/* Today's Slate */}

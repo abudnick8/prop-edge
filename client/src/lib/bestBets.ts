@@ -80,6 +80,7 @@ export function useBestBets() {
   const props = useJson<any>(["/api/nfl/props", "dashboard-highlights"], "/api/nfl/props", 15 * 60 * 1000);
   const bts = useJson<any>(["/api/bts-picks"], "/api/bts-picks", 10 * 60 * 1000);
   const btsStreak = useJson<any>(["/api/bts/ciq-streak"], "/api/bts/ciq-streak", 15 * 60 * 1000);
+  const btsAnalytics = useJson<any>(["/api/bts-analytics"], "/api/bts-analytics", 30 * 60 * 1000);
   const top = useJson<any[]>(["/api/bets/high-confidence"], "/api/bets/high-confidence", 10 * 60 * 1000);
 
   const bets = useMemo<BestBet[]>(() => {
@@ -179,12 +180,15 @@ export function useBestBets() {
     const st = btsStreak.data;
     const btsRec = st && (st.totalWins ?? 0) + (st.totalLosses ?? 0) > 0
       ? `${st.totalWins}-${st.totalLosses} (${Math.round((st.totalWins / (st.totalWins + st.totalLosses)) * 100)}%)` : undefined;
+    const lk = (btsAnalytics.data?.byLock ?? []).find((x: any) => String(x.label).startsWith("Lock"));
+    const lockRec = lk && lk.total ? `${lk.wins}-${lk.total - lk.wins} (${lk.pct}%)` : undefined;
     for (const b of ((bts.data?.picks ?? []) as any[]).slice(0, 3)) {
       const hp = Math.round(b.hitProbability ?? 0);
+      const isLock = hp >= 75;
       out.push({
-        id: `bts-${b.name}`, tier: hp >= 75 ? "Strong" : "Lean", sport: "MLB", source: "Beat the Streak",
-        pick: `${b.name} 1+ Hit`, matchup: b.team, edge: { model: hp },
-        record: btsRec ? `BTS record ${btsRec}` : undefined, reasons: [], link: "/bts", score: hp,
+        id: `bts-${b.name}`, tier: isLock ? "Strong" : "Lean", sport: "MLB", source: "Beat the Streak",
+        pick: `${b.name} 1+ Hit`, matchup: b.team, edge: { model: hp, label: isLock ? "🔒 BTS Lock" : undefined },
+        record: isLock && lockRec ? `Lock picks ${lockRec}` : btsRec ? `BTS record ${btsRec}` : undefined, reasons: [], link: "/bts", score: hp,
       });
     }
 
@@ -201,7 +205,7 @@ export function useBestBets() {
     }
 
     return out.sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || b.score - a.score);
-  }, [fade.data, lm.data, pow.data, props.data, bts.data, btsStreak.data, top.data]);
+  }, [fade.data, lm.data, pow.data, props.data, bts.data, btsStreak.data, btsAnalytics.data, top.data]);
 
   const portfolio = fade.data?.verifiedStrategies?.portfolio;
   const isLoading = lm.isLoading || fade.isLoading;
@@ -215,6 +219,7 @@ export function useBestBets() {
     picks: ((bts.data?.picks ?? []) as any[]).slice(0, 5),
     note: bts.data?.error as string | undefined,
     streak: btsStreak.data as any,
+    lock: ((btsAnalytics.data?.byLock ?? []) as any[]).find((x: any) => String(x.label).startsWith("Lock")) as { wins: number; total: number; pct: number } | undefined,
     isLoading: bts.isLoading,
   };
   return { bets, counts, portfolio, isLoading, fmtLine, short, btsInfo };
