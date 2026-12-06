@@ -20,7 +20,7 @@ export interface BestBet {
   id: string;
   tier: BetTier;
   sport: string;
-  source: "Verified Strategy" | "Favorite" | "Sharp Money" | "NFL Pick of the Week" | "NFL Prop" | "Beat the Streak" | "Top Play";
+  source: "Verified Strategy" | "Favorite" | "Sharp Money" | "NFL Pick of the Week" | "NFL Prop" | "Beat the Streak" | "Top Play" | "Daily Minimum";
   pick: string;
   odds?: string;
   matchup?: string;
@@ -263,6 +263,65 @@ export function useBestBets() {
         record: isLock && lockRec ? `Lock picks ${lockRec}` : btsRec ? `BTS record ${btsRec}` : undefined, reasons: [], link: "/bts", score: hp,
         grade: { kind: "bts", playerId: b.playerId ?? null, name: b.name },
       });
+    }
+
+    // 5. Daily minimum — never fewer than 2 plays on a day with games.
+    //    Backtest (Dec 2025–Dec 2026) fill order on short days:
+    //      a) next Beat the Streak pick (slot 2 hits 66%)
+    //      b) +1.5 puck / run line underdog with ≥50% of tickets, dog ML +150 or shorter
+    //      c) heaviest moneyline favorite (−150 or shorter)
+    //    Non-MLB short days: b→c went 61-18 (77%), +0.6u. Always shown as Lean.
+    const MIN_PLAYS = 2;
+    if (out.length < MIN_PLAYS) {
+      const used = new Set(out.map(b => b.matchup));
+      const nowMs = Date.now();
+      const open = games.filter(g => !g.finalScore && g.status !== "final" && (!g.gameTime || new Date(g.gameTime).getTime() > nowMs));
+      const btsNext = btsSorted.filter(b => !btsTop.includes(b));
+      for (const b of btsNext) {
+        if (out.length >= MIN_PLAYS) break;
+        const hp = Math.round(b.hitProbability ?? 0);
+        out.push({
+          id: `bts-${b.playerId ?? b.name}`, tier: "Lean", sport: "MLB", source: "Daily Minimum",
+          pick: `${b.name} 1+ Hit`, matchup: b.team, edge: { model: hp, label: "Next BTS pick" },
+          record: btsRec ? `BTS record ${btsRec}` : undefined,
+          reasons: ["Added so the board has at least 2 plays today. Next-best Beat the Streak pick (slot 2 has hit 66%)."],
+          link: "/bts", score: hp,
+          grade: { kind: "bts", playerId: b.playerId ?? null, name: b.name },
+        });
+      }
+      type Cand = { g: any; market: "ml" | "spread"; side: "away" | "home"; rank: number; why: string };
+      const dogs: Cand[] = [], favs: Cand[] = [];
+      for (const g of open) {
+        const sp = String(g.sport ?? "").toLowerCase();
+        for (const side of ["away", "home"] as const) {
+          const ml = side === "away" ? g.moneyline?.awayCurrent : g.moneyline?.homeCurrent;
+          const tix = side === "away" ? g.spread?.awayPublic : g.spread?.homePublic;
+          if (typeof ml !== "number") continue;
+          if ((sp === "nhl" || sp === "mlb") && isPlusSpread(g, side) && typeof tix === "number" && tix >= 50 && ml <= 150)
+            dogs.push({ g, market: "spread", side, rank: tix, why: `${tix}% of tickets on the +1.5 underdog, ML ${fmtOdds(ml)}` });
+          if (ml <= -150) favs.push({ g, market: "ml", side, rank: -ml, why: `Heaviest favorite on the board (${fmtOdds(ml)})` });
+        }
+      }
+      dogs.sort((a, b) => b.rank - a.rank); favs.sort((a, b) => b.rank - a.rank);
+      for (const c of [...dogs, ...favs]) {
+        if (out.length >= MIN_PLAYS) break;
+        const g = c.g; const matchup = `${g.awayTeam} @ ${g.homeTeam}`;
+        if (used.has(matchup)) continue;
+        used.add(matchup);
+        const team = c.side === "away" ? g.awayTeam : g.homeTeam;
+        const isSpread = c.market === "spread";
+        const line = c.side === "away" ? g.spread?.current : (typeof g.spread?.current === "number" ? -g.spread.current : null);
+        const odds = isSpread ? (c.side === "away" ? g.spread?.awayOdds : g.spread?.homeOdds) : (c.side === "away" ? g.moneyline?.awayCurrent : g.moneyline?.homeCurrent);
+        const lineTxt = String(g.sport ?? "").toLowerCase() === "mlb" ? "Run Line" : "Puck Line";
+        out.push({
+          id: `min-${g.id}-${c.market}-${c.side}`, tier: "Lean", sport: String(g.sport ?? "").toUpperCase(), source: "Daily Minimum",
+          pick: isSpread ? `${team} +${Math.abs(Number(line ?? 1.5))} ${lineTxt}` : `${team} ML`,
+          odds: typeof odds === "number" ? fmtOdds(odds) : undefined, matchup, gameTime: g.gameTime,
+          reasons: [c.why, "Added so the board has at least 2 plays today. Lower confidence than Verified picks."],
+          link: "/line-movement", score: c.rank,
+          grade: { kind: "team", gameId: g.id, market: c.market, side: c.side },
+        });
+      }
     }
 
     // Auto-demotion: a tier running under the 70% target (and losing units) over 30 days drops one level.
