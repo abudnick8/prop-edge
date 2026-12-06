@@ -227,7 +227,7 @@ function ResultsSection({ sport }: { sport: string }) {
           );
         })}
       </div>
-      <p style={{ fontSize: 10, color: "#94a3b8", margin: 0 }}>Team bets are graded on the closing line (Verified Strategies first, then favorites in a winning price band). BTS shows Lock picks. Props are not graded yet.</p>
+      <p style={{ fontSize: 10, color: "#94a3b8", margin: 0 }}>Team bets are Verified Strategy picks graded on the closing line (minus spreads graded as moneylines). BTS shows Lock picks. NFL props are graded in the Track Record above.</p>
     </section>
   );
 }

@@ -285,10 +285,11 @@ export function matchVerifiedStrategies(
   }
 
   // 5. NBA Spread: Fade >=70% Public Underdog -> Take Fav
+  // spreadCurrent is the AWAY side's line: > 0 means the away team is the underdog.
   if (spKey === "nba" && input.spreadCurrent != null) {
-    if (input.spreadAwayTix != null && input.spreadAwayTix >= 70 && input.spreadCurrent < 0) {
+    if (input.spreadAwayTix != null && input.spreadAwayTix >= 70 && input.spreadCurrent > 0) {
       matches.push({ id: "nba-sp-fade-dog70", label: `${homeShort} ATS (fade ${input.spreadAwayTix}% dog)`, detail: `NBA Fade Public Dog${roiOf("nba-sp-fade-dog70")}` });
-    } else if (input.spreadHomeTix != null && input.spreadHomeTix >= 70 && input.spreadCurrent > 0) {
+    } else if (input.spreadHomeTix != null && input.spreadHomeTix >= 70 && input.spreadCurrent < 0) {
       matches.push({ id: "nba-sp-fade-dog70", label: `${awayShort} ATS (fade ${input.spreadHomeTix}% dog)`, detail: `NBA Fade Public Dog${roiOf("nba-sp-fade-dog70")}` });
     }
   }

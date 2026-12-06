@@ -80,12 +80,37 @@ export function passesBestBetFilter(stratId: string, g: any, side: string): bool
   const sport = String(g?.sport ?? "").toLowerCase();
   switch (stratId) {
     case "nhl-puck-follow75": return isPlusSpread(g, side);              // +1.5 side only
-    case "nba-ml-sharp15": return typeof mlOdds === "number" && mlOdds < 0;  // favorites only
+    case "nba-ml-sharp15": return typeof mlOdds === "number" && mlOdds <= 120; // favorites + short dogs (≤ +120)
     case "nba-sp-fade-dog70": return typeof mlOdds === "number" && mlOdds <= -200; // favorite −200 or shorter
     case "nfl-ml-sharp15": return typeof mlOdds === "number" && mlOdds <= 150;     // no dogs above +150
     case "all-tot-contrarian-sharp20": return sport !== "nhl";           // no NHL totals
     default: return true;
   }
+}
+
+/**
+ * Slightly wider Best Bets entry points (backtest: days with a game pick in the NBA/NHL
+ * season 103 → 132 of 159, win rate 72.2% → 70.9%, +52.7u). Best Bets only; the
+ * Verified Strategy badges elsewhere keep their original thresholds.
+ *   • NHL puck line: +1.5 side at ≥70% of tickets (was ≥75%)
+ *   • NBA fade public dog: ≥60% of tickets on the dog (was ≥70%)
+ */
+export function widenedHits(g: any, existing: Array<{ id: string }>): Array<{ id: string; label: string; detail: string }> {
+  const out: Array<{ id: string; label: string; detail: string }> = [];
+  const sport = String(g?.sport ?? "").toLowerCase();
+  const awayShort = String(g?.awayTeam ?? "").split(" ").pop() || g?.awayTeam;
+  const homeShort = String(g?.homeTeam ?? "").split(" ").pop() || g?.homeTeam;
+  const at = g?.spread?.awayPublic, ht = g?.spread?.homePublic, cur = g?.spread?.current;
+  const has = (id: string) => existing.some(h => h.id === id);
+  if (sport === "nhl" && !has("nhl-puck-follow75") && typeof cur === "number") {
+    if (typeof at === "number" && at >= 70 && cur > 0) out.push({ id: "nhl-puck-follow75", label: `${awayShort} Puck Line (${at}% tix)`, detail: "NHL Follow ≥70% public on +1.5" });
+    else if (typeof ht === "number" && ht >= 70 && cur < 0) out.push({ id: "nhl-puck-follow75", label: `${homeShort} Puck Line (${ht}% tix)`, detail: "NHL Follow ≥70% public on +1.5" });
+  }
+  if (sport === "nba" && !has("nba-sp-fade-dog70") && typeof cur === "number") {
+    if (typeof at === "number" && at >= 60 && cur > 0) out.push({ id: "nba-sp-fade-dog70", label: `${homeShort} ATS (fade ${at}% dog)`, detail: "NBA Fade ≥60% Public Dog" });
+    else if (typeof ht === "number" && ht >= 60 && cur < 0) out.push({ id: "nba-sp-fade-dog70", label: `${awayShort} ATS (fade ${ht}% dog)`, detail: "NBA Fade ≥60% Public Dog" });
+  }
+  return out;
 }
 
 /** Moneyline version of a spread / puck-line pick on the same team. */
@@ -142,7 +167,8 @@ export function useBestBets() {
         mlAwayMoney: g.moneyline?.awayMoney, mlHomeMoney: g.moneyline?.homeMoney,
         overTix: g.total?.overPublic, underTix: g.total?.underPublic,
         overMoney: g.total?.overMoney, underMoney: g.total?.underMoney,
-      }, strategies);
+      }, strategies).concat([]);
+      hits.push(...widenedHits(g, hits));
       for (const h of hits) {
         const s = strategies.find(x => x.id === h.id);
         const reasons = [h.detail.replace(/\s*\(\+?[\d.]+% ROI\)/, "")];
@@ -320,7 +346,7 @@ function teamResultPicks(g: any, strategies: any[]): ResultPick[] {
   const matchup = `${g.awayTeam} @ ${g.homeTeam}`;
   const score = g.finalScore ? `${g.finalScore.away}-${g.finalScore.home}` : undefined;
   const awayShort = String(g.awayTeam).split(" ").pop() || g.awayTeam;
-  const hits = matchVerifiedStrategies({
+  const hits0 = matchVerifiedStrategies({
     sport: g.sport ?? "", awayTeam: g.awayTeam, homeTeam: g.homeTeam,
     spreadCurrent: g.spread?.current, spreadAwayTix: g.spread?.awayPublic, spreadHomeTix: g.spread?.homePublic,
     mlAwayOdds: g.moneyline?.awayCurrent, mlHomeOdds: g.moneyline?.homeCurrent,
@@ -329,6 +355,7 @@ function teamResultPicks(g: any, strategies: any[]): ResultPick[] {
     overTix: g.total?.overPublic, underTix: g.total?.underPublic,
     overMoney: g.total?.overMoney, underMoney: g.total?.underMoney,
   }, strategies);
+  const hits = [...hits0, ...widenedHits(g, hits0)];
   const seen = new Set<string>();
   for (const h of hits) {
     let market: "ml" | "spread" | "total" = "ml";
