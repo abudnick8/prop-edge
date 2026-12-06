@@ -22,7 +22,8 @@ export type AllBreakdownId =
   | "nfl-epa-wp"
   | "mlb-park-factors"
   | "mlb-umpire-zones"
-  | "mlb-bullpen-fatigue";
+  | "mlb-bullpen-fatigue"
+  | "nfl-draft-strategy";
 
 interface GuideSection {
   title: string;
@@ -989,6 +990,57 @@ function buildLiveInsight(moduleId: AllBreakdownId, ctx: any): LiveInsight | nul
     };
   }
 
+  if (moduleId === "nfl-draft-strategy" && ctx.data) {
+    const d = ctx.data, b = ctx.build;
+    const fmtL = ({ ppr: "PPR", half: "Half-PPR", std: "Standard", all: "All formats" } as any)[d.fmt] ?? "PPR";
+    const rangeL = d.range === "all" ? `${d.seasons?.[0]}–${d.seasons?.[d.seasons.length - 1]}` : d.range.replace("-", "–");
+    const slotL = d.slot === "all" ? "all draft slots" : `picks ${d.slot}`;
+    const builds = (d.builds ?? []).filter((x: any) => x.build !== "All teams" && x.n >= 100).sort((x: any, y: any) => (y.title ?? 0) - (x.title ?? 0));
+    const best = builds[0], worst = builds[builds.length - 1];
+    const scope = `${fmtL} · ${rangeL} · ${slotL}`;
+    if (b && !b.n) {
+      return {
+        scopeBadge: scope,
+        selectionLabel: b.build,
+        headline: `No ${b.build} teams match this filter (${scope}). Try All formats, All slots or more seasons.`,
+        fanTakeaway: b.def,
+        fantasyTakeaway: `PPR has the largest sample. Standard and single-slot filters can get thin.`,
+        bettingTakeaway: `Small samples swing a lot; wait for at least 150 teams before trusting a rate.`,
+        keyStats: [{ label: "Teams", value: "0" }],
+      };
+    }
+    if (b) {
+      const diff = (b.title ?? 0) - d.baseline;
+      return {
+        scopeBadge: scope,
+        selectionLabel: b.build,
+        headline: `${b.build} teams won ${b.title}% of titles (${b.titles} of ${b.n.toLocaleString()}), ${Math.abs(diff) < 0.05 ? "even with" : `${diff > 0 ? "+" : ""}${diff.toFixed(1)} points vs.`} the 8.3% baseline. They made the playoffs ${b.playoff}% of the time with an average finish of ${b.finish}.`,
+        fanTakeaway: b.def,
+        fantasyTakeaway: diff >= 1 ? `This build has beaten a coin flip in this sample. It still loses most of the time, so draft value matters more than the label.` : diff <= -1 ? `This build has trailed the baseline here. If you go this way, you need to hit on later-round picks.` : `This build has been close to average. The players you pick matter more than the structure.`,
+        bettingTakeaway: `Outcomes swing by season (see the trend line). Don't treat one year as a rule.`,
+        keyStats: [
+          { label: "Title rate", value: `${b.title}%` },
+          { label: "Playoffs", value: `${b.playoff}%` },
+          { label: "Avg finish", value: String(b.finish) },
+          { label: "Teams", value: b.n.toLocaleString() },
+        ],
+      };
+    }
+    return {
+      scopeBadge: scope,
+      headline: best && worst ? `${best.build} has the best title rate (${best.title}%) and ${worst.build} the worst (${worst.title}%) across ${(d.fmtTeams ?? 0).toLocaleString()} real teams. A random team wins 8.3% of the time.` : `Not enough teams for this filter yet.`,
+      fanTakeaway: `Tap a build card to see its full record and season trend.`,
+      fantasyTakeaway: `Start RB-RB has beaten Zero RB in recent seasons, but every build loses most leagues. Use this with ADP value, not instead of it.`,
+      bettingTakeaway: `Results come from completed Sleeper leagues, so they update each year as new seasons finish.`,
+      keyStats: [
+        { label: "Leagues", value: Math.round((d.fmtTeams ?? 0) / 12).toLocaleString() },
+        { label: "Best build", value: best ? `${best.build} ${best.title}%` : "—" },
+        { label: "Worst build", value: worst ? `${worst.build} ${worst.title}%` : "—" },
+        { label: "Baseline", value: `${d.baseline}%` },
+      ],
+    };
+  }
+
   if (moduleId === "mlb-bullpen-fatigue" && ctx.data) {
     const d = ctx.data, s = d.summary ?? {}, t = ctx.team;
     const off = d.mode === "offseason" ? " (final 5 days of the regular season)" : "";
@@ -1547,6 +1599,29 @@ const GUIDES: Record<AllBreakdownId, GuideSection> = {
       { term: "Consistency", meaning: "How often his calls match his own zone across the game." },
       { term: "Hitter favor", meaning: "Net runs that missed calls added for batters per game (negative helps pitchers)." },
       { term: "ABS overturn", meaning: "Share of automated ball-strike challenges that reversed his call." },
+    ],
+  },
+  "nfl-draft-strategy": {
+    title: "NFL — Draft Strategy Outcomes",
+    overview: "How common fantasy draft builds (RB-RB, WR-WR, Zero RB, Hero RB and more) actually finished in thousands of completed Sleeper leagues: 12 teams, 1 QB, redraft, snake drafts. PPR is the default.",
+    viewsAndFilters: [
+      { name: "Scoring", whatItShows: "PPR (default), Half-PPR, Standard or all formats combined. Standard has few public leagues, so it's noisy." },
+      { name: "Draft slot", whatItShows: "Split results by where the team picked: 1–4, 5–8 or 9–12." },
+      { name: "Seasons", whatItShows: "All seasons, the 2023–2025 window used in the video, or one year." },
+      { name: "Build cards", whatItShows: "Title rate vs. the 8.3% baseline, playoff rate, average regular-season finish and a points index (100 = league average)." },
+      { name: "Trend line", whatItShows: "Title rate by season for RB-RB, WR-WR, Zero RB and the build you tap." },
+      { name: "Draft board", whatItShows: "A real completed draft with the champion and a Zero RB team highlighted." },
+    ],
+    followingSport: ["Each finished season is added automatically once Sleeper marks it complete; the 2026 season joins after the fantasy playoffs."],
+    fantasyUse: ["Use the slot table to see which builds work best from your draft position.", "Combine with ADP value: a build is only as good as the players in it."],
+    bettingUse: ["Season-to-season swings are large, so treat one year's results with caution."],
+    glossary: [
+      { term: "Zero RB", meaning: "No running back in rounds 1–3." },
+      { term: "Hero RB", meaning: "Exactly one RB in rounds 1–2, then no other RB until round 6." },
+      { term: "Robust RB", meaning: "Three or more RBs in rounds 1–4." },
+      { term: "Early QB / TE", meaning: "A quarterback or tight end taken in rounds 1–3." },
+      { term: "Title rate", meaning: "Share of teams that won the league championship. In 12-team leagues, 8.3% is average." },
+      { term: "Points index", meaning: "Team season points divided by the league average, times 100." },
     ],
   },
   "mlb-bullpen-fatigue": {

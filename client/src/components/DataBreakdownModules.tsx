@@ -25,7 +25,8 @@ export type NewBreakdownModuleId =
   | "nfl-epa-wp"
   | "mlb-park-factors"
   | "mlb-umpire-zones"
-  | "mlb-bullpen-fatigue";
+  | "mlb-bullpen-fatigue"
+  | "nfl-draft-strategy";
 
 function SeasonBar({
   season,
@@ -3105,6 +3106,232 @@ function MlbBullpenFatigueView({ showSummary }: { showSummary: boolean }) {
   );
 }
 
+// ── NFL — Draft Strategy Outcomes ───────────────────────────────────────────
+const POS_STYLE: Record<string, { bg: string; fg: string }> = {
+  RB: { bg: "#dcfce7", fg: "#166534" }, WR: { bg: "#dbeafe", fg: "#1e40af" }, QB: { bg: "#fee2e2", fg: "#991b1b" },
+  TE: { bg: "#fef3c7", fg: "#92400e" }, K: { bg: "#f1f5f9", fg: "#475569" }, DEF: { bg: "#f1f5f9", fg: "#475569" },
+};
+const BUILD_COLORS: Record<string, string> = {
+  "RB-RB": "#15803d", "WR-WR": "#1d4ed8", "Zero RB": "#7c3aed", "RB-WR": "#0f766e", "WR-RB": "#0369a1",
+  "Hero RB": "#b45309", "Robust RB": "#4d7c0f", "Early QB": "#b91c1c", "Early TE": "#c2410c",
+};
+const FMT_OPTS = [["ppr", "PPR"], ["half", "Half-PPR"], ["std", "Standard"], ["all", "All formats"]] as const;
+const SLOT_OPTS = [["all", "All slots"], ["1-4", "Picks 1–4"], ["5-8", "Picks 5–8"], ["9-12", "Picks 9–12"]] as const;
+
+function DraftTrendChart({ builds, seasons, baseline, highlight }: { builds: any[]; seasons: number[]; baseline: number; highlight: string[] }) {
+  const W = 560, H = 220, L = 36, R = 12, T = 12, B = 26;
+  const lines = builds.filter(b => highlight.includes(b.build));
+  const vals = lines.flatMap(b => seasons.map(s => b.bySeason[s]?.title).filter((v: any) => v != null)) as number[];
+  const max = Math.max(16, Math.ceil(Math.max(...vals, baseline) / 2) * 2);
+  const x = (i: number) => L + (seasons.length > 1 ? (i * (W - L - R)) / (seasons.length - 1) : (W - L - R) / 2);
+  const y = (v: number) => T + (H - T - B) * (1 - v / max);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img" aria-label="Title rate by season" data-testid="draft-trend-chart">
+      {Array.from({ length: max / 4 + 1 }, (_, i) => i * 4).map(v => (
+        <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="rgba(19,35,58,0.08)" /><text x={L - 6} y={y(v) + 3} textAnchor="end" fontSize="10" fill="#475569">{v}%</text></g>
+      ))}
+      <line x1={L} x2={W - R} y1={y(baseline)} y2={y(baseline)} stroke="#64748b" strokeDasharray="4 4" />
+      <text x={W - R} y={y(baseline) - 4} textAnchor="end" fontSize="10" fill="#475569">1-in-12 baseline {baseline}%</text>
+      {seasons.map((s, i) => <text key={s} x={x(i)} y={H - 8} textAnchor="middle" fontSize="10" fill="#475569">{s}</text>)}
+      {lines.map(b => {
+        const pts = seasons.map((s, i) => [x(i), b.bySeason[s]?.title] as const).filter(p => p[1] != null);
+        const c = BUILD_COLORS[b.build] ?? "#334155";
+        return (
+          <g key={b.build}>
+            <polyline points={pts.map(p => `${p[0]},${y(p[1] as number)}`).join(" ")} fill="none" stroke={c} strokeWidth={2.5} />
+            {pts.map(p => <circle key={p[0]} cx={p[0]} cy={y(p[1] as number)} r={3.5} fill={c}><title>{`${b.build}: ${p[1]}%`}</title></circle>)}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function NflDraftStrategyView({ showSummary }: { showSummary: boolean }) {
+  const [season, setSeason] = useState("auto");
+  const [fmt, setFmt] = useState("ppr");
+  const [slot, setSlot] = useState("all");
+  const [range, setRange] = useState("all");
+  const [sel, setSel] = useState<string | null>(null);
+  const q = useQuery<any>({
+    queryKey: ["/api/data-breakdown/nfl-draft-strategy", fmt, slot, range],
+    queryFn: () => apiRequest("GET", `/api/data-breakdown/nfl-draft-strategy?fmt=${fmt}&slot=${slot}&range=${range}`).then(r => r.json()),
+    staleTime: 30 * 60 * 1000,
+  });
+  const data = q.data;
+  const all: any[] = data?.builds ?? [];
+  const base = all.find(b => b.build === "All teams");
+  const builds = all.filter(b => b.build !== "All teams").sort((a, b) => (b.title ?? -1) - (a.title ?? -1));
+  const chosen = builds.find(b => b.build === sel) ?? null;
+  const seasons: number[] = data?.seasons ?? [];
+  const highlight = Array.from(new Set(["RB-RB", "WR-WR", "Zero RB", ...(sel ? [sel] : [])]));
+  const board = data?.board;
+  const small = (n: number) => n < 150;
+  const rangeOpts = [["all", `All (${seasons[0] ?? 2021}–${seasons[seasons.length - 1] ?? 2025})`], ["2023-2025", "2023–2025"], ...seasons.slice().reverse().map(s => [String(s), String(s)])];
+  const pill = (active: boolean) => `px-2.5 py-1 rounded-full text-xs font-bold border ${active ? "bg-primary text-primary-foreground border-primary" : "bg-card text-foreground/80 border-border hover:bg-accent/40"}`;
+  return (
+    <ModuleShell moduleKey="nfl-draft-strategy" season={season} setSeason={setSeason} q={q} showSummary={showSummary} loadingLabel="Loading real league results from Sleeper..." sourceLabel="Sleeper public API" hideSeason>
+      <LiveDataSummaryCard moduleId="nfl-draft-strategy" liveContext={{ data, build: chosen }} onClearSelection={chosen ? () => setSel(null) : undefined} />
+      <div className="bg-card border border-border rounded-xl p-3 space-y-2" data-testid="draft-strategy-filters">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-bold text-muted-foreground w-16">Scoring</span>
+          {FMT_OPTS.map(([v, l]) => <button key={v} type="button" className={pill(fmt === v)} onClick={() => setFmt(v)} data-testid={`fmt-${v}`}>{l}</button>)}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-bold text-muted-foreground w-16">Draft slot</span>
+          {SLOT_OPTS.map(([v, l]) => <button key={v} type="button" className={pill(slot === v)} onClick={() => setSlot(v)} data-testid={`slot-${v}`}>{l}</button>)}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-bold text-muted-foreground w-16">Seasons</span>
+          <select value={range} onChange={e => setRange(e.target.value)} aria-label="Seasons" data-testid="select-draft-range"
+            className="px-2.5 py-1 rounded-lg bg-background border border-border text-foreground font-semibold text-xs">
+            {rangeOpts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+          <span className={`ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold border ${small(base?.n ?? 0) ? "text-amber-700 border-amber-500/40 bg-amber-500/10" : "text-emerald-700 border-emerald-500/40 bg-emerald-500/10"}`} data-testid="draft-sample-badge">
+            {(base?.n ?? 0).toLocaleString()} teams{slot === "all" ? ` · ${Math.round((base?.n ?? 0) / 12).toLocaleString()} leagues` : ` drafting ${slot}`}{small(base?.n ?? 0) ? " · small sample" : ""}
+          </span>
+        </div>
+        {fmt === "std" && <p className="text-[11px] text-amber-700 font-semibold">Few public Sleeper leagues use standard scoring, so these numbers are noisy. PPR is the default.</p>}
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5" data-testid="draft-build-cards">
+        {builds.map(b => {
+          const d = b.title == null ? null : b.title - (data?.baseline ?? 8.33);
+          const active = sel === b.build;
+          return (
+            <button key={b.build} type="button" onClick={() => setSel(active ? null : b.build)} data-testid={`build-card-${b.build.replace(/\s+/g, "-").toLowerCase()}`}
+              className={`text-left bg-card border rounded-xl p-3 min-w-0 transition ${active ? "border-primary ring-2 ring-primary/30" : "border-border hover:bg-accent/30"}`}>
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-xs font-extrabold truncate" style={{ color: BUILD_COLORS[b.build] ?? "#334155" }}>{b.build}</span>
+                {small(b.n) && <span className="text-[9px] font-bold text-amber-700">small n</span>}
+              </div>
+              <p className="text-xl font-extrabold text-foreground leading-tight mt-1">{b.title ?? "—"}%</p>
+              <p className={`text-[11px] font-bold ${d == null ? "text-muted-foreground" : d >= 0.5 ? "text-emerald-700" : d <= -0.5 ? "text-red-700" : "text-foreground/70"}`}>
+                {d == null ? "no teams in this filter" : `${Math.abs(d) < 0.05 ? "±" : d > 0 ? "+" : ""}${Math.abs(d) < 0.05 ? "0.0" : d.toFixed(1)} pts vs 8.3% title rate`}
+              </p>
+              <div className="mt-1.5 text-[11px] text-foreground/70 font-mono space-y-0.5">
+                <p>Playoffs {b.playoff ?? "—"}%</p>
+                <p>Avg finish {b.finish ?? "—"} · Pts {b.ptsIdx ?? "—"}</p>
+                <p className="text-muted-foreground">{b.n.toLocaleString()} {b.n === 1 ? "team" : "teams"}</p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <div className="bg-card border border-border rounded-xl p-3 min-w-0">
+          <h3 className="text-sm font-bold text-foreground">Title rate by season</h3>
+          <p className="text-[11px] text-muted-foreground mb-1">RB-RB, WR-WR and Zero RB{sel && !["RB-RB", "WR-WR", "Zero RB"].includes(sel) ? ` plus ${sel}` : ""}. The dashed line is a 1-in-12 coin flip.</p>
+          <DraftTrendChart builds={builds} seasons={seasons} baseline={data?.baseline ?? 8.33} highlight={highlight} />
+          <div className="flex flex-wrap gap-3 text-[11px] font-semibold">
+            {highlight.map(h => <span key={h} className="inline-flex items-center gap-1"><span className="w-3 h-1.5 rounded" style={{ background: BUILD_COLORS[h] }} />{h}</span>)}
+          </div>
+        </div>
+        <div className="bg-card border border-border rounded-xl p-3 min-w-0">
+          <h3 className="text-sm font-bold text-foreground">Title rate by draft slot</h3>
+          <p className="text-[11px] text-muted-foreground mb-2">Same seasons and scoring. Green beats 8.3%, red trails it.</p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs" data-testid="draft-slot-table">
+              <thead className="text-foreground/70"><tr><th className="text-left py-1">Build</th>{["1-4", "5-8", "9-12"].map(s => <th key={s} className="text-right py-1 px-1">Picks {s}</th>)}</tr></thead>
+              <tbody className="divide-y divide-border/60">
+                {builds.map(b => (
+                  <tr key={b.build}>
+                    <td className="py-1 font-semibold text-foreground whitespace-nowrap">{b.build}</td>
+                    {["1-4", "5-8", "9-12"].map(s => { const c = b.bySlot?.[s]; const v = c?.title; return (
+                      <td key={s} className="py-1 px-1 text-right font-mono">
+                        <span className={`px-1.5 py-0.5 rounded ${v == null || c.n < 60 ? "text-muted-foreground" : v >= 9.5 ? "bg-emerald-500/15 text-emerald-700" : v <= 7 ? "bg-red-500/10 text-red-700" : "text-foreground"}`} title={`${c?.n ?? 0} teams`}>{v == null ? "—" : `${v.toFixed(1)}%`}</span>
+                      </td>); })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="bg-card border border-border rounded-xl p-3 min-w-0">
+          <h3 className="text-sm font-bold text-foreground">What managers took, round by round</h3>
+          <p className="text-[11px] text-muted-foreground mb-2">Share of PPR teams taking each position in rounds 1–6. Running backs dry up fast.</p>
+          <div className="space-y-1.5" data-testid="draft-position-mix">
+            {(data?.mix ?? []).map((m: any) => (
+              <div key={m.round} className="grid grid-cols-[3.5rem_1fr] items-center gap-2">
+                <span className="text-[11px] font-bold text-foreground">Round {m.round}</span>
+                <div className="flex h-5 rounded overflow-hidden text-[10px] font-bold">
+                  {["RB", "WR", "TE", "QB"].map(p => m[p] > 0 && (
+                    <span key={p} className="flex items-center justify-center" style={{ width: `${m[p]}%`, background: POS_STYLE[p].bg, color: POS_STYLE[p].fg }} title={`${p} ${m[p]}%`}>{m[p] >= 9 ? `${p} ${Math.round(m[p])}%` : ""}</span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="bg-card border border-border rounded-xl p-3 min-w-0" data-testid="draft-video-check">
+          <h3 className="text-sm font-bold text-foreground">Check against League Logs</h3>
+          <p className="text-[11px] text-muted-foreground mb-2">The TikTok video reported 2023–2025 title rates. Ours, from our own Sleeper sample (all formats, all slots):</p>
+          <table className="w-full text-xs">
+            <thead className="text-foreground/70"><tr><th className="text-left py-1">Build</th><th className="text-right">Video</th><th className="text-right">Clubhouse IQ</th><th className="text-right">Teams</th></tr></thead>
+            <tbody className="divide-y divide-border/60">
+              {(data?.videoCheck ?? []).map((v: any) => {
+                const vid = v.build === "Zero RB" ? data?.video?.zeroRb : v.build === "RB-RB" ? data?.video?.rbRb : data?.video?.wrWr;
+                return (
+                  <tr key={v.build}><td className="py-1 font-semibold">{v.build}</td><td className="text-right font-mono">{vid != null ? Number(vid).toFixed(1) : "—"}%</td><td className="text-right font-mono font-bold">{v.ours != null ? Number(v.ours).toFixed(1) : "—"}%</td><td className="text-right font-mono text-muted-foreground">{v.n.toLocaleString()}</td></tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="text-[11px] text-foreground/70 mt-2">Same direction every season: WR-WR fell and RB-RB rose from 2023 to 2025. Zero RB teams missed the playoffs {data?.videoCheck?.[0]?.oursMissPlayoffs ?? "—"}% of the time (video: 56%).</p>
+        </div>
+      </div>
+
+      {board && (
+        <div className="bg-card border border-border rounded-xl overflow-hidden min-w-0" data-testid="draft-board">
+          <div className="p-3 border-b border-border">
+            <h3 className="text-sm font-bold text-foreground">Real {board.season} PPR draft board</h3>
+            <p className="text-[11px] text-muted-foreground">One completed Sleeper league. <span className="font-bold text-amber-700">Gold</span> = champion (pick {board.champSlot}); <span className="font-bold text-violet-700">purple</span> = a Zero RB team (pick {board.zeroSlot}).</p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="text-[10px] border-separate border-spacing-0.5 p-1.5">
+              <thead><tr>
+                <th className="px-1 text-muted-foreground">Rd</th>
+                {(board.managers ?? []).map((m: any) => (
+                  <th key={m.slot} className={`px-1 py-1 rounded font-bold min-w-[4.6rem] ${m.slot === board.champSlot ? "bg-amber-100 text-amber-800" : m.slot === board.zeroSlot ? "bg-violet-100 text-violet-800" : "text-foreground/80"}`}>
+                    <div>Pick {m.slot}{m.champ ? " · Champ" : ""}</div>
+                    <div className="font-mono font-normal">{m.w}-{m.l} · #{m.rank}{m.playoff ? "" : " · out"}</div>
+                  </th>
+                ))}
+              </tr></thead>
+              <tbody>
+                {(board.grid ?? []).map((row: any[], r: number) => (
+                  <tr key={r}>
+                    <td className="px-1 font-bold text-muted-foreground text-center">{r + 1}</td>
+                    {row.map((c: any, i: number) => {
+                      const st = POS_STYLE[c?.[0]] ?? POS_STYLE.K; const slotNo = i + 1;
+                      const ring = slotNo === board.champSlot ? "0 0 0 2px #d97706 inset" : slotNo === board.zeroSlot ? "0 0 0 2px #7c3aed inset" : "none";
+                      return (
+                        <td key={i} className="px-1 py-0.5 rounded whitespace-nowrap max-w-[5.5rem] truncate" style={{ background: st.bg, color: st.fg, boxShadow: ring }} title={c ? `${c[1]} (${c[0]}) · pick ${c[2]}` : ""}>
+                          {c ? <><b>{c[0]}</b> {String(c[1]).split(" ").slice(-1)[0]}</> : "—"}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      <div className="bg-card border border-border rounded-xl p-3 text-[11px] text-foreground/70 space-y-1" data-testid="draft-method">
+        <p className="font-bold text-foreground text-xs">How this is built</p>
+        {(data?.method ?? []).map((m: string, i: number) => <p key={i}>{m}</p>)}
+        <p>{data?.live?.added?.length ? `Added automatically: ${data.live.added.join(", ")}.` : `New seasons are added automatically once Sleeper marks the fantasy season finished (the 2026 season joins after the fantasy playoffs).`}</p>
+      </div>
+    </ModuleShell>
+  );
+}
+
 // ============================================================================
 // DISPATCHER
 // ============================================================================
@@ -3160,6 +3387,8 @@ export function DataBreakdownModuleRenderer({ moduleId }: { moduleId: NewBreakdo
         return <MlbUmpireZonesView showSummary={showSummary} />;
       case "mlb-bullpen-fatigue":
         return <MlbBullpenFatigueView showSummary={showSummary} />;
+      case "nfl-draft-strategy":
+        return <NflDraftStrategyView showSummary={showSummary} />;
     }
   };
 
