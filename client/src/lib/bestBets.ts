@@ -41,6 +41,27 @@ const fmtOdds = (n: number | null | undefined) => (n == null ? undefined : n > 0
 const fmtLine = (n: number | null | undefined) => (n == null ? "" : n === 0 ? "PK" : n > 0 ? `+${n}` : `${n}`);
 const short = (t: string) => t.split(" ").pop() || t;
 
+/**
+ * Turn a strategy label like "Commanders ML (95% tix)" into the actual bet to place,
+ * e.g. { pick: "Washington Commanders ML", odds: "-210", note: "95% tix" }.
+ */
+export function cleanTeamBet(g: any, label: string): { pick: string; odds?: string; note?: string } {
+  const note = (label.match(/\(([^)]*)\)/)?.[1] ?? "").trim() || undefined;
+  const base = label.replace(/\s*\([^)]*\)/g, "").trim();
+  const away = String(g.awayTeam ?? ""), home = String(g.homeTeam ?? "");
+  const total = g.total?.current;
+  if (/^over\b/i.test(base)) return { pick: `Over ${total ?? ""}`.trim(), note };
+  if (/^under\b/i.test(base)) return { pick: `Under ${total ?? ""}`.trim(), note };
+  const isAway = away && base.startsWith(short(away)) ? true : home && base.startsWith(short(home)) ? false : null;
+  if (isAway == null) return { pick: base, note };
+  const team = isAway ? away : home;
+  if (/\bML\b/.test(base)) return { pick: `${team} ML`, odds: fmtOdds(isAway ? g.moneyline?.awayCurrent : g.moneyline?.homeCurrent), note };
+  // Spread / puck line — line API reports the away side's spread
+  const cur = g.spread?.current;
+  if (typeof cur === "number") return { pick: `${team} ${fmtLine(isAway ? cur : -cur)}`, note };
+  return { pick: base, note };
+}
+
 function useJson<T = any>(key: unknown[], url: string, refetchMs: number, enabled = true) {
   return useQuery<T>({
     queryKey: key,
@@ -84,11 +105,15 @@ export function useBestBets() {
         const s = strategies.find(x => x.id === h.id);
         const reasons = [h.detail.replace(/\s*\(\+?[\d.]+% ROI\)/, "")];
         if (g.sharp?.headline) reasons.push(g.sharp.headline);
+        const cb = cleanTeamBet(g, h.label);
+        if (cb.note) reasons.push(cb.note.replace(/\btix\b/, "of tickets").replace(/\$ gap/, "money vs. tickets gap"));
+        const record = s ? `${s.w}-${s.l} · ${s.units >= 0 ? "+" : ""}${s.units.toFixed(1)}u · ${s.roi >= 0 ? "+" : ""}${s.roi.toFixed(1)}% ROI` : undefined;
+        const dup = out.find(o => o.source === "Verified Strategy" && o.matchup === matchup && o.pick === cb.pick);
+        if (dup) { dup.reasons = Array.from(new Set([...dup.reasons, ...reasons])); dup.score = Math.max(dup.score, s?.roi ?? 0); continue; }
         out.push({
           id: `vs-${g.id}-${h.id}`, tier: "Verified", sport, source: "Verified Strategy",
-          pick: h.label, matchup, gameTime: g.gameTime,
-          record: s ? `${s.w}-${s.l} · ${s.units >= 0 ? "+" : ""}${s.units.toFixed(1)}u · ${s.roi >= 0 ? "+" : ""}${s.roi.toFixed(1)}% ROI` : undefined,
-          reasons, link: "/line-movement", score: s?.roi ?? 0,
+          pick: cb.pick, odds: cb.odds, matchup, gameTime: g.gameTime,
+          record, reasons, link: "/line-movement", score: s?.roi ?? 0,
         });
       }
 
@@ -105,7 +130,8 @@ export function useBestBets() {
         out.push({
           id: `sh-${g.id}`, tier: agree || rlmPlusGap ? "Strong" : "Lean", sport, source: "Sharp Money",
           pick: sh.headline.replace(/^Sharp:\s*/, ""), matchup, gameTime: g.gameTime,
-          odds: sideTeam ? fmtOdds(sideTeam === g.awayTeam ? g.moneyline?.awayCurrent : g.moneyline?.homeCurrent) : undefined,
+          // Only show moneyline odds when the bet is the moneyline (spread/total bets carry their number in the pick)
+          odds: sideTeam && !sp?.side && ml?.side ? fmtOdds(sideTeam === g.awayTeam ? g.moneyline?.awayCurrent : g.moneyline?.homeCurrent) : undefined,
           edge: { label: [sp?.rlm || ml?.rlm ? "Reverse line move" : null, (ml?.divergence ?? sp?.divergence) ? `${ml?.divergence ?? sp?.divergence}pt money gap` : null].filter(Boolean).join(" · ") || undefined },
           reasons, link: "/line-movement", score: (agree ? 20 : 0) + (ml?.divergence ?? sp?.divergence ?? 0),
         });
@@ -185,5 +211,11 @@ export function useBestBets() {
     Lean: bets.filter(b => b.tier === "Lean").length,
     Unverified: bets.filter(b => b.tier === "Unverified").length,
   };
-  return { bets, counts, portfolio, isLoading, fmtLine, short };
+  const btsInfo = {
+    picks: ((bts.data?.picks ?? []) as any[]).slice(0, 5),
+    note: bts.data?.error as string | undefined,
+    streak: btsStreak.data as any,
+    isLoading: bts.isLoading,
+  };
+  return { bets, counts, portfolio, isLoading, fmtLine, short, btsInfo };
 }

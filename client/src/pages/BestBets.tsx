@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "wouter";
 import { Target, ChevronDown, ChevronUp } from "lucide-react";
 import { useBestBets, type BetTier } from "@/lib/bestBets";
 import { EdgeCard, TIER_STYLE } from "@/components/EdgeCard";
@@ -7,7 +8,7 @@ import { TodaysEdges } from "@/components/EdgeChips";
 const SPORTS = ["All", "NFL", "NBA", "NHL", "MLB"] as const;
 
 export default function BestBets() {
-  const { bets, counts, portfolio, isLoading } = useBestBets();
+  const { bets, counts, portfolio, isLoading, btsInfo } = useBestBets();
   const [sport, setSport] = useState<(typeof SPORTS)[number]>("All");
   const [showUnverified, setShowUnverified] = useState(false);
   const [showAllLeans, setShowAllLeans] = useState(false);
@@ -77,6 +78,8 @@ export default function BestBets() {
         {byTier("Strong").length ? byTier("Strong").map(b => <EdgeCard key={b.id} bet={b} />) : <p style={{ fontSize: 12, color: "#94a3b8", margin: 0 }}>No Strong bets for this filter.</p>}
       </Section>
 
+      {(sport === "All" || sport === "MLB") && <BtsSection info={btsInfo} />}
+
       {(sport === "All" || sport === "NFL") && <TodaysEdges limit={6} />}
 
       <Section tier="Lean" extra={leans.length > 5 && (
@@ -94,7 +97,7 @@ export default function BestBets() {
             {showUnverified ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           </button>
           <p style={{ fontSize: 11, color: "#7f1d1d", margin: 0 }}>
-            The model shows edges above 15% here (for example 98% vs. the book's 50%). Edges that big are usually a model calibration issue, not a real bet — pass until it's recalibrated.
+            The model shows edges above 10% here (for example 98% vs. the book's 50%). Edges that big are usually a model calibration issue, not a real bet — pass until it's recalibrated.
           </p>
           {showUnverified && byTier("Unverified").map(b => <EdgeCard key={b.id} bet={b} compact />)}
         </section>
@@ -102,5 +105,48 @@ export default function BestBets() {
 
       <p style={{ fontSize: 10.5, color: "#94a3b8", margin: 0 }}>Not financial advice. Records are from backtests and graded history; past results don't guarantee future wins.</p>
     </div>
+  );
+}
+
+/** Beat the Streak players — always shown on Best Bets so the daily hit picks sit next to the team bets. */
+function BtsSection({ info }: { info: { picks: any[]; note?: string; streak: any; isLoading: boolean } }) {
+  const st = info.streak;
+  const games = st ? (st.totalWins ?? 0) + (st.totalLosses ?? 0) : 0;
+  const pct = games ? Math.round((st.totalWins / games) * 100) : null;
+  return (
+    <section data-testid="best-bets-bts" style={{ display: "flex", flexDirection: "column", gap: 8, background: "#fff", border: "1px solid rgba(19,35,58,0.10)", borderRadius: 12, padding: "10px 12px" }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+        <h2 style={{ fontSize: 14, fontWeight: 900, margin: 0 }}>⚾ Beat the Streak Picks</h2>
+        <Link href="/bts"><span style={{ fontSize: 11, fontWeight: 700, color: "#3b82f6", cursor: "pointer" }}>BTS page →</span></Link>
+      </div>
+      {st && games > 0 && (
+        <p style={{ fontSize: 11.5, margin: 0, color: "#334155" }}>
+          Season record <b>{st.totalWins}-{st.totalLosses}</b>{pct != null && <> (<b style={{ color: pct >= 70 ? "#15803D" : pct >= 60 ? "#a16207" : "#b91c1c" }}>{pct}%</b>)</>} · current streak <b>{st.currentStreak}</b> · best <b>{st.bestStreak}</b>
+        </p>
+      )}
+      {info.isLoading ? (
+        <p style={{ fontSize: 12, color: "#94a3b8", margin: 0 }}>Loading today's BTS picks…</p>
+      ) : info.picks.length ? (
+        info.picks.map((b: any, i: number) => {
+          const hp = Math.round(b.hitProbability ?? 0);
+          return (
+            <Link key={b.name} href="/bts">
+              <div data-testid="best-bets-bts-pick" style={{ cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "7px 9px", borderRadius: 10, border: "1px solid rgba(19,35,58,0.08)", background: i === 0 ? "rgba(21,128,61,0.06)" : "#fff" }}>
+                <span style={{ minWidth: 0 }}>
+                  <span style={{ fontSize: 9.5, fontWeight: 800, color: "#15803D", marginRight: 5 }}>BET</span>
+                  <b style={{ fontSize: 13 }}>{b.name} 1+ Hit</b>
+                  <span style={{ display: "block", fontSize: 11, color: "#64748b" }}>{[b.team, b.opponentPitcher?.name && b.opponentPitcher.name !== "TBD" ? `vs SP ${b.opponentPitcher.name}` : null].filter(Boolean).join(" · ")}</span>
+                </span>
+                <span style={{ fontSize: 13, fontWeight: 900, color: hp >= 75 ? "#15803D" : "#a16207", whiteSpace: "nowrap" }}>{hp}% hit</span>
+              </div>
+            </Link>
+          );
+        })
+      ) : (
+        <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>
+          {info.note && /no mlb games/i.test(info.note) ? "No MLB games today (offseason) — daily BTS picks return automatically when games are on the schedule." : "No BTS picks posted yet today — they post automatically once lineups are set."}
+        </p>
+      )}
+    </section>
   );
 }
