@@ -3239,7 +3239,7 @@ function NflPickOfWeekPanel() {
 
 export default function EndZone() {
   const { user } = useAuth();
-  const [showTeamProjections, setShowTeamProjections] = useState(false);
+  const [showTeamProjections, setShowTeamProjections] = useState(true);
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<"projections" | "news" | "radar" | "draftlab">("projections");
@@ -3458,19 +3458,19 @@ export default function EndZone() {
         {/* ════ TAB 1: Projections ════ */}
         {activeTab === "projections" && (
           <div>
-            <ThisWeeksNflBets />
-            <div style={{ marginTop: 16 }}><TodaysEdges limit={16} /></div>
-            <div style={{ marginTop: 12, background: "#fff", borderRadius: 12, border: "1px solid rgba(19,35,58,0.10)" }}>
+            <div style={{ marginTop: 12, marginBottom: 12, background: "#fff", borderRadius: 12, border: "1px solid rgba(19,35,58,0.10)" }}>
               <button
                 data-testid="endzone-team-projections-toggle"
                 onClick={() => setShowTeamProjections(v => !v)}
                 style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "11px 14px", background: "none", border: "none", cursor: "pointer", fontWeight: 800, fontSize: 13, color: NAVY }}
               >
-                <span>🏈 Team Win Projections (10,000 sims per game)</span>
+                <span>🏈 This Week's NFL Games</span>
                 <span style={{ fontSize: 12, color: MUTED }}>{showTeamProjections ? "Hide ▴" : "Show ▾"}</span>
               </button>
               {showTeamProjections && <div style={{ padding: "0 4px 4px" }}><NflTeamProjectionsPanel /></div>}
             </div>
+            <ThisWeeksNflBets />
+            <div style={{ marginTop: 16 }}><TodaysEdges limit={16} /></div>
             {/* Filter bar */}
             <div style={{ overflowX: "auto", paddingBottom: 4, marginTop: 8, marginBottom: 16 }}>
               <div style={{ display: "flex", gap: 10, alignItems: "center", minWidth: "max-content" }}>

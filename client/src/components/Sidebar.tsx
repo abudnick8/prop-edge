@@ -45,14 +45,19 @@ const navItems = [
   { href: "/markets",        label: "Pred. Markets",   mobileLabel: "Markets",   icon: makeEmoji("💹") },
 ];
 
+// Always visible in the desktop side menu (on mobile they live in the More sheet
+// so the bottom tab bar stays readable).
+const sidebarExtraItems = [
+  { href: "/scores",      label: "Live Scores",  mobileLabel: "Scores",   icon: makeEmoji("📡") },
+  { href: "/intel",       label: "Player Intel", mobileLabel: "Intel",    icon: makeEmoji("🔍") },
+];
+
 // Secondary pages — grouped under "More" (desktop section / mobile sheet).
 const moreNavItems = [
-  { href: "/scores",      label: "Live Scores",  mobileLabel: "Scores",   icon: makeEmoji("📡") },
   { href: "/bets",        label: "All Picks",    mobileLabel: "Picks",    icon: makeEmoji("📋") },
   { href: "/linemate",    label: "Props Hub",    mobileLabel: "Props",    icon: makeEmoji("📊") },
   { href: "/lotto",       label: "Long Shots",   mobileLabel: "Long Shots", icon: makeEmoji("🎰") },
   { href: "/conviction",  label: "Top Plays",    mobileLabel: "Top",      icon: makeEmoji("⚡") },
-  { href: "/intel",       label: "Player Intel", mobileLabel: "Intel",    icon: makeEmoji("🔍") },
   { href: "/fantasy",     label: "Fantasy",      mobileLabel: "Fantasy",  icon: makeEmoji("🏆") },
   { href: "/bracket",     label: "Bracket",      mobileLabel: "Bracket",  icon: makeEmoji("🗂️") },
   { href: "/ml-insights", label: "ML Intel",     mobileLabel: "ML",       icon: makeEmoji("🤖") },
@@ -129,8 +134,8 @@ export function CiqLogo({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
 }
 
 // ── Desktop sidebar ─────────────────────────────────────────────────────────
-const isMoreRoute = (loc: string, isOwner: boolean) =>
-  [...moreNavItems, ...(isOwner ? ownerNavItems : [])].some(i => loc === i.href || loc.startsWith(i.href + "/"));
+const isMoreRoute = (loc: string, isOwner: boolean, includeExtras = false) =>
+  [...(includeExtras ? sidebarExtraItems : []), ...moreNavItems, ...(isOwner ? ownerNavItems : [])].some(i => loc === i.href || loc.startsWith(i.href + "/"));
 
 export function DesktopSidebar() {
   const [location] = useHashLocation();
@@ -168,7 +173,7 @@ export function DesktopSidebar() {
 
       {/* Nav */}
       <nav className="flex-1 py-4 px-3 space-y-0.5 overflow-y-auto">
-        {[...navItems, { href: "__more__", label: "More", icon: makeEmoji("☰") } as any, ...(moreOpen || moreActive ? [...moreNavItems, ...(isOwner ? ownerNavItems : [])] : [])].map(({ href, label, icon: Icon }) => {
+        {[...navItems, ...sidebarExtraItems, { href: "__more__", label: "More", icon: makeEmoji("☰") } as any, ...(moreOpen || moreActive ? [...moreNavItems, ...(isOwner ? ownerNavItems : [])] : [])].map(({ href, label, icon: Icon }) => {
           if (href === "__more__") {
             return (
               <button key="more" data-testid="nav-more" onClick={() => setMoreOpen(v => !v)}
@@ -250,7 +255,7 @@ export function MobileTabBar() {
   const [location] = useHashLocation();
   const { isOwner } = useAuth();
   const [sheetOpen, setSheetOpen] = useState(false);
-  const moreActive = isMoreRoute(location, isOwner);
+  const moreActive = isMoreRoute(location, isOwner, true);
   useEffect(() => { setSheetOpen(false); }, [location]);
 
   const tab = (href: string, label: string, mobileLabel: string, Icon: any, isActive: boolean) => (
@@ -281,7 +286,7 @@ export function MobileTabBar() {
           >
             <p style={{ fontSize: 11, fontWeight: 700, color: "rgba(216,204,184,0.55)", letterSpacing: 1, textTransform: "uppercase", margin: "0 4px 8px" }}>More</p>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
-              {[...moreNavItems, ...(isOwner ? ownerNavItems : [])].map(({ href, label, mobileLabel, icon: Icon }) => {
+              {[...sidebarExtraItems, ...moreNavItems, ...(isOwner ? ownerNavItems : [])].map(({ href, label, mobileLabel, icon: Icon }) => {
                 const isActive = location === href || location.startsWith(href + "/");
                 return (
                   <Link key={href} href={href} data-testid={`mobile-more-${label.toLowerCase().replace(/\s+/g, "-")}`}
