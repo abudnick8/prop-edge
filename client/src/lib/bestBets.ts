@@ -146,10 +146,15 @@ export function useBestBets() {
       const gradeTop = /^A|^B\+/.test(p.grade ?? "");
       const heavyChalk = typeof p.pickML === "number" && p.pickML <= -400;
       const powReasons = (p.reasons ?? []).slice(0, 2);
-      if (heavyChalk) powReasons.unshift(`Heavy price (${p.pickML}) — small payout; better used in a parlay or on the spread`);
+      const alt = heavyChalk && p.alternative?.text ? p.alternative : null;
+      const cr = pow.data?.chalkReport;
+      if (heavyChalk) powReasons.unshift(alt
+        ? `ML is ${p.pickML} (risk $${Math.abs(p.pickML)} to win $100) — take the spread instead, or use the ML as a parlay leg`
+        : `Heavy price (${p.pickML}) — small payout; better used in a parlay or on the spread`);
       out.push({
         id: `pow-${pow.data?.week}`, tier: gradeTop && !heavyChalk ? "Strong" : "Lean", sport: "NFL", source: "NFL Pick of the Week",
-        pick: `${p.pickTeam} ML`, odds: fmtOdds(p.pickML), matchup: `${p.awayTeam} @ ${p.homeTeam}`,
+        pick: alt ? alt.text : `${p.pickTeam} ML`, odds: alt ? "-110" : fmtOdds(p.pickML), matchup: `${p.awayTeam} @ ${p.homeTeam}`,
+        record: cr ? `ML ${cr.ml.w}-${cr.ml.l} (${cr.ml.units >= 0 ? "+" : ""}${cr.ml.units}u) · Spread ${cr.spread.w}-${cr.spread.l} (${cr.spread.units >= 0 ? "+" : ""}${cr.spread.units}u)` : undefined,
         edge: { model: p.modelWinPct ?? null, label: p.grade ? `Grade ${p.grade}` : undefined },
         reasons: powReasons.slice(0, 2), link: "/endzone", score: p.score ?? 0,
       });
