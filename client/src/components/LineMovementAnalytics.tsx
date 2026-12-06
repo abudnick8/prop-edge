@@ -121,7 +121,7 @@ export function LineMovementAnalytics({
   currentViewGames: AnalyticsGame[];
   currentSport: string;
 }) {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   const [scope, setScope] = useState<"7d" | "view">("7d");
   const [sportFilter, setSportFilter] = useState<string>(currentSport || "All");
 
@@ -959,8 +959,12 @@ export function LineMovementAnalytics({
       data-testid="line-movement-analytics"
     >
       {/* Header Bar */}
-      <div className="px-4 py-3 border-b border-border/70 flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2">
+      <div className={`px-4 py-3 ${expanded ? "border-b border-border/70" : ""} flex items-center justify-between gap-2 flex-wrap`}>
+        <div
+          className="flex items-center gap-2 cursor-pointer select-none flex-1 min-w-0"
+          onClick={() => setExpanded(e => !e)}
+          data-testid="analytics-drawer-toggle"
+        >
           <BarChart2 size={16} className="text-primary" />
           <div>
             <h2 className="text-sm font-extrabold text-foreground">
@@ -972,6 +976,7 @@ export function LineMovementAnalytics({
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {expanded && (
           <div className="inline-flex rounded-lg border border-border bg-background p-0.5 text-[11px]">
             <button
               onClick={() => setScope("7d")}
@@ -992,10 +997,12 @@ export function LineMovementAnalytics({
               Current View
             </button>
           </div>
+          )}
           <button
             onClick={() => setExpanded(e => !e)}
             className="p-1.5 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-accent"
             aria-label="Toggle analytics panel"
+            data-testid="analytics-drawer-chevron"
           >
             {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
           </button>

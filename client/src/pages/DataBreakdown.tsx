@@ -32,7 +32,7 @@ const BREAKDOWN_CATEGORIES: BreakdownCategory[] = [
  * Registry of live Data Breakdown views. Each new breakdown idea added to the
  * app registers here and appears automatically in the top title dropdown.
  */
-const BREAKDOWN_MODULES: BreakdownModuleDef[] = [
+export const BREAKDOWN_MODULES: BreakdownModuleDef[] = [
   {
     id: "mlb-innings",
     sport: "MLB",

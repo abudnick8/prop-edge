@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/context/AuthContext";
 import { Link } from "wouter";
+import { TodaysHighlights } from "@/components/TodaysHighlights";
 import { useState } from "react";
 import {
   Trophy, Target, Flame, TrendingUp, Activity, Brain,
@@ -614,6 +615,9 @@ export default function Dashboard() {
 
       {/* ── Main Sections ────────────────────────────────────────────────────── */}
       <div style={{ padding: "12px 16px 0", display: "flex", flexDirection: "column", gap: 10 }}>
+
+        {/* ── Today's Highlights (Line Movement · NFL · BTS · Data Breakdown) ── */}
+        <TodaysHighlights />
 
         {/* ── Top Plays ──────────────────────────────────────────────────────── */}
         {/* ── Daily Picks (MLB active, NFL when in season) ──────────────────── */}
