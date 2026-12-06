@@ -27,6 +27,7 @@ import NotFound from "@/pages/not-found";
 import BTS from "@/pages/BTS";
 import DataBreakdown from "@/pages/DataBreakdown";
 import BestBets from "@/pages/BestBets";
+import { BetsTabs } from "@/components/BetsTabs";
 import EndZone from "@/pages/EndZone";
 import Book from "@/pages/Book";
 import AppInsights from "@/pages/AppInsights";
@@ -345,9 +346,9 @@ function OwnerGuard({ children }: { children: React.ReactNode }) {
 function RouteScores()      { return <FeatureGuard flagKey="live_scores"><LiveScores /></FeatureGuard>; }
 function RouteFantasy()     { return <FeatureGuard flagKey="fantasy"><Fantasy /></FeatureGuard>; }
 function RouteDashboard()   { return <FeatureGuard flagKey="dashboard"><Dashboard /></FeatureGuard>; }
-function RouteLinemate()    { return <FeatureGuard flagKey="props_hub"><LinemateProps /></FeatureGuard>; }
-function RouteLotto()       { return <FeatureGuard flagKey="lotto"><Lotto /></FeatureGuard>; }
-function RouteAllBets()     { return <FeatureGuard flagKey="all_picks"><AllBets /></FeatureGuard>; }
+function RouteLinemate()    { return <><BetsTabs /><FeatureGuard flagKey="props_hub"><LinemateProps /></FeatureGuard></>; }
+function RouteLotto()       { return <><BetsTabs /><FeatureGuard flagKey="lotto"><Lotto /></FeatureGuard></>; }
+function RouteAllBets()     { return <><BetsTabs /><FeatureGuard flagKey="all_picks"><AllBets /></FeatureGuard></>; }
 function RouteBracket()     { return <FeatureGuard flagKey="bracket"><Bracket /></FeatureGuard>; }
 function RouteLineMove()    { return <FeatureGuard flagKey="line_movement"><LineMovement /></FeatureGuard>; }
 function RouteMarkets()     { return <FeatureGuard flagKey="markets"><PredictionMarkets /></FeatureGuard>; }
@@ -361,6 +362,7 @@ function RouteBook()        { return <OwnerGuard><Book /></OwnerGuard>; }
 function RouteInsights()    { return <OwnerGuard><AppInsights /></OwnerGuard>; }
 function RoutePickDetail(p: any)    { return <FeatureGuard flagKey="dashboard"><PickDetail {...p} /></FeatureGuard>; }
 function RouteLottoDetail(p: any)   { return <FeatureGuard flagKey="lotto"><PickDetail {...p} /></FeatureGuard>; }
+function RouteBestBets()     { return <><BetsTabs /><BestBets /></>; }
 function RouteBetDetail(p: any)     { return <FeatureGuard flagKey="all_picks"><BetDetail {...p} /></FeatureGuard>; }
 
 function AppInner() {
@@ -411,7 +413,7 @@ function AppInner() {
               <Route path="/settings"      component={Settings} />
               <Route path="/ask"           component={Ask} />
               <Route path="/"             component={RouteDashboard} />
-              <Route path="/best-bets"     component={BestBets} />
+              <Route path="/best-bets"     component={RouteBestBets} />
               <Route path="/linemate"      component={RouteLinemate} />
               <Route path="/lotto"         component={RouteLotto} />
               <Route path="/picks/:slug"   component={RoutePickDetail} />

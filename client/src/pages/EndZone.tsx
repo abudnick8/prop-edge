@@ -4,6 +4,8 @@ import { apiRequest } from "@/lib/queryClient";
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { DraftLabTab } from "@/components/DraftLabTab";
+import { useBestBets } from "@/lib/bestBets";
+import { EdgeCard } from "@/components/EdgeCard";
 import { useFadePublicData, VerifiedStrategyBadge, type VerifiedMatchInput } from "@/components/PublicFadeTracker";
 import {
   ChevronDown, ChevronUp, TrendingUp, Target, Zap, AlertCircle,
@@ -530,7 +532,12 @@ function PropsTable({ rows, onSelect, lockedPick, onLock }: {
   lockedPick: any;
   onLock: (p: PropRow) => void;
 }) {
+  const [showAllRows, setShowAllRows] = useState(false);
+  const PAGE = 25;
+  const allRows = rows;
+  rows = showAllRows ? allRows : allRows.slice(0, PAGE);
   return (
+    <>
     <div style={{ overflowX: "auto", borderRadius: 12, border: "1px solid rgba(19,35,58,0.10)", background: "#fff" }}>
       <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 680 }}>
         <thead>
@@ -595,6 +602,13 @@ function PropsTable({ rows, onSelect, lockedPick, onLock }: {
         </tbody>
       </table>
     </div>
+    {allRows.length > PAGE && (
+      <button data-testid="endzone-props-show-all" onClick={() => setShowAllRows(v => !v)}
+        style={{ marginTop: 8, padding: "7px 14px", borderRadius: 8, border: "1px solid rgba(19,35,58,0.15)", background: "#fff", fontSize: 12, fontWeight: 700, color: NAVY, cursor: "pointer" }}>
+        {showAllRows ? `Show top ${PAGE} only` : `Show all ${allRows.length} props`}
+      </button>
+    )}
+    </>
   );
 }
 
@@ -2911,6 +2925,34 @@ function NflPickCard({ pick, label, isRunnerUp = false, isOwner = false, sport =
   );
 }
 
+// ── This Week's NFL Bets — Best Bets filtered to NFL, shown first on End Zone ──
+function ThisWeeksNflBets() {
+  const { bets, isLoading } = useBestBets();
+  const nfl = bets.filter(b => b.sport === "NFL" && b.tier !== "Unverified");
+  const unverified = bets.filter(b => b.sport === "NFL" && b.tier === "Unverified").length;
+  const [showAll, setShowAll] = useState(false);
+  const list = showAll ? nfl : nfl.slice(0, 5);
+  return (
+    <section data-testid="endzone-this-weeks-bets" style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+        <p style={{ fontWeight: 900, fontSize: 16, color: NAVY, margin: 0 }}>🎯 This Week's NFL Bets</p>
+        <a href="#/best-bets" style={{ fontSize: 12, fontWeight: 700, color: "#3b82f6" }}>All Best Bets →</a>
+      </div>
+      <p style={{ fontSize: 11.5, color: MUTED, margin: 0 }}>
+        Ranked by proven record first: Verified → Strong → Lean.{unverified > 0 ? ` ${unverified} props with edges over 10% are held back as unverified.` : ""}
+      </p>
+      {isLoading ? <p style={{ fontSize: 12, color: MUTED }}>Loading…</p>
+        : list.length ? list.map(b => <EdgeCard key={b.id} bet={b} compact={b.tier === "Lean"} />)
+        : <p style={{ fontSize: 12, color: MUTED }}>No NFL bets meet the bar right now.</p>}
+      {nfl.length > 5 && (
+        <button data-testid="endzone-bets-show-all" onClick={() => setShowAll(v => !v)} style={{ alignSelf: "flex-start", fontSize: 12, fontWeight: 700, color: "#3b82f6", background: "none", border: "none", cursor: "pointer", padding: 0 }}>
+          {showAll ? "Show top 5" : `Show all ${nfl.length}`}
+        </button>
+      )}
+    </section>
+  );
+}
+
 function NflTeamProjectionsPanel() {
   const [showProjectionHistory, setShowProjectionHistory] = useState(false);
   const { data, isLoading, error } = useQuery<any>({
@@ -3196,6 +3238,7 @@ function NflPickOfWeekPanel() {
 
 export default function EndZone() {
   const { user } = useAuth();
+  const [showTeamProjections, setShowTeamProjections] = useState(false);
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<"projections" | "news" | "radar" | "draftlab">("projections");
@@ -3414,7 +3457,18 @@ export default function EndZone() {
         {/* ════ TAB 1: Projections ════ */}
         {activeTab === "projections" && (
           <div>
-            <NflTeamProjectionsPanel />
+            <ThisWeeksNflBets />
+            <div style={{ marginTop: 12, background: "#fff", borderRadius: 12, border: "1px solid rgba(19,35,58,0.10)" }}>
+              <button
+                data-testid="endzone-team-projections-toggle"
+                onClick={() => setShowTeamProjections(v => !v)}
+                style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "11px 14px", background: "none", border: "none", cursor: "pointer", fontWeight: 800, fontSize: 13, color: NAVY }}
+              >
+                <span>🏈 Team Win Projections (10,000 sims per game)</span>
+                <span style={{ fontSize: 12, color: MUTED }}>{showTeamProjections ? "Hide ▴" : "Show ▾"}</span>
+              </button>
+              {showTeamProjections && <div style={{ padding: "0 4px 4px" }}><NflTeamProjectionsPanel /></div>}
+            </div>
             {/* Filter bar */}
             <div style={{ overflowX: "auto", paddingBottom: 4, marginTop: 8, marginBottom: 16 }}>
               <div style={{ display: "flex", gap: 10, alignItems: "center", minWidth: "max-content" }}>
