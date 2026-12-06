@@ -1,8 +1,7 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useFadePublicData, matchVerifiedStrategies } from "@/components/PublicFadeTracker";
-import { mlFavorite, useFavBandRecords, FAV_BAND_META, fmtRec } from "@/lib/favoriteTier";
 
 /**
  * Best Bets — one ranked list of today's bets to take, pulled from every
@@ -31,6 +30,8 @@ export interface BestBet {
   reasons: string[];
   link: string;
   score: number; // secondary sort within tier (higher = better)
+  rawTier?: BetTier; // tier before auto-demotion (what the track record measures)
+  grade?: Record<string, any>; // how the server grades this card after the game
 }
 
 /** Edges above this are almost always a calibration problem, not a real bet. */
@@ -82,19 +83,25 @@ export function useBestBets() {
   const bts = useJson<any>(["/api/bts-picks"], "/api/bts-picks", 10 * 60 * 1000);
   const btsStreak = useJson<any>(["/api/bts/ciq-streak"], "/api/bts/ciq-streak", 15 * 60 * 1000);
   const btsAnalytics = useJson<any>(["/api/bts-analytics"], "/api/bts-analytics", 30 * 60 * 1000);
-  const favRecs = useFavBandRecords();
-  const top = useJson<any[]>(["/api/bets/high-confidence"], "/api/bets/high-confidence", 10 * 60 * 1000);
+  const track = useBestBetsTrackRecord();
 
   const bets = useMemo<BestBet[]>(() => {
+    // Highest-confidence picks only:
+    //   • every Verified Strategy hit (team bets)
+    //   • NFL: Pick of the Week + Runner-Up (top 2)
+    //   • NFL props: top 1–2 credible edges
+    //   • BTS: top 1–2 (2nd only if it is also a Lock)
+    // Favorites and Top Plays no longer appear as bets.
     const out: BestBet[] = [];
     const strategies = fade.data?.verifiedStrategies?.strategies ?? [];
     const games: any[] = Array.isArray(lm.data) ? lm.data : (lm.data?.games ?? []);
 
-    // 1. Verified Strategy alerts + Sharp Money sides (Line Movement)
+    // 1. Verified Strategy alerts (Line Movement)
     for (const g of games) {
       if (g.finalScore) continue;
       const sport = String(g.sport ?? "").toUpperCase();
       const matchup = `${g.awayTeam} @ ${g.homeTeam}`;
+      const awayShort = String(g.awayTeam).split(" ").pop() || g.awayTeam;
       const hits = matchVerifiedStrategies({
         sport: g.sport ?? "", awayTeam: g.awayTeam, homeTeam: g.homeTeam,
         spreadCurrent: g.spread?.current, spreadAwayTix: g.spread?.awayPublic, spreadHomeTix: g.spread?.homePublic,
@@ -113,63 +120,54 @@ export function useBestBets() {
         const record = s ? `${s.w}-${s.l} · ${s.units >= 0 ? "+" : ""}${s.units.toFixed(1)}u · ${s.roi >= 0 ? "+" : ""}${s.roi.toFixed(1)}% ROI` : undefined;
         const dup = out.find(o => o.source === "Verified Strategy" && o.matchup === matchup && o.pick === cb.pick);
         if (dup) { dup.reasons = Array.from(new Set([...dup.reasons, ...reasons])); dup.score = Math.max(dup.score, s?.roi ?? 0); continue; }
+        let market: "ml" | "spread" | "total" = "ml";
+        let side = h.label.startsWith(awayShort) ? "away" : "home";
+        if (/^Over/.test(h.label)) { market = "total"; side = "over"; }
+        else if (/^Under/.test(h.label)) { market = "total"; side = "under"; }
+        else if (/Puck Line|ATS/.test(h.label)) market = "spread";
         out.push({
           id: `vs-${g.id}-${h.id}`, tier: "Verified", sport, source: "Verified Strategy",
           pick: cb.pick, odds: cb.odds, matchup, gameTime: g.gameTime,
           record, reasons, link: "/line-movement", score: s?.roi ?? 0,
-        });
-      }
-
-      // Favorites first: raw sharp / RLM signals went 32-42 (43%) in the 7-day
-      // review, so they are no longer bets on their own. They ride along as
-      // info on the favorite card when a favorite sits in a winning price band.
-      const sh = g.sharp;
-      const fav = mlFavorite(g);
-      if (!hits.length && fav && FAV_BAND_META[fav.band].bet) {
-        const meta = FAV_BAND_META[fav.band];
-        const r = favRecs.bands[fav.band];
-        const reasons = [`${meta.label}s: ${fmtRec(r)} over the last ${favRecs.days} days`];
-        if (sh?.headline) reasons.push(`Line-move read (info only): ${sh.headline}`);
-        out.push({
-          id: `fav-${g.id}`, tier: (r.pct ?? 0) >= 70 && r.w + r.l >= 10 ? "Strong" : "Lean", sport, source: "Favorite",
-          pick: `${fav.team} ML`, odds: fmtOdds(fav.odds), matchup, gameTime: g.gameTime,
-          record: r.w + r.l > 0 ? `${r.w}-${r.l} (${r.pct}%) · last ${favRecs.days}d` : undefined,
-          edge: { label: `${meta.icon} ${meta.short}` },
-          reasons, link: "/line-movement", score: (r.pct ?? 0) - Math.abs(fav.odds) / 100,
+          grade: { kind: "team", gameId: g.id, market, side },
         });
       }
     }
 
-    // 2. NFL pick of the week
-    const p = pow.data?.primary;
-    if (p?.pickTeam) {
+    // 2. NFL Pick of the Week + Runner-Up (top 2 NFL game picks)
+    const cr = pow.data?.chalkReport;
+    const powPicks: Array<[any, "primary" | "runnerUp"]> = [[pow.data?.primary, "primary"], [pow.data?.runnerUp, "runnerUp"]];
+    for (const [p, which] of powPicks) {
+      if (!p?.pickTeam) continue;
       const gradeTop = /^A|^B\+/.test(p.grade ?? "");
       const heavyChalk = typeof p.pickML === "number" && p.pickML <= -400;
       const powReasons = (p.reasons ?? []).slice(0, 2);
-      const alt = heavyChalk && p.alternative?.text ? p.alternative : null;
-      const cr = pow.data?.chalkReport;
+      const spread = typeof p.spread === "number" ? (p.pickSide === "home" ? p.spread : -p.spread) : null;
+      const alt = heavyChalk ? (p.alternative?.text ? p.alternative : spread != null ? { text: `${p.pickTeam} ${fmtLine(spread)}`, spread } : null) : null;
       if (heavyChalk) powReasons.unshift(alt
         ? `ML is ${p.pickML} (risk $${Math.abs(p.pickML)} to win $100) — take the spread instead, or use the ML as a parlay leg`
         : `Heavy price (${p.pickML}) — small payout; better used in a parlay or on the spread`);
       out.push({
-        id: `pow-${pow.data?.week}`, tier: gradeTop && !heavyChalk ? "Strong" : "Lean", sport: "NFL", source: "NFL Pick of the Week",
+        id: `pow-${pow.data?.week}-${which}`, tier: gradeTop && !heavyChalk && which === "primary" ? "Strong" : "Lean", sport: "NFL",
+        source: "NFL Pick of the Week",
         pick: alt ? alt.text : `${p.pickTeam} ML`, odds: alt ? "-110" : fmtOdds(p.pickML), matchup: `${p.awayTeam} @ ${p.homeTeam}`,
-        record: cr ? `ML ${cr.ml.w}-${cr.ml.l} (${cr.ml.units >= 0 ? "+" : ""}${cr.ml.units}u) · Spread ${cr.spread.w}-${cr.spread.l} (${cr.spread.units >= 0 ? "+" : ""}${cr.spread.units}u)` : undefined,
-        edge: { model: p.modelWinPct ?? null, label: p.grade ? `Grade ${p.grade}` : undefined },
+        gameTime: p.gameTime ?? p.commenceTime ?? null,
+        record: which === "primary" && cr ? `ML ${cr.ml.w}-${cr.ml.l} (${cr.ml.units >= 0 ? "+" : ""}${cr.ml.units}u) · Spread ${cr.spread.w}-${cr.spread.l} (${cr.spread.units >= 0 ? "+" : ""}${cr.spread.units}u)` : undefined,
+        edge: { model: p.modelWinPct ?? null, label: `${which === "primary" ? "Pick of the Week" : "Runner-Up"}${p.grade ? ` · Grade ${p.grade}` : ""}` },
         reasons: powReasons.slice(0, 2), link: "/endzone", score: p.score ?? 0,
+        grade: { kind: "pow", week: pow.data?.week, which, market: alt ? "spread" : "ml", line: alt ? alt.spread : null },
       });
     }
 
-    // 3. NFL props — cap credibility
-    let strongProps = 0;
-    const propRows = [...((props.data?.rows ?? []) as any[])].sort((a, b) => Number(b.edge ?? 0) - Number(a.edge ?? 0));
-    for (const r of propRows) {
+    // 3. NFL props — top 1–2 credible edges (2nd only if it also clears Strong)
+    const propRows = ((props.data?.rows ?? []) as any[])
+      .filter(r => { const e = Number(r.edge ?? 0); return e >= 5 && e <= MAX_CREDIBLE_EDGE; })
+      .sort((a, b) => (b.confidence === "Strong" ? 1 : 0) - (a.confidence === "Strong" ? 1 : 0) || Number(b.edge ?? 0) - Number(a.edge ?? 0));
+    const topProps = propRows.slice(0, 1).concat(propRows.slice(1, 2).filter(r => r.confidence === "Strong"));
+    for (const r of topProps) {
       const e = Number(r.edge ?? 0);
-      if (e < 3) continue;
-      let tier: BetTier = e > MAX_CREDIBLE_EDGE ? "Unverified" : r.confidence === "Strong" && e >= 5 && strongProps < MAX_STRONG_PROPS ? "Strong" : "Lean";
-      if (tier === "Strong") strongProps++;
       out.push({
-        id: `prop-${r.id}`, tier, sport: "NFL", source: "NFL Prop",
+        id: `prop-${r.id}`, tier: r.confidence === "Strong" ? "Strong" : "Lean", sport: "NFL", source: "NFL Prop",
         pick: `${r.playerName} ${r.pickSide} ${r.line} ${String(r.market ?? "").replace(/\s*O\/U$/, "")}`,
         matchup: `${r.team} vs ${r.opponent}`, gameTime: r.gameTime,
         edge: { model: r.modelPct, book: r.bookPct, pct: e },
@@ -178,41 +176,46 @@ export function useBestBets() {
           r.defRank ? `Opp. defense rank ${r.defRank}` : null,
           r.weather ? String(r.weather) : null,
         ].filter(Boolean) as string[],
-        link: "/endzone", score: tier === "Unverified" ? -e : e,
+        link: "/endzone", score: e,
+        grade: { kind: "prop", playerName: r.playerName, market: r.market, line: r.line, pickSide: r.pickSide },
       });
     }
 
-    // 4. Beat the Streak
+    // 4. Beat the Streak — top 1–2 (2nd only if it is also a Lock)
     const st = btsStreak.data;
     const btsRec = st && (st.totalWins ?? 0) + (st.totalLosses ?? 0) > 0
       ? `${st.totalWins}-${st.totalLosses} (${Math.round((st.totalWins / (st.totalWins + st.totalLosses)) * 100)}%)` : undefined;
     const lk = (btsAnalytics.data?.byLock ?? []).find((x: any) => String(x.label).startsWith("Lock"));
     const lockRec = lk && lk.total ? `${lk.wins}-${lk.total - lk.wins} (${lk.pct}%)` : undefined;
-    for (const b of ((bts.data?.picks ?? []) as any[]).slice(0, 3)) {
+    const btsSorted = [...((bts.data?.picks ?? []) as any[])].sort((a, b) => (b.hitProbability ?? 0) - (a.hitProbability ?? 0));
+    const btsTop = btsSorted.slice(0, 1).concat(btsSorted.slice(1, 2).filter(b => Math.round(b.hitProbability ?? 0) >= 75));
+    for (const b of btsTop) {
       const hp = Math.round(b.hitProbability ?? 0);
       const isLock = hp >= 75;
       out.push({
-        id: `bts-${b.name}`, tier: isLock ? "Strong" : "Lean", sport: "MLB", source: "Beat the Streak",
+        id: `bts-${b.playerId ?? b.name}`, tier: isLock ? "Strong" : "Lean", sport: "MLB", source: "Beat the Streak",
         pick: `${b.name} 1+ Hit`, matchup: b.team, edge: { model: hp, label: isLock ? "🔒 BTS Lock" : undefined },
         record: isLock && lockRec ? `Lock picks ${lockRec}` : btsRec ? `BTS record ${btsRec}` : undefined, reasons: [], link: "/bts", score: hp,
+        grade: { kind: "bts", playerId: b.playerId ?? null, name: b.name },
       });
     }
 
-    // 5. Top plays (high-confidence engine)
-    for (const t of ((Array.isArray(top.data) ? top.data : []) as any[]).slice(0, 10)) {
-      const c = Number(t.confidenceScore ?? 0);
-      out.push({
-        id: `top-${t.id ?? t.title}`, tier: c >= 80 ? "Strong" : "Lean", sport: String(t.sport ?? "").toUpperCase(), source: "Top Play",
-        pick: t.recommendation ? `${t.title} — ${t.recommendation}` : t.title,
-        matchup: t.awayTeam && t.homeTeam ? `${t.awayTeam} @ ${t.homeTeam}` : undefined, gameTime: t.gameTime,
-        edge: { label: `Confidence ${c}/100` }, reasons: t.description ? [String(t.description).slice(0, 120)] : [],
-        link: "/conviction", score: c,
-      });
+    // Auto-demotion: a tier running under the 70% target (and losing units) over 30 days drops one level.
+    const tr = track.data;
+    for (const b of out) {
+      b.rawTier = b.tier;
+      if (tr?.demote?.[b.tier]) {
+        const d30 = tr.byTier?.[b.tier]?.d30;
+        const next: BetTier = b.tier === "Verified" ? "Strong" : "Lean";
+        b.reasons = [`${b.tier} tier is ${d30 ? `${d30.w}-${d30.l} (${d30.pct}%)` : "below target"} over 30 days, under the ${tr.target}% target. Shown as ${next} until it recovers.`, ...b.reasons];
+        b.tier = next;
+      }
     }
 
     return out.sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || b.score - a.score);
-  }, [fade.data, lm.data, pow.data, props.data, bts.data, btsStreak.data, btsAnalytics.data, top.data, favRecs]);
+  }, [fade.data, lm.data, pow.data, props.data, bts.data, btsStreak.data, btsAnalytics.data, track.data]);
 
+  useLogBestBets(bets);
   const portfolio = fade.data?.verifiedStrategies?.portfolio;
   const isLoading = lm.isLoading || fade.isLoading;
   const counts = {
@@ -222,7 +225,10 @@ export function useBestBets() {
     Unverified: bets.filter(b => b.tier === "Unverified").length,
   };
   const btsInfo = {
-    picks: ((bts.data?.picks ?? []) as any[]).slice(0, 5),
+    picks: (() => {
+      const srt = [...((bts.data?.picks ?? []) as any[])].sort((a, b) => (b.hitProbability ?? 0) - (a.hitProbability ?? 0));
+      return srt.slice(0, 1).concat(srt.slice(1, 2).filter(b => Math.round(b.hitProbability ?? 0) >= 75));
+    })(),
     note: bts.data?.error as string | undefined,
     streak: btsStreak.data as any,
     lock: ((btsAnalytics.data?.byLock ?? []) as any[]).find((x: any) => String(x.label).startsWith("Lock")) as { wins: number; total: number; pct: number } | undefined,
@@ -297,12 +303,6 @@ function teamResultPicks(g: any, strategies: any[]): ResultPick[] {
     else if (/Puck Line|ATS/.test(h.label)) market = "spread";
     out.push({ id: `r-vs-${g.id}-${h.id}`, date, sport, source: "Verified Strategy", pick: cb.pick, odds: cb.odds, matchup, gameTime: g.gameTime, score, result: gradeSide(g, market, side) });
   }
-  if (!hits.length) {
-    const fav = mlFavorite(g);
-    if (fav && FAV_BAND_META[fav.band].bet) {
-      out.push({ id: `r-fav-${g.id}`, date, sport, source: "Favorite", pick: `${fav.team} ML`, odds: fmtOdds(fav.odds), matchup, gameTime: g.gameTime, score, result: gradeSide(g, "ml", fav.side) });
-    }
-  }
   return out;
 }
 
@@ -358,4 +358,39 @@ export function useBestBetsResults(daysBack = 5) {
   const loading = today.isLoading || past.isLoading;
   const total = days.reduce((acc, d) => ({ w: acc.w + d.w, l: acc.l + d.l }), { w: 0, l: 0 });
   return { days, loading, total };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Track record by tier (Phase D) + daily card logging.
+// ─────────────────────────────────────────────────────────────────────────────
+export interface TierRec { w: number; l: number; p: number; pct: number | null; units: number }
+export interface TrackRecord {
+  target: number;
+  byTier: Record<BetTier, { d7: TierRec; d30: TierRec; season: TierRec }>;
+  demote: Partial<Record<BetTier, boolean>>;
+  bySource: Array<TierRec & { label: string }>;
+  pending: number;
+  total: TierRec;
+}
+export function useBestBetsTrackRecord() {
+  return useJson<TrackRecord>(["/api/best-bets/track-record"], "/api/best-bets/track-record", 30 * 60 * 1000);
+}
+/** Post the current board so every card is logged before kickoff and graded server-side. */
+export function useLogBestBets(bets: BestBet[]) {
+  const sig = bets.map(b => `${b.id}:${b.tier}`).join("|");
+  useEffect(() => {
+    const cards = bets.filter(b => b.grade).map(b => ({
+      id: b.id, tier: b.tier, rawTier: b.rawTier ?? b.tier, sport: b.sport, source: b.source, pick: b.pick,
+      odds: b.odds, matchup: b.matchup, gameTime: b.gameTime ?? null, grade: b.grade,
+    }));
+    if (!cards.length) return;
+    const k = `bb-log:${sig}`;
+    try {
+      const last = Number(sessionStorage.getItem(k) ?? 0);
+      if (Date.now() - last < 10 * 60 * 1000) return;
+      sessionStorage.setItem(k, String(Date.now()));
+    } catch { /* ignore */ }
+    fetch("/api/best-bets/log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cards }) }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig]);
 }

@@ -18083,12 +18083,12 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     if (changed) saveNflPropPicks();
   }
   let _nflPropGrading = false;
-  async function gradeNflProps() {
-    if (_nflPropGrading) return;
-    _nflPropGrading = true;
+  async function gradeNflProps(source?: any[], onDone?: (changed: boolean) => void) {
+    if (_nflPropGrading && !source) return;
+    if (!source) _nflPropGrading = true;
     try {
       const now = Date.now();
-      const pending = Object.values(nflPropPicks).filter((p: any) => p.result === "pending" && now - new Date(p.gameTime).getTime() > 4 * 3600_000);
+      const pending = (source ?? Object.values(nflPropPicks)).filter((p: any) => p.result === "pending" && now - new Date(p.gameTime).getTime() > 4 * 3600_000);
       const byPlayer = new Map<string, any[]>();
       for (const p of pending) { const a = byPlayer.get(p.playerName) ?? []; a.push(p); byPlayer.set(p.playerName, a); }
       let changed = false;
@@ -18112,10 +18112,10 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           changed = true;
         }
       }
-      if (changed) saveNflPropPicks();
+      if (changed) { if (source) onDone?.(true); else saveNflPropPicks(); }
     } catch (e: any) {
       console.warn("[NFL Props] grading error:", e.message);
-    } finally { _nflPropGrading = false; }
+    } finally { if (!source) _nflPropGrading = false; }
   }
   setInterval(() => { gradeNflProps().catch(() => {}); }, 30 * 60 * 1000);
   setTimeout(() => { gradeNflProps().catch(() => {}); }, 90 * 1000);
@@ -23520,6 +23520,176 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       console.error("[NFL Pick] /api/nfl/pick-of-week error:", e.message);
       res.status(500).json({ error: e.message });
     }
+  });
+
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // Best Bets daily log + track record by tier (Strategy Accuracy Phase D)
+  // The board posts its cards; each is frozen at kickoff and graded server-side
+  // from line-movement grading, BTS results, NFL prop box scores, or PoW history.
+  // ═══════════════════════════════════════════════════════════════════════════
+  const BB_LOG_FILE = path.join(ML_DATA_DIR, "best_bets_log.json");
+  const BB_TIERS = ["Verified", "Strong", "Lean", "Unverified"];
+  const BB_TARGET = 70;
+  let bbLog: Record<string, any> = {};
+  try { if (fs.existsSync(BB_LOG_FILE)) bbLog = JSON.parse(fs.readFileSync(BB_LOG_FILE, "utf-8")); } catch { bbLog = {}; }
+  (async () => {
+    try {
+      const row = await db.query(`SELECT content FROM ml_data_store WHERE filename='best_bets_log.json'`);
+      const parsed = row.rows?.[0]?.content ? JSON.parse(row.rows[0].content) : null;
+      if (parsed) for (const [k, v] of Object.entries(parsed)) if (!bbLog[k] || (bbLog[k].result === "pending" && (v as any).result !== "pending")) bbLog[k] = v;
+    } catch { /* DB optional */ }
+  })();
+  let _bbSaveTimer: NodeJS.Timeout | null = null;
+  function saveBbLog() {
+    if (_bbSaveTimer) return;
+    _bbSaveTimer = setTimeout(() => { _bbSaveTimer = null; mlSaveJSON(BB_LOG_FILE, bbLog); }, 5000);
+  }
+  const bbCtDate = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+  const bbUnits = (odds: any, result: string) => {
+    const o = Number(String(odds ?? "-110").replace("+", ""));
+    const price = Number.isFinite(o) && o !== 0 ? o : -110;
+    if (result === "won") return price < 0 ? 100 / Math.abs(price) : price / 100;
+    if (result === "lost") return -1;
+    return 0;
+  };
+
+  app.post("/api/best-bets/log", async (req: Request, res: Response) => {
+    try {
+      const cards = Array.isArray(req.body?.cards) ? req.body.cards.slice(0, 120) : [];
+      const now = Date.now();
+      const today = bbCtDate(new Date());
+      const todayCount = Object.values(bbLog).filter((e: any) => e.date === today).length;
+      let added = 0;
+      for (const c of cards) {
+        const g = c?.grade;
+        if (!c?.id || typeof c.id !== "string" || c.id.length > 160) continue;
+        if (!BB_TIERS.includes(c.tier) || !BB_TIERS.includes(c.rawTier ?? c.tier)) continue;
+        if (!g || !["team", "pow", "prop", "bts"].includes(g.kind)) continue;
+        const kick = c.gameTime ? new Date(c.gameTime).getTime() : NaN;
+        if (Number.isFinite(kick) && kick <= now) continue; // frozen at kickoff
+        const date = Number.isFinite(kick) ? bbCtDate(new Date(kick)) : today;
+        const key = `${date}|${c.id}`;
+        const prev = bbLog[key];
+        if (prev && prev.result !== "pending") continue;
+        if (!prev && todayCount + added >= 400) break;
+        bbLog[key] = {
+          key, date, id: c.id, tier: c.tier, rawTier: c.rawTier ?? c.tier, sport: String(c.sport ?? "").slice(0, 8),
+          source: String(c.source ?? "").slice(0, 40), pick: String(c.pick ?? "").slice(0, 140),
+          odds: c.odds ? String(c.odds).slice(0, 8) : null, matchup: c.matchup ? String(c.matchup).slice(0, 100) : null,
+          gameTime: c.gameTime ?? null, grade: g,
+          loggedAt: prev?.loggedAt ?? new Date().toISOString(), result: "pending",
+        };
+        if (!prev) added++;
+      }
+      if (added || cards.length) saveBbLog();
+      res.json({ ok: true, added });
+    } catch (e: any) { res.status(500).json({ error: e.message }); }
+  });
+
+  let _bbGrading = false;
+  async function gradeBestBets() {
+    if (_bbGrading) return;
+    _bbGrading = true;
+    try {
+      const now = Date.now();
+      const pending = Object.values(bbLog).filter((e: any) => e.result === "pending" && (!e.gameTime || now - new Date(e.gameTime).getTime() > 3 * 3600_000));
+      if (!pending.length) return;
+      let changed = false;
+      const set = (e: any, result: string, detail?: string) => { e.result = result; if (detail) e.detail = detail; e.gradedAt = new Date().toISOString(); changed = true; };
+
+      // Team bets → line-movement grading (previous 1–4 days)
+      if (pending.some((e: any) => e.grade.kind === "team")) {
+        const byId = new Map<string, any>();
+        for (let d = 1; d <= 4; d++) {
+          const dk = `lm:previous:${d}`;
+          let rows = LINE_MOVEMENT_CACHE.get(dk);
+          if (!rows || Date.now() - rows.ts > 30 * 60 * 1000) {
+            const data = await buildPreviousDayLines(undefined, d).catch(() => [] as any[]);
+            rows = { data, ts: Date.now() };
+            LINE_MOVEMENT_CACHE.set(dk, rows);
+          }
+          for (const g of (rows.data ?? [])) if (g?.id) byId.set(String(g.id), g);
+        }
+        for (const e of pending.filter((x: any) => x.grade.kind === "team")) {
+          const g = byId.get(String(e.grade.gameId));
+          const gr = g?.grading;
+          if (!gr) { if (now - new Date(e.gameTime ?? e.loggedAt).getTime() > 5 * 86400_000) set(e, "void"); continue; }
+          const r = e.grade.market === "ml" ? gr.mlResult : e.grade.market === "spread" ? gr.atsResult : gr.totalResult;
+          if (r == null) continue;
+          const score = g.finalScore ? `${g.finalScore.away}-${g.finalScore.home}` : undefined;
+          set(e, r === "push" || r === "tie" ? "push" : r === e.grade.side ? "won" : "lost", score);
+        }
+      }
+      // NFL Pick of the Week → weekly history final score
+      for (const e of pending.filter((x: any) => x.grade.kind === "pow")) {
+        const p = nflWeeklyPicksHistory[e.grade.week]?.[e.grade.which === "runnerUp" ? "runnerUp" : "primary"];
+        if (!p || (p.result !== "win" && p.result !== "loss" && p.result !== "push")) continue;
+        if (e.grade.market === "spread") {
+          const m = typeof p.finalScore === "string" ? p.finalScore.match(/^(.*)\s(\d+)\s-\s(\d+)\s(.*)$/) : null;
+          if (!m) continue;
+          const away = Number(m[2]), home = Number(m[3]);
+          const cover = (p.pickSide === "home" ? home - away : away - home) + Number(e.grade.line);
+          set(e, cover > 0 ? "won" : cover < 0 ? "lost" : "push", p.finalScore);
+        } else set(e, p.result === "win" ? "won" : p.result === "loss" ? "lost" : "push", p.finalScore);
+      }
+      // BTS → graded BTS picks
+      for (const e of pending.filter((x: any) => x.grade.kind === "bts")) {
+        const hit = (btsPicksCache[e.date] ?? []).find(b => String(b.playerId) === String(e.grade.playerId) || b.name === e.grade.name);
+        if (!hit) { if (now - new Date(e.loggedAt).getTime() > 3 * 86400_000) set(e, "void"); continue; }
+        if (hit.result === "win") set(e, "won", hit.ab != null ? `${hit.hits ?? 0}-for-${hit.ab}` : undefined);
+        else if (hit.result === "loss") set(e, "lost", hit.ab != null ? `${hit.hits ?? 0}-for-${hit.ab}` : undefined);
+        else if (hit.result === "no_game") set(e, "void");
+      }
+      // NFL props → ESPN box scores (same grader as the props track record)
+      const propEntries = pending.filter((x: any) => x.grade.kind === "prop").map((e: any) => ({
+        _bb: e, playerName: e.grade.playerName, market: e.grade.market, line: e.grade.line, pickSide: e.grade.pickSide,
+        gameTime: e.gameTime, espnId: e.grade.espnId ?? null, result: "pending",
+      }));
+      if (propEntries.length) {
+        await gradeNflProps(propEntries);
+        for (const pe of propEntries) {
+          if (pe.result === "pending") continue;
+          set(pe._bb, pe.result === "win" ? "won" : pe.result === "loss" ? "lost" : pe.result, (pe as any).actual != null ? `Actual ${(pe as any).actual}` : undefined);
+        }
+      }
+      if (changed) saveBbLog();
+    } catch (e: any) {
+      console.warn("[Best Bets] grading error:", e.message);
+    } finally { _bbGrading = false; }
+  }
+  setInterval(() => { gradeBestBets().catch(() => {}); }, 30 * 60 * 1000);
+  setTimeout(() => { gradeBestBets().catch(() => {}); }, 2 * 60 * 1000);
+
+  function bbTrackRecord() {
+    const all = Object.values(bbLog) as any[];
+    const graded = all.filter(e => e.result === "won" || e.result === "lost" || e.result === "push");
+    const todayMs = Date.now();
+    const within = (e: any, days: number) => todayMs - new Date(`${e.date}T12:00:00-06:00`).getTime() <= days * 86400_000;
+    const rec = (list: any[]) => {
+      const w = list.filter(e => e.result === "won").length, l = list.filter(e => e.result === "lost").length;
+      const units = Math.round(list.reduce((s, e) => s + bbUnits(e.odds, e.result), 0) * 100) / 100;
+      return { w, l, p: list.filter(e => e.result === "push").length, pct: w + l ? Math.round((w / (w + l)) * 100) : null, units };
+    };
+    const byTier: Record<string, any> = {};
+    const demote: Record<string, boolean> = {};
+    for (const t of BB_TIERS) {
+      const list = graded.filter(e => (e.rawTier ?? e.tier) === t);
+      const d30 = rec(list.filter(e => within(e, 30)));
+      byTier[t] = { d7: rec(list.filter(e => within(e, 7))), d30, season: rec(list) };
+      // Auto-demote: 20+ decisions in 30 days, under the 70% target AND losing money.
+      demote[t] = (t === "Verified" || t === "Strong") && d30.w + d30.l >= 20 && (d30.pct ?? 100) < BB_TARGET && d30.units < 0;
+    }
+    const sources = Array.from(new Set(graded.map(e => e.source)));
+    const bySource = sources.map(s => ({ label: s, ...rec(graded.filter(e => e.source === s && within(e, 30))) }));
+    return { target: BB_TARGET, byTier, demote, bySource, pending: all.filter(e => e.result === "pending").length, total: rec(graded), updatedAt: new Date().toISOString() };
+  }
+  app.get("/api/best-bets/track-record", (_req: Request, res: Response) => res.json(bbTrackRecord()));
+  app.get("/api/best-bets/log", (req: Request, res: Response) => {
+    const days = Math.max(1, Math.min(30, parseInt(String(req.query.days ?? "5"), 10) || 5));
+    const cutoff = bbCtDate(new Date(Date.now() - days * 86400_000));
+    const rows = (Object.values(bbLog) as any[]).filter(e => e.date >= cutoff).sort((a, b) => String(b.gameTime ?? b.date).localeCompare(String(a.gameTime ?? a.date)));
+    res.json({ days, rows });
   });
 
     // ── POST /api/nfl/pick-of-week/grade ─────────────────────────────────────

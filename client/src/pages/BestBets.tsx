@@ -1,9 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { Target, ChevronDown, ChevronUp } from "lucide-react";
-import { useBestBets, useBestBetsResults, type BetTier, type ResultPick } from "@/lib/bestBets";
+import { useBestBets, useBestBetsResults, useBestBetsTrackRecord, type BetTier, type ResultPick, type TierRec } from "@/lib/bestBets";
 import { EdgeCard, TIER_STYLE } from "@/components/EdgeCard";
-import { TodaysEdges } from "@/components/EdgeChips";
 
 const SPORTS = ["All", "NFL", "NBA", "NHL", "MLB"] as const;
 
@@ -41,7 +40,7 @@ export default function BestBets() {
       <header style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <h1 style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 22, fontWeight: 900, margin: 0 }}><Target size={20} /> Best Bets</h1>
         <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>
-          Today's bets to take, ranked by proven record first. Pulled live from Line Movement, End Zone, Beat the Streak and Top Plays.
+          Only the highest-confidence picks: every Verified Strategy hit, the top 2 NFL game picks, the top 1–2 NFL props and the top 1–2 Beat the Streak picks. Every card is logged before start time and graded automatically.
         </p>
         {portfolio && (
           <p style={{ fontSize: 12, margin: 0 }}>
@@ -70,6 +69,8 @@ export default function BestBets() {
 
       {isLoading && <p style={{ fontSize: 12, color: "#64748b" }}>Loading today's bets…</p>}
 
+      <TrackRecordSection />
+
       <ResultsSection sport={sport} />
 
       <Section tier="Verified">
@@ -81,8 +82,6 @@ export default function BestBets() {
       </Section>
 
       {(sport === "All" || sport === "MLB") && <BtsSection info={btsInfo} />}
-
-      {(sport === "All" || sport === "NFL") && <TodaysEdges limit={6} />}
 
       <Section tier="Lean" extra={leans.length > 5 && (
         <button data-testid="best-bets-leans-toggle" onClick={() => setShowAllLeans(v => !v)} style={{ fontSize: 11, fontWeight: 700, color: "#3b82f6", background: "none", border: "none", cursor: "pointer" }}>
@@ -229,6 +228,62 @@ function ResultsSection({ sport }: { sport: string }) {
         })}
       </div>
       <p style={{ fontSize: 10, color: "#94a3b8", margin: 0 }}>Team bets are graded on the closing line (Verified Strategies first, then favorites in a winning price band). BTS shows Lock picks. Props are not graded yet.</p>
+    </section>
+  );
+}
+
+/** Track record by tier (logged + graded server-side) vs the 70% target, with auto-demotion status. */
+function TrackRecordSection() {
+  const { data, isLoading } = useBestBetsTrackRecord();
+  const [open, setOpen] = useState(false);
+  if (isLoading || !data?.byTier) return null;
+  const target = data.target ?? 70;
+  const fmt = (r?: TierRec) => !r || r.w + r.l + r.p === 0 ? "—" : `${r.w}-${r.l}${r.p ? `-${r.p}` : ""}`;
+  const pctColor = (r?: TierRec) => r?.pct == null ? "#94a3b8" : r.pct >= target ? "#15803D" : r.pct >= 55 ? "#b8930a" : "#dc2626";
+  const tiers = (["Verified", "Strong", "Lean"] as BetTier[]);
+  const cell: React.CSSProperties = { fontSize: 11.5, fontWeight: 800, textAlign: "center", padding: "5px 2px" };
+  return (
+    <section data-testid="best-bets-track-record" style={{ background: "#fff", border: "1px solid rgba(19,35,58,0.12)", borderRadius: 12, padding: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+        <h2 style={{ fontSize: 14, fontWeight: 900, margin: 0 }}>Track Record by Tier</h2>
+        <span style={{ fontSize: 10.5, color: "#64748b", fontWeight: 700 }}>Target {target}%{data.pending ? ` · ${data.pending} pending` : ""}</span>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr 1fr 1fr", alignItems: "center", rowGap: 2 }}>
+        <span style={{ fontSize: 10, color: "#64748b", fontWeight: 800 }}>TIER</span>
+        {["7 DAYS", "30 DAYS", "SEASON"].map(h => <span key={h} style={{ fontSize: 10, color: "#64748b", fontWeight: 800, textAlign: "center" }}>{h}</span>)}
+        {tiers.map(t => {
+          const r = data.byTier[t];
+          return (
+            <div key={t} data-testid={`track-tier-${t.toLowerCase()}`} style={{ display: "contents" }}>
+              <span style={{ fontSize: 12, fontWeight: 900, color: TIER_STYLE[t].color, display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
+                {TIER_STYLE[t].label}
+                {data.demote?.[t] && <span data-testid={`track-demoted-${t.toLowerCase()}`} style={{ fontSize: 9, fontWeight: 800, color: "#b91c1c", background: "rgba(185,28,28,0.08)", borderRadius: 6, padding: "1px 5px" }}>Demoted</span>}
+              </span>
+              {[r?.d7, r?.d30, r?.season].map((x, i) => (
+                <span key={i} style={{ ...cell, color: pctColor(x) }}>
+                  {fmt(x)}{x?.pct != null && <span style={{ display: "block", fontSize: 10, fontWeight: 700 }}>{x.pct}% · {x.units >= 0 ? "+" : ""}{x.units}u</span>}
+                </span>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+      {data.bySource?.length > 0 && (
+        <>
+          <button onClick={() => setOpen(o => !o)} style={{ alignSelf: "flex-start", fontSize: 11, fontWeight: 700, color: "#3b82f6", background: "none", border: "none", cursor: "pointer", padding: 0 }}>
+            {open ? "Hide" : "Show"} 30-day record by source
+          </button>
+          {open && data.bySource.map(s => (
+            <div key={s.label} style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5 }}>
+              <span style={{ color: "#334155", fontWeight: 700 }}>{s.label}</span>
+              <span style={{ fontWeight: 800, color: pctColor(s) }}>{fmt(s)}{s.pct != null ? ` (${s.pct}%)` : ""} · {s.units >= 0 ? "+" : ""}{s.units}u</span>
+            </div>
+          ))}
+        </>
+      )}
+      <p style={{ fontSize: 10.5, color: "#64748b", margin: 0 }}>
+        Each card is logged before its start time and graded from final scores. If Verified or Strong falls under {target}% while losing units over 30 days (20+ graded), its new cards drop one tier until it recovers.
+      </p>
     </section>
   );
 }
