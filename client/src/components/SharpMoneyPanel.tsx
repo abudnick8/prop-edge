@@ -132,11 +132,11 @@ function BarRow({ icon, pct }: { icon: "person" | "dollar"; pct: number }) {
 }
 
 // ── Two-bar row (ticket row + money row) ──────────────────────────────────────
-// isSharp: explicitly confirmed sharp side (from server sharpDirection signal)
-// If isSharp is false, we still derive Sharp/Fade from moneyPct:
-//   moneyPct > 55  → this side has more money → Sharp ↑
-//   moneyPct < 45  → less money → Fade ↓
-//   40-55           → "Even" — no clear lean
+// True sharp-money divergence formula:
+//   gap = moneyPct - ticketPct (percentage-point excess of $ handle over # of tickets)
+//   gap >= +8 (or server-confirmed sharp with gap >= +3) → Sharp ↑ (big-bettor money)
+//   gap <= -8                                             → Public ↓ (small-ticket public pile-on)
+//   |gap| < 8                                             → Aligned (public & handle agree)
 function TwoBarRow({
   label, ticketPct, moneyPct, isSharp,
 }: {
@@ -145,23 +145,19 @@ function TwoBarRow({
   moneyPct: number;
   isSharp: boolean;
 }) {
-  // Derive label: explicit sharp flag takes priority,
-  // otherwise read the money% to determine lean
-  let word: string;
-  let arrow: string;
+  const gap = Math.round(moneyPct - ticketPct);
+  let badge: string;
   let labelColor: string;
 
-  if (isSharp) {
-    word = "Sharp"; arrow = "↑"; labelColor = sharpLabelColor(moneyPct);
-  } else if (moneyPct > 55) {
-    // More money here than average — call it Sharp
-    word = "Sharp"; arrow = "↑"; labelColor = sharpLabelColor(moneyPct);
-  } else if (moneyPct < 45) {
-    // Less money — Fade
-    word = "Fade"; arrow = "↓"; labelColor = RED;
+  if (gap >= 8 || (isSharp && gap >= 3)) {
+    badge = `Sharp ↑ +${gap}% $ gap`;
+    labelColor = GREEN;
+  } else if (gap <= -8) {
+    badge = `Public ↓ ${gap}% $ gap`;
+    labelColor = RED;
   } else {
-    // 45–55%: truly even, don't call it either way
-    word = "Even"; arrow = "–"; labelColor = MUTED;
+    badge = `Aligned · ${moneyPct.toFixed(0)}% $`;
+    labelColor = MUTED;
   }
 
   return (
@@ -169,7 +165,7 @@ function TwoBarRow({
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
         <span style={{ fontSize: 12, color: FG, fontWeight: 500 }}>{label}</span>
         <span style={{ fontSize: 11, fontWeight: 700, color: labelColor }}>
-          {word} {arrow} {moneyPct.toFixed(0)}% $
+          {badge}
         </span>
       </div>
       {/* Person bar — public ticket scale (blue→purple) */}

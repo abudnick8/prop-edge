@@ -9,6 +9,7 @@
  */
 
 import { fetchActionNetworkBoard } from "./nfl-live-data";
+import { findDkGameSplits } from "./dk-splits";
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -151,6 +152,10 @@ async function fetchPinnacleMatchups(sport: string): Promise<PinnacleMatchup[]> 
     const home = parts.find((p: any) => p.alignment === "home")?.name;
     const away = parts.find((p: any) => p.alignment === "away")?.name;
     if (!home || !away) continue;
+    // Skip Pinnacle Grand Salami / aggregate day props (e.g. "Away Goals (12 Games)")
+    if (/\b(Away|Home)\s+(Goals|Runs|Points)\b|\(\d+\s+Games?\)/i.test(home) || /\b(Away|Home)\s+(Goals|Runs|Points)\b|\(\d+\s+Games?\)/i.test(away)) {
+      continue;
+    }
     results.push({ id: m.id, homeTeam: home, awayTeam: away, startTime: m.startTime || null });
   }
 
@@ -437,34 +442,70 @@ interface ActionData {
   isSynthetic?: boolean;
   impliedHomePct?: number | null;
   bpiHomeWinPct?: number | null;
+  hasActionNetwork?: boolean;
+  hasDraftKings?: boolean;
+}
+
+function validSplit(v: number | null | undefined): number | null {
+  if (v == null || !Number.isFinite(v)) return null;
+  // Reject 0% or 100% single-feed unpopulated artifacts
+  if (v <= 0 || v >= 100) return null;
+  return Math.round(v);
+}
+
+function blendSplit(a: number | null | undefined, b: number | null | undefined): number | null {
+  const va = validSplit(a);
+  const vb = validSplit(b);
+  if (va !== null && vb !== null) return Math.round((va + vb) / 2);
+  return va ?? vb;
 }
 
 async function fetchActionData(sport: string, homeTeam: string, awayTeam: string): Promise<ActionData | null> {
-  // Action Network retired /web/v1 scoreboards and stripped bet % from publicbetting;
-  // the v2 board still carries real ticket % / money % (bet_info) per market.
+  // Dual-source consensus: Action Network v2 board + DraftKings Sportsbook Betting Splits.
+  // Blending both sources on SPREAD & TOTAL splits prevents single-book spikes and avoids
+  // skewed moneyline parlay percentages (where heavy favorites routinely hit 95%+).
   try {
     const slug = ACTION_SLUGS[sport];
-    if (!slug) return null;
-    const board = await fetchActionNetworkBoard(slug);
+    const [anRes, dkRes] = await Promise.allSettled([
+      slug ? fetchActionNetworkBoard(slug) : Promise.resolve([]),
+      findDkGameSplits(sport, homeTeam, awayTeam),
+    ]);
+
+    const board = anRes.status === "fulfilled" ? anRes.value : [];
     const game = board.find(g => teamMatch(g.homeName, homeTeam) && teamMatch(g.awayName, awayTeam))
-      ?? board.find(g => teamMatch(g.homeName, homeTeam) || teamMatch(g.awayName, awayTeam));
-    if (!game) return null;
-    const c = game.cur, o = game.open;
+      ?? board.find(g => teamMatch(g.homeName, homeTeam) || teamMatch(g.awayName, awayTeam))
+      ?? null;
+    const dk = dkRes.status === "fulfilled" ? dkRes.value : null;
+
+    if (!game && !dk) return null;
+
+    const c = game?.cur;
+    const o = game?.open;
+
+    const spreadHomePct      = blendSplit(c?.spreadHomeTickets, dk?.spreadHomeBets);
+    const spreadHomeMoneyPct = blendSplit(c?.spreadHomeMoney,   dk?.spreadHomeHandle);
+    const overPct            = blendSplit(c?.overTickets,       dk?.overBets);
+    const overMoneyPct       = blendSplit(c?.overMoney,         dk?.overHandle);
+    const mlHomePct          = blendSplit(c?.mlHomeTickets,     dk?.mlHomeBets);
+    const mlHomeMoneyPct     = blendSplit(c?.mlHomeMoney,       dk?.mlHomeHandle);
+
     return {
-      spreadHomePct:      c.spreadHomeTickets,
-      spreadHomeMoneyPct: c.spreadHomeMoney,
-      overPct:            c.overTickets,
-      overMoneyPct:       c.overMoney,
-      mlHomePct:          c.mlHomeTickets,
-      mlHomeMoneyPct:     c.mlHomeMoney,
-      openSpread:         o.spreadHome ?? null,
-      currentSpread:      c.spreadHome ?? null,
-      openTotal:          o.total ?? null,
-      currentTotal:       c.total ?? null,
+      spreadHomePct,
+      spreadHomeMoneyPct,
+      overPct,
+      overMoneyPct,
+      mlHomePct,
+      mlHomeMoneyPct,
+      openSpread:         o?.spreadHome ?? null,
+      currentSpread:      c?.spreadHome ?? null,
+      openTotal:          o?.total ?? null,
+      currentTotal:       c?.total ?? null,
       totalBets:          null,
+      hasActionNetwork:   Boolean(game && (validSplit(c?.spreadHomeTickets) !== null || validSplit(c?.overTickets) !== null)),
+      hasDraftKings:      Boolean(dk && (validSplit(dk.spreadHomeBets) !== null || validSplit(dk.overBets) !== null)),
     };
   } catch (e: any) {
-    console.warn(`[SharpMoney] ActionNetwork error: ${e.message}`);
+    console.warn(`[SharpMoney] Split consensus error: ${e.message}`);
     return null;
   }
 }
@@ -802,7 +843,9 @@ export async function fetchSharpMoneyBySport(sport: string): Promise<SharpGameDa
 
     const sources: string[] = ["Pinnacle"];
     if (softData) sources.push("OddsPapi");
-    if (action)   sources.push("ActionNetwork");
+    if (action?.hasActionNetwork) sources.push("ActionNetwork");
+    if (action?.hasDraftKings)    sources.push("DraftKings");
+    if (action && !action.hasActionNetwork && !action.hasDraftKings && !action.isSynthetic) sources.push("ActionNetwork");
 
     const gameData: SharpGameData = {
       gameId:    `${sport}-${mu.id}`,
@@ -830,23 +873,24 @@ export async function fetchSharpMoneyBySport(sport: string): Promise<SharpGameDa
       sharpBooksAgree: softData?.sharpBooksAgree ?? false,
       sharpSide: direction === "neutral" ? null : (direction as "home" | "away" | "over" | "under"),
 
+      // Always prefer SPREAD splits over Moneyline splits (ML favorites routinely draw 90-99% parlay action)
       publicBetPct: {
-        home:  action?.mlHomePct    ?? action?.spreadHomePct ?? null,
-        away:  action ? (action.mlHomePct != null ? 100 - action.mlHomePct : action.spreadHomePct != null ? 100 - action.spreadHomePct : null) : null,
-        over:  action?.overPct      ?? null,
+        home:  action?.spreadHomePct ?? action?.mlHomePct ?? null,
+        away:  action ? (() => {
+          const h = action.spreadHomePct ?? action.mlHomePct;
+          return h != null ? 100 - h : null;
+        })() : null,
+        over:  action?.overPct ?? null,
         under: action?.overPct != null ? 100 - action.overPct : null,
       },
       publicMoneyPct: {
-        home:  action?.mlHomeMoneyPct ?? action?.spreadHomeMoneyPct ?? action?.mlHomePct ?? null,
+        home:  action?.spreadHomeMoneyPct ?? action?.mlHomeMoneyPct ?? null,
         away:  action ? (() => {
-          const h = action.mlHomeMoneyPct ?? action.spreadHomeMoneyPct ?? action.mlHomePct;
+          const h = action.spreadHomeMoneyPct ?? action.mlHomeMoneyPct;
           return h != null ? 100 - h : null;
         })() : null,
-        over:  action?.overMoneyPct ?? action?.overPct ?? null,
-        under: (() => {
-          const o = action?.overMoneyPct ?? action?.overPct;
-          return o != null ? 100 - o : null;
-        })(),
+        over:  action?.overMoneyPct ?? null,
+        under: action?.overMoneyPct != null ? 100 - action.overMoneyPct : null,
       },
       totalBets: action?.totalBets ?? null,
 
@@ -1084,15 +1128,21 @@ async function fetchSharpMoneyFallback(sport: string): Promise<SharpGameData[]> 
       sharpSide: direction === "neutral" ? null : (direction as "home" | "away" | "over" | "under"),
 
       publicBetPct: {
-        home:  action?.mlHomePct    ?? action?.spreadHomePct ?? null,
-        away:  action ? (action.spreadHomePct != null ? 100 - action.spreadHomePct : null) : null,
-        over:  action?.overPct      ?? null,
+        home:  action?.spreadHomePct ?? action?.mlHomePct ?? null,
+        away:  action ? (() => {
+          const h = action.spreadHomePct ?? action.mlHomePct;
+          return h != null ? 100 - h : null;
+        })() : null,
+        over:  action?.overPct ?? null,
         under: action?.overPct != null ? 100 - action.overPct : null,
       },
       publicMoneyPct: {
-        home:  action?.mlHomeMoneyPct ?? action?.spreadHomeMoneyPct ?? null,
-        away:  action ? (action.mlHomeMoneyPct != null ? 100 - action.mlHomeMoneyPct : null) : null,
-        over:  action?.overMoneyPct  ?? null,
+        home:  action?.spreadHomeMoneyPct ?? action?.mlHomeMoneyPct ?? null,
+        away:  action ? (() => {
+          const h = action.spreadHomeMoneyPct ?? action.mlHomeMoneyPct;
+          return h != null ? 100 - h : null;
+        })() : null,
+        over:  action?.overMoneyPct ?? null,
         under: action?.overMoneyPct != null ? 100 - action.overMoneyPct : null,
       },
       totalBets: action?.totalBets ?? null,
