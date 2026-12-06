@@ -434,7 +434,9 @@ export function useBestBets() {
     return out.sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || b.score - a.score);
   }, [fade.data, lm.data, pow.data, props.data, bts.data, btsStreak.data, btsAnalytics.data, track.data, propsGraded.data]);
 
-  useLogBestBets(bets);
+  // Only log a fully loaded board, so a half-loaded one can't mark cards as dropped.
+  const allLoaded = [fade, lm, pow, props, bts, btsStreak, btsAnalytics, track, propsGraded].every((q: any) => !q.isLoading);
+  useLogBestBets(bets, allLoaded);
   const portfolio = fade.data?.verifiedStrategies?.portfolio;
   const isLoading = lm.isLoading || fade.isLoading;
   const counts = {
@@ -467,7 +469,7 @@ export interface ResultPick {
   id: string;
   date: string;          // YYYY-MM-DD (Central)
   sport: string;
-  source: "Verified Strategy" | "Favorite" | "Beat the Streak" | "Daily Minimum";
+  source: string;         // "Verified Strategy" | "Favorite" | "Beat the Streak" | "Daily Minimum" | logged card source
   pick: string;
   odds?: string;
   matchup?: string;
@@ -475,7 +477,8 @@ export interface ResultPick {
   score?: string;
   result: PickResult;
 }
-export interface ResultDay { date: string; label: string; picks: ResultPick[]; w: number; l: number; p: number; pending: number }
+/** logged = picks saved from the live board before kickoff; rebuilt = recomputed from closing lines (no saved board for that day). */
+export interface ResultDay { date: string; label: string; picks: ResultPick[]; w: number; l: number; p: number; pending: number; basis: "logged" | "rebuilt" }
 
 const ctDate = (iso: string | null | undefined) => {
   if (!iso) return "";
@@ -535,6 +538,7 @@ export function useBestBetsResults(daysBack = 5) {
   const today = useJson<any>(["/api/line-movement", "today", ""], "/api/line-movement?day=today", 5 * 60 * 1000);
   const past = useJson<any>(["/api/line-movement/analytics", daysBack + 1], `/api/line-movement/analytics?days=${daysBack + 1}`, 20 * 60 * 1000);
   const btsHist = useJson<any>(["/api/bts-history"], "/api/bts-history", 30 * 60 * 1000);
+  const log = useJson<any>(["/api/best-bets/log", daysBack + 1], `/api/best-bets/log?days=${daysBack + 1}`, 5 * 60 * 1000);
 
   const days = useMemo<ResultDay[]>(() => {
     const strategies = fade.data?.verifiedStrategies?.strategies ?? [];
@@ -603,19 +607,31 @@ export function useBestBetsResults(daysBack = 5) {
       const dt = new Date(`${ds}T12:00:00`);
       return dt.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
     };
+    // Saved board wins: any day with picks logged before kickoff shows exactly those picks
+    // (minus cards pulled before game time). Only days without a saved board are rebuilt.
+    const logged = new Map<string, ResultPick[]>();
+    for (const e of (log.data?.rows ?? []) as any[]) {
+      if (!e?.date || e.dropped || e.result === "void") continue;
+      const r: PickResult = e.result === "won" || e.result === "lost" || e.result === "push" ? e.result : "pending";
+      (logged.get(e.date) ?? logged.set(e.date, []).get(e.date)!).push({
+        id: `log-${e.key}`, date: e.date, sport: e.sport, source: e.source, pick: e.pick,
+        odds: e.odds ?? undefined, matchup: e.matchup ?? undefined, gameTime: e.gameTime, score: e.detail, result: r,
+      });
+    }
     return allowed.map(ds => {
-      const list = picks.filter(p => p.date === ds).sort((a, b) => String(a.gameTime ?? "").localeCompare(String(b.gameTime ?? "")));
+      const saved = logged.get(ds);
+      const list = (saved ?? picks.filter(p => p.date === ds)).sort((a, b) => String(a.gameTime ?? "").localeCompare(String(b.gameTime ?? "")));
       return {
-        date: ds, label: fmtLabel(ds), picks: list,
+        date: ds, label: fmtLabel(ds), picks: list, basis: saved ? "logged" as const : "rebuilt" as const,
         w: list.filter(p => p.result === "won").length,
         l: list.filter(p => p.result === "lost").length,
         p: list.filter(p => p.result === "push").length,
         pending: list.filter(p => p.result === "pending").length,
       };
     });
-  }, [fade.data, today.data, past.data, btsHist.data, daysBack]);
+  }, [fade.data, today.data, past.data, btsHist.data, log.data, daysBack]);
 
-  const loading = today.isLoading || past.isLoading;
+  const loading = today.isLoading || past.isLoading || log.isLoading;
   const total = days.reduce((acc, d) => ({ w: acc.w + d.w, l: acc.l + d.l }), { w: 0, l: 0 });
   return { days, loading, total };
 }
@@ -636,9 +652,10 @@ export function useBestBetsTrackRecord() {
   return useJson<TrackRecord>(["/api/best-bets/track-record"], "/api/best-bets/track-record", 30 * 60 * 1000);
 }
 /** Post the current board so every card is logged before kickoff and graded server-side. */
-export function useLogBestBets(bets: BestBet[]) {
+export function useLogBestBets(bets: BestBet[], ready = true) {
   const sig = bets.map(b => `${b.id}:${b.tier}`).join("|");
   useEffect(() => {
+    if (!ready) return;
     const cards = bets.filter(b => b.grade).map(b => ({
       id: b.id, tier: b.tier, rawTier: b.rawTier ?? b.tier, sport: b.sport, source: b.source, pick: b.pick,
       odds: b.odds, matchup: b.matchup, gameTime: b.gameTime ?? null, grade: b.grade,
@@ -652,5 +669,5 @@ export function useLogBestBets(bets: BestBet[]) {
     } catch { /* ignore */ }
     fetch("/api/best-bets/log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cards }) }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig]);
+  }, [sig, ready]);
 }
