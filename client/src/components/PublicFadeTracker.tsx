@@ -68,6 +68,37 @@ export interface FadePublicData {
     }
   >;
   sportBreakdown: SportBreakdownRow[];
+  verifiedStrategies?: {
+    rule: string;
+    portfolio: {
+      w: number;
+      l: number;
+      n: number;
+      winPct: number | null;
+      units: number;
+      roi: number | null;
+      h1Units: number;
+      h2Units: number;
+      series: SeriesPt[];
+    };
+    strategies: Array<{
+      id: string;
+      sport: SportFilter;
+      sportLabel: string;
+      market: MarketKey;
+      title: string;
+      rule: string;
+      w: number;
+      l: number;
+      n: number;
+      winPct: number;
+      units: number;
+      roi: number;
+      h1Units: number;
+      h2Units: number;
+      series: SeriesPt[];
+    }>;
+  };
   guardrail: {
     rule: string;
     passingTiers: Array<{
@@ -189,6 +220,8 @@ export function PublicFadeTracker({ currentSport, defaultOpen = true }: { curren
     return (["nfl", "nba", "nhl", "mlb"].includes(s) ? s : "all") as SportFilter;
   })();
   const [open, setOpen] = useState(defaultOpen);
+  const [viewMode, setViewMode] = useState<"verified" | "raw">("verified");
+  const [selectedStratId, setSelectedStratId] = useState<string>("portfolio");
   const [sport, setSport] = useState<SportFilter>(initSport);
   const [market, setMarket] = useState<MarketKey>("spread");
   const [winKey, setWinKey] = useState<WindowKey>("all");
@@ -201,6 +234,10 @@ export function PublicFadeTracker({ currentSport, defaultOpen = true }: { curren
   const tiers = mkt?.tiers ?? [];
   const tier70 = tiers.find(t => t.threshold === 70);
   const active70 = tier70 ? tier70[winKey] : null;
+  const vs = data?.verifiedStrategies;
+  const activeStrat = selectedStratId === "portfolio"
+    ? null
+    : vs?.strategies?.find(s => s.id === selectedStratId) ?? null;
 
   const pillBtn = (active: boolean) => ({
     padding: "4px 10px",
@@ -250,15 +287,15 @@ export function PublicFadeTracker({ currentSport, defaultOpen = true }: { curren
           </span>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13.5, fontWeight: 800, color: NAVY, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span>{data ? `${data.sportLabel} Public Fade Tracker` : "All-Sports Public Fade Tracker"}</span>
-              {active70 && (
-                <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: active70.units >= 0 ? "rgba(21,128,61,0.12)" : "rgba(185,28,28,0.10)", color: active70.units >= 0 ? GREEN : RED }}>
-                  70%+ {market.toUpperCase()}: {active70.w}-{active70.l} ({active70.winPct ?? "—"}% · {fmtUnits(active70.units)})
+              <span>{viewMode === "verified" ? "Verified Public & Sharp Strategies" : (data ? `${data.sportLabel} Public Fade Tracker` : "All-Sports Public Fade Tracker")}</span>
+              {vs?.portfolio && vs.portfolio.n > 0 && (
+                <span style={{ fontSize: 11, fontWeight: 800, padding: "2px 8px", borderRadius: 999, background: "rgba(21,128,61,0.12)", color: GREEN }}>
+                  Verified Portfolio: {vs.portfolio.w}-{vs.portfolio.l} ({fmtUnits(vs.portfolio.units)} · {fmtRoi(vs.portfolio.roi)} ROI)
                 </span>
               )}
-              {data && !data.guardrail.active && (
-                <span style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: "rgba(180,83,9,0.12)", color: "#92400E" }}>
-                  Bet Now Guardrail: 0 tiers pass
+              {viewMode === "raw" && active70 && (
+                <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: active70.units >= 0 ? "rgba(21,128,61,0.12)" : "rgba(185,28,28,0.10)", color: active70.units >= 0 ? GREEN : RED }}>
+                  70%+ {market.toUpperCase()}: {active70.w}-{active70.l} ({active70.winPct ?? "—"}% · {fmtUnits(active70.units)})
                 </span>
               )}
             </div>
@@ -278,6 +315,125 @@ export function PublicFadeTracker({ currentSport, defaultOpen = true }: { curren
             <div style={{ fontSize: 12.5, color: MUTED, padding: "14px 0" }}>Loading multi-sport public split grades...</div>
           ) : (
             <>
+              {/* Mode Switcher: Verified Positive-ROI Strategies vs Raw Blind Public Fade */}
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    data-testid="fade-mode-verified"
+                    onClick={() => setViewMode("verified")}
+                    style={pillBtn(viewMode === "verified")}
+                  >
+                    Verified Strategies ({vs?.strategies?.length ?? 0} passing · {vs?.portfolio ? fmtUnits(vs.portfolio.units) : "+0.0u"})
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="fade-mode-raw"
+                    onClick={() => setViewMode("raw")}
+                    style={pillBtn(viewMode === "raw")}
+                  >
+                    Raw Public Fade (All Sports &amp; By Sport)
+                  </button>
+                </div>
+              </div>
+
+              {viewMode === "verified" && vs ? (
+                <div style={{ display: "grid", gap: 14 }} data-testid="verified-strategies-panel">
+                  {/* Verified Portfolio + Individual Strategies Table */}
+                  <div style={{ border: "1px solid rgba(21,128,61,0.22)", borderRadius: 10, padding: "10px 12px", background: "rgba(21,128,61,0.04)" }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 800, color: NAVY, marginBottom: 4 }}>
+                      Out-of-Sample Verified Strategies (Positive in Both Early H1 &amp; Recent H2 · Actual Closing Odds)
+                    </div>
+                    <div style={{ fontSize: 11, color: MUTED, marginBottom: 8 }}>{vs.rule}</div>
+                    <div style={{ overflowX: "auto" }}>
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                        <thead>
+                          <tr style={{ borderBottom: "1px solid rgba(19,35,58,0.14)", color: MUTED, fontSize: 10.5, textTransform: "uppercase" }}>
+                            <th style={{ textAlign: "left", padding: "5px 6px" }}>Strategy</th>
+                            <th style={{ textAlign: "right", padding: "5px 6px" }}>Record</th>
+                            <th style={{ textAlign: "right", padding: "5px 6px" }}>Win %</th>
+                            <th style={{ textAlign: "right", padding: "5px 6px" }}>Net Units</th>
+                            <th style={{ textAlign: "right", padding: "5px 6px" }}>ROI</th>
+                            <th style={{ textAlign: "right", padding: "5px 6px" }}>H1 / H2</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr
+                            onClick={() => setSelectedStratId("portfolio")}
+                            style={{
+                              cursor: "pointer",
+                              borderBottom: "1.5px solid rgba(19,35,58,0.18)",
+                              background: selectedStratId === "portfolio" ? "rgba(21,128,61,0.14)" : "rgba(19,35,58,0.04)",
+                            }}
+                          >
+                            <td style={{ padding: "7px 6px", fontWeight: 800, color: NAVY }}>
+                              Combined Verified Portfolio ({vs.strategies.length} strategies)
+                            </td>
+                            <td style={{ padding: "7px 6px", textAlign: "right", fontFamily: "monospace", fontWeight: 700, whiteSpace: "nowrap", color: NAVY }}>
+                              {vs.portfolio.w}-{vs.portfolio.l}
+                            </td>
+                            <td style={{ padding: "7px 6px", textAlign: "right", fontFamily: "monospace", fontWeight: 700, color: GREEN }}>
+                              {vs.portfolio.winPct != null ? `${vs.portfolio.winPct.toFixed(1)}%` : "—"}
+                            </td>
+                            <td style={{ padding: "7px 6px", textAlign: "right", fontFamily: "monospace", fontWeight: 800, color: GREEN }}>
+                              {fmtUnits(vs.portfolio.units)}
+                            </td>
+                            <td style={{ padding: "7px 6px", textAlign: "right", fontFamily: "monospace", fontWeight: 700, color: GREEN }}>
+                              {fmtRoi(vs.portfolio.roi)}
+                            </td>
+                            <td style={{ padding: "7px 6px", textAlign: "right", fontFamily: "monospace", fontSize: 11, whiteSpace: "nowrap", color: GREEN }}>
+                              {fmtUnits(vs.portfolio.h1Units)} / {fmtUnits(vs.portfolio.h2Units)}
+                            </td>
+                          </tr>
+                          {vs.strategies.map(st => {
+                            const sel = selectedStratId === st.id;
+                            return (
+                              <tr
+                                key={st.id}
+                                onClick={() => setSelectedStratId(st.id)}
+                                style={{
+                                  cursor: "pointer",
+                                  borderBottom: "1px solid rgba(19,35,58,0.07)",
+                                  background: sel ? "rgba(212,168,67,0.16)" : "transparent",
+                                }}
+                              >
+                                <td style={{ padding: "7px 6px", color: NAVY }}>
+                                  <div style={{ fontWeight: sel ? 800 : 700 }}>{st.title}</div>
+                                  <div style={{ fontSize: 10.5, color: MUTED }}>{st.rule}</div>
+                                </td>
+                                <td style={{ padding: "7px 6px", textAlign: "right", fontFamily: "monospace", whiteSpace: "nowrap", color: NAVY }}>
+                                  {st.w}-{st.l}
+                                </td>
+                                <td style={{ padding: "7px 6px", textAlign: "right", fontFamily: "monospace", fontWeight: 700, color: NAVY }}>
+                                  {st.winPct.toFixed(1)}%
+                                </td>
+                                <td style={{ padding: "7px 6px", textAlign: "right", fontFamily: "monospace", fontWeight: 800, color: GREEN }}>
+                                  {fmtUnits(st.units)}
+                                </td>
+                                <td style={{ padding: "7px 6px", textAlign: "right", fontFamily: "monospace", fontWeight: 700, color: GREEN }}>
+                                  {fmtRoi(st.roi)}
+                                </td>
+                                <td style={{ padding: "7px 6px", textAlign: "right", fontFamily: "monospace", fontSize: 11, whiteSpace: "nowrap", color: GREEN }}>
+                                  {fmtUnits(st.h1Units)} / {fmtUnits(st.h2Units)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Cumulative Units Chart for Selected Verified Strategy / Portfolio */}
+                  <div style={{ background: "#FAF8F3", border: "1px solid rgba(19,35,58,0.09)", borderRadius: 10, padding: "10px 12px" }}>
+                    <FadeUnitsChart
+                      series={activeStrat ? activeStrat.series : vs.portfolio.series}
+                      title={activeStrat ? `${activeStrat.title} · Cumulative Units (monthly)` : "Combined Verified Portfolio · Cumulative Units (monthly)"}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <>
               {/* Sport Selector Pills (All Sports + Individual Sports) */}
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }} data-testid="fade-sport-pills">
                 {(["all", "nfl", "nba", "nhl", "mlb"] as SportFilter[]).map(sp => {
@@ -518,6 +674,8 @@ export function PublicFadeTracker({ currentSport, defaultOpen = true }: { curren
                     : `No public-fade tier in ${data.sportLabel} currently passes (${data.guardrail.rule}). Blindly fading the public does NOT boost Bet Now plays; games with 75%+ public tickets still display a Heavy Public Side warning badge.`}
                 </div>
               </div>
+                </>
+              )}
             </>
           )}
         </div>
