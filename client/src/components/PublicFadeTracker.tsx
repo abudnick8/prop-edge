@@ -3,8 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { ShieldAlert, TrendingDown, ChevronDown, ChevronUp, Users } from "lucide-react";
 
-type WindowKey = "season" | "last4" | "all";
+type WindowKey = "season" | "last30" | "all";
 type ChartWindow = "season" | "all";
+type SportFilter = "all" | "nfl" | "nba" | "nhl" | "mlb";
+type MarketKey = "spread" | "total" | "moneyline";
 
 interface BucketStat {
   w: number;
@@ -19,29 +21,43 @@ interface BucketStat {
 interface TierRow {
   threshold: number;
   season: BucketStat;
-  last4: BucketStat;
+  last30: BucketStat;
+  last4?: BucketStat;
   all: BucketStat;
   guardrailPass: boolean;
 }
 
 interface SeriesPt {
   label: string;
-  season: number;
-  week: number;
   cumUnits: number;
   w: number;
   l: number;
 }
 
+interface SportBreakdownRow {
+  sport: SportFilter;
+  label: string;
+  games: number;
+  seasonGames: number;
+  last30Games: number;
+  latestDate: string;
+  markets: Record<MarketKey, Record<WindowKey, Record<number, BucketStat>>>;
+}
+
 export interface FadePublicData {
+  sport: SportFilter;
+  sportLabel: string;
+  sports: SportFilter[];
+  sportCounts: Record<SportFilter, number>;
   latestSeason: number;
   latestWeek: number;
-  last4Range: number[];
+  latestDate: string;
   totalGames: number;
   seasonGames: number;
+  last30Games: number;
   seasons: number[];
   markets: Record<
-    "spread" | "total" | "moneyline",
+    MarketKey,
     {
       key: string;
       label: string;
@@ -51,6 +67,7 @@ export interface FadePublicData {
       seriesAll: SeriesPt[];
     }
   >;
+  sportBreakdown: SportBreakdownRow[];
   guardrail: {
     rule: string;
     passingTiers: Array<{
@@ -58,346 +75,453 @@ export interface FadePublicData {
       threshold: number;
       allWinPct: number | null;
       allUnits: number;
-      last4Units: number;
+      last30Units: number;
       n: number;
     }>;
     active: boolean;
     heavyPublicBacktest: {
       threshold: number;
-      spread: { record: string; winPct: number };
-      total: { record: string; winPct: number };
-      action: string;
-      note: string;
+      spread: { w: number; l: number; winPct: number; note: string };
+      total: { w: number; l: number; winPct: number; note: string };
     };
   };
+  updatedAt: string | null;
   source: string;
-  updatedAt: string;
 }
 
-export function useFadePublicData() {
-  return useQuery<FadePublicData>({
-    queryKey: ["/api/line-movement/fade-public"],
-    queryFn: () => apiRequest("GET", "/api/line-movement/fade-public").then(r => r.json()),
-    staleTime: 10 * 60 * 1000,
-  });
+const NAVY = "#13233A";
+const GOLD = "#D4A843";
+const GREEN = "#15803D";
+const RED = "#B91C1C";
+const MUTED = "#475569";
+
+function fmtUnits(u: number) {
+  return `${u >= 0 ? "+" : ""}${u.toFixed(1)}u`;
 }
 
-function RunningUnitsChart({
-  data,
-  chartWindow,
-}: {
-  data: FadePublicData;
-  chartWindow: ChartWindow;
-}) {
-  const lines = [
-    {
-      id: "spread",
-      label: `Spread ${data.markets.spread.chartThreshold}%+`,
-      color: "#15803d",
-      pts: chartWindow === "season" ? data.markets.spread.seriesSeason : data.markets.spread.seriesAll,
-    },
-    {
-      id: "total",
-      label: `Total ${data.markets.total.chartThreshold}%+`,
-      color: "#1d4ed8",
-      pts: chartWindow === "season" ? data.markets.total.seriesSeason : data.markets.total.seriesAll,
-    },
-    {
-      id: "moneyline",
-      label: `Moneyline ${data.markets.moneyline.chartThreshold}%+`,
-      color: "#b45309",
-      pts: chartWindow === "season" ? data.markets.moneyline.seriesSeason : data.markets.moneyline.seriesAll,
-    },
-  ];
+function fmtRoi(r: number | null) {
+  if (r == null) return "—";
+  return `${r >= 0 ? "+" : ""}${r.toFixed(1)}%`;
+}
 
-  // Collect unified ordered x-axis labels
-  const labelMap = new Map<string, { label: string; season: number; week: number }>();
-  for (const l of lines) {
-    for (const pt of l.pts) {
-      const k = `${pt.season}-${String(pt.week).padStart(2, "0")}`;
-      if (!labelMap.has(k)) labelMap.set(k, { label: pt.label, season: pt.season, week: pt.week });
-    }
+function FadeUnitsChart({ series, title }: { series: SeriesPt[]; title: string }) {
+  if (!series || series.length < 2) {
+    return (
+      <div style={{ padding: "22px 12px", textAlign: "center", fontSize: 12, color: MUTED }}>
+        Not enough graded 70%+ public games in this window yet.
+      </div>
+    );
   }
-  const axis = Array.from(labelMap.entries())
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([k, v]) => ({ key: k, ...v }));
+  const W = 560;
+  const H = 175;
+  const PAD = { t: 18, r: 22, b: 28, l: 46 };
+  const iw = W - PAD.l - PAD.r;
+  const ih = H - PAD.t - PAD.b;
 
-  const allVals = [0, ...lines.flatMap(l => l.pts.map(p => p.cumUnits))];
-  const rawMin = Math.min(...allVals);
-  const rawMax = Math.max(...allVals);
-  const pad = Math.max(2, (rawMax - rawMin) * 0.12);
-  const minY = Math.floor(rawMin - pad);
-  const maxY = Math.ceil(rawMax + pad);
-  const spanY = Math.max(1, maxY - minY);
+  const vals = series.map(s => s.cumUnits);
+  const minV = Math.min(0, ...vals) - 2;
+  const maxV = Math.max(0, ...vals) + 2;
+  const span = Math.max(1, maxV - minV);
 
-  const W = 640, H = 200, L = 42, R = 16, T = 12, B = 28;
-  const xPos = (idx: number) => L + (axis.length > 1 ? (idx * (W - L - R)) / (axis.length - 1) : (W - L - R) / 2);
-  const yPos = (v: number) => T + ((maxY - v) / spanY) * (H - T - B);
-  const zeroY = yPos(0);
+  const x = (i: number) => PAD.l + (i / Math.max(1, series.length - 1)) * iw;
+  const y = (v: number) => PAD.t + ((maxV - v) / span) * ih;
+  const y0 = y(0);
 
-  const tickStep = Math.max(1, Math.ceil(axis.length / 7));
+  const pts = series.map((s, i) => `${x(i).toFixed(1)},${y(s.cumUnits).toFixed(1)}`).join(" ");
+  const last = series[series.length - 1];
+  const stroke = last.cumUnits >= 0 ? GREEN : RED;
+  const yTicks = [minV, 0, maxV].filter((v, idx, arr) => idx === 0 || Math.abs(v - arr[idx - 1]) > span * 0.18);
+  const step = Math.max(1, Math.ceil(series.length / 6));
 
   return (
-    <div className="space-y-1.5">
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img" aria-label="Public fade running units" data-testid="fade-running-chart">
-        {[minY, Math.round((minY + maxY) / 2), maxY].map(v => (
-          <g key={v}>
-            <line x1={L} x2={W - R} y1={yPos(v)} y2={yPos(v)} stroke="rgba(19,35,58,0.08)" />
-            <text x={L - 6} y={yPos(v) + 3} textAnchor="end" fontSize="10" fill="#475569">
-              {v > 0 ? `+${v}u` : `${v}u`}
+    <div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6, gap: 8, flexWrap: "wrap" }}>
+        <span style={{ fontSize: 11.5, fontWeight: 700, color: NAVY }}>{title}</span>
+        <span style={{ fontSize: 11.5, fontWeight: 800, color: stroke }}>
+          Net: {fmtUnits(last.cumUnits)}
+        </span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", display: "block" }}>
+        {yTicks.map((v, idx) => (
+          <g key={idx}>
+            <line
+              x1={PAD.l}
+              x2={W - PAD.r}
+              y1={y(v)}
+              y2={y(v)}
+              stroke={v === 0 ? "rgba(19,35,58,0.35)" : "rgba(19,35,58,0.08)"}
+              strokeDasharray={v === 0 ? "4 3" : undefined}
+            />
+            <text x={PAD.l - 6} y={y(v) + 3.5} textAnchor="end" fontSize="10" fill={MUTED}>
+              {v === 0 ? "0u" : `${v > 0 ? "+" : ""}${Math.round(v)}u`}
             </text>
           </g>
         ))}
-        <line x1={L} x2={W - R} y1={zeroY} y2={zeroY} stroke="#64748b" strokeDasharray="4 4" />
-        <text x={L + 4} y={zeroY + 11} textAnchor="start" fontSize="9.5" fill="#475569">0.0u break-even</text>
-        {axis.map((a, i) =>
-          i % tickStep === 0 || i === axis.length - 1 ? (
-            <text key={a.key} x={xPos(i)} y={H - 8} textAnchor="middle" fontSize="9.5" fill="#475569">
-              {chartWindow === "season" ? `W${a.week}` : a.label}
-            </text>
-          ) : null,
-        )}
-        {lines.map(l => {
-          const byKey = new Map(l.pts.map(p => [`${p.season}-${String(p.week).padStart(2, "0")}`, p.cumUnits]));
-          let lastVal = 0;
-          const coords = axis.map((a, i) => {
-            if (byKey.has(a.key)) lastVal = byKey.get(a.key)!;
-            return { x: xPos(i), y: yPos(lastVal), val: lastVal, hasPt: byKey.has(a.key), label: a.label };
-          });
-          if (!coords.length) return null;
+        <text x={W - PAD.r - 4} y={Math.max(PAD.t + 10, y0 - 5)} textAnchor="end" fontSize="9.5" fill={MUTED} fontWeight="600">
+          0.0u break-even
+        </text>
+        <polyline fill="none" stroke={stroke} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" points={pts} />
+        <circle cx={x(series.length - 1)} cy={y(last.cumUnits)} r="4" fill={stroke} />
+        {series.map((s, i) => {
+          if (i !== 0 && i !== series.length - 1 && i % step !== 0) return null;
           return (
-            <g key={l.id}>
-              <polyline
-                points={coords.map(c => `${c.x},${c.y}`).join(" ")}
-                fill="none"
-                stroke={l.color}
-                strokeWidth={2.2}
-              />
-              {coords
-                .filter(c => c.hasPt)
-                .map((c, idx) => (
-                  <circle key={idx} cx={c.x} cy={c.y} r={chartWindow === "season" ? 3 : 2} fill={l.color}>
-                    <title>{`${l.label} · ${c.label}: ${c.val >= 0 ? "+" : ""}${c.val}u`}</title>
-                  </circle>
-                ))}
-            </g>
+            <text key={i} x={x(i)} y={H - 8} textAnchor={i === 0 ? "start" : i === series.length - 1 ? "end" : "middle"} fontSize="9.5" fill={MUTED}>
+              {s.label}
+            </text>
           );
         })}
       </svg>
-      <div className="flex flex-wrap items-center gap-4 text-[11px] font-semibold text-foreground/80">
-        {lines.map(l => {
-          const last = l.pts.length ? l.pts[l.pts.length - 1].cumUnits : 0;
-          return (
-            <span key={l.id} className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-1.5 rounded" style={{ background: l.color }} />
-              {l.label}:{" "}
-              <span className={`font-mono ${last > 0 ? "text-emerald-700" : last < 0 ? "text-red-700" : "text-foreground"}`}>
-                {last >= 0 ? `+${last.toFixed(1)}u` : `${last.toFixed(1)}u`}
-              </span>
-            </span>
-          );
-        })}
-      </div>
     </div>
   );
 }
 
-export function PublicFadeTracker({ currentSport }: { currentSport: string }) {
-  const [open, setOpen] = useState(true);
-  const [win, setWin] = useState<WindowKey>("all");
-  const [chartWin, setChartWin] = useState<ChartWindow>("season");
-  const { data, isLoading } = useFadePublicData();
+export function useFadePublicData(sport: SportFilter = "all") {
+  return useQuery<FadePublicData>({
+    queryKey: ["/api/line-movement/fade-public", sport],
+    queryFn: () => apiRequest("GET", `/api/line-movement/fade-public?sport=${sport}`).then(r => r.json()),
+    staleTime: 1000 * 60 * 15,
+  });
+}
 
-  // Only relevant when viewing All sports or NFL
-  if (currentSport !== "All" && currentSport !== "NFL") return null;
+export function PublicFadeTracker({ currentSport, defaultOpen = true }: { currentSport?: string; defaultOpen?: boolean }) {
+  const initSport = ((): SportFilter => {
+    const s = (currentSport ?? "all").toLowerCase();
+    return (["nfl", "nba", "nhl", "mlb"].includes(s) ? s : "all") as SportFilter;
+  })();
+  const [open, setOpen] = useState(defaultOpen);
+  const [sport, setSport] = useState<SportFilter>(initSport);
+  const [market, setMarket] = useState<MarketKey>("spread");
+  const [winKey, setWinKey] = useState<WindowKey>("all");
+  const [chartWin, setChartWin] = useState<ChartWindow>("all");
+  const [compareTh, setCompareTh] = useState<number>(70);
 
-  const winLabel = (k: WindowKey) =>
-    k === "season"
-      ? `${data?.latestSeason ?? 2026} Season`
-      : k === "last4"
-        ? `Last 4 Weeks`
-        : `2023–Present`;
+  const { data, isLoading } = useFadePublicData(sport);
+
+  const mkt = data?.markets?.[market];
+  const tiers = mkt?.tiers ?? [];
+  const tier70 = tiers.find(t => t.threshold === 70);
+  const active70 = tier70 ? tier70[winKey] : null;
+
+  const pillBtn = (active: boolean) => ({
+    padding: "4px 10px",
+    borderRadius: 999,
+    fontSize: 11.5,
+    fontWeight: 700,
+    cursor: "pointer",
+    border: active ? `1px solid ${NAVY}` : "1px solid rgba(19,35,58,0.16)",
+    background: active ? NAVY : "#FFF",
+    color: active ? "#F6F1E7" : NAVY,
+  });
 
   return (
-    <section
-      className="bg-card border border-border rounded-xl overflow-hidden"
+    <div
       data-testid="public-fade-tracker"
+      style={{
+        background: "#FFFFFF",
+        border: "1px solid rgba(19,35,58,0.13)",
+        borderRadius: 14,
+        overflow: "hidden",
+        marginBottom: 18,
+        boxShadow: "0 2px 10px rgba(19,35,58,0.04)",
+      }}
     >
+      {/* Header */}
       <button
         type="button"
-        onClick={() => setOpen(v => !v)}
-        className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-accent/30 transition-colors"
+        onClick={() => setOpen(o => !o)}
+        data-testid="fade-tracker-toggle"
+        style={{
+          width: "100%",
+          background: "linear-gradient(90deg, rgba(19,35,58,0.04), rgba(212,168,67,0.08))",
+          border: "none",
+          borderBottom: open ? "1px solid rgba(19,35,58,0.10)" : "none",
+          padding: "12px 16px",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+          cursor: "pointer",
+          textAlign: "left",
+        }}
       >
-        <div className="flex items-center gap-2 min-w-0 flex-wrap">
-          <Users size={15} className="text-indigo-700 shrink-0" />
-          <h2 className="text-sm font-extrabold text-foreground">NFL Public Fade Tracker</h2>
-          {data && (
-            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-accent/60 text-foreground/80">
-              {data.totalGames.toLocaleString()} graded games · 2023–{data.latestSeason} W{data.latestWeek}
-            </span>
-          )}
-          {data && (
-            <span
-              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                data.guardrail.active
-                  ? "bg-emerald-500/15 text-emerald-700 border-emerald-500/40"
-                  : "bg-amber-500/10 text-amber-700 border-amber-500/40"
-              }`}
-              data-testid="fade-guardrail-badge"
-            >
-              {data.guardrail.active
-                ? `Bet Now Booster: ${data.guardrail.passingTiers.length} tier active`
-                : "Bet Now Booster: 0 tiers pass guardrail"}
-            </span>
-          )}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flexWrap: "wrap" }}>
+          <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 30, height: 30, borderRadius: 8, background: NAVY, color: GOLD, flexShrink: 0 }}>
+            <Users size={15} />
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 800, color: NAVY, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span>{data ? `${data.sportLabel} Public Fade Tracker` : "All-Sports Public Fade Tracker"}</span>
+              {active70 && (
+                <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: active70.units >= 0 ? "rgba(21,128,61,0.12)" : "rgba(185,28,28,0.10)", color: active70.units >= 0 ? GREEN : RED }}>
+                  70%+ {market.toUpperCase()}: {active70.w}-{active70.l} ({active70.winPct ?? "—"}% · {fmtUnits(active70.units)})
+                </span>
+              )}
+              {data && !data.guardrail.active && (
+                <span style={{ fontSize: 10.5, fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: "rgba(180,83,9,0.12)", color: "#92400E" }}>
+                  Bet Now Guardrail: 0 tiers pass
+                </span>
+              )}
+            </div>
+            <div style={{ fontSize: 11.5, color: MUTED, marginTop: 2 }}>
+              {data
+                ? `${data.totalGames.toLocaleString()} graded games (${data.sport === "all" ? "NFL · NBA · NHL · MLB combined" : `${data.sportLabel} only`}) · Auto-updates every 6h from Action Network`
+                : "Loading multi-sport public betting fade history..."}
+            </div>
+          </div>
         </div>
-        {open ? <ChevronUp size={16} className="text-muted-foreground shrink-0" /> : <ChevronDown size={16} className="text-muted-foreground shrink-0" />}
+        <span style={{ color: MUTED, flexShrink: 0 }}>{open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}</span>
       </button>
 
       {open && (
-        <div className="px-4 pb-4 pt-1 border-t border-border space-y-3">
+        <div style={{ padding: "14px 16px", display: "grid", gap: 14 }}>
           {isLoading || !data ? (
-            <p className="text-xs text-muted-foreground py-4">Loading NFL public fade history…</p>
+            <div style={{ fontSize: 12.5, color: MUTED, padding: "14px 0" }}>Loading multi-sport public split grades...</div>
           ) : (
             <>
-              {/* Controls + Guardrail explanation */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[11px] font-bold text-muted-foreground">Window</span>
-                  {(["season", "last4", "all"] as const).map(k => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setWin(k)}
-                      data-testid={`fade-win-${k}`}
-                      className={`px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
-                        win === k
-                          ? "bg-primary text-primary-foreground border-primary"
-                          : "bg-background text-foreground/80 border-border hover:bg-accent/40"
-                      }`}
-                    >
-                      {winLabel(k)}
-                    </button>
-                  ))}
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Graded off Action Network kickoff ticket splits (auto-updates weekly). Favorite-default grading is unchanged.
-                </p>
-              </div>
-
-              {/* Guardrail & Heavy-Public Backtest Callout */}
-              <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[11px] text-foreground/85 space-y-1">
-                <div className="flex items-start gap-2">
-                  <ShieldAlert size={14} className="text-amber-700 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-bold text-amber-800">Bet Now Guardrail: </span>
-                    {data.guardrail.rule}{" "}
-                    <span className="font-semibold">
-                      {data.guardrail.active
-                        ? `Active tiers: ${data.guardrail.passingTiers.map(t => `${t.market} ${t.threshold}%+`).join(", ")}.`
-                        : "Right now 0 tiers pass, so fade plays are not added to Bet Now."}
-                    </span>
-                  </div>
-                </div>
-                <p className="text-muted-foreground pl-5">
-                  <span className="font-semibold text-foreground/80">Heavy-public warning (75%+): </span>
-                  {data.guardrail.heavyPublicBacktest.note}
-                </p>
-              </div>
-
-              {/* 3 Market Cards */}
-              <div className="grid gap-3 md:grid-cols-3" data-testid="fade-market-cards">
-                {(["spread", "total", "moneyline"] as const).map(mk => {
-                  const m = data.markets[mk];
+              {/* Sport Selector Pills (All Sports + Individual Sports) */}
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }} data-testid="fade-sport-pills">
+                {(["all", "nfl", "nba", "nhl", "mlb"] as SportFilter[]).map(sp => {
+                  const label = sp === "all" ? "All Sports (Total)" : sp.toUpperCase();
+                  const count = data.sportCounts?.[sp] ?? 0;
                   return (
-                    <div key={mk} className="rounded-xl border border-border bg-background/60 p-3 min-w-0" data-testid={`fade-card-${mk}`}>
-                      <div className="flex items-center justify-between gap-2 mb-2">
-                        <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
-                          {m.label} Fade
-                        </h3>
-                        <span className="text-[10px] text-muted-foreground font-semibold">
-                          {winLabel(win)}
-                        </span>
-                      </div>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-[11px]">
-                          <thead className="text-muted-foreground border-b border-border/60">
-                            <tr>
-                              <th className="text-left py-1 font-semibold">Tickets</th>
-                              <th className="text-right py-1 font-semibold">Record</th>
-                              <th className="text-right py-1 font-semibold">Win %</th>
-                              <th className="text-right py-1 font-semibold">Units</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-border/40">
-                            {m.tiers.map(t => {
-                              const b = t[win];
-                              const uCls = b.units > 0 ? "text-emerald-700" : b.units < 0 ? "text-red-700" : "text-muted-foreground";
-                              const pctCls = b.winPct == null ? "text-muted-foreground" : b.winPct >= 52.4 ? "text-emerald-700 font-bold" : "text-foreground/80";
-                              return (
-                                <tr key={t.threshold}>
-                                  <td className="py-1 font-bold text-foreground whitespace-nowrap">
-                                    {t.threshold}%+
-                                    {t.guardrailPass && (
-                                      <span className="ml-1 text-[9px] px-1 py-0.5 rounded bg-emerald-500/15 text-emerald-700 font-bold">
-                                        PASS
-                                      </span>
-                                    )}
-                                  </td>
-                                  <td className="py-1 text-right font-mono text-foreground/80 whitespace-nowrap">
-                                    {b.w}-{b.l}{b.p > 0 ? `-${b.p}` : ""}
-                                  </td>
-                                  <td className={`py-1 text-right font-mono ${pctCls}`}>
-                                    {b.winPct != null ? `${b.winPct.toFixed(1)}%` : "—"}
-                                  </td>
-                                  <td className={`py-1 text-right font-mono font-bold whitespace-nowrap ${uCls}`}>
-                                    {b.n === 0 ? "—" : `${b.units >= 0 ? "+" : ""}${b.units.toFixed(1)}u`}
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
+                    <button
+                      key={sp}
+                      type="button"
+                      data-testid={`fade-sport-${sp}`}
+                      onClick={() => setSport(sp)}
+                      style={{
+                        ...pillBtn(sport === sp),
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                      }}
+                    >
+                      <span>{label}</span>
+                      <span style={{ fontSize: 10, opacity: sport === sp ? 0.85 : 0.65, fontWeight: 600 }}>
+                        {count.toLocaleString()}
+                      </span>
+                    </button>
                   );
                 })}
               </div>
 
-              {/* Running Units Chart */}
-              <div className="rounded-xl border border-border bg-background/60 p-3 space-y-2">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <TrendingDown size={14} className="text-emerald-700" />
-                    <h3 className="text-xs font-extrabold text-foreground">Running Units (Cumulative)</h3>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    {([
-                      ["season", `${data.latestSeason} Season`],
-                      ["all", "2023–Present"],
-                    ] as const).map(([k, lbl]) => (
+              {/* Market + Window Controls */}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {(["spread", "total", "moneyline"] as const).map(m => (
+                    <button key={m} type="button" data-testid={`fade-mkt-${m}`} onClick={() => setMarket(m)} style={pillBtn(market === m)}>
+                      {m === "spread" ? "Spread" : m === "total" ? "Total (O/U)" : "Moneyline"}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {([
+                    ["all", `All Tracked (${data.totalGames.toLocaleString()})`],
+                    ["season", `Latest Season (${data.seasonGames.toLocaleString()})`],
+                    ["last30", `Last 30 Days (${data.last30Games.toLocaleString()})`],
+                  ] as [WindowKey, string][]).map(([k, lbl]) => (
+                    <button key={k} type="button" data-testid={`fade-win-${k}`} onClick={() => setWinKey(k)} style={pillBtn(winKey === k)}>
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* All Sports Combined vs. By Sport Comparison Strip */}
+              <div
+                data-testid="fade-sport-breakdown"
+                style={{
+                  border: "1px solid rgba(19,35,58,0.10)",
+                  borderRadius: 10,
+                  padding: "10px 12px",
+                  background: "#FAF8F3",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+                  <span style={{ fontSize: 11.5, fontWeight: 800, color: NAVY }}>
+                    All Sports Combined vs. Individual Sports ({market === "spread" ? "Spread" : market === "total" ? "Total" : "Moneyline"} · Fade ≥{compareTh}% Public)
+                  </span>
+                  <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                    {[55, 60, 65, 70, 75, 80].map(th => (
                       <button
-                        key={k}
+                        key={th}
                         type="button"
-                        onClick={() => setChartWin(k)}
-                        data-testid={`fade-chart-${k}`}
-                        className={`px-2 py-0.5 rounded text-[11px] font-bold border ${
-                          chartWin === k
-                            ? "bg-primary text-primary-foreground border-primary"
-                            : "bg-card text-foreground/80 border-border hover:bg-accent/40"
-                        }`}
+                        onClick={() => setCompareTh(th)}
+                        style={{
+                          padding: "2px 7px",
+                          borderRadius: 999,
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          cursor: "pointer",
+                          border: compareTh === th ? `1px solid ${NAVY}` : "1px solid rgba(19,35,58,0.15)",
+                          background: compareTh === th ? NAVY : "#FFF",
+                          color: compareTh === th ? "#F6F1E7" : NAVY,
+                        }}
                       >
-                        {lbl}
+                        ≥{th}%
                       </button>
                     ))}
                   </div>
                 </div>
-                <RunningUnitsChart data={data} chartWindow={chartWin} />
+                <div style={{ overflowX: "auto" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                    <thead>
+                      <tr style={{ borderBottom: "1px solid rgba(19,35,58,0.12)", color: MUTED, fontSize: 10.5, textTransform: "uppercase" }}>
+                        <th style={{ textAlign: "left", padding: "5px 6px" }}>Sport</th>
+                        <th style={{ textAlign: "right", padding: "5px 6px" }}>Record</th>
+                        <th style={{ textAlign: "right", padding: "5px 6px" }}>Win %</th>
+                        <th style={{ textAlign: "right", padding: "5px 6px" }}>Net Units</th>
+                        <th style={{ textAlign: "right", padding: "5px 6px" }}>ROI</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(data.sportBreakdown ?? []).map(row => {
+                        const st = row.markets?.[market]?.[winKey]?.[compareTh];
+                        const isTotal = row.sport === "all";
+                        const isSel = row.sport === sport;
+                        return (
+                          <tr
+                            key={row.sport}
+                            onClick={() => setSport(row.sport)}
+                            style={{
+                              cursor: "pointer",
+                              borderBottom: isTotal ? "1.5px solid rgba(19,35,58,0.18)" : "1px solid rgba(19,35,58,0.06)",
+                              background: isSel ? "rgba(212,168,67,0.14)" : isTotal ? "rgba(19,35,58,0.04)" : "transparent",
+                            }}
+                          >
+                            <td style={{ padding: "6px 6px", fontWeight: isTotal || isSel ? 800 : 600, color: NAVY }}>
+                              {isTotal ? "All Sports (Total)" : row.label}
+                              <span style={{ marginLeft: 6, fontSize: 10.5, color: MUTED, fontWeight: 500 }}>
+                                ({row.games.toLocaleString()}g)
+                              </span>
+                            </td>
+                            <td style={{ padding: "6px 6px", textAlign: "right", fontFamily: "monospace", color: NAVY, fontWeight: isTotal ? 700 : 500, whiteSpace: "nowrap" }}>
+                              {st ? `${st.w}-${st.l}${st.p ? `-${st.p}` : ""}` : "—"}
+                            </td>
+                            <td style={{ padding: "6px 6px", textAlign: "right", fontFamily: "monospace", fontWeight: 700, color: st?.winPct != null && st.winPct >= 52.4 ? GREEN : st?.winPct != null && st.winPct < 48 ? RED : NAVY }}>
+                              {st?.winPct != null ? `${st.winPct.toFixed(1)}%` : "—"}
+                            </td>
+                            <td style={{ padding: "6px 6px", textAlign: "right", fontFamily: "monospace", fontWeight: 700, color: st ? (st.units >= 0 ? GREEN : RED) : MUTED }}>
+                              {st ? fmtUnits(st.units) : "—"}
+                            </td>
+                            <td style={{ padding: "6px 6px", textAlign: "right", fontFamily: "monospace", color: st?.roi != null ? (st.roi >= 0 ? GREEN : RED) : MUTED }}>
+                              {st ? fmtRoi(st.roi) : "—"}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Tier Table + Cumulative Chart */}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: 14, alignItems: "start" }}>
+                <div style={{ overflowX: "auto" }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 800, color: NAVY, marginBottom: 6 }}>
+                    {data.sportLabel} · All Threshold Tiers ({market === "spread" ? "Spread" : market === "total" ? "Total" : "Moneyline"})
+                  </div>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                    <thead>
+                      <tr style={{ borderBottom: "1px solid rgba(19,35,58,0.14)", color: MUTED, fontSize: 11, textTransform: "uppercase" }}>
+                        <th style={{ textAlign: "left", padding: "6px 6px" }}>Public %</th>
+                        <th style={{ textAlign: "right", padding: "6px 6px" }}>Record</th>
+                        <th style={{ textAlign: "right", padding: "6px 6px" }}>Win %</th>
+                        <th style={{ textAlign: "right", padding: "6px 6px" }}>Units</th>
+                        <th style={{ textAlign: "right", padding: "6px 6px" }}>ROI</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {tiers.map(t => {
+                        const s = t[winKey];
+                        const is70 = t.threshold === 70;
+                        return (
+                          <tr
+                            key={t.threshold}
+                            style={{
+                              borderBottom: "1px solid rgba(19,35,58,0.07)",
+                              background: is70 ? "rgba(212,168,67,0.09)" : "transparent",
+                            }}
+                          >
+                            <td style={{ padding: "7px 6px", fontWeight: 800, color: NAVY }}>
+                              ≥{t.threshold}%
+                              {t.guardrailPass && (
+                                <span style={{ marginLeft: 5, fontSize: 9.5, fontWeight: 800, padding: "1px 5px", borderRadius: 4, background: "rgba(21,128,61,0.14)", color: GREEN }}>
+                                  PASS
+                                </span>
+                              )}
+                            </td>
+                            <td style={{ padding: "7px 6px", textAlign: "right", color: NAVY, fontFamily: "monospace" }}>
+                              {s.w}-{s.l}{s.p ? `-${s.p}` : ""}
+                            </td>
+                            <td style={{ padding: "7px 6px", textAlign: "right", fontWeight: 700, fontFamily: "monospace", color: s.winPct != null && s.winPct >= 52.4 ? GREEN : s.winPct != null && s.winPct < 48 ? RED : NAVY }}>
+                              {s.winPct != null ? `${s.winPct.toFixed(1)}%` : "—"}
+                            </td>
+                            <td style={{ padding: "7px 6px", textAlign: "right", fontWeight: 700, fontFamily: "monospace", color: s.units >= 0 ? GREEN : RED }}>
+                              {fmtUnits(s.units)}
+                            </td>
+                            <td style={{ padding: "7px 6px", textAlign: "right", fontFamily: "monospace", color: s.roi != null ? (s.roi >= 0 ? GREEN : RED) : MUTED }}>
+                              {fmtRoi(s.roi)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  <div style={{ fontSize: 10.5, color: MUTED, marginTop: 6 }}>
+                    All markets graded using actual closing odds (spread / run line / puck line, total, and moneyline). Click any sport row above to isolate or combine.
+                  </div>
+                </div>
+
+                {/* Cumulative Units Chart */}
+                <div style={{ background: "#FAF8F3", border: "1px solid rgba(19,35,58,0.09)", borderRadius: 10, padding: "10px 12px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6, gap: 6, flexWrap: "wrap" }}>
+                    <span style={{ fontSize: 11, fontWeight: 800, color: MUTED, display: "inline-flex", alignItems: "center", gap: 4 }}>
+                      <TrendingDown size={13} /> CUMULATIVE FADE UNITS (≥70% PUBLIC)
+                    </span>
+                    <div style={{ display: "flex", gap: 4 }}>
+                      <button type="button" onClick={() => setChartWin("all")} style={{ ...pillBtn(chartWin === "all"), padding: "2px 8px", fontSize: 10.5 }}>
+                        All Tracked
+                      </button>
+                      <button type="button" onClick={() => setChartWin("season")} style={{ ...pillBtn(chartWin === "season"), padding: "2px 8px", fontSize: 10.5 }}>
+                        Latest Season
+                      </button>
+                    </div>
+                  </div>
+                  <FadeUnitsChart
+                    series={chartWin === "season" ? (mkt?.seriesSeason ?? []) : (mkt?.seriesAll ?? [])}
+                    title={`${data.sportLabel} ${mkt?.label ?? ""} · ${chartWin === "season" ? "Latest Season (weekly)" : "All Tracked (monthly)"}`}
+                  />
+                </div>
+              </div>
+
+              {/* Guardrail Explanation Banner */}
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: 9,
+                  padding: "9px 12px",
+                  borderRadius: 10,
+                  background: data.guardrail.active ? "rgba(21,128,61,0.07)" : "rgba(180,83,9,0.07)",
+                  border: data.guardrail.active ? "1px solid rgba(21,128,61,0.22)" : "1px solid rgba(180,83,9,0.22)",
+                  fontSize: 11.5,
+                  color: NAVY,
+                  lineHeight: 1.45,
+                }}
+              >
+                <ShieldAlert size={15} style={{ color: data.guardrail.active ? GREEN : "#B45309", flexShrink: 0, marginTop: 2 }} />
+                <div>
+                  <strong>Bet Now Guardrail ({data.sportLabel}):</strong>{" "}
+                  {data.guardrail.active
+                    ? `${data.guardrail.passingTiers.length} fade tier(s) currently pass (${data.guardrail.rule}) and are eligible to boost Bet Now.`
+                    : `No public-fade tier in ${data.sportLabel} currently passes (${data.guardrail.rule}). Blindly fading the public does NOT boost Bet Now plays; games with 75%+ public tickets still display a Heavy Public Side warning badge.`}
+                </div>
               </div>
             </>
           )}
         </div>
       )}
-    </section>
+    </div>
   );
 }

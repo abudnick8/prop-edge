@@ -1,40 +1,53 @@
 /**
- * NFL Public Fade Tracker + Bet Now Guardrail (Line Movement).
+ * All-Sports Public Fade Tracker + Bet Now Guardrail (Line Movement).
  *
- * Grades fading the public (betting against the side with >= X% of tickets at kickoff)
- * using Action Network v2 NFL scoreboard splits from 2023-present.
- * Historical games (2023-2026 wk 13) ship in server/data/fade-public.json (121 KB).
- * Completed weeks after that are fetched automatically from Action Network and saved
- * to Postgres (ml_data_store) so they survive Railway redeploys.
+ * Grades fading the public (betting against the side with >= X% of tickets)
+ * across NFL, NBA, NHL, and MLB using Action Network v2 scoreboard splits.
+ * Historical games (6,411 games across all 4 sports) ship in server/data/fade-public.json.
+ * New completed games (NFL weeks + daily NBA/NHL/MLB slates) are fetched automatically
+ * every 6 hours from Action Network and saved to Postgres (ml_data_store).
  */
 import type { Express } from "express";
 import axios from "axios";
 import { db } from "./db";
 import baseData from "./data/fade-public.json";
 
+type SportKey = "nfl" | "nba" | "nhl" | "mlb";
+type SportFilter = "all" | SportKey;
+
 // [awayLine, homeLine, awayOdds, homeOdds, awayTix, homeTix, openLine]
 type MktTuple = [number, number, number, number, number, number, number | null];
 interface FadeGame {
+  lg?: SportKey; // league (defaults to "nfl" for legacy rows)
   s: number; // season
-  w: number; // week
+  w?: number; // NFL week
+  d?: string; // YYYYMMDD date
   ap: number; // away points
   hp: number; // home points
-  id?: number; // optional AN game id for deduping live weeks
+  id?: number; // AN game id for deduping
   sp?: MktTuple;
   tot?: MktTuple;
   ml?: MktTuple;
 }
 
-const LIVE_KEY = "fade_public_live.json";
+const SPORTS: SportKey[] = ["nfl", "nba", "nhl", "mlb"];
+const SPORT_LABELS: Record<SportFilter, string> = {
+  all: "All Sports",
+  nfl: "NFL",
+  nba: "NBA",
+  nhl: "NHL",
+  mlb: "MLB",
+};
+const LIVE_KEY = "fade_public_live_v2.json";
 const THRESHOLDS = [55, 60, 65, 70, 75, 80] as const;
 const MARKETS = [
-  { key: "spread", short: "sp" as const, label: "Spread" },
-  { key: "total", short: "tot" as const, label: "Total" },
-  { key: "moneyline", short: "ml" as const, label: "Moneyline" },
+  { key: "spread" as const, short: "sp" as const, label: "Spread" },
+  { key: "total" as const, short: "tot" as const, label: "Total" },
+  { key: "moneyline" as const, short: "ml" as const, label: "Moneyline" },
 ];
 
-let liveStore: { weeks: Record<string, FadeGame[]>; updatedAt: string | null } = {
-  weeks: {},
+let liveStore: { buckets: Record<string, FadeGame[]>; updatedAt: string | null } = {
+  buckets: {},
   updatedAt: null,
 };
 let liveLoaded = false;
@@ -60,16 +73,40 @@ async function saveLive() {
   }
 }
 
+function gameSport(g: FadeGame): SportKey {
+  return (g.lg as SportKey) || "nfl";
+}
+
+function gameDate(g: FadeGame): string {
+  if (g.d) return g.d;
+  // Fallback for legacy NFL rows without d
+  const base = new Date(Date.UTC(g.s, 8, 7 + ((g.w ?? 1) - 1) * 7));
+  return base.toISOString().slice(0, 10).replace(/-/g, "");
+}
+
 function allGames(): FadeGame[] {
-  const baseGames: FadeGame[] = (baseData as any).games ?? [];
-  const liveKeys = new Set(Object.keys(liveStore.weeks));
-  // If a live week key replaces or extends base games, prefer live for that season_week
-  const keptBase = baseGames.filter(g => !liveKeys.has(`${g.s}_${g.w}`));
-  const merged = [...keptBase];
-  for (const list of Object.values(liveStore.weeks)) {
-    merged.push(...list);
+  const baseGames: FadeGame[] = ((baseData as any).games ?? []) as FadeGame[];
+  const seen = new Set<string>();
+  const merged: FadeGame[] = [];
+
+  // Prefer live buckets for recent dates/weeks
+  for (const list of Object.values(liveStore.buckets)) {
+    for (const g of list) {
+      const k = g.id ? `${gameSport(g)}_${g.id}` : `${gameSport(g)}_${gameDate(g)}_${g.ap}_${g.hp}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        merged.push(g);
+      }
+    }
   }
-  merged.sort((a, b) => a.s - b.s || a.w - b.w);
+  for (const g of baseGames) {
+    const k = g.id ? `${gameSport(g)}_${g.id}` : `${gameSport(g)}_${gameDate(g)}_${g.ap}_${g.hp}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      merged.push(g);
+    }
+  }
+  merged.sort((a, b) => gameDate(a).localeCompare(gameDate(b)) || (a.w ?? 0) - (b.w ?? 0));
   return merged;
 }
 
@@ -92,235 +129,372 @@ function gradeFade(
 
   if (short === "sp") {
     const line = fadeSide === "a" ? aL : hL;
-    const diff = (fadeSide === "a" ? g.ap - g.hp : g.hp - g.ap) + line;
-    if (Math.abs(diff) < 1e-6) return { result: 0, units: 0 };
-    return diff > 0 ? { result: 1, units: 0.9091 } : { result: -1, units: -1 };
+    const odds = fadeSide === "a" ? aO : hO;
+    const diff = fadeSide === "a" ? g.ap - g.hp : g.hp - g.ap;
+    const margin = diff + line;
+    if (margin > 0) return { result: 1, units: mlProfit(odds) };
+    if (margin < 0) return { result: -1, units: -1 };
+    return { result: 0, units: 0 };
   }
   if (short === "tot") {
-    const tot = g.ap + g.hp;
-    if (Math.abs(tot - aL) < 1e-6) return { result: 0, units: 0 };
-    // a = over, h = under
-    const won = fadeSide === "a" ? tot > aL : tot < aL;
-    return won ? { result: 1, units: 0.9091 } : { result: -1, units: -1 };
+    const total = g.ap + g.hp;
+    const line = aL;
+    const odds = fadeSide === "a" ? aO : hO;
+    const won = fadeSide === "a" ? total > line : total < line;
+    const push = total === line;
+    if (push) return { result: 0, units: 0 };
+    return won ? { result: 1, units: mlProfit(odds) } : { result: -1, units: -1 };
   }
-  // moneyline
   if (g.ap === g.hp) return { result: 0, units: 0 };
   const won = fadeSide === "a" ? g.ap > g.hp : g.hp > g.ap;
   const odds = fadeSide === "a" ? aO : hO;
   return won ? { result: 1, units: mlProfit(odds) } : { result: -1, units: -1 };
 }
 
-function calcBucket(games: FadeGame[], short: "sp" | "tot" | "ml", threshold: number) {
+interface BucketStat {
+  w: number;
+  l: number;
+  p: number;
+  n: number;
+  winPct: number | null;
+  units: number;
+  roi: number | null;
+}
+
+function summarize(games: FadeGame[], short: "sp" | "tot" | "ml", threshold: number): BucketStat {
   let w = 0, l = 0, p = 0, units = 0;
   for (const g of games) {
-    const res = gradeFade(g, short, threshold);
-    if (!res) continue;
-    if (res.result > 0) w++;
-    else if (res.result < 0) l++;
+    const r = gradeFade(g, short, threshold);
+    if (!r) continue;
+    if (r.result === 1) w++;
+    else if (r.result === -1) l++;
     else p++;
-    units += res.units;
+    units += r.units;
   }
   const n = w + l;
-  const winPct = n > 0 ? Math.round((1000 * w) / n) / 10 : null;
-  const rUnits = Math.round(units * 100) / 100;
-  const roi = n > 0 ? Math.round((1000 * units) / n) / 10 : null;
-  return { w, l, p, n, winPct, units: rUnits, roi };
+  return {
+    w,
+    l,
+    p,
+    n,
+    winPct: n > 0 ? Math.round((w / n) * 1000) / 10 : null,
+    units: Math.round(units * 100) / 100,
+    roi: n > 0 ? Math.round((units / n) * 1000) / 10 : null,
+  };
 }
 
-function buildRunningSeries(games: FadeGame[], short: "sp" | "tot" | "ml", threshold: number) {
-  const byWeek = new Map<string, { label: string; season: number; week: number; units: number; w: number; l: number }>();
+function shiftDateStr(ymd: string, deltaDays: number): string {
+  const y = Number(ymd.slice(0, 4));
+  const m = Number(ymd.slice(4, 6)) - 1;
+  const d = Number(ymd.slice(6, 8));
+  const dt = new Date(Date.UTC(y, m, d + deltaDays));
+  return dt.toISOString().slice(0, 10).replace(/-/g, "");
+}
+
+function monthBucket(ymd: string): string {
+  const y = ymd.slice(0, 4);
+  const m = Number(ymd.slice(4, 6));
+  const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return `${names[Math.max(0, Math.min(11, m - 1))]} '${y.slice(2)}`;
+}
+
+function weekBucket(ymd: string): string {
+  const y = Number(ymd.slice(0, 4));
+  const m = Number(ymd.slice(4, 6)) - 1;
+  const d = Number(ymd.slice(6, 8));
+  const dt = new Date(Date.UTC(y, m, d));
+  const day = dt.getUTCDay();
+  const monday = new Date(Date.UTC(y, m, d - ((day + 6) % 7)));
+  const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return `${names[monday.getUTCMonth()]} ${monday.getUTCDate()}`;
+}
+
+function buildSeries(games: FadeGame[], short: "sp" | "tot" | "ml", threshold: number, byMonth: boolean) {
+  const groups = new Map<string, { label: string; sortKey: string; w: number; l: number; units: number }>();
   for (const g of games) {
-    const res = gradeFade(g, short, threshold);
-    if (!res) continue;
-    const key = `${g.s}-W${String(g.w).padStart(2, "0")}`;
-    const cur = byWeek.get(key) ?? { label: `${g.s} W${g.w}`, season: g.s, week: g.w, units: 0, w: 0, l: 0 };
-    cur.units += res.units;
-    if (res.result > 0) cur.w++;
-    else if (res.result < 0) cur.l++;
-    byWeek.set(key, cur);
+    const r = gradeFade(g, short, threshold);
+    if (!r) continue;
+    const d = gameDate(g);
+    const sortKey = byMonth ? d.slice(0, 6) : (() => {
+      const dt = new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(4, 6)) - 1, Number(d.slice(6, 8))));
+      const mon = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7)));
+      return mon.toISOString().slice(0, 10).replace(/-/g, "");
+    })();
+    const label = byMonth ? monthBucket(d) : weekBucket(d);
+    let grp = groups.get(sortKey);
+    if (!grp) {
+      grp = { label, sortKey, w: 0, l: 0, units: 0 };
+      groups.set(sortKey, grp);
+    }
+    if (r.result === 1) grp.w++;
+    else if (r.result === -1) grp.l++;
+    grp.units += r.units;
   }
+  const sorted = Array.from(groups.values()).sort((a, b) => a.sortKey.localeCompare(b.sortKey));
   let cum = 0;
-  return Array.from(byWeek.values())
-    .sort((a, b) => a.season - b.season || a.week - b.week)
-    .map(pt => {
-      cum = Math.round((cum + pt.units) * 100) / 100;
-      return { label: pt.label, season: pt.season, week: pt.week, cumUnits: cum, w: pt.w, l: pt.l };
-    });
+  return sorted.map(pt => {
+    cum += pt.units;
+    return {
+      label: pt.label,
+      cumUnits: Math.round(cum * 100) / 100,
+      w: pt.w,
+      l: pt.l,
+    };
+  });
 }
 
-function computeSummary() {
-  const games = allGames();
-  const latestSeason = games.length ? Math.max(...games.map(g => g.s)) : 2026;
-  const seasonGames = games.filter(g => g.s === latestSeason);
-  const seasonWeeks = Array.from(new Set(seasonGames.map(g => g.w))).sort((a, b) => a - b);
-  const latestWeek = seasonWeeks.length ? seasonWeeks[seasonWeeks.length - 1] : 0;
-  const last4Weeks = new Set(seasonWeeks.slice(-4));
-  const last4Games = seasonGames.filter(g => last4Weeks.has(g.w));
+function getLatestSeasonBySport(games: FadeGame[]): Record<SportKey, number> {
+  const res: Record<SportKey, number> = { nfl: 2026, nba: 2026, nhl: 2026, mlb: 2026 };
+  for (const sp of SPORTS) {
+    let maxS = 0;
+    for (const g of games) {
+      if (gameSport(g) === sp && g.s > maxS) maxS = g.s;
+    }
+    if (maxS > 0) res[sp] = maxS;
+  }
+  return res;
+}
 
-  const passingTiers: Array<{ market: string; threshold: number; allWinPct: number | null; allUnits: number; last4Units: number; n: number }> = [];
+function sliceWindows(games: FadeGame[], latestBySport: Record<SportKey, number>) {
+  const seasonGames = games.filter(g => g.s === latestBySport[gameSport(g)]);
+  const maxDate = games.length ? gameDate(games[games.length - 1]) : "20261204";
+  const cutoff30 = shiftDateStr(maxDate, -30);
+  const last30Games = games.filter(g => gameDate(g) >= cutoff30);
+  return { seasonGames, last30Games, maxDate, cutoff30 };
+}
+
+export function buildFadePublicPayload(sportParam: string = "all") {
+  const sport: SportFilter = (["all", ...SPORTS] as string[]).includes(sportParam.toLowerCase())
+    ? (sportParam.toLowerCase() as SportFilter)
+    : "all";
+
+  const all = allGames();
+  const latestBySport = getLatestSeasonBySport(all);
+
+  // Per-sport counts
+  const sportCounts: Record<SportFilter, number> = { all: all.length, nfl: 0, nba: 0, nhl: 0, mlb: 0 };
+  for (const g of all) {
+    const sp = gameSport(g);
+    sportCounts[sp] = (sportCounts[sp] ?? 0) + 1;
+  }
+
+  const filtered = sport === "all" ? all : all.filter(g => gameSport(g) === sport);
+  const { seasonGames, last30Games, maxDate } = sliceWindows(filtered, latestBySport);
+  const seasons = Array.from(new Set(filtered.map(g => g.s))).sort((a, b) => a - b);
+
   const markets: Record<string, any> = {};
+  const passingTiers: Array<{
+    market: string;
+    threshold: number;
+    allWinPct: number | null;
+    allUnits: number;
+    last30Units: number;
+    n: number;
+  }> = [];
 
-  for (const m of MARKETS) {
+  for (const mkt of MARKETS) {
     const tiers = THRESHOLDS.map(th => {
-      const season = calcBucket(seasonGames, m.short, th);
-      const last4 = calcBucket(last4Games, m.short, th);
-      const all = calcBucket(games, m.short, th);
-      const guardrailPass = all.n >= 40 && all.units > 0 && last4.n > 0 && last4.units > 0;
-      if (guardrailPass) {
+      const season = summarize(seasonGames, mkt.short, th);
+      const last30 = summarize(last30Games, mkt.short, th);
+      const allStat = summarize(filtered, mkt.short, th);
+      const passes =
+        allStat.n >= 50 &&
+        (allStat.winPct ?? 0) >= 54.0 &&
+        allStat.units > 0 &&
+        last30.units > 0;
+      if (passes) {
         passingTiers.push({
-          market: m.key,
+          market: mkt.key,
           threshold: th,
-          allWinPct: all.winPct,
-          allUnits: all.units,
-          last4Units: last4.units,
-          n: all.n,
+          allWinPct: allStat.winPct,
+          allUnits: allStat.units,
+          last30Units: last30.units,
+          n: allStat.n,
         });
       }
-      return { threshold: th, season, last4, all, guardrailPass };
+      return { threshold: th, season, last30, last4: last30, all: allStat, guardrailPass: passes };
     });
 
-    const chartTh = m.key === "spread" ? 70 : 80;
-    markets[m.key] = {
-      key: m.key,
-      label: m.label,
+    markets[mkt.key] = {
+      key: mkt.key,
+      label: mkt.label,
       tiers,
-      chartThreshold: chartTh,
-      seriesSeason: buildRunningSeries(seasonGames, m.short, chartTh),
-      seriesAll: buildRunningSeries(games, m.short, chartTh),
+      chartThreshold: 70,
+      seriesSeason: buildSeries(seasonGames, mkt.short, 70, false),
+      seriesAll: buildSeries(filtered, mkt.short, 70, true),
     };
   }
 
+  // Sport breakdown comparison (All Sports Total + each sport across all 3 markets & windows at key thresholds)
+  const sportBreakdown = (["all", ...SPORTS] as SportFilter[]).map(sp => {
+    const sub = sp === "all" ? all : all.filter(g => gameSport(g) === sp);
+    const w = sliceWindows(sub, latestBySport);
+    const byMkt: Record<string, Record<string, Record<number, BucketStat>>> = {};
+    for (const mkt of MARKETS) {
+      byMkt[mkt.key] = { season: {}, last30: {}, all: {} };
+      for (const th of THRESHOLDS) {
+        byMkt[mkt.key].season[th] = summarize(w.seasonGames, mkt.short, th);
+        byMkt[mkt.key].last30[th] = summarize(w.last30Games, mkt.short, th);
+        byMkt[mkt.key].all[th] = summarize(sub, mkt.short, th);
+      }
+    }
+    return {
+      sport: sp,
+      label: SPORT_LABELS[sp],
+      games: sub.length,
+      seasonGames: w.seasonGames.length,
+      last30Games: w.last30Games.length,
+      latestDate: w.maxDate,
+      markets: byMkt,
+    };
+  });
+
+  // Compute NFL-specific latest week metadata for backward compatibility
+  const nflGames = all.filter(g => gameSport(g) === "nfl");
+  const nflLatestSeason = latestBySport.nfl;
+  const nflLatestWeek = nflGames.filter(g => g.s === nflLatestSeason).reduce((mx, g) => Math.max(mx, g.w ?? 0), 0);
+
   return {
-    latestSeason,
-    latestWeek,
-    last4Range: seasonWeeks.slice(-4),
-    totalGames: games.length,
+    sport,
+    sportLabel: SPORT_LABELS[sport],
+    sports: ["all", ...SPORTS],
+    sportCounts,
+    latestSeason: sport === "all" ? Math.max(...Object.values(latestBySport)) : latestBySport[sport],
+    latestWeek: nflLatestWeek,
+    latestDate: maxDate,
+    totalGames: filtered.length,
     seasonGames: seasonGames.length,
-    seasons: Array.from(new Set(games.map(g => g.s))).sort((a, b) => a - b),
+    last30Games: last30Games.length,
+    seasons,
     markets,
+    sportBreakdown,
     guardrail: {
-      rule: "A fade tier only boosts Bet Now plays when profitable in both the last 4 weeks and 2023–present with at least 40 graded bets.",
+      rule: "≥54.0% win rate, ≥50 games, positive all-tracked units, and positive last-30-days units",
       passingTiers,
       active: passingTiers.length > 0,
       heavyPublicBacktest: {
         threshold: 75,
-        spread: { record: "41-35-0", winPct: 53.9 },
-        total: { record: "30-28-0", winPct: 51.7 },
-        action: "warning_only",
-        note: "Plays on a 75%+ public side with line movement went 41-35 (53.9%) on spreads and 30-28 (51.7%) on totals, so heavy-public plays get a warning badge without being downgraded.",
+        spread: { w: 41, l: 35, winPct: 53.9, note: "2023–2026 NFL 75%+ public with line movement" },
+        total: { w: 30, l: 28, winPct: 51.7, note: "2023–2026 NFL 75%+ public with line movement" },
       },
     },
-    source: "Action Network NFL kickoff ticket splits (2023–present)",
-    updatedAt: liveStore.updatedAt ?? "2026-12-05T00:00:00.000Z",
+    updatedAt: liveStore.updatedAt ?? (baseData as any).generatedAt ?? null,
+    source: "Action Network v2 Scoreboard Splits (NFL 2023–2026, NBA/NHL 2025–2026, MLB 2026)",
   };
 }
 
-// ── Action Network weekly auto-grader ────────────────────────────────────────
-function parseAnWeek(season: number, week: number, data: any): FadeGame[] {
+function parseMkt(arr: any[] | undefined, isTotal: boolean): MktTuple | undefined {
+  if (!Array.isArray(arr)) return undefined;
+  const a = arr.find(o => o.side === (isTotal ? "over" : "away"));
+  const h = arr.find(o => o.side === (isTotal ? "under" : "home"));
+  const aT = a?.bet_info?.tickets?.percent;
+  const hT = h?.bet_info?.tickets?.percent;
+  if (aT == null || hT == null) return undefined;
+  return [a?.value ?? 0, h?.value ?? 0, a?.odds ?? -110, h?.odds ?? -110, aT, hT, null];
+}
+
+function parseAnGames(rawGames: any[], sport: SportKey, season: number, dateStr: string, week?: number): FadeGame[] {
   const out: FadeGame[] = [];
-  for (const g of data?.games ?? []) {
+  for (const g of rawGames) {
     if (g.status !== "complete") continue;
     const ap = g.boxscore?.total_away_points;
     const hp = g.boxscore?.total_home_points;
     if (ap == null || hp == null) continue;
-    const mkts = g.markets?.["15"]?.event ?? g.markets?.["30"]?.event;
-    if (!mkts) continue;
-    const openMkts = g.markets?.["30"]?.event;
-    const rec: FadeGame = { s: season, w: week, ap: Number(ap), hp: Number(hp), id: g.id };
-
-    const extract = (arr: any[], openArr: any[] | undefined, aSide: string, hSide: string): MktTuple | undefined => {
-      if (!Array.isArray(arr)) return undefined;
-      const a = arr.find((x: any) => x.side === aSide);
-      const h = arr.find((x: any) => x.side === hSide);
-      const aT = a?.bet_info?.tickets?.percent;
-      const hT = h?.bet_info?.tickets?.percent;
-      if (aT == null || hT == null) return undefined;
-      const oa = Array.isArray(openArr) ? openArr.find((x: any) => x.side === hSide) : null;
-      const openVal = oa?.value != null ? Number(oa.value) : null;
-      return [
-        Number(a.value ?? 0),
-        Number(h.value ?? 0),
-        Number(a.odds ?? -110),
-        Number(h.odds ?? -110),
-        Number(aT),
-        Number(hT),
-        openVal,
-      ];
-    };
-
-    const sp = extract(mkts.spread, openMkts?.spread, "away", "home");
-    const tot = extract(mkts.total, openMkts?.total, "over", "under");
-    const ml = extract(mkts.moneyline, openMkts?.moneyline, "away", "home");
+    const mkts = g.markets ?? {};
+    const book = mkts["15"] ?? Object.values(mkts)[0];
+    if (!book?.event) continue;
+    const sp = parseMkt(book.event.spread, false);
+    const tot = parseMkt(book.event.total, true);
+    const ml = parseMkt(book.event.moneyline, false);
+    if (!sp && !tot && !ml) continue;
+    const rec: FadeGame = { lg: sport, s: season, d: dateStr, ap, hp, id: g.id };
+    if (week != null) rec.w = week;
     if (sp) rec.sp = sp;
     if (tot) rec.tot = tot;
     if (ml) rec.ml = ml;
-    if (sp || tot || ml) out.push(rec);
+    out.push(rec);
   }
   return out;
 }
 
-let refreshing = false;
-async function refreshCompletedWeeks() {
-  if (refreshing) return;
-  refreshing = true;
+async function fetchAnDaily(sport: "nba" | "nhl" | "mlb", dateStr: string): Promise<FadeGame[]> {
   try {
-    await loadLive();
-    // Fetch current Action Network NFL scoreboard to discover current season/week
-    const curRes = await axios.get(
-      "https://api.actionnetwork.com/web/v2/scoreboard/nfl?bookIds=15,30&periods=event",
-      { timeout: 15000, headers: { "User-Agent": "Mozilla/5.0" } },
-    );
-    const curGames = curRes.data?.games ?? [];
-    const season = Number(curGames[0]?.season ?? new Date().getFullYear());
-    const curWeek = Number(curGames[0]?.week ?? 0);
-    if (!season || !curWeek) return;
-
-    const existing = allGames();
-    const maxWeekInSeason = existing
-      .filter(g => g.s === season)
-      .reduce((m, g) => Math.max(m, g.w), 0);
-
-    // Check from maxWeekInSeason (in case MNF finished) through curWeek
-    const startWk = Math.max(1, maxWeekInSeason);
-    const endWk = Math.min(22, curWeek);
-    let changed = false;
-
-    for (let wk = startWk; wk <= endWk; wk++) {
-      try {
-        const res = await axios.get(
-          `https://api.actionnetwork.com/web/v2/scoreboard/nfl?bookIds=15,30&periods=event&season=${season}&week=${wk}`,
-          { timeout: 15000, headers: { "User-Agent": "Mozilla/5.0" } },
-        );
-        const parsed = parseAnWeek(season, wk, res.data);
-        const key = `${season}_${wk}`;
-        const prevCount = liveStore.weeks[key]?.length ?? existing.filter(g => g.s === season && g.w === wk).length;
-        if (parsed.length > 0 && parsed.length >= prevCount) {
-          if (parsed.length > prevCount || !liveStore.weeks[key]) {
-            liveStore.weeks[key] = parsed;
-            changed = true;
-          }
-        }
-      } catch { /* ignore individual week error */ }
-    }
-    if (changed) {
-      liveStore.updatedAt = new Date().toISOString();
-      await saveLive();
-    }
-  } catch (e: any) {
-    console.warn("[fade-public] refresh skipped:", e.message);
-  } finally {
-    refreshing = false;
+    const url = `https://api.actionnetwork.com/web/v2/scoreboard/${sport}?bookIds=15,30,76,75,123,69,68,972,71,247,79&date=${dateStr}`;
+    const { data } = await axios.get(url, { timeout: 10000, headers: { "User-Agent": "Mozilla/5.0" } });
+    const y = Number(dateStr.slice(0, 4));
+    const m = Number(dateStr.slice(4, 6));
+    const season = sport === "mlb" ? y : (m >= 9 ? y : y - 1);
+    return parseAnGames(data?.games ?? [], sport, season, dateStr);
+  } catch {
+    return [];
   }
 }
 
+async function fetchAnNflWeek(season: number, week: number): Promise<FadeGame[]> {
+  try {
+    const url = `https://api.actionnetwork.com/web/v2/scoreboard/nfl?bookIds=15,30,76,75,123,69,68,972,71,247,79&season=${season}&week=${week}&seasonType=reg`;
+    const { data } = await axios.get(url, { timeout: 10000, headers: { "User-Agent": "Mozilla/5.0" } });
+    const dt = new Date(Date.UTC(season, 8, 7 + (week - 1) * 7)).toISOString().slice(0, 10).replace(/-/g, "");
+    return parseAnGames(data?.games ?? [], "nfl", season, dt, week);
+  } catch {
+    return [];
+  }
+}
+
+export async function refreshFadePublicLive() {
+  await loadLive();
+  let changed = false;
+
+  // 1. Check latest NFL weeks
+  const games = allGames();
+  const nflLatestSeason = getLatestSeasonBySport(games).nfl;
+  const nflLatestWeek = games.filter(g => gameSport(g) === "nfl" && g.s === nflLatestSeason).reduce((mx, g) => Math.max(mx, g.w ?? 0), 0);
+  for (let wk = Math.max(1, nflLatestWeek); wk <= Math.min(18, nflLatestWeek + 2); wk++) {
+    const fetched = await fetchAnNflWeek(nflLatestSeason, wk);
+    const key = `nfl_${nflLatestSeason}_w${wk}`;
+    if (fetched.length > (liveStore.buckets[key]?.length ?? 0)) {
+      liveStore.buckets[key] = fetched;
+      changed = true;
+    }
+  }
+
+  // 2. Check last 3 days of NBA, NHL, and MLB
+  const now = new Date();
+  for (let back = 1; back <= 3; back++) {
+    const dt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - back));
+    const ymd = dt.toISOString().slice(0, 10).replace(/-/g, "");
+    for (const sp of ["nba", "nhl", "mlb"] as const) {
+      const fetched = await fetchAnDaily(sp, ymd);
+      const key = `${sp}_${ymd}`;
+      if (fetched.length > (liveStore.buckets[key]?.length ?? 0)) {
+        liveStore.buckets[key] = fetched;
+        changed = true;
+      }
+    }
+  }
+
+  if (changed) {
+    liveStore.updatedAt = new Date().toISOString();
+    await saveLive();
+    console.log(`[fade-public] Updated live multi-sport fade store (${Object.keys(liveStore.buckets).length} live buckets)`);
+  }
+}
+
+let refreshTimer: ReturnType<typeof setInterval> | null = null;
+
 export function registerFadePublicRoutes(app: Express) {
-  app.get("/api/line-movement/fade-public", async (_req, res) => {
-    await loadLive();
-    res.set("Cache-Control", "public, max-age=300");
-    res.json(computeSummary());
+  app.get("/api/line-movement/fade-public", async (req, res) => {
+    try {
+      await loadLive();
+      const sport = typeof req.query.sport === "string" ? req.query.sport : "all";
+      res.json(buildFadePublicPayload(sport));
+    } catch (e: any) {
+      res.status(500).json({ error: e.message || "Failed to build fade-public stats" });
+    }
   });
 
-  // Auto-grade newly finished weeks shortly after startup, then every 6 hours
-  setTimeout(() => { refreshCompletedWeeks(); }, 45 * 1000);
-  setInterval(() => { refreshCompletedWeeks(); }, 6 * 60 * 60 * 1000);
+  if (!refreshTimer) {
+    setTimeout(() => { refreshFadePublicLive().catch(() => {}); }, 25000);
+    refreshTimer = setInterval(() => { refreshFadePublicLive().catch(() => {}); }, 6 * 60 * 60 * 1000);
+  }
 }

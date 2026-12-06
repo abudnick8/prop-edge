@@ -2377,8 +2377,10 @@ function getPastDayOption(daysBack: number): { daysBack: number; shortLabel: str
 }
 
 function PublicFadeGameTag({ game }: { game: GameLine }) {
-  const { data } = useFadePublicData();
-  if ((game.sport ?? "").toUpperCase() !== "NFL" || game.finalScore) return null;
+  const { data } = useFadePublicData("all");
+  const spKey = (game.sport ?? "").toLowerCase();
+  if (!["nfl", "nba", "nhl", "mlb"].includes(spKey) || game.finalScore) return null;
+  const spRow = data?.sportBreakdown?.find(r => r.sport === spKey);
   const tags: Array<{ label: string; record: string }> = [];
 
   const check = (
@@ -2392,8 +2394,8 @@ function PublicFadeGameTag({ game }: { game: GameLine }) {
     if (pct == null) return;
     const fadeTarget = aT != null && aT >= 70 ? fadeH : fadeA;
     const th = pct >= 80 ? 80 : pct >= 75 ? 75 : 70;
-    const tier = data?.markets?.[mkt]?.tiers?.find(t => t.threshold === th);
-    const rec = tier ? `${tier.all.w}-${tier.all.l} (${tier.all.winPct ?? "—"}%)` : "";
+    const st = spRow?.markets?.[mkt]?.all?.[th] ?? data?.markets?.[mkt]?.tiers?.find(t => t.threshold === th)?.all;
+    const rec = st ? `${st.w}-${st.l} (${st.winPct ?? "—"}%)` : "";
     tags.push({
       label: `Fade ${fadeTarget} (${pct}% tix)`,
       record: rec ? ` · ${th}%+ ${rec}` : "",
