@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { PlayerEdges } from "@/components/PlayerEdges";
 import StadiumIntel from "./StadiumIntel";
 import StatcastPlayerTab from "@/components/StatcastPlayerTab";
 import NflAdvancedTab from "@/components/NflAdvancedTab";
@@ -509,6 +510,7 @@ function OverviewTab({ player }: { player: PlayerData }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+      {sport === "NFL" && <PlayerEdges name={player.name} teamAbbr={player.teamAbbr} position={player.position} />}
       {/* Hot/Cold indicator (MLB only) */}
       {sport === "MLB" && (isHot || isCold) && (
         <div

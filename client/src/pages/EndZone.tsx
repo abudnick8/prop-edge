@@ -6,6 +6,7 @@ import { useAuth } from "@/context/AuthContext";
 import { DraftLabTab } from "@/components/DraftLabTab";
 import { useBestBets } from "@/lib/bestBets";
 import { EdgeCard } from "@/components/EdgeCard";
+import { TodaysEdges } from "@/components/EdgeChips";
 import { useFadePublicData, VerifiedStrategyBadge, type VerifiedMatchInput } from "@/components/PublicFadeTracker";
 import {
   ChevronDown, ChevronUp, TrendingUp, Target, Zap, AlertCircle,
@@ -3458,6 +3459,7 @@ export default function EndZone() {
         {activeTab === "projections" && (
           <div>
             <ThisWeeksNflBets />
+            <div style={{ marginTop: 16 }}><TodaysEdges limit={16} /></div>
             <div style={{ marginTop: 12, background: "#fff", borderRadius: 12, border: "1px solid rgba(19,35,58,0.10)" }}>
               <button
                 data-testid="endzone-team-projections-toggle"
