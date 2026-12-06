@@ -17241,6 +17241,14 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     onDraftKings: boolean;
   }
 
+  const PROP_SHRINK = 0.5;
+  const PROP_EDGE_CAP = 15;
+  /** Floor small-sample SDs with typical game-to-game NFL variance. */
+  function floorPropSd(sd: number, mean: number, kind: "pass" | "rush" | "rec"): number {
+    const cfg = { pass: { cv: 0.25, min: 45 }, rush: { cv: 0.42, min: 18 }, rec: { cv: 0.5, min: 15 } }[kind];
+    return Math.max(Number.isFinite(sd) ? sd : 0, Math.abs(mean) * cfg.cv, cfg.min);
+  }
+
   function selectNflPropSide(overModelPct: number, overBookPct: number): {
     pickSide: "Over" | "Under";
     modelPct: number;
@@ -17248,6 +17256,13 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     edge: number;
     confidence: "Strong" | "Medium" | "Thin";
   } {
+    // Calibration (Strategy Accuracy Phase C): a 5-game sample is noisy, so the
+    // raw model is shrunk halfway toward the book, kept inside 15–85%, and the
+    // final edge is capped at 15 pts. This stops "98% vs 50%" style edges.
+    const rawOver = Math.max(1, Math.min(99, overModelPct));
+    overModelPct = Math.max(15, Math.min(85, overBookPct + PROP_SHRINK * (rawOver - overBookPct)));
+    if (overModelPct - overBookPct > PROP_EDGE_CAP) overModelPct = overBookPct + PROP_EDGE_CAP;
+    if (overBookPct - overModelPct > PROP_EDGE_CAP) overModelPct = overBookPct - PROP_EDGE_CAP;
     const overEdge = overModelPct - overBookPct;
     const pickSide: "Over" | "Under" = overEdge >= 0 ? "Over" : "Under";
     const modelPct = pickSide === "Over" ? overModelPct : 100 - overModelPct;
@@ -17299,7 +17314,9 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     // Do not let a five-game zero streak create a near-certain Under. Use the
     // stronger of the observed scorer signal and the role/environment baseline,
     // then require the resulting Over to beat the sportsbook's no-vig price.
-    const modelPct = Math.max(recentPct, contextPct);
+    const rawTdPct = Math.max(recentPct, contextPct);
+    // Same calibration as yardage props: shrink toward the book, cap the edge.
+    const modelPct = Math.min(overBookPct + PROP_EDGE_CAP, overBookPct + PROP_SHRINK * (rawTdPct - overBookPct));
     const edge = modelPct - overBookPct;
     if (edge <= 0) return null;
 
@@ -17521,6 +17538,9 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   const _nflPlayerLogCache: Map<string, { games: Array<Record<string, number>>; ts: number }> = new Map();
   const NFL_PLAYER_LOG_TTL = 6 * 60 * 60 * 1000; // 6 hours
 
+  const _nflPlayerDatedLog: Map<string, Array<{ date: string; stats: Record<string, number> }>> = new Map();
+  const _nflPlayerEspnIds: Map<string, string> = new Map();
+
   /** Fetch a player's last-5 real games (receiving/rushing/passing stats) from ESPN. */
   async function fetchNflPlayerRecentGames(playerName: string, espnIdHint?: string): Promise<Array<Record<string, number>>> {
     const cached = _nflPlayerLogCache.get(playerName);
@@ -17577,6 +17597,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       allGames.sort((a, b) => (b.date || "").localeCompare(a.date || "")); // newest first
       const last5 = allGames.slice(0, 5).map(g => g.stats);
       _nflPlayerLogCache.set(playerName, { games: last5, ts: Date.now() });
+      _nflPlayerDatedLog.set(playerName, allGames);
+      _nflPlayerEspnIds.set(playerName, String(espnId));
       return last5;
     } catch {
       return [];
@@ -17843,7 +17865,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         const qbYds = qbGames.map(g => g.passingYards).filter(v => v != null);
         if (qbYds.length >= 2) {
           const qbMean = avg(qbYds);
-          const qbSD   = stdev(qbYds, qbMean);
+          const qbSD   = floorPropSd(stdev(qbYds, qbMean), qbMean, "pass");
           const qbFallbackLine = Math.round((qbMean - 5) * 2) / 2; // used only if DK has no posted line
           const qbDk = resolveDkLine(dkLines, roster.qb, "Pass Yds O/U", qbFallbackLine, bookPct, rosterKey);
           const qbModel = normalExceedProb(qbDk.line, qbMean, qbSD) * 100;
@@ -17867,7 +17889,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         const rb1Yds = rb1Games.map(g => g.rushingYards).filter(v => v != null);
         if (rb1Yds.length >= 2) {
           const rb1Mean = avg(rb1Yds);
-          const rb1SD   = stdev(rb1Yds, rb1Mean);
+          const rb1SD   = floorPropSd(stdev(rb1Yds, rb1Mean), rb1Mean, "rush");
           const rb1FallbackLine = Math.round((rb1Mean - 3) * 2) / 2;
           const rb1Dk = resolveDkLine(dkLines, roster.rb1, "Rush Yds O/U", rb1FallbackLine, bookPct, rosterKey);
           const rb1Model = normalExceedProb(rb1Dk.line, rb1Mean, rb1SD) * 100;
@@ -17917,7 +17939,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           const tds    = games.map(g => g.receivingTouchdowns).filter(v => v != null);
           if (recYds.length >= 2) {
             const mean = avg(recYds);
-            const sd   = stdev(recYds, mean);
+            const sd   = floorPropSd(stdev(recYds, mean), mean, "rec");
             const fallbackLine = Math.round((mean - 3) * 2) / 2;
             const dk = resolveDkLine(dkLines, playerName, "Rec Yds O/U", fallbackLine, bookPct, rosterKey);
             const model = normalExceedProb(dk.line, mean, sd) * 100;
@@ -18011,6 +18033,117 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     }
   });
 
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // NFL prop grading (Strategy Accuracy Phase C)
+  // Every published prop with a 5+ pt edge is logged before kickoff, then graded
+  // from the player's ESPN game log once the game is over. Persisted to Postgres.
+  // ═══════════════════════════════════════════════════════════════════════════
+  const NFL_PROP_PICKS_FILE = path.join(ML_DATA_DIR, "nfl_prop_picks.json");
+  let nflPropPicks: Record<string, any> = {};
+  try { if (fs.existsSync(NFL_PROP_PICKS_FILE)) nflPropPicks = JSON.parse(fs.readFileSync(NFL_PROP_PICKS_FILE, "utf-8")); } catch { nflPropPicks = {}; }
+  (async () => {
+    try {
+      const row = await db.query(`SELECT content FROM ml_data_store WHERE filename='nfl_prop_picks.json'`);
+      const parsed = row.rows?.[0]?.content ? JSON.parse(row.rows[0].content) : null;
+      if (parsed) for (const [k, v] of Object.entries(parsed)) if (!nflPropPicks[k] || (nflPropPicks[k].result === "pending" && (v as any).result !== "pending")) nflPropPicks[k] = v;
+    } catch { /* DB optional */ }
+  })();
+  let _nflPropSaveTimer: NodeJS.Timeout | null = null;
+  function saveNflPropPicks() {
+    if (_nflPropSaveTimer) return;
+    _nflPropSaveTimer = setTimeout(() => { _nflPropSaveTimer = null; mlSaveJSON(NFL_PROP_PICKS_FILE, nflPropPicks); }, 5000);
+  }
+  const PROP_STAT: Record<string, (st: Record<string, number>) => number | null> = {
+    "Pass Yds O/U":   st => st.passingYards ?? null,
+    "Rush Yds O/U":   st => st.rushingYards ?? null,
+    "Rec Yds O/U":    st => st.receivingYards ?? null,
+    "Receptions O/U": st => st.receptions ?? null,
+    "Anytime TD":     st => (st.rushingTouchdowns ?? 0) + (st.receivingTouchdowns ?? 0),
+  };
+  function logNflProps(rows: any[]) {
+    const now = Date.now();
+    let changed = false;
+    for (const r of rows) {
+      if (!r?.gameTime || !PROP_STAT[r.market] || !(Number(r.edge) >= 5)) continue;
+      const kick = new Date(r.gameTime).getTime();
+      if (!Number.isFinite(kick) || kick <= now) continue; // only log before kickoff
+      const key = `${r.id}|${String(r.gameTime).slice(0, 10)}`;
+      const prev = nflPropPicks[key];
+      if (prev && prev.result !== "pending") continue;
+      nflPropPicks[key] = {
+        key, playerName: r.playerName, team: r.team, opponent: r.opponent, market: r.market, line: r.line,
+        pickSide: r.pickSide, modelPct: r.modelPct, bookPct: r.bookPct, edge: r.edge, confidence: r.confidence,
+        tier: Number(r.edge) > 10 ? "Unverified" : r.confidence === "Strong" ? "Strong" : "Lean",
+        gameTime: r.gameTime, espnId: _nflPlayerEspnIds.get(r.playerName) ?? prev?.espnId ?? null,
+        loggedAt: prev?.loggedAt ?? new Date().toISOString(), result: "pending", actual: null,
+      };
+      changed = true;
+    }
+    if (changed) saveNflPropPicks();
+  }
+  let _nflPropGrading = false;
+  async function gradeNflProps() {
+    if (_nflPropGrading) return;
+    _nflPropGrading = true;
+    try {
+      const now = Date.now();
+      const pending = Object.values(nflPropPicks).filter((p: any) => p.result === "pending" && now - new Date(p.gameTime).getTime() > 4 * 3600_000);
+      const byPlayer = new Map<string, any[]>();
+      for (const p of pending) { const a = byPlayer.get(p.playerName) ?? []; a.push(p); byPlayer.set(p.playerName, a); }
+      let changed = false;
+      for (const [name, picks] of Array.from(byPlayer.entries())) {
+        _nflPlayerLogCache.delete(name);
+        await fetchNflPlayerRecentGames(name, picks[0].espnId ?? _nflPlayerEspnIds.get(name) ?? undefined).catch(() => []);
+        const log = _nflPlayerDatedLog.get(name) ?? [];
+        for (const p of picks) {
+          const kick = new Date(p.gameTime).getTime();
+          const g = log.find(x => x.date && Math.abs(new Date(x.date).getTime() - kick) < 30 * 3600_000);
+          if (!g) {
+            if (now - kick > 4 * 86400_000) { p.result = "void"; p.gradedAt = new Date().toISOString(); changed = true; }
+            continue;
+          }
+          const actual = PROP_STAT[p.market]?.(g.stats);
+          if (actual == null) continue;
+          const line = Number(p.line);
+          p.actual = actual;
+          p.result = actual === line ? "push" : (p.pickSide === "Over" ? actual > line : actual < line) ? "win" : "loss";
+          p.gradedAt = new Date().toISOString();
+          changed = true;
+        }
+      }
+      if (changed) saveNflPropPicks();
+    } catch (e: any) {
+      console.warn("[NFL Props] grading error:", e.message);
+    } finally { _nflPropGrading = false; }
+  }
+  setInterval(() => { gradeNflProps().catch(() => {}); }, 30 * 60 * 1000);
+  setTimeout(() => { gradeNflProps().catch(() => {}); }, 90 * 1000);
+
+  app.get("/api/nfl/props/graded", async (_req: Request, res: Response) => {
+    const all = Object.values(nflPropPicks) as any[];
+    const graded = all.filter(p => p.result === "win" || p.result === "loss" || p.result === "push");
+    const rec = (list: any[]) => {
+      const w = list.filter(p => p.result === "win").length, l = list.filter(p => p.result === "loss").length;
+      return { w, l, p: list.filter(p => p.result === "push").length, pct: w + l ? Math.round((w / (w + l)) * 100) : null };
+    };
+    const group = (keyFn: (p: any) => string) => {
+      const m = new Map<string, any[]>();
+      for (const p of graded) { const k = keyFn(p); m.set(k, [...(m.get(k) ?? []), p]); }
+      return Array.from(m.entries()).map(([label, list]) => ({ label, ...rec(list) }));
+    };
+    const cutoff30 = Date.now() - 30 * 86400_000;
+    res.json({
+      total: rec(graded),
+      last30: rec(graded.filter(p => new Date(p.gameTime).getTime() >= cutoff30)),
+      byTier: group(p => p.tier ?? "Lean"),
+      byMarket: group(p => p.market),
+      pending: all.filter(p => p.result === "pending").length,
+      recent: graded.sort((a, b) => String(b.gameTime).localeCompare(String(a.gameTime))).slice(0, 60),
+      updatedAt: new Date().toISOString(),
+    });
+  });
+
   app.get("/api/nfl/props", async (req: Request, res: Response) => {
     try {
       const slate    = (req.query.slate  as string) || "week";
@@ -18026,6 +18159,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       if (!nflPropsCache[cacheKey] || (now - nflPropsCache[cacheKey].ts) > TTL) {
         const props = await buildNflPropsData(slate);
         nflPropsCache[cacheKey] = { data: props, ts: now };
+        try { logNflProps(props as any[]); } catch { /* non-fatal */ }
       }
 
       let rows: PropRow[] = nflPropsCache[cacheKey].data;
@@ -22573,6 +22707,57 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     return `2026-W${String(weekNum).padStart(2, "0")}`;
   }
 
+  // ── Pick of the Week: heavy-chalk alternative + ML vs spread record (units) ──
+  const POW_CHALK_ML = -400;
+  function powPickSpread(p: any): number | null {
+    if (typeof p?.spread !== "number") return null;
+    return p.pickSide === "home" ? p.spread : -p.spread;
+  }
+  function powChalkReport(history: Record<string, any>) {
+    const ml = { w: 0, l: 0, units: 0 };
+    const ats = { w: 0, l: 0, p: 0, units: 0 };
+    for (const entry of Object.values(history ?? {})) {
+      const p = (entry as any)?.primary;
+      if (!p || (p.result !== "win" && p.result !== "loss")) continue;
+      if (typeof p.pickML === "number") {
+        if (p.result === "win") { ml.w++; ml.units += p.pickML < 0 ? 100 / Math.abs(p.pickML) : p.pickML / 100; }
+        else { ml.l++; ml.units -= 1; }
+      }
+      // finalScore format: "Away Team X - Y Home Team"
+      const m = typeof p.finalScore === "string" ? p.finalScore.match(/^(.*)\s(\d+)\s-\s(\d+)\s(.*)$/) : null;
+      const sp = powPickSpread(p);
+      if (m && sp != null) {
+        const away = Number(m[2]), home = Number(m[3]);
+        const margin = p.pickSide === "home" ? home - away : away - home;
+        const cover = margin + sp;
+        if (cover > 0) { ats.w++; ats.units += 0.909; }
+        else if (cover < 0) { ats.l++; ats.units -= 1; }
+        else ats.p++;
+      }
+    }
+    const r = (n: number) => Math.round(n * 100) / 100;
+    return { ml: { ...ml, units: r(ml.units) }, spread: { ...ats, units: r(ats.units) } };
+  }
+  function withPowChalk(payload: any, history: Record<string, any>) {
+    const report = powChalkReport(history);
+    const out = { ...payload, chalkReport: report };
+    const p = payload?.primary;
+    if (p && typeof p.pickML === "number" && p.pickML <= POW_CHALK_ML) {
+      const sp = powPickSpread(p);
+      const fmt = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+      out.primary = {
+        ...p,
+        heavyChalk: true,
+        alternative: {
+          spread: sp,
+          text: sp != null ? `${p.pickTeam} ${fmt(sp)}` : null,
+          note: `At ${p.pickML} the moneyline risks $${Math.abs(p.pickML)} to win $100. Season record — ML: ${report.ml.w}-${report.ml.l} (${report.ml.units >= 0 ? "+" : ""}${report.ml.units}u) · Spread: ${report.spread.w}-${report.spread.l}${report.spread.p ? `-${report.spread.p}` : ""} (${report.spread.units >= 0 ? "+" : ""}${report.spread.units}u). Take the spread or use the ML as a parlay leg.`,
+        },
+      };
+    }
+    return out;
+  }
+
   app.get("/api/nfl/pick-of-week", async (req: Request, res: Response) => {
     try {
       const weekLabel = getNflWeekLabel();
@@ -22597,7 +22782,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         if (!_nflWeeklyPickCache || _nflWeeklyPickCache.week !== weekLabel) {
           _nflWeeklyPickCache = { data: frozenNfl, ts: now, week: weekLabel };
         }
-        return res.json({ ...frozenNfl, history: nflWeeklyPicksHistory, locked: true });
+        return res.json(withPowChalk({ ...frozenNfl, history: nflWeeklyPicksHistory, locked: true }, nflWeeklyPicksHistory));
       }
 
       if (_nflWeeklyPickCache && _nflWeeklyPickCache.week === weekLabel && _nflWeeklyPickCache.data?.games?.length) {
@@ -22612,7 +22797,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         }, Infinity);
         const isLocked = isFinite(earliestMs) && now >= earliestMs - LOCK_BEFORE_MS;
         if (isLocked || (now - _nflWeeklyPickCache.ts) < TTL) {
-          return res.json({ ..._nflWeeklyPickCache.data, history: nflWeeklyPicksHistory, locked: isLocked });
+          return res.json(withPowChalk({ ..._nflWeeklyPickCache.data, history: nflWeeklyPicksHistory, locked: isLocked }, nflWeeklyPicksHistory));
         }
       }
 
@@ -23330,7 +23515,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         await saveNflWeeklyPicks();
       }
       _nflWeeklyPickCache = { data: nflResult, ts: now, week: weekLabel };
-      return res.json({ ...nflResult, history: nflWeeklyPicksHistory, locked: false });
+      return res.json(withPowChalk({ ...nflResult, history: nflWeeklyPicksHistory, locked: false }, nflWeeklyPicksHistory));
     } catch (e: any) {
       console.error("[NFL Pick] /api/nfl/pick-of-week error:", e.message);
       res.status(500).json({ error: e.message });

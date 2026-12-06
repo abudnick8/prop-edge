@@ -2283,6 +2283,14 @@ function NflPickCard({ pick, label, isRunnerUp = false, isOwner = false, sport =
         </div>
       )}
 
+      {/* Heavy-chalk alternative (ML -400 or worse) */}
+      {pick.heavyChalk && pick.alternative?.text && (!pick.result || pick.result === "pending") && (
+        <div data-testid="pow-chalk-alt" style={{ margin: "10px 14px 0", padding: "8px 10px", borderRadius: 10, background: "rgba(21,128,61,0.08)", border: "1px solid rgba(21,128,61,0.28)" }}>
+          <div style={{ fontSize: 12.5, fontWeight: 900, color: "#15803D" }}>BET {pick.alternative.text} (spread)</div>
+          <div style={{ fontSize: 10.5, color: "#334155", marginTop: 2, lineHeight: 1.35 }}>{pick.alternative.note}</div>
+        </div>
+      )}
+
       {/* Header */}
       <div style={{ padding: "12px 14px", display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }} onClick={() => setOpen(o => !o)}>
         <div style={{ width: 36, height: 36, borderRadius: 10, background: isRunnerUp ? "rgba(19,35,58,0.06)" : "rgba(212,168,67,0.12)",
@@ -3535,6 +3543,8 @@ export default function EndZone() {
               </div>
             </div>
 
+            <PropsTrackRecord />
+
             {/* Loading */}
             {propsLoading && (
               <div style={{ textAlign: "center", padding: "40px 0", color: MUTED }}>
@@ -3861,6 +3871,42 @@ export default function EndZone() {
       <style>{`
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
       `}</style>
+    </div>
+  );
+}
+
+// ── Graded NFL props track record (Phase C) ──
+function PropsTrackRecord() {
+  const { data } = useQuery<any>({
+    queryKey: ["/api/nfl/props/graded"],
+    queryFn: () => fetch("/api/nfl/props/graded").then(r => r.json()),
+    staleTime: 10 * 60 * 1000,
+    refetchInterval: 30 * 60 * 1000,
+  });
+  if (!data?.total) return null;
+  const t = data.total;
+  const fmt = (r: any) => `${r.w}-${r.l}${r.p ? `-${r.p}` : ""}${r.pct != null ? ` (${r.pct}%)` : ""}`;
+  const col = (pct: number | null) => pct == null ? MUTED : pct >= 55 ? "#15803D" : pct >= 50 ? "#b8930a" : "#dc2626";
+  return (
+    <div data-testid="props-track-record" style={{ margin: "0 0 12px", padding: "10px 12px", borderRadius: 12, background: "rgba(19,35,58,0.04)", border: "1px solid rgba(19,35,58,0.10)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 6 }}>
+        <span style={{ fontSize: 10, fontWeight: 800, color: MUTED, textTransform: "uppercase", letterSpacing: 1 }}>Props Track Record · edge 5+</span>
+        <span data-testid="props-track-total" style={{ fontSize: 13, fontWeight: 900, color: col(t.pct) }}>
+          {t.w + t.l + t.p === 0 ? "No graded props yet" : fmt(t)}
+        </span>
+      </div>
+      {(data.byTier?.length > 0 || data.byMarket?.length > 0) && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 7 }}>
+          {[...(data.byTier ?? []), ...(data.byMarket ?? [])].map((g: any) => (
+            <span key={g.label} style={{ fontSize: 10, fontWeight: 700, padding: "2px 7px", borderRadius: 7, background: "#fff", border: "1px solid rgba(19,35,58,0.12)", color: col(g.pct) }}>
+              {g.label.replace(" O/U", "")}: {fmt(g)}
+            </span>
+          ))}
+        </div>
+      )}
+      <div style={{ fontSize: 9.5, color: MUTED, marginTop: 6 }}>
+        Picks are logged before kickoff and graded automatically from box scores.{data.pending ? ` ${data.pending} pending.` : ""}
+      </div>
     </div>
   );
 }
