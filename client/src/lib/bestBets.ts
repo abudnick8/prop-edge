@@ -64,6 +64,13 @@ export function cleanTeamBet(g: any, label: string): { pick: string; odds?: stri
   return { pick: base, note };
 }
 
+/** Moneyline version of a spread / puck-line pick on the same team. */
+function spreadToMl(g: any, side: string): { pick: string; odds?: string; note?: string } {
+  const team = side === "away" ? g.awayTeam : g.homeTeam;
+  const odds = side === "away" ? g.moneyline?.awayCurrent : g.moneyline?.homeCurrent;
+  return { pick: `${team} ML`, odds: fmtOdds(typeof odds === "number" ? odds : null) };
+}
+
 function useJson<T = any>(key: unknown[], url: string, refetchMs: number, enabled = true) {
   return useQuery<T>({
     queryKey: key,
@@ -120,8 +127,10 @@ export function useBestBets() {
         if (/^Over/.test(h.label)) { market = "total"; side = "over"; }
         else if (/^Under/.test(h.label)) { market = "total"; side = "under"; }
         else if (/Puck Line|ATS|Spread|Run Line/i.test(h.label)) market = "spread";
-        if (market === "spread") continue; // Best Bets: moneylines and totals only
-        const cb = cleanTeamBet(g, h.label);
+        // Best Bets: moneylines and totals only — a spread / puck-line signal becomes a ML bet on the same team.
+        const fromSpread = market === "spread";
+        const cb = fromSpread ? spreadToMl(g, side) : cleanTeamBet(g, h.label);
+        if (fromSpread) { market = "ml"; reasons.push(`Signal is on the ${/Puck Line/.test(h.label) ? "puck line" : "spread"} (${h.label.replace(/\s*\(.*\)$/, "")}); recommended as a moneyline bet`); }
         if (cb.note) reasons.push(cb.note.replace(/\btix\b/, "of tickets").replace(/\$ gap/, "money vs. tickets gap"));
         const record = s ? `${s.w}-${s.l} · ${s.units >= 0 ? "+" : ""}${s.units.toFixed(1)}u · ${s.roi >= 0 ? "+" : ""}${s.roi.toFixed(1)}% ROI` : undefined;
         const dup = out.find(o => o.source === "Verified Strategy" && o.matchup === matchup && o.pick === cb.pick);
@@ -291,15 +300,16 @@ function teamResultPicks(g: any, strategies: any[]): ResultPick[] {
   }, strategies);
   const seen = new Set<string>();
   for (const h of hits) {
-    const cb = cleanTeamBet(g, h.label);
-    if (seen.has(cb.pick)) continue;
-    seen.add(cb.pick);
     let market: "ml" | "spread" | "total" = "ml";
     let side = h.label.startsWith(awayShort) ? "away" : "home";
     if (/^Over/.test(h.label)) { market = "total"; side = "over"; }
     else if (/^Under/.test(h.label)) { market = "total"; side = "under"; }
     else if (/Puck Line|ATS|Spread|Run Line/i.test(h.label)) market = "spread";
-    if (market === "spread") continue; // moneylines and totals only
+    // moneylines and totals only — spread signals are graded as a ML bet on the same team
+    const cb = market === "spread" ? spreadToMl(g, side) : cleanTeamBet(g, h.label);
+    if (market === "spread") market = "ml";
+    if (seen.has(cb.pick)) continue;
+    seen.add(cb.pick);
     out.push({ id: `r-vs-${g.id}-${h.id}`, date, sport, source: "Verified Strategy", pick: cb.pick, odds: cb.odds, matchup, gameTime: g.gameTime, score, result: gradeSide(g, market, side) });
   }
   return out;
