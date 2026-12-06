@@ -2376,7 +2376,17 @@ function getPastDayOption(daysBack: number): { daysBack: number; shortLabel: str
   return { daysBack, shortLabel, dateLabel };
 }
 
-function VerifiedStrategyAlertsBar({ games }: { games: GameLine[] }) {
+function VerifiedStrategyAlertsBar({
+  games,
+  showVerifiedOnly,
+  onToggleVerifiedOnly,
+  totalGamesCount,
+}: {
+  games: GameLine[];
+  showVerifiedOnly: boolean;
+  onToggleVerifiedOnly: (v: boolean) => void;
+  totalGamesCount: number;
+}) {
   const { data } = useFadePublicData("all");
   const strategies = data?.verifiedStrategies?.strategies;
   const portfolio = data?.verifiedStrategies?.portfolio;
@@ -2453,12 +2463,38 @@ function VerifiedStrategyAlertsBar({ games }: { games: GameLine[] }) {
           >
             {activeAlerts.length > 0 ? `${activeAlerts.length} Active Bet${activeAlerts.length === 1 ? "" : "s"}` : "0 Active on This Slate"}
           </span>
+          {portSummary && (
+            <span className="text-[11px] font-mono font-semibold text-emerald-700">
+              7 Verified Strategies ({portSummary})
+            </span>
+          )}
         </div>
-        {portSummary && (
-          <span className="text-[11px] font-mono font-semibold text-emerald-700">
-            7 Verified Strategies ({portSummary})
-          </span>
-        )}
+        <div className="inline-flex items-center rounded-lg border border-border bg-background/90 p-0.5" data-testid="verified-mode-toggle">
+          <button
+            type="button"
+            data-testid="filter-verified-only"
+            onClick={() => onToggleVerifiedOnly(true)}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+              showVerifiedOnly
+                ? "bg-emerald-600 text-white"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Verified Alerts Only ({activeAlerts.length})
+          </button>
+          <button
+            type="button"
+            data-testid="filter-all-bets"
+            onClick={() => onToggleVerifiedOnly(false)}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+              !showVerifiedOnly
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            All Bets ({totalGamesCount})
+          </button>
+        </div>
       </div>
 
       {activeAlerts.length > 0 ? (
@@ -2518,6 +2554,7 @@ export default function LineMovement() {
   const [nflWeek, setNflWeek] = useState<string>("current");
   const [sport, setSport] = useState("All");
   const [statusFilter, setStatusFilter] = useState<"all" | "upcoming" | "completed">("all");
+  const [showVerifiedOnly, setShowVerifiedOnly] = useState(true);
   const [showSteamOnly, setShowSteamOnly] = useState(false);
   const [showMovedOnly, setShowMovedOnly] = useState(false);
   const [showErrorsOnly, setShowErrorsOnly] = useState(false);
@@ -2570,10 +2607,45 @@ export default function LineMovement() {
 
 
   const { data: bookErrors = [] } = useBookErrors(!isLoading);
+  const { data: fadeData } = useFadePublicData("all");
+
+  const verifiedGameIds = useMemo(() => {
+    const ids = new Set<string>();
+    const strategies = fadeData?.verifiedStrategies?.strategies;
+    for (const g of games as GameLine[]) {
+      if (g.finalScore) continue;
+      const hits = matchVerifiedStrategies(
+        {
+          sport: g.sport ?? "",
+          awayTeam: g.awayTeam,
+          homeTeam: g.homeTeam,
+          spreadCurrent: g.spread?.current,
+          spreadAwayTix: g.spread?.awayPublic,
+          spreadHomeTix: g.spread?.homePublic,
+          mlAwayOdds: g.moneyline?.awayCurrent,
+          mlHomeOdds: g.moneyline?.homeCurrent,
+          mlAwayTix: g.moneyline?.awayPublic,
+          mlHomeTix: g.moneyline?.homePublic,
+          mlAwayMoney: g.moneyline?.awayMoney,
+          mlHomeMoney: g.moneyline?.homeMoney,
+          overTix: g.total?.overPublic,
+          underTix: g.total?.underPublic,
+          overMoney: g.total?.overMoney,
+          underMoney: g.total?.underMoney,
+        },
+        strategies,
+      );
+      if (hits.length > 0) ids.add(g.id);
+    }
+    return ids;
+  }, [games, fadeData]);
 
   const baseFiltered = useMemo(() => {
     let result = games as GameLine[];
     if (sport !== "All") result = result.filter(g => g.sport === sport);
+    if (showVerifiedOnly && day !== "previous") {
+      result = result.filter(g => verifiedGameIds.has(g.id));
+    }
     if (showSteamOnly) result = result.filter(g =>
       Math.abs(g.spread.move ?? 0) >= 3 || Math.abs(g.total.move ?? 0) >= 3
     );
@@ -2581,7 +2653,7 @@ export default function LineMovement() {
       (g.spread.move != null && g.spread.move !== 0) || (g.total.move != null && g.total.move !== 0)
     );
     return result;
-  }, [games, sport, showSteamOnly, showMovedOnly]);
+  }, [games, sport, showVerifiedOnly, day, verifiedGameIds, showSteamOnly, showMovedOnly]);
 
   const upcomingGames = useMemo(
     () => baseFiltered.filter(g => !isCompletedGame(g)),
@@ -2685,7 +2757,20 @@ export default function LineMovement() {
       </div>
 
       {/* Top-of-page Verified Strategy Bet Notification Banner */}
-      <VerifiedStrategyAlertsBar games={games as GameLine[]} />
+      <VerifiedStrategyAlertsBar
+        games={games as GameLine[]}
+        showVerifiedOnly={showVerifiedOnly && day !== "previous"}
+        onToggleVerifiedOnly={(v) => {
+          setShowVerifiedOnly(v);
+          if (v) {
+            setShowSteamOnly(false);
+            setShowMovedOnly(false);
+            setShowErrorsOnly(false);
+            if (day === "previous") setDay("today");
+          }
+        }}
+        totalGamesCount={(games as GameLine[]).length}
+      />
 
       {/* Day switcher — 7-Day History / Current Day / Next Day / NFL Week */}
       <div className="flex items-center gap-1.5 bg-card border border-border rounded-xl p-1.5" role="tablist" aria-label="Select day">
@@ -2893,7 +2978,7 @@ export default function LineMovement() {
         <div className="w-px h-5 bg-border mx-1" />
         {/* Steam filter */}
         <button
-          onClick={() => { setShowSteamOnly(!showSteamOnly); if (!showSteamOnly) setShowMovedOnly(false); }}
+          onClick={() => { setShowSteamOnly(!showSteamOnly); if (!showSteamOnly) { setShowMovedOnly(false); setShowVerifiedOnly(false); } }}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border ${
             showSteamOnly
               ? "bg-red-500/10 text-red-400 border-red-500/30"
@@ -2906,7 +2991,7 @@ export default function LineMovement() {
         </button>
         {/* Moved filter */}
         <button
-          onClick={() => { setShowMovedOnly(!showMovedOnly); if (!showMovedOnly) { setShowSteamOnly(false); setShowErrorsOnly(false); } }}
+          onClick={() => { setShowMovedOnly(!showMovedOnly); if (!showMovedOnly) { setShowSteamOnly(false); setShowErrorsOnly(false); setShowVerifiedOnly(false); } }}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border ${
             showMovedOnly
               ? "bg-amber-500/10 text-amber-400 border-amber-500/30"
@@ -2920,7 +3005,7 @@ export default function LineMovement() {
         <BookErrorsFilterButton
           active={showErrorsOnly}
           count={(bookErrors as BookError[]).length}
-          onClick={() => { setShowErrorsOnly(!showErrorsOnly); if (!showErrorsOnly) { setShowSteamOnly(false); setShowMovedOnly(false); } }}
+          onClick={() => { setShowErrorsOnly(!showErrorsOnly); if (!showErrorsOnly) { setShowSteamOnly(false); setShowMovedOnly(false); setShowVerifiedOnly(false); } }}
         />
       </div>
 
@@ -2973,7 +3058,9 @@ export default function LineMovement() {
           <p className="text-sm font-medium text-foreground">
             {(games as GameLine[]).length === 0
               ? (day === "week" ? `No NFL games found for week ${weekInfo?.week ?? ""}` : day === "previous" ? "No completed games found for yesterday" : day === "next" ? "No games found for tomorrow yet" : "No games found for today")
-              : "No games match the current filter"}
+              : showVerifiedOnly && day !== "previous"
+                ? "No Verified Strategy alerts match the current sport/slate"
+                : "No games match the current filter"}
           </p>
           <p className="text-xs text-muted-foreground mt-1">
             {(games as GameLine[]).length === 0
@@ -2982,8 +3069,19 @@ export default function LineMovement() {
                   : day === "next"
                   ? "Lines will appear here once books post odds for tomorrow's games."
                   : "Lines will appear here as books post odds for today's games.")
-              : "Try a different sport or filter."}
+              : showVerifiedOnly && day !== "previous"
+                ? `Showing Verified Strategy Alerts only. Switch to All Bets to view all ${(games as GameLine[]).length} games on this slate.`
+                : "Try a different sport or filter."}
           </p>
+          {(games as GameLine[]).length > 0 && showVerifiedOnly && day !== "previous" && (
+            <button
+              type="button"
+              onClick={() => setShowVerifiedOnly(false)}
+              className="mt-3 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-primary text-primary-foreground hover:opacity-90 transition-opacity"
+            >
+              Show All {(games as GameLine[]).length} Bets on This Slate
+            </button>
+          )}
         </div>
       ) : (
         // Split cleanly into Upcoming & Live (Has Not Happened Yet) vs Completed / Final (Already Happened)
