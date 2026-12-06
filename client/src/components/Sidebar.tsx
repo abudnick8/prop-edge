@@ -35,6 +35,7 @@ function makeEmoji(emoji: string) {
 
 const navItems = [
   { href: "/",            label: "Dashboard",       mobileLabel: "Home",     icon: makeEmoji("🏠") },
+  { href: "/best-bets",   label: "Best Bets",       mobileLabel: "Bets",     icon: makeEmoji("🎯") },
   { href: "/scores",      label: "Live Scores",     mobileLabel: "Scores",   icon: makeEmoji("📡") },
   { href: "/clv",         label: "Line Movement",   mobileLabel: "Lines",    icon: makeEmoji("📈") },
   { href: "/markets",     label: "Pred. Markets",   mobileLabel: "Markets",  icon: makeEmoji("💹") },
@@ -43,7 +44,7 @@ const navItems = [
   { href: "/endzone",        label: "End Zone",         mobileLabel: "End Zone", icon: makeEmoji("🏈") },
   { href: "/intel",       label: "Player Intel",    mobileLabel: "Intel",    icon: makeEmoji("🔍") },
   { href: "/conviction",  label: "Top Plays",       mobileLabel: "Top",      icon: makeEmoji("⚡") },
-  { href: "/bets",        label: "All Picks",       mobileLabel: "Picks",    icon: makeEmoji("🎯") },
+  { href: "/bets",        label: "All Picks",       mobileLabel: "Picks",    icon: makeEmoji("📋") },
   { href: "/linemate",    label: "Props Hub",       mobileLabel: "Props",    icon: makeEmoji("📊") },
   { href: "/fantasy",     label: "Fantasy",         mobileLabel: "Fantasy",  icon: makeEmoji("🏆") },
   { href: "/lotto",       label: "Lotto",           mobileLabel: "Lotto",    icon: makeEmoji("🎰") },
@@ -60,6 +61,7 @@ const ownerNavItems = [
 
 // Nav item badge definitions — editorial, restrained
 const NAV_BADGES: Record<string, { label: string; style: string }> = {
+  "/best-bets":  { label: "NEW",  style: "badge-new" },
   "/scores":     { label: "LIVE", style: "badge-live" },
   "/markets":    { label: "LIVE", style: "badge-live" },
   "/conviction": { label: "HOT",  style: "badge-hot" },

@@ -26,6 +26,7 @@ import MLInsights from "@/pages/MLInsights";
 import NotFound from "@/pages/not-found";
 import BTS from "@/pages/BTS";
 import DataBreakdown from "@/pages/DataBreakdown";
+import BestBets from "@/pages/BestBets";
 import EndZone from "@/pages/EndZone";
 import Book from "@/pages/Book";
 import AppInsights from "@/pages/AppInsights";
@@ -410,6 +411,7 @@ function AppInner() {
               <Route path="/settings"      component={Settings} />
               <Route path="/ask"           component={Ask} />
               <Route path="/"             component={RouteDashboard} />
+              <Route path="/best-bets"     component={BestBets} />
               <Route path="/linemate"      component={RouteLinemate} />
               <Route path="/lotto"         component={RouteLotto} />
               <Route path="/picks/:slug"   component={RoutePickDetail} />

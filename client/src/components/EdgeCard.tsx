@@ -1,0 +1,64 @@
+import { Link } from "wouter";
+import { ShieldCheck, Zap, TrendingUp, AlertTriangle, ChevronRight } from "lucide-react";
+import type { BestBet, BetTier } from "@/lib/bestBets";
+
+export const TIER_STYLE: Record<BetTier, { label: string; color: string; bg: string; border: string; Icon: any; hint: string }> = {
+  Verified:   { label: "Verified",        color: "#15803D", bg: "rgba(21,128,61,0.10)",  border: "rgba(21,128,61,0.32)",  Icon: ShieldCheck,   hint: "Backtested strategy with a winning out-of-sample record" },
+  Strong:     { label: "Strong",          color: "#1d4ed8", bg: "rgba(29,78,216,0.08)",  border: "rgba(29,78,216,0.28)",  Icon: Zap,           hint: "Two or more signals agree, or a top-grade model pick" },
+  Lean:       { label: "Lean",            color: "#a16207", bg: "rgba(161,98,7,0.08)",   border: "rgba(161,98,7,0.25)",   Icon: TrendingUp,    hint: "One signal — smaller stake or pass" },
+  Unverified: { label: "Unverified edge", color: "#b91c1c", bg: "rgba(185,28,28,0.07)",  border: "rgba(185,28,28,0.22)",  Icon: AlertTriangle, hint: "Model edge too large to trust until recalibrated" },
+};
+
+export function TierChip({ tier }: { tier: BetTier }) {
+  const t = TIER_STYLE[tier];
+  return (
+    <span title={t.hint} style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 10, fontWeight: 800, padding: "2px 7px", borderRadius: 8, color: t.color, background: t.bg, border: `1px solid ${t.border}`, whiteSpace: "nowrap" }}>
+      <t.Icon size={10} /> {t.label}
+    </span>
+  );
+}
+
+const ellip: React.CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 };
+
+function fmtTime(iso?: string | null) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return null;
+  return d.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+}
+
+export function EdgeCard({ bet, compact = false }: { bet: BestBet; compact?: boolean }) {
+  const t = TIER_STYLE[bet.tier];
+  const e = bet.edge;
+  const edgeText = [
+    e?.model != null && e?.book != null ? `Model ${Math.round(e.model)}% vs book ${Math.round(e.book)}%` : e?.model != null ? `Model ${Math.round(e.model)}%` : null,
+    e?.pct != null ? `${e.pct > 0 ? "+" : ""}${e.pct.toFixed(1)}% edge` : null,
+    e?.label ?? null,
+  ].filter(Boolean).join(" · ");
+  const time = fmtTime(bet.gameTime);
+
+  return (
+    <Link href={bet.link}>
+      <div data-testid="edge-card" data-tier={bet.tier} style={{ cursor: "pointer", background: "#fff", border: `1px solid ${t.border}`, borderLeft: `4px solid ${t.color}`, borderRadius: 12, padding: compact ? "8px 10px" : "10px 12px", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          <TierChip tier={bet.tier} />
+          <span style={{ fontSize: 10, fontWeight: 700, color: "#64748b" }}>{bet.sport} · {bet.source}</span>
+          {time && <span style={{ fontSize: 10, color: "#94a3b8", marginLeft: "auto" }}>{time}</span>}
+        </div>
+        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, minWidth: 0 }}>
+          <span style={{ fontSize: compact ? 13 : 14, fontWeight: 900, color: "#131A24", ...ellip }}>{bet.pick}</span>
+          {bet.odds && <span style={{ fontSize: 13, fontWeight: 900, color: t.color, whiteSpace: "nowrap" }}>{bet.odds}</span>}
+        </div>
+        {bet.matchup && <span style={{ fontSize: 11, color: "#64748b", ...ellip }}>{bet.matchup}</span>}
+        {edgeText && <span style={{ fontSize: 11, fontWeight: 700, color: bet.tier === "Unverified" ? "#b91c1c" : "#131A24" }}>{edgeText}</span>}
+        {bet.record && <span style={{ fontSize: 11, fontWeight: 700, color: "#15803D" }}>Record: {bet.record}</span>}
+        {!compact && bet.reasons.slice(0, 2).map((r, i) => (
+          <span key={i} style={{ fontSize: 11, color: "#475569", lineHeight: 1.35 }}>• {r}</span>
+        ))}
+        {!compact && (
+          <span style={{ display: "inline-flex", alignItems: "center", fontSize: 10.5, fontWeight: 700, color: "#3b82f6" }}>Details <ChevronRight size={12} /></span>
+        )}
+      </div>
+    </Link>
+  );
+}
