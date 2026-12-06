@@ -79,7 +79,7 @@ export function passesBestBetFilter(stratId: string, g: any, side: string): bool
   const mlOdds = side === "away" ? g?.moneyline?.awayCurrent : side === "home" ? g?.moneyline?.homeCurrent : null;
   const sport = String(g?.sport ?? "").toLowerCase();
   switch (stratId) {
-    case "nhl-puck-follow75": return isPlusSpread(g, side);              // +1.5 side only
+    case "nhl-puck-follow75": return isPlusSpread(g, side) || (typeof mlOdds === "number" && mlOdds <= -250); // +1.5 side, or −1.5 favorite at ML −250 or shorter (bet as ML)
     case "nba-ml-sharp15": return typeof mlOdds === "number" && mlOdds <= 120; // favorites + short dogs (≤ +120)
     case "nba-sp-fade-dog70": return typeof mlOdds === "number" && mlOdds <= -200; // favorite −200 or shorter
     case "nfl-ml-sharp15": return typeof mlOdds === "number" && mlOdds <= 150;     // no dogs above +150
@@ -90,10 +90,11 @@ export function passesBestBetFilter(stratId: string, g: any, side: string): bool
 
 /**
  * Slightly wider Best Bets entry points (backtest: days with a game pick in the NBA/NHL
- * season 103 → 132 of 159, win rate 72.2% → 70.9%, +52.7u). Best Bets only; the
+ * season 103 → 133 of 159, win rate 72.2% → 71.3%, +56.7u → +57.5u). Best Bets only; the
  * Verified Strategy badges elsewhere keep their original thresholds.
  *   • NHL puck line: +1.5 side at ≥70% of tickets (was ≥75%)
- *   • NBA fade public dog: ≥60% of tickets on the dog (was ≥70%)
+ *   • NHL ≥75% on the −1.5 favorite: bet the favorite ML when it is −250 or shorter
+ *   • NBA fade public dog: ≥65% of tickets on the dog (was ≥70%)
  */
 export function widenedHits(g: any, existing: Array<{ id: string }>): Array<{ id: string; label: string; detail: string }> {
   const out: Array<{ id: string; label: string; detail: string }> = [];
@@ -107,8 +108,8 @@ export function widenedHits(g: any, existing: Array<{ id: string }>): Array<{ id
     else if (typeof ht === "number" && ht >= 70 && cur < 0) out.push({ id: "nhl-puck-follow75", label: `${homeShort} Puck Line (${ht}% tix)`, detail: "NHL Follow ≥70% public on +1.5" });
   }
   if (sport === "nba" && !has("nba-sp-fade-dog70") && typeof cur === "number") {
-    if (typeof at === "number" && at >= 60 && cur > 0) out.push({ id: "nba-sp-fade-dog70", label: `${homeShort} ATS (fade ${at}% dog)`, detail: "NBA Fade ≥60% Public Dog" });
-    else if (typeof ht === "number" && ht >= 60 && cur < 0) out.push({ id: "nba-sp-fade-dog70", label: `${awayShort} ATS (fade ${ht}% dog)`, detail: "NBA Fade ≥60% Public Dog" });
+    if (typeof at === "number" && at >= 65 && cur > 0) out.push({ id: "nba-sp-fade-dog70", label: `${homeShort} ATS (fade ${at}% dog)`, detail: "NBA Fade ≥65% Public Dog" });
+    else if (typeof ht === "number" && ht >= 65 && cur < 0) out.push({ id: "nba-sp-fade-dog70", label: `${awayShort} ATS (fade ${ht}% dog)`, detail: "NBA Fade ≥65% Public Dog" });
   }
   return out;
 }
