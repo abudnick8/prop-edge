@@ -136,7 +136,7 @@ function SectionHeader({ icon, label, linkTo, linkLabel = "View All →", badge 
 }
 
 const Card = ({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) => (
-  <div style={{ background: "#fff", borderRadius: 18, padding: "14px 14px", border: "1px solid rgba(19,35,58,0.07)", ...style }}>
+  <div className="dash-card" style={{ background: "#fff", borderRadius: 18, padding: "14px 14px", border: "1px solid rgba(19,35,58,0.07)", ...style }}>
     {children}
   </div>
 );
@@ -148,7 +148,7 @@ const Pill = ({ label, color, bg }: { label: string; color: string; bg: string }
 );
 
 const EmptyState = ({ text }: { text: string }) => (
-  <p style={{ fontSize: 12, color: "#94a3b8", textAlign: "center", padding: "10px 0" }}>{text}</p>
+  <p data-dash-empty="1" style={{ fontSize: 12, color: "#94a3b8", textAlign: "center", padding: "10px 0" }}>{text}</p>
 );
 
 const Skel = () => (
@@ -556,6 +556,8 @@ export default function Dashboard() {
         @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.45} }
         @keyframes dot { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(.8)} }
         ::-webkit-scrollbar { display: none; }
+        /* Hide dashboard sections with nothing to show (no dead-end empty cards) */
+        .dash-card:has([data-dash-empty]) { display: none; }
       `}</style>
 
       {/* ── Header ──────────────────────────────────────────────────────────── */}
@@ -877,7 +879,7 @@ export default function Dashboard() {
 
         {/* ── Line Movement ──────────────────────────────────────────────────── */}
         <Card>
-          <SectionHeader icon={<TrendingUp size={14} style={{ color: "#3b82f6" }} />} label="Line Movement" linkTo="/clv" badge={filteredLineMoves.length} />
+          <SectionHeader icon={<TrendingUp size={14} style={{ color: "#3b82f6" }} />} label="Line Movement" linkTo="/line-movement" badge={filteredLineMoves.length} />
           <SportTabs active={activeSport} onChange={setActiveSport} />
           {lineL ? (<><Skel /><Skel /></>) : filteredLineMoves.length === 0 ? (
             <EmptyState text={`No ${activeSport} line moves detected`} />
@@ -903,7 +905,7 @@ export default function Dashboard() {
         {/* ── Sharp Money ────────────────────────────────────────────────────── */}
         {(filteredSharp.length > 0 || allSharpSignals.length > 0) && (
           <Card>
-            <SectionHeader icon={<DollarSign size={14} style={{ color: "#22c55e" }} />} label="Sharp Money" linkTo="/clv" linkLabel="View →" />
+            <SectionHeader icon={<DollarSign size={14} style={{ color: "#22c55e" }} />} label="Sharp Money" linkTo="/line-movement" linkLabel="View →" />
             <SportTabs active={activeSport} onChange={setActiveSport} />
             {filteredSharp.length === 0 ? (
               <EmptyState text={`No ${activeSport} sharp signals`} />
@@ -1065,7 +1067,7 @@ export default function Dashboard() {
               { href: "/linemate",    icon: <Target size={17} style={{ color: "#22c55e" }} />,     label: "Props Hub",       desc: "Player props & edges",    border: "rgba(34,197,94,0.18)",  bg: "rgba(34,197,94,0.10)" },
               { href: "/bts",         icon: <Trophy size={17} style={{ color: "#D4A843" }} />,     label: "Beat the Streak", desc: "Daily BTS picks",         border: "rgba(212,168,67,0.22)", bg: "rgba(212,168,67,0.12)" },
               { href: "/conviction",  icon: <Flame size={17} style={{ color: "#ef4444" }} />,      label: "Top Plays",       desc: "High-conviction picks",   border: "rgba(239,68,68,0.18)",  bg: "rgba(239,68,68,0.10)" },
-              { href: "/clv",         icon: <TrendingUp size={17} style={{ color: "#3b82f6" }} />, label: "Line Movement",   desc: "CLV & sharp action",      border: "rgba(59,130,246,0.18)", bg: "rgba(59,130,246,0.10)" },
+              { href: "/line-movement",         icon: <TrendingUp size={17} style={{ color: "#3b82f6" }} />, label: "Line Movement",   desc: "CLV & sharp action",      border: "rgba(59,130,246,0.18)", bg: "rgba(59,130,246,0.10)" },
               { href: "/markets",     icon: <Activity size={17} style={{ color: "#06b6d4" }} />,   label: "Markets",         desc: "Prediction markets",      border: "rgba(6,182,212,0.18)",  bg: "rgba(6,182,212,0.10)" },
               { href: "/ml-insights", icon: <Brain size={17} style={{ color: "#a855f7" }} />,      label: "ML Intel",        desc: "Model accuracy & trends", border: "rgba(168,85,247,0.18)", bg: "rgba(168,85,247,0.10)" },
             ].map(nav => (

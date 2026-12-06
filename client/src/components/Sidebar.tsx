@@ -37,7 +37,7 @@ const navItems = [
   { href: "/",            label: "Dashboard",       mobileLabel: "Home",     icon: makeEmoji("🏠") },
   { href: "/best-bets",   label: "Best Bets",       mobileLabel: "Bets",     icon: makeEmoji("🎯") },
   { href: "/scores",      label: "Live Scores",     mobileLabel: "Scores",   icon: makeEmoji("📡") },
-  { href: "/clv",         label: "Line Movement",   mobileLabel: "Lines",    icon: makeEmoji("📈") },
+  { href: "/line-movement", label: "Line Movement",   mobileLabel: "Lines",    icon: makeEmoji("📈") },
   { href: "/markets",     label: "Pred. Markets",   mobileLabel: "Markets",  icon: makeEmoji("💹") },
   { href: "/bts",            label: "Beat the Streak", mobileLabel: "BTS",      icon: makeEmoji("⚾") },
   { href: "/data-breakdown", label: "Data Breakdown",  mobileLabel: "Breakdown", icon: makeEmoji("🧭") },

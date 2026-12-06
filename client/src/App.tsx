@@ -1,4 +1,4 @@
-import { Switch, Route, Router as WouterRouter, Link } from "wouter";
+import { Switch, Route, Router as WouterRouter, Link, Redirect } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
@@ -419,7 +419,7 @@ function AppInner() {
               <Route path="/bets"          component={RouteAllBets} />
               <Route path="/bets/:id"      component={RouteBetDetail} />
               <Route path="/bracket"       component={RouteBracket} />
-              <Route path="/clv"           component={RouteLineMove} />
+              <Route path="/clv"><Redirect to="/line-movement" replace /></Route>
               <Route path="/line-movement" component={RouteLineMove} />
               <Route path="/markets"       component={RouteMarkets} />
               <Route path="/markets/top-traders" component={RouteTraders} />

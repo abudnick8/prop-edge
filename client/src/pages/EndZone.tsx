@@ -3231,6 +3231,8 @@ export default function EndZone() {
     queryKey: ["/api/nfl/streak"],
     queryFn: () => apiRequest("GET", "/api/nfl/streak").then(r => r.json()),
     staleTime: 30 * 1000,
+    enabled: !!user, // streak is per-user; skip the call (and the 401) for signed-out visitors
+    retry: false,
   });
 
   const { data: newsData, isLoading: newsLoading, refetch: refetchNews } = useQuery({
