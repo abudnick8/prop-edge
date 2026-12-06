@@ -154,6 +154,12 @@ const BREAKDOWN_MODULES: BreakdownModuleDef[] = [
     title: "NFL — Draft Strategy Outcomes",
     subtitle: "How RB-RB, WR-WR, Zero RB and other builds finished in thousands of real Sleeper leagues · PPR default · by season and draft slot",
   },
+  {
+    id: "nfl-adp-history",
+    sport: "NFL",
+    title: "NFL — ADP vs. Finish History",
+    subtitle: "16 years (2010–2025) of ADP hit/bust rates by round, positional cliff curves, VOR and Sleeper vs. ESPN pricing gaps · PPR default",
+  },
 ];
 
 interface InningBucket {

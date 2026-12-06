@@ -341,6 +341,50 @@ function TeamWeekly({ data }: { data: any }) {
   );
 }
 
+function DraftHistoryChip({ pos, name }: { pos?: string; name: string }) {
+  const cleanPos = (pos ?? "").toUpperCase();
+  const valid = ["QB", "RB", "WR", "TE"].includes(cleanPos);
+  const { data } = useQuery<any>({
+    queryKey: ["/api/draft-lab/player-history", cleanPos, name],
+    queryFn: () => fetch(`/api/draft-lab/player-history?pos=${encodeURIComponent(cleanPos)}&name=${encodeURIComponent(name)}`).then(r => r.json()),
+    enabled: valid,
+    staleTime: 60 * 60 * 1000,
+  });
+  if (!valid || !data?.available) return null;
+  const rdLabel = data.adpMatched ? `Round ${data.round} (ADP ${data.adp})` : `Round ${data.round} ${cleanPos}s`;
+  return (
+    <div
+      data-testid="nfl-draft-history-chip"
+      style={{
+        ...CARD,
+        padding: "0.75rem 1.05rem",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 10,
+        flexWrap: "wrap",
+        background: "#F8F6F1",
+      }}
+    >
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: 11, fontWeight: 800, color: NAVY, textTransform: "uppercase", letterSpacing: 0.4 }}>
+          Fantasy Draft History ({data.span} PPR · {rdLabel})
+        </div>
+        <div style={{ fontSize: 12, color: INK, marginTop: 2 }}>
+          Historical {cleanPos}s in Round {data.round} finished Top-12{" "}
+          <strong style={{ color: GREEN }}>{data.top12}%</strong> of the time
+          {(cleanPos === "RB" || cleanPos === "WR") && (
+            <> · Top-24 <strong>{data.top24}%</strong></>
+          )}
+          {" "}· Bust rate <strong style={{ color: RED }}>{data.bust}%</strong>
+          {" "}· Avg VOR <strong>{data.avgVor != null ? (data.avgVor >= 0 ? `+${data.avgVor}` : data.avgVor) : "—"}</strong>
+          <span style={{ color: MUTED }}> (n={data.n})</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── Main ───────────────────────────────────────────────────────────────────
 export default function NflAdvancedTab({ player }: { player: { espnId: string; name: string; team?: string; teamAbbr?: string; position?: string } }) {
   const url = `/api/intel/nfl-advanced/${encodeURIComponent(player.espnId)}?name=${encodeURIComponent(player.name)}&team=${encodeURIComponent(player.teamAbbr ?? "")}&pos=${encodeURIComponent(player.position ?? "")}`;
@@ -368,6 +412,8 @@ export default function NflAdvancedTab({ player }: { player: { espnId: string; n
           <RefreshCw size={14} style={{ animation: isFetching ? "spin 1s linear infinite" : undefined }} />
         </button>
       </div>
+
+      <DraftHistoryChip pos={role || player.position} name={player.name} />
 
       {isFetching && !data && (
         <div style={{ ...CARD, textAlign: "center" }}>

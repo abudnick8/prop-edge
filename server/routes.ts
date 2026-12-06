@@ -21,6 +21,7 @@ import { registerDataBreakdownHubRoutes } from "./data-breakdown-hub";
 import { registerNflAdvancedRoutes } from "./nfl-advanced";
 import { registerSavantStatcastRoutes } from "./savant-statcast";
 import { registerDraftStrategyRoutes } from "./draft-strategy";
+import { registerDraftLabRoutes } from "./draft-lab";
 import { registerMlbAdvancedRoutes } from "./mlb-advanced";
 import { db } from "./db";
 import { signJWT, verifyJWT, hashPIN, checkPIN, isValidPIN, isValidEmail } from "./auth";
@@ -12999,6 +13000,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   registerSavantStatcastRoutes(app);
   registerMlbAdvancedRoutes(app);
   registerDraftStrategyRoutes(app);
+  registerDraftLabRoutes(app);
 
   app.get("/api/mlb/inning-breakdown", async (req, res) => {
     try {
