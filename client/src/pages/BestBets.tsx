@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Target, ChevronDown, ChevronUp } from "lucide-react";
 import { useBestBets, type BetTier } from "@/lib/bestBets";
 import { EdgeCard, TIER_STYLE } from "@/components/EdgeCard";
+import { TodaysEdges } from "@/components/EdgeChips";
 
 const SPORTS = ["All", "NFL", "NBA", "NHL", "MLB"] as const;
 
@@ -75,6 +76,8 @@ export default function BestBets() {
       <Section tier="Strong">
         {byTier("Strong").length ? byTier("Strong").map(b => <EdgeCard key={b.id} bet={b} />) : <p style={{ fontSize: 12, color: "#94a3b8", margin: 0 }}>No Strong bets for this filter.</p>}
       </Section>
+
+      {(sport === "All" || sport === "NFL") && <TodaysEdges limit={6} />}
 
       <Section tier="Lean" extra={leans.length > 5 && (
         <button data-testid="best-bets-leans-toggle" onClick={() => setShowAllLeans(v => !v)} style={{ fontSize: 11, fontWeight: 700, color: "#3b82f6", background: "none", border: "none", cursor: "pointer" }}>

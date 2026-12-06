@@ -4510,10 +4510,11 @@ export async function registerRoutes(httpServer: Server, app: Express) {
       // Step 2: Ensure Python service is up
       const ready = await ensureKronos();
       if (!ready) {
-        return res.status(503).json({
+        // Return 200 so the client doesn't log errors; the panel shows a neutral, unavailable state.
+        return res.json({
           signal: "neutral", strength: 0, forecast: [],
-          explanation: "Clubhouse IQ is starting up — try again in a moment.",
-          error: "service_starting",
+          explanation: "Price-trend forecast is unavailable right now — market odds and whale signals above are still live.",
+          error: "service_unavailable", available: false,
         });
       }
 
@@ -4723,9 +4724,18 @@ export async function registerRoutes(httpServer: Server, app: Express) {
       const espnPath = ESPN_PATHS[sport];
       if (!espnPath) return res.status(400).json({ error: "Unknown sport" });
 
-      const standingsUrl = `https://site.api.espn.com/apis/v2/sports/${espnPath}/standings`;
-      const standingsResp = await fetch(standingsUrl);
-      if (!standingsResp.ok) throw new Error(`ESPN standings failed: ${standingsResp.status}`);
+      // ESPN sometimes 403s server IPs without a browser UA — send one and fall back to the web host.
+      const espnHeaders = { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36", Accept: "application/json" };
+      const standingsUrls = [
+        `https://site.api.espn.com/apis/v2/sports/${espnPath}/standings`,
+        `https://site.web.api.espn.com/apis/v2/sports/${espnPath}/standings`,
+      ];
+      let standingsResp: any = null;
+      for (const u of standingsUrls) {
+        standingsResp = await fetch(u, { headers: espnHeaders }).catch(() => null);
+        if (standingsResp?.ok) break;
+      }
+      if (!standingsResp?.ok) throw new Error(`ESPN standings failed: ${standingsResp?.status ?? "network"}`);
       const standingsData: any = await standingsResp.json();
 
       const seasonYear = standingsData?.season?.year ?? new Date().getFullYear();

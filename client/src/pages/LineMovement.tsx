@@ -19,6 +19,7 @@ import { SteamIntelBanner } from "@/components/SteamIntelBanner";
 import { SharpMoneyPanel } from "@/components/SharpMoneyPanel";
 import { LineMovementAnalytics } from "@/components/LineMovementAnalytics";
 import { PublicFadeTracker, useFadePublicData, VerifiedStrategyBadge, matchVerifiedStrategies } from "@/components/PublicFadeTracker";
+import { NflGameEdgeChips } from "@/components/EdgeChips";
 import { VerifyBadge, SharpHeadlineChip, SharpReadPanel, SourceCheckPanel, LineHistoryChart, type SharpReadData, type VerifyData, type EndZoneCheck } from "@/components/LineSourceCheck";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -2147,6 +2148,12 @@ function GameCard({ game }: { game: GameLine }) {
                 {showResearch ? "Hide" : "Why?"}
               </button>
             )}
+          </div>
+        )}
+        {/* NFL matchup edges (defense vs position, weather, game script) */}
+        {!expanded && !game.finalScore && String(game.sport).toUpperCase() === "NFL" && (
+          <div className="mt-1.5" data-testid={`lm-edge-chips-${game.id}`}>
+            <NflGameEdgeChips awayTeam={game.awayTeam} homeTeam={game.homeTeam} exclude={["sharp"]} />
           </div>
         )}
       </div>
