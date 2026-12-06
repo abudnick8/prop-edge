@@ -20,7 +20,7 @@ export interface BestBet {
   id: string;
   tier: BetTier;
   sport: string;
-  source: "Verified Strategy" | "Favorite" | "Sharp Money" | "NFL Pick of the Week" | "NFL Prop" | "Beat the Streak" | "Top Play";
+  source: "Verified Strategy" | "Favorite" | "Sharp Money" | "NFL Pick of the Week" | "NFL Prop" | "Beat the Streak" | "Top Play" | "Daily Minimum";
   pick: string;
   odds?: string;
   matchup?: string;
@@ -79,13 +79,39 @@ export function passesBestBetFilter(stratId: string, g: any, side: string): bool
   const mlOdds = side === "away" ? g?.moneyline?.awayCurrent : side === "home" ? g?.moneyline?.homeCurrent : null;
   const sport = String(g?.sport ?? "").toLowerCase();
   switch (stratId) {
-    case "nhl-puck-follow75": return isPlusSpread(g, side);              // +1.5 side only
-    case "nba-ml-sharp15": return typeof mlOdds === "number" && mlOdds < 0;  // favorites only
+    case "nhl-puck-follow75": return isPlusSpread(g, side) || (typeof mlOdds === "number" && mlOdds <= -250); // +1.5 side, or −1.5 favorite at ML −250 or shorter (bet as ML)
+    case "nba-ml-sharp15": return typeof mlOdds === "number" && mlOdds <= 120; // favorites + short dogs (≤ +120)
     case "nba-sp-fade-dog70": return typeof mlOdds === "number" && mlOdds <= -200; // favorite −200 or shorter
     case "nfl-ml-sharp15": return typeof mlOdds === "number" && mlOdds <= 150;     // no dogs above +150
     case "all-tot-contrarian-sharp20": return sport !== "nhl";           // no NHL totals
     default: return true;
   }
+}
+
+/**
+ * Slightly wider Best Bets entry points (backtest: days with a game pick in the NBA/NHL
+ * season 103 → 133 of 159, win rate 72.2% → 71.3%, +56.7u → +57.5u). Best Bets only; the
+ * Verified Strategy badges elsewhere keep their original thresholds.
+ *   • NHL puck line: +1.5 side at ≥70% of tickets (was ≥75%)
+ *   • NHL ≥75% on the −1.5 favorite: bet the favorite ML when it is −250 or shorter
+ *   • NBA fade public dog: ≥65% of tickets on the dog (was ≥70%)
+ */
+export function widenedHits(g: any, existing: Array<{ id: string }>): Array<{ id: string; label: string; detail: string }> {
+  const out: Array<{ id: string; label: string; detail: string }> = [];
+  const sport = String(g?.sport ?? "").toLowerCase();
+  const awayShort = String(g?.awayTeam ?? "").split(" ").pop() || g?.awayTeam;
+  const homeShort = String(g?.homeTeam ?? "").split(" ").pop() || g?.homeTeam;
+  const at = g?.spread?.awayPublic, ht = g?.spread?.homePublic, cur = g?.spread?.current;
+  const has = (id: string) => existing.some(h => h.id === id);
+  if (sport === "nhl" && !has("nhl-puck-follow75") && typeof cur === "number") {
+    if (typeof at === "number" && at >= 70 && cur > 0) out.push({ id: "nhl-puck-follow75", label: `${awayShort} Puck Line (${at}% tix)`, detail: "NHL Follow ≥70% public on +1.5" });
+    else if (typeof ht === "number" && ht >= 70 && cur < 0) out.push({ id: "nhl-puck-follow75", label: `${homeShort} Puck Line (${ht}% tix)`, detail: "NHL Follow ≥70% public on +1.5" });
+  }
+  if (sport === "nba" && !has("nba-sp-fade-dog70") && typeof cur === "number") {
+    if (typeof at === "number" && at >= 65 && cur > 0) out.push({ id: "nba-sp-fade-dog70", label: `${homeShort} ATS (fade ${at}% dog)`, detail: "NBA Fade ≥65% Public Dog" });
+    else if (typeof ht === "number" && ht >= 65 && cur < 0) out.push({ id: "nba-sp-fade-dog70", label: `${awayShort} ATS (fade ${ht}% dog)`, detail: "NBA Fade ≥65% Public Dog" });
+  }
+  return out;
 }
 
 /** Moneyline version of a spread / puck-line pick on the same team. */
@@ -142,7 +168,8 @@ export function useBestBets() {
         mlAwayMoney: g.moneyline?.awayMoney, mlHomeMoney: g.moneyline?.homeMoney,
         overTix: g.total?.overPublic, underTix: g.total?.underPublic,
         overMoney: g.total?.overMoney, underMoney: g.total?.underMoney,
-      }, strategies);
+      }, strategies).concat([]);
+      hits.push(...widenedHits(g, hits));
       for (const h of hits) {
         const s = strategies.find(x => x.id === h.id);
         const reasons = [h.detail.replace(/\s*\(\+?[\d.]+% ROI\)/, "")];
@@ -238,6 +265,65 @@ export function useBestBets() {
       });
     }
 
+    // 5. Daily minimum — never fewer than 2 plays on a day with games.
+    //    Backtest (Dec 2025–Dec 2026) fill order on short days:
+    //      a) next Beat the Streak pick (slot 2 hits 66%)
+    //      b) +1.5 puck / run line underdog with ≥50% of tickets, dog ML +150 or shorter
+    //      c) heaviest moneyline favorite (−150 or shorter)
+    //    Non-MLB short days: b→c went 61-18 (77%), +0.6u. Always shown as Lean.
+    const MIN_PLAYS = 2;
+    if (out.length < MIN_PLAYS) {
+      const used = new Set(out.map(b => b.matchup));
+      const nowMs = Date.now();
+      const open = games.filter(g => !g.finalScore && g.status !== "final" && (!g.gameTime || new Date(g.gameTime).getTime() > nowMs));
+      const btsNext = btsSorted.filter(b => !btsTop.includes(b));
+      for (const b of btsNext) {
+        if (out.length >= MIN_PLAYS) break;
+        const hp = Math.round(b.hitProbability ?? 0);
+        out.push({
+          id: `bts-${b.playerId ?? b.name}`, tier: "Lean", sport: "MLB", source: "Daily Minimum",
+          pick: `${b.name} 1+ Hit`, matchup: b.team, edge: { model: hp, label: "Next BTS pick" },
+          record: btsRec ? `BTS record ${btsRec}` : undefined,
+          reasons: ["Added so the board has at least 2 plays today. Next-best Beat the Streak pick (slot 2 has hit 66%)."],
+          link: "/bts", score: hp,
+          grade: { kind: "bts", playerId: b.playerId ?? null, name: b.name },
+        });
+      }
+      type Cand = { g: any; market: "ml" | "spread"; side: "away" | "home"; rank: number; why: string };
+      const dogs: Cand[] = [], favs: Cand[] = [];
+      for (const g of open) {
+        const sp = String(g.sport ?? "").toLowerCase();
+        for (const side of ["away", "home"] as const) {
+          const ml = side === "away" ? g.moneyline?.awayCurrent : g.moneyline?.homeCurrent;
+          const tix = side === "away" ? g.spread?.awayPublic : g.spread?.homePublic;
+          if (typeof ml !== "number") continue;
+          if ((sp === "nhl" || sp === "mlb") && isPlusSpread(g, side) && typeof tix === "number" && tix >= 50 && ml <= 150)
+            dogs.push({ g, market: "spread", side, rank: tix, why: `${tix}% of tickets on the +1.5 underdog, ML ${fmtOdds(ml)}` });
+          if (ml <= -150) favs.push({ g, market: "ml", side, rank: -ml, why: `Heaviest favorite on the board (${fmtOdds(ml)})` });
+        }
+      }
+      dogs.sort((a, b) => b.rank - a.rank); favs.sort((a, b) => b.rank - a.rank);
+      for (const c of [...dogs, ...favs]) {
+        if (out.length >= MIN_PLAYS) break;
+        const g = c.g; const matchup = `${g.awayTeam} @ ${g.homeTeam}`;
+        if (used.has(matchup)) continue;
+        used.add(matchup);
+        const team = c.side === "away" ? g.awayTeam : g.homeTeam;
+        const isSpread = c.market === "spread";
+        const line = c.side === "away" ? g.spread?.current : (typeof g.spread?.current === "number" ? -g.spread.current : null);
+        const odds = isSpread ? (c.side === "away" ? g.spread?.awayOdds : g.spread?.homeOdds) : (c.side === "away" ? g.moneyline?.awayCurrent : g.moneyline?.homeCurrent);
+        const lineTxt = String(g.sport ?? "").toLowerCase() === "mlb" ? "Run Line" : "Puck Line";
+        out.push({
+          id: `min-${g.id}-${c.market}-${c.side}`, tier: "Lean", sport: String(g.sport ?? "").toUpperCase(), source: "Daily Minimum",
+          pick: isSpread ? `${team} +${Math.abs(Number(line ?? 1.5))} ${lineTxt}` : `${team} ML`,
+          odds: typeof odds === "number" ? fmtOdds(odds) : undefined, matchup, gameTime: g.gameTime,
+          reasons: [c.why, "Added so the board has at least 2 plays today. Lower confidence than Verified picks."],
+          link: "/line-movement", score: c.rank,
+          grade: { kind: "team", gameId: g.id, market: c.market, side: c.side },
+        });
+      }
+    }
+
     // Auto-demotion: a tier running under the 70% target (and losing units) over 30 days drops one level.
     const tr = track.data;
     for (const b of out) {
@@ -320,7 +406,7 @@ function teamResultPicks(g: any, strategies: any[]): ResultPick[] {
   const matchup = `${g.awayTeam} @ ${g.homeTeam}`;
   const score = g.finalScore ? `${g.finalScore.away}-${g.finalScore.home}` : undefined;
   const awayShort = String(g.awayTeam).split(" ").pop() || g.awayTeam;
-  const hits = matchVerifiedStrategies({
+  const hits0 = matchVerifiedStrategies({
     sport: g.sport ?? "", awayTeam: g.awayTeam, homeTeam: g.homeTeam,
     spreadCurrent: g.spread?.current, spreadAwayTix: g.spread?.awayPublic, spreadHomeTix: g.spread?.homePublic,
     mlAwayOdds: g.moneyline?.awayCurrent, mlHomeOdds: g.moneyline?.homeCurrent,
@@ -329,6 +415,7 @@ function teamResultPicks(g: any, strategies: any[]): ResultPick[] {
     overTix: g.total?.overPublic, underTix: g.total?.underPublic,
     overMoney: g.total?.overMoney, underMoney: g.total?.underMoney,
   }, strategies);
+  const hits = [...hits0, ...widenedHits(g, hits0)];
   const seen = new Set<string>();
   for (const h of hits) {
     let market: "ml" | "spread" | "total" = "ml";
