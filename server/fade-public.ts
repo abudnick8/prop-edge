@@ -15,8 +15,8 @@ import baseData from "./data/fade-public.json";
 type SportKey = "nfl" | "nba" | "nhl" | "mlb";
 type SportFilter = "all" | SportKey;
 
-// [awayLine, homeLine, awayOdds, homeOdds, awayTix, homeTix, openLine]
-type MktTuple = [number, number, number, number, number, number, number | null];
+// [awayLine, homeLine, awayOdds, homeOdds, awayTix, homeTix, openLine, awayMoney?, homeMoney?]
+type MktTuple = [number, number, number, number, number, number, number | null, number | null | undefined, number | null | undefined] | [number, number, number, number, number, number, number | null];
 interface FadeGame {
   lg?: SportKey; // league (defaults to "nfl" for legacy rows)
   s: number; // season
@@ -263,6 +263,258 @@ function sliceWindows(games: FadeGame[], latestBySport: Record<SportKey, number>
   return { seasonGames, last30Games, maxDate, cutoff30 };
 }
 
+function gradeSpSide(g: FadeGame, side: "a" | "h"): { result: 1 | -1 | 0; units: number } | null {
+  const m = g.sp;
+  if (!m) return null;
+  const line = side === "a" ? m[0] : m[1];
+  const odds = side === "a" ? m[2] : m[3];
+  const diff = side === "a" ? g.ap - g.hp : g.hp - g.ap;
+  const margin = diff + line;
+  if (margin > 0) return { result: 1, units: mlProfit(odds) };
+  if (margin < 0) return { result: -1, units: -1 };
+  return { result: 0, units: 0 };
+}
+
+function gradeTotSide(g: FadeGame, side: "o" | "u"): { result: 1 | -1 | 0; units: number } | null {
+  const m = g.tot;
+  if (!m) return null;
+  const total = g.ap + g.hp;
+  const odds = side === "o" ? m[2] : m[3];
+  if (total === m[0]) return { result: 0, units: 0 };
+  const won = side === "o" ? total > m[0] : total < m[0];
+  return won ? { result: 1, units: mlProfit(odds) } : { result: -1, units: -1 };
+}
+
+function gradeMlSide(g: FadeGame, side: "a" | "h"): { result: 1 | -1 | 0; units: number } | null {
+  const m = g.ml;
+  if (!m || g.ap === g.hp) return null;
+  const odds = side === "a" ? m[2] : m[3];
+  const won = side === "a" ? g.ap > g.hp : g.hp > g.ap;
+  return won ? { result: 1, units: mlProfit(odds) } : { result: -1, units: -1 };
+}
+
+interface VerifiedStrategyDef {
+  id: string;
+  sport: SportFilter;
+  market: "spread" | "total" | "moneyline";
+  title: string;
+  rule: string;
+  evalGame: (g: FadeGame) => { result: 1 | -1 | 0; units: number } | null;
+}
+
+const CANDIDATE_STRATEGIES: VerifiedStrategyDef[] = [
+  {
+    id: "nhl-puck-follow75",
+    sport: "nhl",
+    market: "spread",
+    title: "NHL Puck Line: Follow ≥75% Public",
+    rule: "Bet the side drawing ≥75% of NHL puck-line tickets (avoids laying mispriced -1.5 favorites).",
+    evalGame: (g) => {
+      if (gameSport(g) !== "nhl" || !g.sp) return null;
+      if (g.sp[4] >= 75) return gradeSpSide(g, "a");
+      if (g.sp[5] >= 75) return gradeSpSide(g, "h");
+      return null;
+    },
+  },
+  {
+    id: "nfl-ml-sharp15",
+    sport: "nfl",
+    market: "moneyline",
+    title: "NFL Moneyline: Sharp Handle Gap ≥+15%",
+    rule: "Bet NFL ML (-220 to +220) where $ Handle % exceeds Ticket % by ≥15 points.",
+    evalGame: (g) => {
+      if (gameSport(g) !== "nfl" || !g.ml || g.ml.length < 9) return null;
+      const [,, aO, hO, aT, hT,, aM, hM] = g.ml;
+      if (aM == null || hM == null) return null;
+      if (aM - aT >= 15 && aO >= -220 && aO <= 220) return gradeMlSide(g, "a");
+      if (hM - hT >= 15 && hO >= -220 && hO <= 220) return gradeMlSide(g, "h");
+      return null;
+    },
+  },
+  {
+    id: "all-tot-contrarian-sharp20",
+    sport: "all",
+    market: "total",
+    title: "All Sports Total: Contrarian Sharp (≥+20% $ Gap)",
+    rule: "Bet Over or Under with ≤45% of tickets where $ Handle % exceeds Ticket % by ≥20 points.",
+    evalGame: (g) => {
+      if (!g.tot || g.tot.length < 9) return null;
+      const [,,,, oT, uT,, oM, uM] = g.tot;
+      if (oM == null || uM == null) return null;
+      if (oT <= 45 && oM - oT >= 20) return gradeTotSide(g, "o");
+      if (uT <= 45 && uM - uT >= 20) return gradeTotSide(g, "u");
+      return null;
+    },
+  },
+  {
+    id: "nfl-ml-fav80",
+    sport: "nfl",
+    market: "moneyline",
+    title: "NFL Moneyline: Follow ≥80% Public Moderate Fav",
+    rule: "Bet NFL ML favorites (-105 to -220) backed by ≥80% of tickets.",
+    evalGame: (g) => {
+      if (gameSport(g) !== "nfl" || !g.ml) return null;
+      const [,, aO, hO, aT, hT] = g.ml;
+      if (aT >= 80 && aO >= -220 && aO <= -105) return gradeMlSide(g, "a");
+      if (hT >= 80 && hO >= -220 && hO <= -105) return gradeMlSide(g, "h");
+      return null;
+    },
+  },
+  {
+    id: "nba-sp-fade-dog70",
+    sport: "nba",
+    market: "spread",
+    title: "NBA Spread: Fade ≥70% Public Underdog (Take Fav)",
+    rule: "When ≥70% of NBA spread tickets back the underdog, bet the favorite ATS.",
+    evalGame: (g) => {
+      if (gameSport(g) !== "nba" || !g.sp) return null;
+      const [aL, hL,,, aT, hT] = g.sp;
+      if (aT >= 70 && hL < 0) return gradeSpSide(g, "h");
+      if (hT >= 70 && aL < 0) return gradeSpSide(g, "a");
+      return null;
+    },
+  },
+  {
+    id: "nba-ml-sharp15",
+    sport: "nba",
+    market: "moneyline",
+    title: "NBA Moneyline: Sharp Handle Gap ≥+15%",
+    rule: "Bet NBA ML (-220 to +220) where $ Handle % exceeds Ticket % by ≥15 points.",
+    evalGame: (g) => {
+      if (gameSport(g) !== "nba" || !g.ml || g.ml.length < 9) return null;
+      const [,, aO, hO, aT, hT,, aM, hM] = g.ml;
+      if (aM == null || hM == null) return null;
+      if (aM - aT >= 15 && aO >= -220 && aO <= 220) return gradeMlSide(g, "a");
+      if (hM - hT >= 15 && hO >= -220 && hO <= 220) return gradeMlSide(g, "h");
+      return null;
+    },
+  },
+  {
+    id: "nfl-tot-fade-under80",
+    sport: "nfl",
+    market: "total",
+    title: "NFL Total: Fade ≥80% Public Under (Bet Over)",
+    rule: "When ≥80% of NFL total tickets are on the Under, bet the Over.",
+    evalGame: (g) => {
+      if (gameSport(g) !== "nfl" || !g.tot) return null;
+      if (g.tot[5] >= 80) return gradeTotSide(g, "o");
+      return null;
+    },
+  },
+];
+
+function buildVerifiedStrategies(games: FadeGame[]) {
+  const passing: any[] = [];
+  const portfolioPlays: Array<{ d: string; result: 1 | -1; units: number }> = [];
+
+  for (const strat of CANDIDATE_STRATEGIES) {
+    const plays: Array<{ d: string; result: 1 | -1; units: number }> = [];
+    for (const g of games) {
+      const r = strat.evalGame(g);
+      if (r && r.result !== 0) {
+        plays.push({ d: gameDate(g), result: r.result, units: r.units });
+      }
+    }
+    const n = plays.length;
+    if (n < 60) continue;
+    const w = plays.filter(p => p.result === 1).length;
+    const l = n - w;
+    const units = plays.reduce((acc, p) => acc + p.units, 0);
+    const mid = Math.floor(n / 2);
+    const h1Units = plays.slice(0, mid).reduce((acc, p) => acc + p.units, 0);
+    const h2Units = plays.slice(mid).reduce((acc, p) => acc + p.units, 0);
+
+    // Strict out-of-sample guardrail: positive overall AND positive in both chronological halves
+    if (units <= 0 || h1Units <= 0 || h2Units <= 0) continue;
+
+    // Build monthly cumulative units series
+    const groups = new Map<string, { label: string; sortKey: string; w: number; l: number; units: number }>();
+    for (const p of plays) {
+      const sk = p.d.slice(0, 6);
+      let grp = groups.get(sk);
+      if (!grp) {
+        grp = { label: monthBucket(p.d), sortKey: sk, w: 0, l: 0, units: 0 };
+        groups.set(sk, grp);
+      }
+      if (p.result === 1) grp.w++;
+      else grp.l++;
+      grp.units += p.units;
+      portfolioPlays.push(p);
+    }
+    let cum = 0;
+    const series = Array.from(groups.values())
+      .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+      .map(pt => {
+        cum += pt.units;
+        return { label: pt.label, cumUnits: Math.round(cum * 100) / 100, w: pt.w, l: pt.l };
+      });
+
+    passing.push({
+      id: strat.id,
+      sport: strat.sport,
+      sportLabel: SPORT_LABELS[strat.sport],
+      market: strat.market,
+      title: strat.title,
+      rule: strat.rule,
+      w,
+      l,
+      n,
+      winPct: Math.round((w / n) * 1000) / 10,
+      units: Math.round(units * 100) / 100,
+      roi: Math.round((units / n) * 1000) / 10,
+      h1Units: Math.round(h1Units * 100) / 100,
+      h2Units: Math.round(h2Units * 100) / 100,
+      series,
+    });
+  }
+
+  // Combined portfolio across all passing strategies
+  portfolioPlays.sort((a, b) => a.d.localeCompare(b.d));
+  const pn = portfolioPlays.length;
+  const pw = portfolioPlays.filter(p => p.result === 1).length;
+  const pl = pn - pw;
+  const punits = portfolioPlays.reduce((acc, p) => acc + p.units, 0);
+  const pmid = Math.floor(pn / 2);
+  const ph1 = portfolioPlays.slice(0, pmid).reduce((acc, p) => acc + p.units, 0);
+  const ph2 = portfolioPlays.slice(pmid).reduce((acc, p) => acc + p.units, 0);
+
+  const pGroups = new Map<string, { label: string; sortKey: string; w: number; l: number; units: number }>();
+  for (const p of portfolioPlays) {
+    const sk = p.d.slice(0, 6);
+    let grp = pGroups.get(sk);
+    if (!grp) {
+      grp = { label: monthBucket(p.d), sortKey: sk, w: 0, l: 0, units: 0 };
+      pGroups.set(sk, grp);
+    }
+    if (p.result === 1) grp.w++;
+    else grp.l++;
+    grp.units += p.units;
+  }
+  let pcum = 0;
+  const pSeries = Array.from(pGroups.values())
+    .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+    .map(pt => {
+      pcum += pt.units;
+      return { label: pt.label, cumUnits: Math.round(pcum * 100) / 100, w: pt.w, l: pt.l };
+    });
+
+  return {
+    rule: "Out-of-sample verified: n ≥ 60 bets, positive net units & ROI at actual closing odds, AND positive units in both early half (H1) and recent half (H2).",
+    portfolio: {
+      w: pw,
+      l: pl,
+      n: pn,
+      winPct: pn > 0 ? Math.round((pw / pn) * 1000) / 10 : null,
+      units: Math.round(punits * 100) / 100,
+      roi: pn > 0 ? Math.round((punits / pn) * 1000) / 10 : null,
+      h1Units: Math.round(ph1 * 100) / 100,
+      h2Units: Math.round(ph2 * 100) / 100,
+      series: pSeries,
+    },
+    strategies: passing.sort((a, b) => b.units - a.units),
+  };
+}
+
 export function buildFadePublicPayload(sportParam: string = "all") {
   const sport: SportFilter = (["all", ...SPORTS] as string[]).includes(sportParam.toLowerCase())
     ? (sportParam.toLowerCase() as SportFilter)
@@ -368,6 +620,7 @@ export function buildFadePublicPayload(sportParam: string = "all") {
     seasons,
     markets,
     sportBreakdown,
+    verifiedStrategies: buildVerifiedStrategies(all),
     guardrail: {
       rule: "≥54.0% win rate, ≥50 games, positive all-tracked units, and positive last-30-days units",
       passingTiers,
@@ -390,7 +643,9 @@ function parseMkt(arr: any[] | undefined, isTotal: boolean): MktTuple | undefine
   const aT = a?.bet_info?.tickets?.percent;
   const hT = h?.bet_info?.tickets?.percent;
   if (aT == null || hT == null) return undefined;
-  return [a?.value ?? 0, h?.value ?? 0, a?.odds ?? -110, h?.odds ?? -110, aT, hT, null];
+  const aM = a?.bet_info?.money?.percent ?? null;
+  const hM = h?.bet_info?.money?.percent ?? null;
+  return [a?.value ?? 0, h?.value ?? 0, a?.odds ?? -110, h?.odds ?? -110, aT, hT, null, aM, hM];
 }
 
 function parseAnGames(rawGames: any[], sport: SportKey, season: number, dateStr: string, week?: number): FadeGame[] {

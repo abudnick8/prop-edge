@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { BarChart3, Filter, Flame, RefreshCw, Shield, Layers, Calendar, ArrowUpRight, X, Clock, ChevronDown, BookOpen } from "lucide-react";
+import { BarChart3, Filter, Flame, RefreshCw, Shield, Layers, Calendar, ArrowUpRight, X, Clock, ChevronDown, BookOpen, ArrowUpDown, Search } from "lucide-react";
 import { DataBreakdownModuleRenderer, type NewBreakdownModuleId } from "@/components/DataBreakdownModules";
 import { BreakdownSummaryGuide, LiveDataSummaryCard } from "@/components/BreakdownSummaryGuide";
 
@@ -9,13 +9,24 @@ type MetricKey = "runs" | "hits" | "scoringFreq" | "hitFreq";
 type MainView = "explorer" | "slate" | "summary";
 type ExplorerMode = "radial" | "teams" | "split";
 type BreakdownModuleId = "mlb-innings" | NewBreakdownModuleId;
+type BreakdownCategory = "Fantasy & Draft" | "Betting & Matchups" | "Player Analytics" | "Team & Strategy";
+type BreakdownSort = "newest" | "alpha-asc" | "alpha-desc" | "sport-nfl" | "sport-mlb" | "oldest";
 
 interface BreakdownModuleDef {
   id: BreakdownModuleId;
   sport: "MLB" | "NFL";
+  category: BreakdownCategory;
+  addedOrder: number;
   title: string;
   subtitle: string;
 }
+
+const BREAKDOWN_CATEGORIES: BreakdownCategory[] = [
+  "Fantasy & Draft",
+  "Betting & Matchups",
+  "Player Analytics",
+  "Team & Strategy",
+];
 
 /**
  * Registry of live Data Breakdown views. Each new breakdown idea added to the
@@ -25,138 +36,184 @@ const BREAKDOWN_MODULES: BreakdownModuleDef[] = [
   {
     id: "mlb-innings",
     sport: "MLB",
+    category: "Betting & Matchups",
+    addedOrder: 1,
     title: "MLB — Runs & Hits by Inning",
     subtitle: "Every MLB run & hit by inning · home vs. road splits · linked with Beat the Streak",
   },
   {
     id: "nfl-qb-betrayal",
     sport: "NFL",
+    category: "Player Analytics",
+    addedOrder: 2,
     title: "NFL — QB Betrayal Index",
     subtitle: "QB EPA per dropback vs. defensive & special-teams support · nflverse live play-by-play",
   },
   {
     id: "nfl-punter-epa",
     sport: "NFL",
+    category: "Player Analytics",
+    addedOrder: 3,
     title: "NFL — Punter Field Position & EPA",
     subtitle: "Punt EPA, inside-20 pinning, opponent starting yardline & post-punt TD rate",
   },
   {
     id: "nfl-qb-zones",
     sport: "NFL",
+    category: "Player Analytics",
+    addedOrder: 4,
     title: "NFL — QB Passing Zones",
     subtitle: "Every pass by depth and field side · QB vs. defense heat maps compared with the league · nflverse play-by-play",
   },
   {
     id: "nfl-rush-direction",
     sport: "NFL",
+    category: "Player Analytics",
+    addedOrder: 5,
     title: "NFL — Rush Direction",
     subtitle: "Yards, success and explosive runs by gap for every rusher and run defense · nflverse play-by-play",
   },
   {
     id: "nfl-usage",
     sport: "NFL",
+    category: "Fantasy & Draft",
+    addedOrder: 6,
     title: "NFL — Usage & Air Yards",
     subtitle: "Target share, air-yards share, WOPR, RACR and aDOT for every pass catcher · nflverse weekly stats",
   },
   {
     id: "nfl-pressure-blitz",
     sport: "NFL",
+    category: "Betting & Matchups",
+    addedOrder: 7,
     title: "NFL — Pressure & Blitz",
     subtitle: "Defense blitz and pressure rates, and how every QB performs blitzed vs. not · FTN Data via nflverse",
   },
   {
     id: "nfl-play-style",
     sport: "NFL",
+    category: "Team & Strategy",
+    addedOrder: 8,
     title: "NFL — Play-Style Tendencies",
     subtitle: "Play-action, motion, RPO, screens, shotgun, box counts and receiver drops · FTN Data via nflverse",
   },
   {
     id: "nfl-epa-wp",
     sport: "NFL",
+    category: "Team & Strategy",
+    addedOrder: 9,
     title: "NFL — EPA & Win Probability",
     subtitle: "Offense vs. defense EPA map, weekly trends and win-probability charts for every game · nflverse play-by-play",
   },
   {
     id: "mlb-swing-profiles",
     sport: "MLB",
+    category: "Player Analytics",
+    addedOrder: 10,
     title: "MLB — Hitter Swing Profiles (Bat Tracking)",
     subtitle: "Statcast bat speed vs. swing length map · Compact Whip, Power Lever & Blast % archetypes",
   },
   {
     id: "mlb-pitch-movement",
     sport: "MLB",
+    category: "Player Analytics",
+    addedOrder: 11,
     title: "MLB — Pitcher Movement Fingerprints",
     subtitle: "Interactive horizontal break vs. induced vertical break arsenal fingerprints · Baseball Savant",
   },
   {
     id: "mlb-october-shifts",
     sport: "MLB",
+    category: "Team & Strategy",
+    addedOrder: 12,
     title: "MLB — October Shifts (Reg vs. Postseason)",
     subtitle: "Regular-season vs. postseason OPS, K%, ERA & K/9 risers and fallers · MLB Stats API",
   },
   {
     id: "mlb-postseason-pool",
     sport: "MLB",
+    category: "Team & Strategy",
+    addedOrder: 13,
     title: "MLB — Postseason Bonus Pool & Pay Leverage",
     subtitle: "Live playoff bracket finishes, CBA full-share payouts & interactive rookie vs. veteran pay boost calculator",
   },
   {
     id: "mlb-luck-meter",
     sport: "MLB",
+    category: "Betting & Matchups",
+    addedOrder: 14,
     title: "MLB — Luck Meter (Actual vs. Expected)",
     subtitle: "wOBA vs. xwOBA for hitters and ERA vs. xERA for pitchers · buy-low and sell-high regression targets · Baseball Savant",
   },
   {
     id: "mlb-hr-quality",
     sport: "MLB",
+    category: "Betting & Matchups",
+    addedOrder: 15,
     title: "MLB — Home Run Quality (HR vs. xHR)",
     subtitle: "Every homer replayed in all 30 parks · no-doubters, doubters & who is due for more power · Baseball Savant",
   },
   {
     id: "mlb-speed-steals",
     sport: "MLB",
+    category: "Player Analytics",
+    addedOrder: 16,
     title: "MLB — Speed & Stolen Base Edges",
     subtitle: "Sprint speed, basestealing run value and the pitchers easiest to run on · Baseball Savant",
   },
   {
     id: "mlb-swing-take",
     sport: "MLB",
+    category: "Player Analytics",
+    addedOrder: 17,
     title: "MLB — Swing / Take Run Value",
     subtitle: "Runs gained by swing decisions in the heart, shadow, chase and waste regions · Baseball Savant",
   },
   {
     id: "mlb-plate-discipline",
     sport: "MLB",
+    category: "Player Analytics",
+    addedOrder: 18,
     title: "MLB — Plate Discipline Archetypes",
     subtitle: "Chase % vs. whiff % map · Elite Eye, Patient Power, Contact Chaser & Free Swinger profiles · Baseball Savant",
   },
   {
     id: "mlb-park-factors",
     sport: "MLB",
+    category: "Betting & Matchups",
+    addedOrder: 19,
     title: "MLB — Park Factors",
     subtitle: "Every ballpark's effect on HR, runs, hits and more · lefty vs. righty splits · 1-year or 3-year rolling · Baseball Savant",
   },
   {
     id: "mlb-umpire-zones",
     sport: "MLB",
+    category: "Betting & Matchups",
+    addedOrder: 20,
     title: "MLB — Umpire Zones",
     subtitle: "Home-plate umpire accuracy, consistency, hitter vs. pitcher lean and ABS overturns · UmpScorecards",
   },
   {
     id: "mlb-bullpen-fatigue",
     sport: "MLB",
+    category: "Betting & Matchups",
+    addedOrder: 21,
     title: "MLB — Bullpen Fatigue",
     subtitle: "Reliever pitch counts over the last 5 days · availability status and team freshness scores · MLB box scores",
   },
   {
     id: "nfl-draft-strategy",
     sport: "NFL",
+    category: "Fantasy & Draft",
+    addedOrder: 22,
     title: "NFL — Draft Strategy Outcomes",
     subtitle: "How RB-RB, WR-WR, Zero RB and other builds finished in thousands of real Sleeper leagues · PPR default · by season and draft slot",
   },
   {
     id: "nfl-adp-history",
     sport: "NFL",
+    category: "Fantasy & Draft",
+    addedOrder: 23,
     title: "NFL — ADP vs. Finish History",
     subtitle: "16 years (2010–2025) of ADP hit/bust rates by round, positional cliff curves, VOR and Sleeper vs. ESPN pricing gaps · PPR default",
   },
@@ -572,10 +629,48 @@ export default function DataBreakdown() {
     return new URLSearchParams(qs);
   }, []);
 
-  const initModule = (initParams.get("module") as BreakdownModuleId) || "mlb-innings";
-  const validInitModule = BREAKDOWN_MODULES.some(m => m.id === initModule) ? initModule : "mlb-innings";
+  const initModule = (initParams.get("module") as BreakdownModuleId) || "nfl-adp-history";
+  const validInitModule = BREAKDOWN_MODULES.some(m => m.id === initModule) ? initModule : "nfl-adp-history";
 
   const [activeModuleId, setActiveModuleId] = useState<BreakdownModuleId>(validInitModule);
+  const [moduleSort, setModuleSort] = useState<BreakdownSort>("newest");
+  const [moduleSportFilter, setModuleSportFilter] = useState<"ALL" | "NFL" | "MLB">("ALL");
+  const [moduleCategoryFilter, setModuleCategoryFilter] = useState<"ALL" | BreakdownCategory>("ALL");
+  const [moduleSearch, setModuleSearch] = useState<string>("");
+
+  const filteredModules = useMemo(() => {
+    const q = moduleSearch.trim().toLowerCase();
+    const list = BREAKDOWN_MODULES.filter(m => {
+      if (moduleSportFilter !== "ALL" && m.sport !== moduleSportFilter) return false;
+      if (moduleCategoryFilter !== "ALL" && m.category !== moduleCategoryFilter) return false;
+      if (q && !m.title.toLowerCase().includes(q) && !m.subtitle.toLowerCase().includes(q) && !m.category.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+    const stripPrefix = (t: string) => t.replace(/^(MLB|NFL)\s*—\s*/i, "");
+    return [...list].sort((a, b) => {
+      if (moduleSort === "newest") return b.addedOrder - a.addedOrder;
+      if (moduleSort === "oldest") return a.addedOrder - b.addedOrder;
+      if (moduleSort === "alpha-asc") return stripPrefix(a.title).localeCompare(stripPrefix(b.title));
+      if (moduleSort === "alpha-desc") return stripPrefix(b.title).localeCompare(stripPrefix(a.title));
+      if (moduleSort === "sport-nfl") {
+        if (a.sport !== b.sport) return a.sport === "NFL" ? -1 : 1;
+        return b.addedOrder - a.addedOrder;
+      }
+      if (moduleSort === "sport-mlb") {
+        if (a.sport !== b.sport) return a.sport === "MLB" ? -1 : 1;
+        return b.addedOrder - a.addedOrder;
+      }
+      return b.addedOrder - a.addedOrder;
+    });
+  }, [moduleSort, moduleSportFilter, moduleCategoryFilter, moduleSearch]);
+
+  useEffect(() => {
+    if (filteredModules.length > 0 && !filteredModules.some(m => m.id === activeModuleId)) {
+      setActiveModuleId(filteredModules[0].id);
+    }
+  }, [filteredModules, activeModuleId]);
   const [mainView, setMainView] = useState<MainView>(initParams.get("view") === "slate" ? "slate" : "explorer");
   const [explorerMode, setExplorerMode] = useState<ExplorerMode>("radial");
   const [metric, setMetric] = useState<MetricKey>("runs");
@@ -698,14 +793,131 @@ export default function DataBreakdown() {
                 className="w-full max-w-full truncate appearance-none bg-card border border-border hover:border-primary/50 rounded-xl pl-3 pr-8 py-1.5 text-base sm:text-lg md:text-xl font-black tracking-tight text-foreground cursor-pointer shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/30"
                 data-testid="select-breakdown-module"
               >
-                {BREAKDOWN_MODULES.map(m => (
-                  <option key={m.id} value={m.id}>
-                    {m.title}
-                  </option>
-                ))}
+                {filteredModules.length > 0 ? (
+                  filteredModules.map(m => (
+                    <option key={m.id} value={m.id}>
+                      {m.title}
+                    </option>
+                  ))
+                ) : (
+                  <option value={activeModuleId}>No tabs match current filters</option>
+                )}
               </select>
               <ChevronDown size={18} className="pointer-events-none absolute right-2.5 text-muted-foreground" />
             </div>
+          </div>
+
+          {/* Sort, Sport, Category & Search filters for Data Breakdown tabs */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5" data-testid="breakdown-tab-filters">
+            <div className="inline-flex items-center gap-1 bg-card border border-border rounded-lg px-2 py-1 text-[11px]">
+              <ArrowUpDown size={12} className="text-muted-foreground shrink-0" />
+              <select
+                aria-label="Sort Data Breakdown tabs"
+                value={moduleSort}
+                onChange={e => setModuleSort(e.target.value as BreakdownSort)}
+                className="bg-transparent text-foreground font-semibold focus:outline-none cursor-pointer"
+                data-testid="select-breakdown-sort"
+              >
+                <option value="newest">Sort: Newly Added</option>
+                <option value="alpha-asc">Sort: Alphabetical (A–Z)</option>
+                <option value="alpha-desc">Sort: Alphabetical (Z–A)</option>
+                <option value="sport-nfl">Sort: Sport (NFL First)</option>
+                <option value="sport-mlb">Sort: Sport (MLB First)</option>
+                <option value="oldest">Sort: Original Order</option>
+              </select>
+            </div>
+
+            <div className="inline-flex rounded-lg border border-border bg-card p-0.5" data-testid="breakdown-sport-filter">
+              {(["ALL", "NFL", "MLB"] as const).map(sp => {
+                const cnt = sp === "ALL" ? BREAKDOWN_MODULES.length : BREAKDOWN_MODULES.filter(m => m.sport === sp).length;
+                const active = moduleSportFilter === sp;
+                return (
+                  <button
+                    key={sp}
+                    type="button"
+                    onClick={() => setModuleSportFilter(sp)}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition-colors ${
+                      active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {sp === "ALL" ? `All (${cnt})` : `${sp} (${cnt})`}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="inline-flex flex-wrap gap-1" data-testid="breakdown-category-filter">
+              <button
+                type="button"
+                onClick={() => setModuleCategoryFilter("ALL")}
+                className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                  moduleCategoryFilter === "ALL"
+                    ? "bg-primary/15 text-primary border-primary/40"
+                    : "bg-card text-muted-foreground border-border hover:text-foreground"
+                }`}
+              >
+                All Topics
+              </button>
+              {BREAKDOWN_CATEGORIES.map(cat => {
+                const active = moduleCategoryFilter === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setModuleCategoryFilter(active ? "ALL" : cat)}
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                      active
+                        ? "bg-primary/15 text-primary border-primary/40"
+                        : "bg-card text-muted-foreground border-border hover:text-foreground"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="relative inline-flex items-center">
+              <Search size={12} className="absolute left-2 text-muted-foreground pointer-events-none" />
+              <input
+                type="text"
+                value={moduleSearch}
+                onChange={e => setModuleSearch(e.target.value)}
+                placeholder="Filter tabs..."
+                aria-label="Filter Data Breakdown tabs"
+                data-testid="input-breakdown-search"
+                className="w-32 sm:w-40 bg-card border border-border rounded-lg pl-6 pr-6 py-1 text-[11px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/40"
+              />
+              {moduleSearch && (
+                <button
+                  type="button"
+                  onClick={() => setModuleSearch("")}
+                  aria-label="Clear tab search"
+                  className="absolute right-1.5 text-muted-foreground hover:text-foreground"
+                >
+                  <X size={11} />
+                </button>
+              )}
+            </div>
+
+            <span className="text-[11px] font-mono text-muted-foreground" data-testid="breakdown-filtered-count">
+              {filteredModules.length}/{BREAKDOWN_MODULES.length} tabs
+            </span>
+
+            {(moduleSportFilter !== "ALL" || moduleCategoryFilter !== "ALL" || moduleSearch.trim() !== "" || moduleSort !== "newest") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setModuleSort("newest");
+                  setModuleSportFilter("ALL");
+                  setModuleCategoryFilter("ALL");
+                  setModuleSearch("");
+                }}
+                className="text-[11px] font-semibold text-primary hover:underline"
+              >
+                Reset
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

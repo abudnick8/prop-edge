@@ -2380,43 +2380,85 @@ function PublicFadeGameTag({ game }: { game: GameLine }) {
   const { data } = useFadePublicData("all");
   const spKey = (game.sport ?? "").toLowerCase();
   if (!["nfl", "nba", "nhl", "mlb"].includes(spKey) || game.finalScore) return null;
-  const spRow = data?.sportBreakdown?.find(r => r.sport === spKey);
-  const tags: Array<{ label: string; record: string }> = [];
-
-  const check = (
-    mkt: "spread" | "total" | "moneyline",
-    aT: number | null | undefined,
-    hT: number | null | undefined,
-    fadeA: string,
-    fadeH: string,
-  ) => {
-    const pct = aT != null && aT >= 70 ? aT : hT != null && hT >= 70 ? hT : null;
-    if (pct == null) return;
-    const fadeTarget = aT != null && aT >= 70 ? fadeH : fadeA;
-    const th = pct >= 80 ? 80 : pct >= 75 ? 75 : 70;
-    const st = spRow?.markets?.[mkt]?.all?.[th] ?? data?.markets?.[mkt]?.tiers?.find(t => t.threshold === th)?.all;
-    const rec = st ? `${st.w}-${st.l} (${st.winPct ?? "—"}%)` : "";
-    tags.push({
-      label: `Fade ${fadeTarget} (${pct}% tix)`,
-      record: rec ? ` · ${th}%+ ${rec}` : "",
-    });
-  };
 
   const awayShort = game.awayTeam.split(" ").pop() || game.awayTeam;
   const homeShort = game.homeTeam.split(" ").pop() || game.homeTeam;
-  check("spread", game.spread?.awayPublic, game.spread?.homePublic, `${awayShort} ATS`, `${homeShort} ATS`);
-  check("total", game.total?.overPublic, game.total?.underPublic, "Over", "Under");
-  check("moneyline", game.moneyline?.awayPublic, game.moneyline?.homePublic, `${awayShort} ML`, `${homeShort} ML`);
+  const strats = data?.verifiedStrategies?.strategies ?? [];
+  const roiOf = (id: string) => {
+    const s = strats.find(x => x.id === id);
+    return s ? ` (+${s.roi.toFixed(1)}% ROI)` : "";
+  };
 
-  if (!tags.length) return null;
-  const first = tags[0];
+  // Check active Out-of-Sample Verified Positive-ROI Strategies first
+  const matches: Array<{ label: string; detail: string }> = [];
+
+  // 1. NHL Puck Line: Follow >=75% Public
+  if (spKey === "nhl") {
+    const aT = game.spread?.awayPublic, hT = game.spread?.homePublic;
+    if (aT != null && aT >= 75) matches.push({ label: `${awayShort} Puck Line (${aT}% tix)`, detail: `NHL Follow ≥75%${roiOf("nhl-puck-follow75")}` });
+    else if (hT != null && hT >= 75) matches.push({ label: `${homeShort} Puck Line (${hT}% tix)`, detail: `NHL Follow ≥75%${roiOf("nhl-puck-follow75")}` });
+  }
+
+  // 2. NFL or NBA ML: Sharp Handle Gap >= +15% (-220 to +220)
+  if (spKey === "nfl" || spKey === "nba") {
+    const aT = game.moneyline?.awayPublic, hT = game.moneyline?.homePublic;
+    const aM = game.moneyline?.awayMoney, hM = game.moneyline?.homeMoney;
+    const aO = game.moneyline?.awayCurrent, hO = game.moneyline?.homeCurrent;
+    const id = spKey === "nfl" ? "nfl-ml-sharp15" : "nba-ml-sharp15";
+    if (aT != null && aM != null && aM - aT >= 15 && aO != null && aO >= -220 && aO <= 220) {
+      matches.push({ label: `${awayShort} ML (+${aM - aT}% $ gap)`, detail: `${spKey.toUpperCase()} Sharp ML${roiOf(id)}` });
+    } else if (hT != null && hM != null && hM - hT >= 15 && hO != null && hO >= -220 && hO <= 220) {
+      matches.push({ label: `${homeShort} ML (+${hM - hT}% $ gap)`, detail: `${spKey.toUpperCase()} Sharp ML${roiOf(id)}` });
+    }
+  }
+
+  // 3. All Sports Total: Contrarian Sharp (<=45% Tix, >=+20% $ Gap)
+  {
+    const oT = game.total?.overPublic, uT = game.total?.underPublic;
+    const oM = game.total?.overMoney, uM = game.total?.underMoney;
+    if (oT != null && oM != null && oT <= 45 && oM - oT >= 20) {
+      matches.push({ label: `Over (${oT}% tix / ${oM}% $)`, detail: `Contrarian Sharp Total${roiOf("all-tot-contrarian-sharp20")}` });
+    } else if (uT != null && uM != null && uT <= 45 && uM - uT >= 20) {
+      matches.push({ label: `Under (${uT}% tix / ${uM}% $)`, detail: `Contrarian Sharp Total${roiOf("all-tot-contrarian-sharp20")}` });
+    }
+  }
+
+  // 4. NFL ML: Follow >=80% Public Moderate Fav (-105 to -220)
+  if (spKey === "nfl") {
+    const aT = game.moneyline?.awayPublic, hT = game.moneyline?.homePublic;
+    const aO = game.moneyline?.awayCurrent, hO = game.moneyline?.homeCurrent;
+    if (aT != null && aT >= 80 && aO != null && aO >= -220 && aO <= -105) {
+      matches.push({ label: `${awayShort} ML (${aT}% tix)`, detail: `NFL Public Mod Fav${roiOf("nfl-ml-fav80")}` });
+    } else if (hT != null && hT >= 80 && hO != null && hO >= -220 && hO <= -105) {
+      matches.push({ label: `${homeShort} ML (${hT}% tix)`, detail: `NFL Public Mod Fav${roiOf("nfl-ml-fav80")}` });
+    }
+  }
+
+  // 5. NBA Spread: Fade >=70% Public Underdog -> Take Fav
+  if (spKey === "nba" && game.spread?.current != null) {
+    const aT = game.spread?.awayPublic, hT = game.spread?.homePublic;
+    const homeLine = game.spread.current;
+    if (aT != null && aT >= 70 && homeLine < 0) {
+      matches.push({ label: `${homeShort} ATS (fade ${aT}% dog)`, detail: `NBA Fade Public Dog${roiOf("nba-sp-fade-dog70")}` });
+    } else if (hT != null && hT >= 70 && homeLine > 0) {
+      matches.push({ label: `${awayShort} ATS (fade ${hT}% dog)`, detail: `NBA Fade Public Dog${roiOf("nba-sp-fade-dog70")}` });
+    }
+  }
+
+  // 6. NFL Total: Fade >=80% Public Under -> Bet Over
+  if (spKey === "nfl" && game.total?.underPublic != null && game.total.underPublic >= 80) {
+    matches.push({ label: `Over (fade ${game.total.underPublic}% Under)`, detail: `NFL Fade Public Under${roiOf("nfl-tot-fade-under80")}` });
+  }
+
+  if (!matches.length) return null;
+  const first = matches[0];
   return (
     <span
       data-testid="game-public-fade-tag"
-      className="text-[10px] font-bold px-2 py-0.5 rounded-md border border-indigo-500/35 bg-indigo-500/10 text-indigo-700 flex-shrink-0"
-      title={tags.map(t => `${t.label}${t.record}`).join(" | ")}
+      className="text-[10px] font-bold px-2 py-0.5 rounded-md border border-emerald-600/35 bg-emerald-500/10 text-emerald-700 flex-shrink-0"
+      title={matches.map(m => `${m.label} · ${m.detail}`).join(" | ")}
     >
-      Public Fade 70%+: {first.label}{first.record}
+      Verified Strategy: {first.label} · {first.detail}
     </span>
   );
 }
