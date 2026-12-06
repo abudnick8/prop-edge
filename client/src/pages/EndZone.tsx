@@ -4,6 +4,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { DraftLabTab } from "@/components/DraftLabTab";
+import { useFadePublicData, VerifiedStrategyBadge, type VerifiedMatchInput } from "@/components/PublicFadeTracker";
 import {
   ChevronDown, ChevronUp, TrendingUp, Target, Zap, AlertCircle,
   CheckCircle, Clock, Search, X, Lock, Trophy, BarChart2,
@@ -1335,6 +1336,30 @@ function BettingEdgePanel({
   lineMovement, injuryImpact, weather, firstHalf
 }: { lineMovement: any; injuryImpact: any; weather: any; firstHalf: any }) {
   const [section, setSection] = useState<"lines" | "injury" | "weather" | "firsthalf">("lines");
+  const { data: fadeData } = useFadePublicData("all");
+  const verifiedStrategies = fadeData?.verifiedStrategies?.strategies;
+  const toVerifiedInput = (g: any): VerifiedMatchInput | null => {
+    const src = g?.mlAwayTickets != null || g?.overTicketsPct != null
+      ? g
+      : (lineMovement?.games ?? []).find((x: any) => x.away === g?.away && x.home === g?.home);
+    if (!src) return null;
+    return {
+      sport: "nfl",
+      awayTeam: src.awayName || src.away || "",
+      homeTeam: src.homeName || src.home || "",
+      spreadCurrent: src.currentSpread,
+      mlAwayOdds: src.mlAway,
+      mlHomeOdds: src.mlHome,
+      mlAwayTix: src.mlAwayTickets,
+      mlHomeTix: src.mlHomeTickets,
+      mlAwayMoney: src.mlAwayMoney,
+      mlHomeMoney: src.mlHomeMoney,
+      overTix: src.overTicketsPct,
+      underTix: src.underTicketsPct ?? (src.overTicketsPct != null ? 100 - src.overTicketsPct : null),
+      overMoney: src.overMoneyPct,
+      underMoney: src.underMoneyPct ?? (src.overMoneyPct != null ? 100 - src.overMoneyPct : null),
+    };
+  };
   const sections = [
     { key: "lines",     label: "📉 Line Movement" },
     { key: "injury",    label: "🏥 Injury Impact" },
@@ -1364,6 +1389,7 @@ function BettingEdgePanel({
             items={[
               { label: "Spread Move", desc: "Opening line vs. current consensus line, shown as the home team's spread. A line moving against the public side signals sharp (professional) money." },
               { label: "Sharp Action", desc: "⚡ SHARP ACTION fires when ≥60% of bets are on one side but the line moves at least half a point the other way (reverse line movement)." },
+              { label: "Verified Strategy", desc: "Green badge fires when an NFL game matches one of our out-of-sample verified positive-ROI strategies (Sharp ML Handle Gap ≥+15%, NFL Public Moderate Fav ≥80%, Contrarian Sharp Total, or Fade ≥80% Public Under)." },
               { label: "Public Bets / Money", desc: "Bets = share of tickets; Money = share of dollars. When the money majority is on the side with fewer tickets, bigger bettors are on that side." },
               { label: "Total Move", desc: "Change in the game total from open to current. Big total drops often signal weather or key offensive injuries." },
               { label: "Data source", desc: "Action Network — consensus line across sportsbooks, opening line, and public bets/money %. Refreshes every few minutes; no API key needed." },
@@ -1383,19 +1409,25 @@ function BettingEdgePanel({
             const totalMove = g.currentTotal - g.openTotal;
             return (
               <div key={i} style={{ background: "#fff", borderRadius: 12, border: `1px solid ${isSharp ? "rgba(212,168,67,0.4)" : "rgba(19,35,58,0.10)"}`, padding: "12px 14px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 6 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
                   <div>
                     <div style={{ fontWeight: 800, fontSize: 14, color: NAVY, marginBottom: 2 }}>
                       {g.away} @ {g.home}
                     </div>
                     <div style={{ fontSize: 11, color: MUTED }}>{g.gameTime}</div>
                   </div>
-                  {isSharp && (
-                    <span style={{ fontSize: 10, fontWeight: 800, padding: "3px 8px", borderRadius: 10,
-                      background: "rgba(212,168,67,0.15)", color: "#92680a", border: "1px solid rgba(212,168,67,0.35)" }}>
-                      ⚡ SHARP ACTION
-                    </span>
-                  )}
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    {(() => {
+                      const vIn = toVerifiedInput(g);
+                      return vIn ? <VerifiedStrategyBadge input={vIn} strategies={verifiedStrategies} testId="endzone-verified-tag" /> : null;
+                    })()}
+                    {isSharp && (
+                      <span style={{ fontSize: 10, fontWeight: 800, padding: "3px 8px", borderRadius: 10,
+                        background: "rgba(212,168,67,0.15)", color: "#92680a", border: "1px solid rgba(212,168,67,0.35)" }}>
+                        ⚡ SHARP ACTION
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
                   <div style={{ background: "rgba(19,35,58,0.04)", borderRadius: 8, padding: "8px 10px" }}>
@@ -1506,21 +1538,27 @@ function BettingEdgePanel({
               <div key={i} style={{ background: "#fff", borderRadius: 12,
                 border: `1px solid ${hasConcern ? "rgba(239,68,68,0.25)" : "rgba(19,35,58,0.10)"}`,
                 padding: "12px 14px" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
                   <div>
                     <div style={{ fontWeight: 800, fontSize: 14, color: NAVY }}>{g.away} @ {g.home}</div>
                     <div style={{ fontSize: 11, color: MUTED }}>{g.stadium} · {g.gameTime}</div>
                   </div>
-                  {hasConcern && (
-                    <span style={{ fontSize: 10, fontWeight: 800, padding: "3px 8px", borderRadius: 10,
-                      background: "rgba(239,68,68,0.10)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.25)" }}>
-                      ⚠️ WEATHER ALERT
-                    </span>
-                  )}
-                  {g.isDome && (
-                    <span style={{ fontSize: 10, fontWeight: 700, padding: "3px 8px", borderRadius: 10,
-                      background: "rgba(19,35,58,0.07)", color: MUTED }}>DOME</span>
-                  )}
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    {(() => {
+                      const vIn = toVerifiedInput(g);
+                      return vIn ? <VerifiedStrategyBadge input={vIn} strategies={verifiedStrategies} testId="endzone-verified-tag" /> : null;
+                    })()}
+                    {hasConcern && (
+                      <span style={{ fontSize: 10, fontWeight: 800, padding: "3px 8px", borderRadius: 10,
+                        background: "rgba(239,68,68,0.10)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.25)" }}>
+                        ⚠️ WEATHER ALERT
+                      </span>
+                    )}
+                    {g.isDome && (
+                      <span style={{ fontSize: 10, fontWeight: 700, padding: "3px 8px", borderRadius: 10,
+                        background: "rgba(19,35,58,0.07)", color: MUTED }}>DOME</span>
+                    )}
+                  </div>
                 </div>
                 {!g.isDome && (
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6, marginBottom: 8 }}>
@@ -1570,9 +1608,15 @@ function BettingEdgePanel({
           )}
           {(firstHalf?.games ?? []).map((g: any, i: number) => (
             <div key={i} style={{ background: "#fff", borderRadius: 12, border: "1px solid rgba(19,35,58,0.10)", padding: "12px 14px" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 4 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 4 }}>
                 <div style={{ fontWeight: 800, fontSize: 14, color: NAVY }}>{g.away} @ {g.home}</div>
-                {g.gameTime && <div style={{ fontSize: 10, color: MUTED }}>{g.gameTime}</div>}
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                  {(() => {
+                    const vIn = toVerifiedInput(g);
+                    return vIn ? <VerifiedStrategyBadge input={vIn} strategies={verifiedStrategies} testId="endzone-verified-tag" /> : null;
+                  })()}
+                  {g.gameTime && <div style={{ fontSize: 10, color: MUTED }}>{g.gameTime}</div>}
+                </div>
               </div>
               {g.awayH1Share != null && (
                 <div style={{ fontSize: 10, color: MUTED, marginBottom: 6 }}>
