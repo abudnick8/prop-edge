@@ -18,7 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SteamIntelBanner } from "@/components/SteamIntelBanner";
 import { SharpMoneyPanel } from "@/components/SharpMoneyPanel";
 import { LineMovementAnalytics } from "@/components/LineMovementAnalytics";
-import { PublicFadeTracker, useFadePublicData } from "@/components/PublicFadeTracker";
+import { PublicFadeTracker, useFadePublicData, VerifiedStrategyBadge, matchVerifiedStrategies } from "@/components/PublicFadeTracker";
 import { VerifyBadge, SharpHeadlineChip, SharpReadPanel, SourceCheckPanel, LineHistoryChart, type SharpReadData, type VerifyData, type EndZoneCheck } from "@/components/LineSourceCheck";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -2376,90 +2376,175 @@ function getPastDayOption(daysBack: number): { daysBack: number; shortLabel: str
   return { daysBack, shortLabel, dateLabel };
 }
 
+function VerifiedStrategyAlertsBar({
+  games,
+  showVerifiedOnly,
+  onToggleVerifiedOnly,
+  totalGamesCount,
+}: {
+  games: GameLine[];
+  showVerifiedOnly: boolean;
+  onToggleVerifiedOnly: (v: boolean) => void;
+  totalGamesCount: number;
+}) {
+  const { data } = useFadePublicData("all");
+  const strategies = data?.verifiedStrategies?.strategies;
+  const portfolio = data?.verifiedStrategies?.portfolio;
+
+  const activeAlerts = useMemo(() => {
+    const out: Array<{
+      gameId: string;
+      sport: string;
+      matchup: string;
+      label: string;
+      detail: string;
+    }> = [];
+    for (const g of games) {
+      if (g.finalScore) continue;
+      const hits = matchVerifiedStrategies(
+        {
+          sport: g.sport ?? "",
+          awayTeam: g.awayTeam,
+          homeTeam: g.homeTeam,
+          spreadCurrent: g.spread?.current,
+          spreadAwayTix: g.spread?.awayPublic,
+          spreadHomeTix: g.spread?.homePublic,
+          mlAwayOdds: g.moneyline?.awayCurrent,
+          mlHomeOdds: g.moneyline?.homeCurrent,
+          mlAwayTix: g.moneyline?.awayPublic,
+          mlHomeTix: g.moneyline?.homePublic,
+          mlAwayMoney: g.moneyline?.awayMoney,
+          mlHomeMoney: g.moneyline?.homeMoney,
+          overTix: g.total?.overPublic,
+          underTix: g.total?.underPublic,
+          overMoney: g.total?.overMoney,
+          underMoney: g.total?.underMoney,
+        },
+        strategies,
+      );
+      for (const h of hits) {
+        out.push({
+          gameId: g.id,
+          sport: (g.sport ?? "").toUpperCase(),
+          matchup: `${g.awayTeam} @ ${g.homeTeam}`,
+          label: h.label,
+          detail: h.detail,
+        });
+      }
+    }
+    return out;
+  }, [games, strategies]);
+
+  const portSummary = portfolio
+    ? `${portfolio.w}-${portfolio.l} · ${portfolio.units >= 0 ? "+" : ""}${portfolio.units.toFixed(1)}u · ${portfolio.roi != null ? `+${portfolio.roi.toFixed(1)}% ROI` : ""}`
+    : "";
+
+  return (
+    <div
+      data-testid="verified-strategy-alerts-top"
+      className={`rounded-xl border px-3.5 py-2.5 ${
+        activeAlerts.length > 0
+          ? "border-emerald-600/35 bg-emerald-500/10"
+          : "border-border bg-card"
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="inline-flex items-center gap-1.5 text-xs font-extrabold tracking-tight text-foreground">
+            <span className={`w-2 h-2 rounded-full ${activeAlerts.length > 0 ? "bg-emerald-600 animate-pulse" : "bg-muted-foreground/50"}`} />
+            Verified Strategy Bet Alerts
+          </span>
+          <span
+            className={`text-[10.5px] font-bold px-2 py-0.5 rounded-full ${
+              activeAlerts.length > 0
+                ? "bg-emerald-600 text-white"
+                : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {activeAlerts.length > 0 ? `${activeAlerts.length} Active Bet${activeAlerts.length === 1 ? "" : "s"}` : "0 Active on This Slate"}
+          </span>
+          {portSummary && (
+            <span className="text-[11px] font-mono font-semibold text-emerald-700">
+              7 Verified Strategies ({portSummary})
+            </span>
+          )}
+        </div>
+        <div className="inline-flex items-center rounded-lg border border-border bg-background/90 p-0.5" data-testid="verified-mode-toggle">
+          <button
+            type="button"
+            data-testid="filter-verified-only"
+            onClick={() => onToggleVerifiedOnly(true)}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+              showVerifiedOnly
+                ? "bg-emerald-600 text-white"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Verified Alerts Only ({activeAlerts.length})
+          </button>
+          <button
+            type="button"
+            data-testid="filter-all-bets"
+            onClick={() => onToggleVerifiedOnly(false)}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+              !showVerifiedOnly
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            All Bets ({totalGamesCount})
+          </button>
+        </div>
+      </div>
+
+      {activeAlerts.length > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {activeAlerts.map((a, idx) => (
+            <div
+              key={`${a.gameId}-${idx}`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600/30 bg-background/90 px-2.5 py-1 text-xs"
+            >
+              <span className="font-mono text-[10px] font-extrabold text-emerald-700">{a.sport}</span>
+              <span className="font-bold text-foreground">{a.matchup}:</span>
+              <span className="font-extrabold text-emerald-700">{a.label}</span>
+              <span className="text-[10.5px] text-muted-foreground">· {a.detail}</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-1 text-[11px] text-muted-foreground">
+          Monitoring today&apos;s upcoming lines for our 7 out-of-sample positive-ROI rules. Expand the Verified Strategies drawer below for full backtest stats.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function PublicFadeGameTag({ game }: { game: GameLine }) {
   const { data } = useFadePublicData("all");
-  const spKey = (game.sport ?? "").toLowerCase();
-  if (!["nfl", "nba", "nhl", "mlb"].includes(spKey) || game.finalScore) return null;
-
-  const awayShort = game.awayTeam.split(" ").pop() || game.awayTeam;
-  const homeShort = game.homeTeam.split(" ").pop() || game.homeTeam;
-  const strats = data?.verifiedStrategies?.strategies ?? [];
-  const roiOf = (id: string) => {
-    const s = strats.find(x => x.id === id);
-    return s ? ` (+${s.roi.toFixed(1)}% ROI)` : "";
-  };
-
-  // Check active Out-of-Sample Verified Positive-ROI Strategies first
-  const matches: Array<{ label: string; detail: string }> = [];
-
-  // 1. NHL Puck Line: Follow >=75% Public
-  if (spKey === "nhl") {
-    const aT = game.spread?.awayPublic, hT = game.spread?.homePublic;
-    if (aT != null && aT >= 75) matches.push({ label: `${awayShort} Puck Line (${aT}% tix)`, detail: `NHL Follow ≥75%${roiOf("nhl-puck-follow75")}` });
-    else if (hT != null && hT >= 75) matches.push({ label: `${homeShort} Puck Line (${hT}% tix)`, detail: `NHL Follow ≥75%${roiOf("nhl-puck-follow75")}` });
-  }
-
-  // 2. NFL or NBA ML: Sharp Handle Gap >= +15% (-220 to +220)
-  if (spKey === "nfl" || spKey === "nba") {
-    const aT = game.moneyline?.awayPublic, hT = game.moneyline?.homePublic;
-    const aM = game.moneyline?.awayMoney, hM = game.moneyline?.homeMoney;
-    const aO = game.moneyline?.awayCurrent, hO = game.moneyline?.homeCurrent;
-    const id = spKey === "nfl" ? "nfl-ml-sharp15" : "nba-ml-sharp15";
-    if (aT != null && aM != null && aM - aT >= 15 && aO != null && aO >= -220 && aO <= 220) {
-      matches.push({ label: `${awayShort} ML (+${aM - aT}% $ gap)`, detail: `${spKey.toUpperCase()} Sharp ML${roiOf(id)}` });
-    } else if (hT != null && hM != null && hM - hT >= 15 && hO != null && hO >= -220 && hO <= 220) {
-      matches.push({ label: `${homeShort} ML (+${hM - hT}% $ gap)`, detail: `${spKey.toUpperCase()} Sharp ML${roiOf(id)}` });
-    }
-  }
-
-  // 3. All Sports Total: Contrarian Sharp (<=45% Tix, >=+20% $ Gap)
-  {
-    const oT = game.total?.overPublic, uT = game.total?.underPublic;
-    const oM = game.total?.overMoney, uM = game.total?.underMoney;
-    if (oT != null && oM != null && oT <= 45 && oM - oT >= 20) {
-      matches.push({ label: `Over (${oT}% tix / ${oM}% $)`, detail: `Contrarian Sharp Total${roiOf("all-tot-contrarian-sharp20")}` });
-    } else if (uT != null && uM != null && uT <= 45 && uM - uT >= 20) {
-      matches.push({ label: `Under (${uT}% tix / ${uM}% $)`, detail: `Contrarian Sharp Total${roiOf("all-tot-contrarian-sharp20")}` });
-    }
-  }
-
-  // 4. NFL ML: Follow >=80% Public Moderate Fav (-105 to -220)
-  if (spKey === "nfl") {
-    const aT = game.moneyline?.awayPublic, hT = game.moneyline?.homePublic;
-    const aO = game.moneyline?.awayCurrent, hO = game.moneyline?.homeCurrent;
-    if (aT != null && aT >= 80 && aO != null && aO >= -220 && aO <= -105) {
-      matches.push({ label: `${awayShort} ML (${aT}% tix)`, detail: `NFL Public Mod Fav${roiOf("nfl-ml-fav80")}` });
-    } else if (hT != null && hT >= 80 && hO != null && hO >= -220 && hO <= -105) {
-      matches.push({ label: `${homeShort} ML (${hT}% tix)`, detail: `NFL Public Mod Fav${roiOf("nfl-ml-fav80")}` });
-    }
-  }
-
-  // 5. NBA Spread: Fade >=70% Public Underdog -> Take Fav
-  if (spKey === "nba" && game.spread?.current != null) {
-    const aT = game.spread?.awayPublic, hT = game.spread?.homePublic;
-    const homeLine = game.spread.current;
-    if (aT != null && aT >= 70 && homeLine < 0) {
-      matches.push({ label: `${homeShort} ATS (fade ${aT}% dog)`, detail: `NBA Fade Public Dog${roiOf("nba-sp-fade-dog70")}` });
-    } else if (hT != null && hT >= 70 && homeLine > 0) {
-      matches.push({ label: `${awayShort} ATS (fade ${hT}% dog)`, detail: `NBA Fade Public Dog${roiOf("nba-sp-fade-dog70")}` });
-    }
-  }
-
-  // 6. NFL Total: Fade >=80% Public Under -> Bet Over
-  if (spKey === "nfl" && game.total?.underPublic != null && game.total.underPublic >= 80) {
-    matches.push({ label: `Over (fade ${game.total.underPublic}% Under)`, detail: `NFL Fade Public Under${roiOf("nfl-tot-fade-under80")}` });
-  }
-
-  if (!matches.length) return null;
-  const first = matches[0];
+  if (game.finalScore) return null;
   return (
-    <span
-      data-testid="game-public-fade-tag"
-      className="text-[10px] font-bold px-2 py-0.5 rounded-md border border-emerald-600/35 bg-emerald-500/10 text-emerald-700 flex-shrink-0"
-      title={matches.map(m => `${m.label} · ${m.detail}`).join(" | ")}
-    >
-      Verified Strategy: {first.label} · {first.detail}
-    </span>
+    <VerifiedStrategyBadge
+      strategies={data?.verifiedStrategies?.strategies}
+      input={{
+        sport: game.sport ?? "",
+        awayTeam: game.awayTeam,
+        homeTeam: game.homeTeam,
+        spreadCurrent: game.spread?.current,
+        spreadAwayTix: game.spread?.awayPublic,
+        spreadHomeTix: game.spread?.homePublic,
+        mlAwayOdds: game.moneyline?.awayCurrent,
+        mlHomeOdds: game.moneyline?.homeCurrent,
+        mlAwayTix: game.moneyline?.awayPublic,
+        mlHomeTix: game.moneyline?.homePublic,
+        mlAwayMoney: game.moneyline?.awayMoney,
+        mlHomeMoney: game.moneyline?.homeMoney,
+        overTix: game.total?.overPublic,
+        underTix: game.total?.underPublic,
+        overMoney: game.total?.overMoney,
+        underMoney: game.total?.underMoney,
+      }}
+    />
   );
 }
 
@@ -2469,6 +2554,7 @@ export default function LineMovement() {
   const [nflWeek, setNflWeek] = useState<string>("current");
   const [sport, setSport] = useState("All");
   const [statusFilter, setStatusFilter] = useState<"all" | "upcoming" | "completed">("all");
+  const [showVerifiedOnly, setShowVerifiedOnly] = useState(true);
   const [showSteamOnly, setShowSteamOnly] = useState(false);
   const [showMovedOnly, setShowMovedOnly] = useState(false);
   const [showErrorsOnly, setShowErrorsOnly] = useState(false);
@@ -2521,10 +2607,45 @@ export default function LineMovement() {
 
 
   const { data: bookErrors = [] } = useBookErrors(!isLoading);
+  const { data: fadeData } = useFadePublicData("all");
+
+  const verifiedGameIds = useMemo(() => {
+    const ids = new Set<string>();
+    const strategies = fadeData?.verifiedStrategies?.strategies;
+    for (const g of games as GameLine[]) {
+      if (g.finalScore) continue;
+      const hits = matchVerifiedStrategies(
+        {
+          sport: g.sport ?? "",
+          awayTeam: g.awayTeam,
+          homeTeam: g.homeTeam,
+          spreadCurrent: g.spread?.current,
+          spreadAwayTix: g.spread?.awayPublic,
+          spreadHomeTix: g.spread?.homePublic,
+          mlAwayOdds: g.moneyline?.awayCurrent,
+          mlHomeOdds: g.moneyline?.homeCurrent,
+          mlAwayTix: g.moneyline?.awayPublic,
+          mlHomeTix: g.moneyline?.homePublic,
+          mlAwayMoney: g.moneyline?.awayMoney,
+          mlHomeMoney: g.moneyline?.homeMoney,
+          overTix: g.total?.overPublic,
+          underTix: g.total?.underPublic,
+          overMoney: g.total?.overMoney,
+          underMoney: g.total?.underMoney,
+        },
+        strategies,
+      );
+      if (hits.length > 0) ids.add(g.id);
+    }
+    return ids;
+  }, [games, fadeData]);
 
   const baseFiltered = useMemo(() => {
     let result = games as GameLine[];
     if (sport !== "All") result = result.filter(g => g.sport === sport);
+    if (showVerifiedOnly && day !== "previous") {
+      result = result.filter(g => verifiedGameIds.has(g.id));
+    }
     if (showSteamOnly) result = result.filter(g =>
       Math.abs(g.spread.move ?? 0) >= 3 || Math.abs(g.total.move ?? 0) >= 3
     );
@@ -2532,7 +2653,7 @@ export default function LineMovement() {
       (g.spread.move != null && g.spread.move !== 0) || (g.total.move != null && g.total.move !== 0)
     );
     return result;
-  }, [games, sport, showSteamOnly, showMovedOnly]);
+  }, [games, sport, showVerifiedOnly, day, verifiedGameIds, showSteamOnly, showMovedOnly]);
 
   const upcomingGames = useMemo(
     () => baseFiltered.filter(g => !isCompletedGame(g)),
@@ -2634,6 +2755,22 @@ export default function LineMovement() {
           </Button>
         </div>
       </div>
+
+      {/* Top-of-page Verified Strategy Bet Notification Banner */}
+      <VerifiedStrategyAlertsBar
+        games={games as GameLine[]}
+        showVerifiedOnly={showVerifiedOnly && day !== "previous"}
+        onToggleVerifiedOnly={(v) => {
+          setShowVerifiedOnly(v);
+          if (v) {
+            setShowSteamOnly(false);
+            setShowMovedOnly(false);
+            setShowErrorsOnly(false);
+            if (day === "previous") setDay("today");
+          }
+        }}
+        totalGamesCount={(games as GameLine[]).length}
+      />
 
       {/* Day switcher — 7-Day History / Current Day / Next Day / NFL Week */}
       <div className="flex items-center gap-1.5 bg-card border border-border rounded-xl p-1.5" role="tablist" aria-label="Select day">
@@ -2745,8 +2882,8 @@ export default function LineMovement() {
       {/* Bet Type Hit Rates & Follow-the-Movement Analytics */}
       <LineMovementAnalytics currentViewGames={games} currentSport={sport} />
 
-      {/* NFL Public Fade Tracker & Bet Now Guardrail */}
-      <PublicFadeTracker currentSport={sport} />
+      {/* Verified Strategies & Public Fade Stats (defaulted closed drawer) */}
+      <PublicFadeTracker currentSport={sport} defaultOpen={false} />
 
       {/* Summary stat bar */}
       {!isLoading && (games as GameLine[]).length > 0 && (
@@ -2841,7 +2978,7 @@ export default function LineMovement() {
         <div className="w-px h-5 bg-border mx-1" />
         {/* Steam filter */}
         <button
-          onClick={() => { setShowSteamOnly(!showSteamOnly); if (!showSteamOnly) setShowMovedOnly(false); }}
+          onClick={() => { setShowSteamOnly(!showSteamOnly); if (!showSteamOnly) { setShowMovedOnly(false); setShowVerifiedOnly(false); } }}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border ${
             showSteamOnly
               ? "bg-red-500/10 text-red-400 border-red-500/30"
@@ -2854,7 +2991,7 @@ export default function LineMovement() {
         </button>
         {/* Moved filter */}
         <button
-          onClick={() => { setShowMovedOnly(!showMovedOnly); if (!showMovedOnly) { setShowSteamOnly(false); setShowErrorsOnly(false); } }}
+          onClick={() => { setShowMovedOnly(!showMovedOnly); if (!showMovedOnly) { setShowSteamOnly(false); setShowErrorsOnly(false); setShowVerifiedOnly(false); } }}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border ${
             showMovedOnly
               ? "bg-amber-500/10 text-amber-400 border-amber-500/30"
@@ -2868,7 +3005,7 @@ export default function LineMovement() {
         <BookErrorsFilterButton
           active={showErrorsOnly}
           count={(bookErrors as BookError[]).length}
-          onClick={() => { setShowErrorsOnly(!showErrorsOnly); if (!showErrorsOnly) { setShowSteamOnly(false); setShowMovedOnly(false); } }}
+          onClick={() => { setShowErrorsOnly(!showErrorsOnly); if (!showErrorsOnly) { setShowSteamOnly(false); setShowMovedOnly(false); setShowVerifiedOnly(false); } }}
         />
       </div>
 
@@ -2921,7 +3058,9 @@ export default function LineMovement() {
           <p className="text-sm font-medium text-foreground">
             {(games as GameLine[]).length === 0
               ? (day === "week" ? `No NFL games found for week ${weekInfo?.week ?? ""}` : day === "previous" ? "No completed games found for yesterday" : day === "next" ? "No games found for tomorrow yet" : "No games found for today")
-              : "No games match the current filter"}
+              : showVerifiedOnly && day !== "previous"
+                ? "No Verified Strategy alerts match the current sport/slate"
+                : "No games match the current filter"}
           </p>
           <p className="text-xs text-muted-foreground mt-1">
             {(games as GameLine[]).length === 0
@@ -2930,8 +3069,19 @@ export default function LineMovement() {
                   : day === "next"
                   ? "Lines will appear here once books post odds for tomorrow's games."
                   : "Lines will appear here as books post odds for today's games.")
-              : "Try a different sport or filter."}
+              : showVerifiedOnly && day !== "previous"
+                ? `Showing Verified Strategy Alerts only. Switch to All Bets to view all ${(games as GameLine[]).length} games on this slate.`
+                : "Try a different sport or filter."}
           </p>
+          {(games as GameLine[]).length > 0 && showVerifiedOnly && day !== "previous" && (
+            <button
+              type="button"
+              onClick={() => setShowVerifiedOnly(false)}
+              className="mt-3 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-primary text-primary-foreground hover:opacity-90 transition-opacity"
+            >
+              Show All {(games as GameLine[]).length} Bets on This Slate
+            </button>
+          )}
         </div>
       ) : (
         // Split cleanly into Upcoming & Live (Has Not Happened Yet) vs Completed / Final (Already Happened)
