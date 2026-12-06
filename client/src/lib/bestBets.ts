@@ -115,16 +115,17 @@ export function useBestBets() {
         const s = strategies.find(x => x.id === h.id);
         const reasons = [h.detail.replace(/\s*\(\+?[\d.]+% ROI\)/, "")];
         if (g.sharp?.headline) reasons.push(g.sharp.headline);
+        let market: "ml" | "spread" | "total" = "ml";
+        let side = h.label.startsWith(awayShort) ? "away" : "home";
+        if (/^Over/.test(h.label)) { market = "total"; side = "over"; }
+        else if (/^Under/.test(h.label)) { market = "total"; side = "under"; }
+        else if (/Puck Line|ATS|Spread|Run Line/i.test(h.label)) market = "spread";
+        if (market === "spread") continue; // Best Bets: moneylines and totals only
         const cb = cleanTeamBet(g, h.label);
         if (cb.note) reasons.push(cb.note.replace(/\btix\b/, "of tickets").replace(/\$ gap/, "money vs. tickets gap"));
         const record = s ? `${s.w}-${s.l} · ${s.units >= 0 ? "+" : ""}${s.units.toFixed(1)}u · ${s.roi >= 0 ? "+" : ""}${s.roi.toFixed(1)}% ROI` : undefined;
         const dup = out.find(o => o.source === "Verified Strategy" && o.matchup === matchup && o.pick === cb.pick);
         if (dup) { dup.reasons = Array.from(new Set([...dup.reasons, ...reasons])); dup.score = Math.max(dup.score, s?.roi ?? 0); continue; }
-        let market: "ml" | "spread" | "total" = "ml";
-        let side = h.label.startsWith(awayShort) ? "away" : "home";
-        if (/^Over/.test(h.label)) { market = "total"; side = "over"; }
-        else if (/^Under/.test(h.label)) { market = "total"; side = "under"; }
-        else if (/Puck Line|ATS/.test(h.label)) market = "spread";
         out.push({
           id: `vs-${g.id}-${h.id}`, tier: "Verified", sport, source: "Verified Strategy",
           pick: cb.pick, odds: cb.odds, matchup, gameTime: g.gameTime,
@@ -142,17 +143,14 @@ export function useBestBets() {
       const gradeTop = /^A|^B\+/.test(p.grade ?? "");
       const heavyChalk = typeof p.pickML === "number" && p.pickML <= -400;
       const powReasons = (p.reasons ?? []).slice(0, 2);
-      const spread = typeof p.spread === "number" ? (p.pickSide === "home" ? p.spread : -p.spread) : null;
-      const alt = heavyChalk ? (p.alternative?.text ? p.alternative : spread != null ? { text: `${p.pickTeam} ${fmtLine(spread)}`, spread } : null) : null;
-      if (heavyChalk) powReasons.unshift(alt
-        ? `ML is ${p.pickML} (risk $${Math.abs(p.pickML)} to win $100) — take the spread instead, or use the ML as a parlay leg`
-        : `Heavy price (${p.pickML}) — small payout; better used in a parlay or on the spread`);
+      const alt: { text: string; spread: number } | null = null; // Best Bets: moneylines and totals only
+      if (heavyChalk) powReasons.unshift(`Heavy price (${p.pickML}): risk $${Math.abs(p.pickML)} to win $100, best used as a parlay leg`);
       out.push({
         id: `pow-${pow.data?.week}-${which}`, tier: gradeTop && !heavyChalk && which === "primary" ? "Strong" : "Lean", sport: "NFL",
         source: "NFL Pick of the Week",
         pick: alt ? alt.text : `${p.pickTeam} ML`, odds: alt ? "-110" : fmtOdds(p.pickML), matchup: `${p.awayTeam} @ ${p.homeTeam}`,
         gameTime: p.gameTime ?? p.commenceTime ?? null,
-        record: which === "primary" && cr ? `ML ${cr.ml.w}-${cr.ml.l} (${cr.ml.units >= 0 ? "+" : ""}${cr.ml.units}u) · Spread ${cr.spread.w}-${cr.spread.l} (${cr.spread.units >= 0 ? "+" : ""}${cr.spread.units}u)` : undefined,
+        record: which === "primary" && cr ? `ML record ${cr.ml.w}-${cr.ml.l} (${cr.ml.units >= 0 ? "+" : ""}${cr.ml.units}u)` : undefined,
         edge: { model: p.modelWinPct ?? null, label: `${which === "primary" ? "Pick of the Week" : "Runner-Up"}${p.grade ? ` · Grade ${p.grade}` : ""}` },
         reasons: powReasons.slice(0, 2), link: "/endzone", score: p.score ?? 0,
         grade: { kind: "pow", week: pow.data?.week, which, market: alt ? "spread" : "ml", line: alt ? alt.spread : null },
@@ -300,7 +298,8 @@ function teamResultPicks(g: any, strategies: any[]): ResultPick[] {
     let side = h.label.startsWith(awayShort) ? "away" : "home";
     if (/^Over/.test(h.label)) { market = "total"; side = "over"; }
     else if (/^Under/.test(h.label)) { market = "total"; side = "under"; }
-    else if (/Puck Line|ATS/.test(h.label)) market = "spread";
+    else if (/Puck Line|ATS|Spread|Run Line/i.test(h.label)) market = "spread";
+    if (market === "spread") continue; // moneylines and totals only
     out.push({ id: `r-vs-${g.id}-${h.id}`, date, sport, source: "Verified Strategy", pick: cb.pick, odds: cb.odds, matchup, gameTime: g.gameTime, score, result: gradeSide(g, market, side) });
   }
   return out;
