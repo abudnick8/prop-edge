@@ -28,6 +28,8 @@ export interface BestBet {
   edge?: { model?: number | null; book?: number | null; pct?: number | null; label?: string };
   record?: string;
   reasons: string[];
+  /** Plain-English instruction: what to bet, at what price, and when it wins. */
+  howTo?: string;
   link: string;
   score: number; // secondary sort within tier (higher = better)
   rawTier?: BetTier; // tier before auto-demotion (what the track record measures)
@@ -62,6 +64,85 @@ export function cleanTeamBet(g: any, label: string): { pick: string; odds?: stri
   const cur = g.spread?.current;
   if (typeof cur === "number") return { pick: `${team} ${fmtLine(isAway ? cur : -cur)}`, note };
   return { pick: base, note };
+}
+
+
+/** "−210" → "risk $210 to win $100"; "+114" → "risk $100 to win $114". */
+function payoutText(odds: number | null | undefined): string {
+  if (typeof odds !== "number" || odds === 0) return "";
+  return odds < 0 ? `risk $${Math.abs(odds)} to win $100` : `risk $100 to win $${odds}`;
+}
+
+/** Plain-English "how to bet" line for a team card. */
+export function betInstruction(g: any, market: "ml" | "spread" | "total", side: string): string {
+  const team = side === "away" ? g.awayTeam : side === "home" ? g.homeTeam : "";
+  const sp = String(g.sport ?? "").toLowerCase();
+  const unit = sp === "nhl" ? "goals" : sp === "mlb" ? "runs" : "points";
+  if (market === "total") {
+    const t = g.total?.current;
+    const dir = side === "over" ? "Over" : "Under";
+    const win = typeof t === "number" ? (side === "over" ? `the teams combine for more than ${t} ${unit}` : `the teams combine for fewer than ${t} ${unit}`) : "";
+    return `Bet the ${dir}${typeof t === "number" ? ` ${t}` : ""} on the game total.${win ? ` Wins if ${win}.` : ""}`;
+  }
+  if (market === "spread") {
+    const cur = g.spread?.current;
+    const line = typeof cur === "number" ? (side === "away" ? cur : -cur) : null;
+    const lineTxt = sp === "nhl" ? "puck line" : sp === "mlb" ? "run line" : "spread";
+    if (line != null && line > 0) {
+      const lose = Number.isInteger(line) ? `${line - 1}` : `${Math.floor(line)}`;
+      return `Bet ${team} +${line} on the ${lineTxt}. Wins if they win the game or lose by ${lose === "1" ? "1" : `${lose} or fewer`} ${lose === "1" ? unit.replace(/s$/, "") : unit}.`;
+    }
+    return `Bet ${team} ${line ?? ""} on the ${lineTxt}.`;
+  }
+  const ml = side === "away" ? g.moneyline?.awayCurrent : g.moneyline?.homeCurrent;
+  const pay = payoutText(ml);
+  const heavy = typeof ml === "number" && ml <= -400 ? " Heavy price, so it works best as a parlay leg or a small stake." : "";
+  return `Bet ${team} to win the game (moneyline)${typeof ml === "number" ? ` at ${fmtOdds(ml)}` : ""}${pay ? `: ${pay}` : ""}.${heavy}`;
+}
+
+/** Plain-English reason for a Verified Strategy hit, using the game's betting splits. */
+function strategyReason(id: string, g: any, side: string, fromSpread: boolean): string {
+  const team = side === "away" ? g.awayTeam : side === "home" ? g.homeTeam : "";
+  const other = side === "away" ? g.homeTeam : g.awayTeam;
+  const mlTix = side === "away" ? g.moneyline?.awayPublic : g.moneyline?.homePublic;
+  const mlMoney = side === "away" ? g.moneyline?.awayMoney : g.moneyline?.homeMoney;
+  const spTix = side === "away" ? g.spread?.awayPublic : g.spread?.homePublic;
+  const spOtherTix = side === "away" ? g.spread?.homePublic : g.spread?.awayPublic;
+  switch (id) {
+    case "nfl-ml-fav80":
+      return `${mlTix ?? "80+"}% of moneyline bets are on ${team}, a moderate favorite. NFL favorites at −105 to −220 with this much public support have won at a high rate.`;
+    case "nfl-ml-sharp15":
+    case "nba-ml-sharp15":
+      return `Sharp money: ${team} has ${mlMoney ?? "?"}% of the moneyline dollars from only ${mlTix ?? "?"}% of the bets, so bigger bettors are on them.`;
+    case "nba-sp-fade-dog70":
+      return `${spOtherTix ?? "65+"}% of spread bets are on the underdog ${other}. Betting against a heavily backed NBA underdog when the favorite is −200 or shorter has paid off.`;
+    case "nhl-puck-follow75":
+      return fromSpread
+        ? `${spTix ?? "75+"}% of puck-line bets are on ${team} −1.5. Recommended as the moneyline instead, so they only need to win, not win by 2.`
+        : `${spTix ?? "70+"}% of puck-line bets are on ${team} +1.5. Following the public on the NHL +1.5 side has hit at a high rate.`;
+    case "all-tot-contrarian-sharp20": {
+      const o = side === "over";
+      const t = o ? g.total?.overPublic : g.total?.underPublic, m = o ? g.total?.overMoney : g.total?.underMoney;
+      return `Sharp money on the ${o ? "Over" : "Under"}: only ${t ?? "?"}% of bets but ${m ?? "?"}% of the money.`;
+    }
+    case "nfl-tot-fade-under80":
+      return `${g.total?.underPublic ?? "80+"}% of bets are on the Under. Going against the public to the Over has paid off in the NFL.`;
+    default:
+      return "";
+  }
+}
+
+/** Only a sharp-money note for the SAME market as the pick: agrees → support, opposes → caution. */
+function sharpNote(g: any, market: "ml" | "spread" | "total", side: string): string | null {
+  const sh = g?.sharp;
+  if (!sh) return null;
+  const mk = market === "total" ? ["total"] : ["moneyline", "spread"];
+  for (const k of mk) {
+    const sig = sh[k];
+    if (!sig?.side || !sig?.reason) continue;
+    return sig.side === side ? `Sharp money agrees: ${sig.reason}.` : `Heads up, sharp money leans the other way: ${sig.reason}.`;
+  }
+  return null;
 }
 
 /** True when the team is getting points (e.g. +3.5, puck line +1.5). Line API reports the away side's spread. */
@@ -172,8 +253,7 @@ export function useBestBets() {
       hits.push(...widenedHits(g, hits));
       for (const h of hits) {
         const s = strategies.find(x => x.id === h.id);
-        const reasons = [h.detail.replace(/\s*\(\+?[\d.]+% ROI\)/, "")];
-        if (g.sharp?.headline) reasons.push(g.sharp.headline);
+        const reasons: string[] = [];
         let market: "ml" | "spread" | "total" = "ml";
         let side = h.label.startsWith(awayShort) ? "away" : "home";
         if (/^Over/.test(h.label)) { market = "total"; side = "over"; }
@@ -183,15 +263,21 @@ export function useBestBets() {
         // Best Bets: moneylines, totals, and + spreads only — a minus spread / puck-line signal becomes a ML bet on the same team.
         const fromSpread = market === "spread" && !isPlusSpread(g, side);
         const cb = fromSpread ? spreadToMl(g, side) : cleanTeamBet(g, h.label);
-        if (fromSpread) { market = "ml"; reasons.push(`Signal is on the ${/Puck Line/.test(h.label) ? "puck line" : "spread"} (${h.label.replace(/\s*\(.*\)$/, "")}); recommended as a moneyline bet`); }
-        if (cb.note) reasons.push(cb.note.replace(/\btix\b/, "of tickets").replace(/\$ gap/, "money vs. tickets gap"));
+        if (fromSpread) market = "ml";
+        const why = strategyReason(h.id, g, side, fromSpread);
+        if (why) reasons.push(why);
+        else reasons.push(h.detail.replace(/\s*\(\+?[\d.]+% ROI\)/, ""));
+        if (fromSpread && h.id !== "nhl-puck-follow75") reasons.push(`The signal is on the spread; recommended as a moneyline so ${side === "away" ? g.awayTeam : g.homeTeam} only needs to win.`);
+        const sn = sharpNote(g, market, side);
+        if (sn) reasons.push(sn);
+        const howTo = betInstruction(g, market, side);
         const record = s ? `${s.w}-${s.l} · ${s.units >= 0 ? "+" : ""}${s.units.toFixed(1)}u · ${s.roi >= 0 ? "+" : ""}${s.roi.toFixed(1)}% ROI` : undefined;
         const dup = out.find(o => o.source === "Verified Strategy" && o.matchup === matchup && o.pick === cb.pick);
         if (dup) { dup.reasons = Array.from(new Set([...dup.reasons, ...reasons])); dup.score = Math.max(dup.score, s?.roi ?? 0); continue; }
         out.push({
           id: `vs-${g.id}-${h.id}`, tier: "Verified", sport, source: "Verified Strategy",
           pick: cb.pick, odds: cb.odds, matchup, gameTime: g.gameTime,
-          record, reasons, link: "/line-movement", score: s?.roi ?? 0,
+          record, reasons, howTo, link: "/line-movement", score: s?.roi ?? 0,
           grade: { kind: "team", gameId: g.id, market, side },
         });
       }
@@ -215,6 +301,7 @@ export function useBestBets() {
         record: which === "primary" && cr ? `ML record ${cr.ml.w}-${cr.ml.l} (${cr.ml.units >= 0 ? "+" : ""}${cr.ml.units}u)` : undefined,
         edge: { model: p.modelWinPct ?? null, label: `${which === "primary" ? "Pick of the Week" : "Runner-Up"}${p.grade ? ` · Grade ${p.grade}` : ""}` },
         reasons: powReasons.slice(0, 2), link: "/endzone", score: p.score ?? 0,
+        howTo: `Bet ${p.pickTeam} to win the game (moneyline)${typeof p.pickML === "number" ? ` at ${fmtOdds(p.pickML)}: ${payoutText(p.pickML)}` : ""}.${typeof p.pickML === "number" && p.pickML <= -400 ? " Heavy price, so it works best as a parlay leg or a small stake." : ""}`,
         grade: { kind: "pow", week: pow.data?.week, which, market: alt ? "spread" : "ml", line: alt ? alt.spread : null },
       });
     }
@@ -318,6 +405,7 @@ export function useBestBets() {
           pick: isSpread ? `${team} +${Math.abs(Number(line ?? 1.5))} ${lineTxt}` : `${team} ML`,
           odds: typeof odds === "number" ? fmtOdds(odds) : undefined, matchup, gameTime: g.gameTime,
           reasons: [c.why, "Added so the board has at least 2 plays today. Lower confidence than Verified picks."],
+          howTo: betInstruction(g, c.market, c.side),
           link: "/line-movement", score: c.rank,
           grade: { kind: "team", gameId: g.id, market: c.market, side: c.side },
         });

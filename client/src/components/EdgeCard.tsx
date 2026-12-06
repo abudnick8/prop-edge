@@ -53,8 +53,14 @@ export function EdgeCard({ bet, compact = false }: { bet: BestBet; compact?: boo
         </div>
         {bet.matchup && <span style={{ fontSize: 11, color: "#64748b", ...ellip }}>{bet.matchup}</span>}
         {edgeText && <span style={{ fontSize: 11, fontWeight: 700, color: bet.tier === "Unverified" ? "#b91c1c" : "#131A24" }}>{edgeText}</span>}
+        {bet.howTo && (
+          <div data-testid="edge-card-howto" style={{ fontSize: compact ? 11 : 12, fontWeight: 700, color: "#131A24", background: t.bg, border: `1px solid ${t.border}`, borderRadius: 8, padding: "6px 8px", lineHeight: 1.35 }}>
+            <span style={{ fontSize: 9.5, fontWeight: 900, color: t.color, letterSpacing: 0.4, marginRight: 5 }}>HOW TO BET</span>{bet.howTo}
+          </div>
+        )}
         {bet.record && <span style={{ fontSize: 11, fontWeight: 700, color: "#15803D" }}>Record: {bet.record}</span>}
-        {!compact && bet.reasons.slice(0, 2).map((r, i) => (
+        {!compact && bet.reasons.length > 0 && <span style={{ fontSize: 10, fontWeight: 800, color: "#64748b", letterSpacing: 0.3 }}>WHY</span>}
+        {!compact && bet.reasons.slice(0, 3).map((r, i) => (
           <span key={i} style={{ fontSize: 11, color: "#475569", lineHeight: 1.35 }}>• {r}</span>
         ))}
         {!compact && (
