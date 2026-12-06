@@ -20,6 +20,7 @@ import { SharpMoneyPanel } from "@/components/SharpMoneyPanel";
 import { LineMovementAnalytics } from "@/components/LineMovementAnalytics";
 import { PublicFadeTracker, useFadePublicData, VerifiedStrategyBadge, matchVerifiedStrategies } from "@/components/PublicFadeTracker";
 import { NflGameEdgeChips } from "@/components/EdgeChips";
+import { mlFavorite, useFavBandRecords, FAV_BAND_META, fmtRec, type FavPick, type FavBandRecords } from "@/lib/favoriteTier";
 import { VerifyBadge, SharpHeadlineChip, SharpReadPanel, SourceCheckPanel, LineHistoryChart, type SharpReadData, type VerifyData, type EndZoneCheck } from "@/components/LineSourceCheck";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -1897,12 +1898,88 @@ function GameGradeSummary({ game }: { game: GameLine }) {
   );
 }
 
+// ── Phase B: favorites first, raw sharp signals are info-only ───────────────
+// Raw steam / RLM / sharp-money signals went 32-42 (43%) in the 7-day review, so
+// they only stay a BET when a Verified Strategy matches the game. Otherwise the
+// card leads with the moneyline favorite when it sits in a winning price band.
+function demoteSharpRec(rec: BetRec, recs: FavBandRecords): BetRec {
+  return {
+    ...rec,
+    strength: "weak",
+    directive: rec.directive.replace(/^(BET|WATCH)\s+/, "INFO · "),
+    urgency: `ℹ️ Info only — raw line-move signals went ${fmtRec(recs.sharp)} over the last ${recs.days} days. Bet only when a Verified Strategy agrees.`,
+    color: "#475569",
+    bg: "rgba(71,85,105,0.08)",
+  };
+}
+
+function favoriteRec(fav: FavPick, recs: FavBandRecords, sharpNote: BetRec | null): BetRec {
+  const meta = FAV_BAND_META[fav.band];
+  const r = recs.bands[fav.band];
+  const nick = fav.team.split(" ").pop()?.toUpperCase();
+  return {
+    strength: "strong",
+    directive: `BET ${nick} ML`,
+    betType: "Moneyline",
+    play: `${fav.team} ML ${fmtOdds(fav.odds)} — Moneyline favorite`,
+    signal: `${meta.icon} ${meta.short}`,
+    why: `${meta.label}s went ${fmtRec(r)} over the last ${recs.days} days. ${fav.team} is the favorite at ${fmtOdds(fav.odds)}.`,
+    detail: `This price band has been the most reliable part of the board, so the bet assumes the favorite. ${sharpNote ? `Line-move read (info only): ${sharpNote.why}` : "No conflicting line-move signal."} Records update automatically as games are graded.`,
+    urgency: "✅ Favorite in a winning price band",
+    color: meta.color,
+    bg: meta.bg,
+  };
+}
+
+function FavBandChip({ fav, recs }: { fav: FavPick | null; recs: FavBandRecords }) {
+  if (!fav) return null;
+  const meta = FAV_BAND_META[fav.band];
+  const r = recs.bands[fav.band];
+  const nick = fav.team.split(" ").pop();
+  return (
+    <span
+      data-testid={`fav-band-${fav.band}`}
+      className="text-[10px] font-extrabold px-2 py-0.5 rounded-full border whitespace-nowrap"
+      style={{ background: meta.bg, color: meta.color, borderColor: `${meta.color}40` }}
+      title={`${meta.label}: ${fmtRec(r)} over the last ${recs.days} days${meta.bet ? "" : " — no edge, pass or find a Verified Strategy"}`}
+    >
+      {meta.icon} {meta.short}: {nick} {fmtOdds(fav.odds)}{r.w + r.l > 0 ? ` · ${r.pct}%` : ""}
+    </span>
+  );
+}
+
 function GameCard({ game }: { game: GameLine }) {
   const [expanded, setExpanded] = useState(false);
   const [showResearch, setShowResearch] = useState(false);
   const [sharing, setSharing] = useState(false);
 
-  const baseRec = buildBetRec(game);
+  const favRecs = useFavBandRecords();
+  const fav = mlFavorite(game);
+  const { data: fadeDataForCard } = useFadePublicData("all");
+  const verifiedHits = matchVerifiedStrategies({
+    sport: game.sport ?? "",
+    awayTeam: game.awayTeam,
+    homeTeam: game.homeTeam,
+    spreadCurrent: game.spread?.current,
+    spreadAwayTix: game.spread?.awayPublic,
+    spreadHomeTix: game.spread?.homePublic,
+    mlAwayOdds: game.moneyline?.awayCurrent,
+    mlHomeOdds: game.moneyline?.homeCurrent,
+    mlAwayTix: game.moneyline?.awayPublic,
+    mlHomeTix: game.moneyline?.homePublic,
+    mlAwayMoney: game.moneyline?.awayMoney,
+    mlHomeMoney: game.moneyline?.homeMoney,
+    overTix: game.total?.overPublic,
+    underTix: game.total?.underPublic,
+    overMoney: game.total?.overMoney,
+    underMoney: game.total?.underMoney,
+  }, fadeDataForCard?.verifiedStrategies?.strategies);
+  const rawRec = buildBetRec(game);
+  const baseRec: BetRec | null = verifiedHits.length > 0
+    ? rawRec
+    : fav && FAV_BAND_META[fav.band].bet
+      ? favoriteRec(fav, favRecs, rawRec)
+      : rawRec ? demoteSharpRec(rawRec, favRecs) : null;
   // If the books/ESPN/Pinnacle disagree on the number, say so on the recommendation itself.
   const rec = baseRec && game.verify?.status === "conflict"
     ? { ...baseRec, urgency: "⚠️ Sources disagree on this line — confirm your book's number first" }
@@ -2024,6 +2101,7 @@ function GameCard({ game }: { game: GameLine }) {
                 )}
                 <VerifyBadge verify={game.verify} />
                 <SharpHeadlineChip sharp={game.sharp} />
+                {!game.finalScore && <FavBandChip fav={fav} recs={favRecs} />}
               </div>
             </div>
           </div>

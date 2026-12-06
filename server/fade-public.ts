@@ -427,6 +427,19 @@ function buildVerifiedStrategies(games: FadeGame[]) {
     // Strict out-of-sample guardrail: positive overall AND positive in both chronological halves
     if (units <= 0 || h1Units <= 0 || h2Units <= 0) continue;
 
+    // Rolling 30-day record (relative to today, so it keeps updating as games grade)
+    const cutoff30 = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10).replace(/-/g, "");
+    const recent = plays.filter(p => p.d >= cutoff30);
+    const r30w = recent.filter(p => p.result === 1).length;
+    const r30u = recent.reduce((acc, p) => acc + p.units, 0);
+    const last30 = {
+      w: r30w,
+      l: recent.length - r30w,
+      n: recent.length,
+      winPct: recent.length ? Math.round((r30w / recent.length) * 1000) / 10 : null,
+      units: Math.round(r30u * 100) / 100,
+    };
+
     // Build monthly cumulative units series
     const groups = new Map<string, { label: string; sortKey: string; w: number; l: number; units: number }>();
     for (const p of plays) {
@@ -464,6 +477,7 @@ function buildVerifiedStrategies(games: FadeGame[]) {
       roi: Math.round((units / n) * 1000) / 10,
       h1Units: Math.round(h1Units * 100) / 100,
       h2Units: Math.round(h2Units * 100) / 100,
+      last30,
       series,
     });
   }

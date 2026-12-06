@@ -1037,357 +1037,9 @@ export function LineMovementAnalytics({
             </span>
           </div>
 
-          {scope === "7d" && isLoading && stats.totalGames === 0 ? (
-            <div className="py-6 text-center text-xs text-muted-foreground">
-              Aggregating the past 7 days of completed games and pre-game line movements...
-            </div>
-          ) : stats.totalGames === 0 ? (
-            <div className="py-6 text-center text-xs text-muted-foreground border border-dashed border-border rounded-lg">
-              No completed games found for {sportFilter === "All" ? "this view" : sportFilter}. Switch to 7-Day Rollup or another sport to inspect hit rates.
-            </div>
-          ) : (
-            <>
-              {/* PART A: Bet Type Hit Rates (Opening Favorite + Over/Under) */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3" data-testid="bet-type-hit-rates">
-                {/* Moneyline Favorite */}
-                <div className="rounded-xl border border-border/80 bg-background/60 p-3 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wide text-foreground/70">Moneyline (Fav)</span>
-                    <span className={`text-sm font-black font-mono ${(mlFavPct ?? 0) >= 50 ? "text-emerald-400" : "text-red-400"}`}>
-                      {fmtPct(mlFavPct)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs font-mono">
-                    <span className="text-emerald-400 font-bold">{stats.mlFav.w} Won</span>
-                    <span className="text-red-400 font-bold">{stats.mlFav.l} Lost</span>
-                  </div>
-                  <div className="h-2 rounded-full bg-red-500/20 overflow-hidden">
-                    <div
-                      className="h-full bg-emerald-400 rounded-full transition-all"
-                      style={{ width: `${mlFavPct ?? 0}%` }}
-                    />
-                  </div>
-                  <p className="text-[10px] text-muted-foreground">
-                    Opening moneyline favorites outright record
-                  </p>
-                </div>
-
-                {/* Spread Favorite */}
-                <div className="rounded-xl border border-border/80 bg-background/60 p-3 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wide text-foreground/70">Spread (Fav ATS)</span>
-                    <span className={`text-sm font-black font-mono ${(spreadFavPct ?? 0) >= 52.4 ? "text-emerald-400" : (spreadFavPct ?? 0) >= 48 ? "text-amber-400" : "text-red-400"}`}>
-                      {fmtPct(spreadFavPct)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs font-mono">
-                    <span className="text-emerald-400 font-bold">{stats.spreadFav.w} Covered</span>
-                    <span className="text-red-400 font-bold">{stats.spreadFav.l} Missed</span>
-                    {stats.spreadFav.p > 0 && <span className="text-amber-400">{stats.spreadFav.p} Push</span>}
-                  </div>
-                  <div className="h-2 rounded-full bg-red-500/20 overflow-hidden">
-                    <div
-                      className="h-full bg-emerald-400 rounded-full transition-all"
-                      style={{ width: `${spreadFavPct ?? 0}%` }}
-                    />
-                  </div>
-                  <p className="text-[10px] text-muted-foreground">
-                    Opening favorite vs. opening spread (52.4% breakeven)
-                  </p>
-                </div>
-
-                {/* Over / Under */}
-                <div className="rounded-xl border border-border/80 bg-background/60 p-3 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wide text-foreground/70">Over / Under (Open)</span>
-                    <span className="text-xs font-black font-mono text-foreground">
-                      O {fmtPct(overPct)} · U {fmtPct(underPct)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs font-mono">
-                    <span className="text-emerald-400 font-bold">{stats.totalOu.over} Over</span>
-                    <span className="text-sky-400 font-bold">{stats.totalOu.under} Under</span>
-                    {stats.totalOu.p > 0 && <span className="text-amber-400">{stats.totalOu.p} Push</span>}
-                  </div>
-                  <div className="h-2 rounded-full bg-sky-500/35 overflow-hidden">
-                    <div
-                      className="h-full bg-emerald-400 rounded-full transition-all"
-                      style={{ width: `${overPct ?? 50}%` }}
-                    />
-                  </div>
-                  <p className="text-[10px] text-muted-foreground">
-                    Combined final score vs. original opening total
-                  </p>
-                </div>
-              </div>
-
-              {/* PART B: Pre-Game Movement & Follow-the-Movement Analytical Breakdown */}
-              <div className="rounded-xl border border-primary/25 bg-primary/[0.03] p-3.5 space-y-3" data-testid="follow-movement-analytics">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2">
-                    <TrendingUp size={15} className="text-primary" />
-                    <div>
-                      <h3 className="text-xs font-extrabold text-foreground uppercase tracking-wide">
-                        Pre-Game Line Movement — Did Following the Move Hit?
-                      </h3>
-                      <p className="text-[11px] text-muted-foreground">
-                        Measures how often lines moved before start and the win rate if you bet in the direction of the movement.
-                      </p>
-                    </div>
-                  </div>
-                  {stats.combinedFollowPct != null && (
-                    <div
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-extrabold border ${
-                        stats.combinedFollowPct >= 52.4
-                          ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/35"
-                          : stats.combinedFollowPct >= 48
-                            ? "bg-amber-500/15 text-amber-400 border-amber-500/35"
-                            : "bg-red-500/15 text-red-400 border-red-500/35"
-                      }`}
-                    >
-                      {stats.combinedFollowPct >= 52.4 ? <CheckCircle size={12} /> : <Activity size={12} />}
-                      Follow-Move Overall (Open): {stats.combinedFollowW}-{stats.combinedFollowL} ({fmtPct(stats.combinedFollowPct)})
-                    </div>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {/* Follow Spread Movement */}
-                  <div className="rounded-lg border border-border/70 bg-card/80 p-3 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-foreground">Spread Movement</span>
-                      <span className="text-[10px] font-mono text-muted-foreground">
-                        Moved: {stats.spreadMoved}/{stats.spreadEligible} ({stats.spreadEligible ? Math.round((stats.spreadMoved / stats.spreadEligible) * 100) : 0}%)
-                      </span>
-                    </div>
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-[11px] text-muted-foreground">Follow Move (at Open):</span>
-                      <span className={`text-xs font-extrabold font-mono ${(followSpreadOpenPct ?? 0) >= 52.4 ? "text-emerald-400" : "text-foreground"}`}>
-                        {stats.followSpreadOpen.w}-{stats.followSpreadOpen.l}{stats.followSpreadOpen.p ? `-${stats.followSpreadOpen.p}` : ""} ({fmtPct(followSpreadOpenPct)})
-                      </span>
-                    </div>
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-[11px] text-muted-foreground">Follow Move (at Close):</span>
-                      <span className={`text-xs font-bold font-mono ${(followSpreadClosePct ?? 0) >= 52.4 ? "text-emerald-400" : "text-foreground/80"}`}>
-                        {stats.followSpreadClose.w}-{stats.followSpreadClose.l}{stats.followSpreadClose.p ? `-${stats.followSpreadClose.p}` : ""} ({fmtPct(followSpreadClosePct)})
-                      </span>
-                    </div>
-                    <div className="flex items-baseline justify-between pt-1 border-t border-border/50 text-[10px] text-muted-foreground">
-                      <span>Big Moves (≥1.5 pts):</span>
-                      <span className="font-mono font-bold text-foreground">
-                        {stats.followSpreadBig.w}-{stats.followSpreadBig.l} ({fmtPct(pct(stats.followSpreadBig.w, stats.followSpreadBig.l))})
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Follow Total Movement */}
-                  <div className="rounded-lg border border-border/70 bg-card/80 p-3 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-foreground">Total (O/U) Movement</span>
-                      <span className="text-[10px] font-mono text-muted-foreground">
-                        Moved: {stats.totalMoved}/{stats.totalEligible} ({stats.totalEligible ? Math.round((stats.totalMoved / stats.totalEligible) * 100) : 0}%)
-                      </span>
-                    </div>
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-[11px] text-muted-foreground">Follow Move (at Open):</span>
-                      <span className={`text-xs font-extrabold font-mono ${(followTotalOpenPct ?? 0) >= 52.4 ? "text-emerald-400" : "text-foreground"}`}>
-                        {stats.followTotalOpen.w}-{stats.followTotalOpen.l}{stats.followTotalOpen.p ? `-${stats.followTotalOpen.p}` : ""} ({fmtPct(followTotalOpenPct)})
-                      </span>
-                    </div>
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-[11px] text-muted-foreground">Follow Move (at Close):</span>
-                      <span className={`text-xs font-bold font-mono ${(followTotalClosePct ?? 0) >= 52.4 ? "text-emerald-400" : "text-foreground/80"}`}>
-                        {stats.followTotalClose.w}-{stats.followTotalClose.l}{stats.followTotalClose.p ? `-${stats.followTotalClose.p}` : ""} ({fmtPct(followTotalClosePct)})
-                      </span>
-                    </div>
-                    <div className="flex items-baseline justify-between pt-1 border-t border-border/50 text-[10px] text-muted-foreground">
-                      <span>Big Moves (≥1.5 pts):</span>
-                      <span className="font-mono font-bold text-foreground">
-                        {stats.followTotalBig.w}-{stats.followTotalBig.l} ({fmtPct(pct(stats.followTotalBig.w, stats.followTotalBig.l))})
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Follow Moneyline Movement */}
-                  <div className="rounded-lg border border-border/70 bg-card/80 p-3 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-foreground">Moneyline Steam (≥10¢)</span>
-                      <span className="text-[10px] font-mono text-muted-foreground">
-                        Moved: {stats.mlMoved}/{stats.mlEligible} ({stats.mlEligible ? Math.round((stats.mlMoved / stats.mlEligible) * 100) : 0}%)
-                      </span>
-                    </div>
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-[11px] text-muted-foreground">Follow ML Move:</span>
-                      <span className={`text-xs font-extrabold font-mono ${(followMlPct ?? 0) >= 55 ? "text-emerald-400" : "text-foreground"}`}>
-                        {stats.followMl.w}-{stats.followMl.l} ({fmtPct(followMlPct)})
-                      </span>
-                    </div>
-                    <div className="flex items-baseline justify-between">
-                      <span className="text-[11px] text-muted-foreground">Sharp ML Move (≥20¢):</span>
-                      <span className="text-xs font-bold font-mono text-foreground/80">
-                        {stats.followMlBig.w}-{stats.followMlBig.l} ({fmtPct(pct(stats.followMlBig.w, stats.followMlBig.l))})
-                      </span>
-                    </div>
-                    <div className="flex items-baseline justify-between pt-1 border-t border-border/50 text-[10px] text-muted-foreground">
-                      <span>Combined at Closing Line:</span>
-                      <span className="font-mono font-bold text-foreground">
-                        {stats.combinedFollowCloseW}-{stats.combinedFollowCloseL} ({fmtPct(stats.combinedFollowClosePct)})
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Common Winning Movement Themes (Directional Edge Tracker) */}
-                <div className="pt-2 border-t border-border/60 space-y-2.5" data-testid="winning-movement-themes">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                      <Flame size={13} className="text-amber-400" />
-                      Common Winning Movement Themes (Closing Line Results)
-                    </p>
-                    <span className="text-[10px] text-muted-foreground">
-                      Flags directional pre-game moves beating 52.4% breakeven
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                    {[
-                      {
-                        label: "Total Drops → Under",
-                        desc: "e.g. 49 → 43, Under hits",
-                        rec: stats.totalDropUnder,
-                        winPct: totalDropPct,
-                      },
-                      {
-                        label: "Total Rises → Over",
-                        desc: "e.g. 43 → 47, Over hits",
-                        rec: stats.totalRiseOver,
-                        winPct: totalRisePct,
-                      },
-                      {
-                        label: "Spread Steam → Fav",
-                        desc: "Line moves toward favorite",
-                        rec: stats.spreadTowardFav,
-                        winPct: spreadFavMovePct,
-                      },
-                      {
-                        label: "Spread Move → Dog",
-                        desc: "Line moves toward underdog",
-                        rec: stats.spreadTowardDog,
-                        winPct: spreadDogMovePct,
-                      },
-                    ].map(theme => {
-                      const isHot = (theme.winPct ?? 0) >= 55 && theme.rec.w + theme.rec.l >= 3;
-                      return (
-                        <div
-                          key={theme.label}
-                          className={`rounded-lg border p-2.5 space-y-1 ${
-                            isHot ? "border-emerald-500/40 bg-emerald-500/5" : "border-border/70 bg-card/60"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="text-[11px] font-bold text-foreground truncate">{theme.label}</span>
-                            {isHot && (
-                              <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 shrink-0">
-                                WINNING THEME
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-baseline justify-between">
-                            <span className={`text-sm font-black font-mono ${isHot ? "text-emerald-400" : "text-foreground"}`}>
-                              {fmtPct(theme.winPct)}
-                            </span>
-                            <span className="text-[11px] font-mono text-muted-foreground">
-                              {theme.rec.w}-{theme.rec.l}{theme.rec.p ? `-${theme.rec.p}` : ""}
-                            </span>
-                          </div>
-                          <p className="text-[10px] text-muted-foreground">{theme.desc}</p>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Recent Flagged Moves — BOTH Wins & Losses (Verified ≥15m Pre-Game) */}
-                  {stats.flaggedMoves.length > 0 && (
-                    <div className="space-y-2" data-testid="flagged-moves-log">
-                      <div className="flex items-center justify-between flex-wrap gap-2">
-                        <div className="flex items-center flex-wrap gap-2">
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                            Flagged Pre-Game Moves ({scope === "7d" ? "Past 7 Days" : "Current View"}) —{" "}
-                            <span className="text-emerald-400">{flaggedWinsCount} Won</span> ·{" "}
-                            <span className="text-red-400">{flaggedLossesCount} Lost</span>
-                          </p>
-                          <span
-                            className="text-[9px] font-bold px-1.5 py-0.5 rounded border border-sky-500/35 bg-sky-500/10 text-sky-300"
-                            data-testid="verified-15m-badge"
-                          >
-                            Verified ≥15m before start
-                            {stats.excludedLateMoves > 0 ? ` (${stats.excludedLateMoves} late <15m excluded)` : ""}
-                          </span>
-                        </div>
-                        <div className="inline-flex rounded-md border border-border bg-card p-0.5 text-[10px] font-bold">
-                          <button
-                            type="button"
-                            onClick={() => setFlaggedFilter("all")}
-                            className={`px-2 py-0.5 rounded ${flaggedFilter === "all" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-                            data-testid="flagged-filter-all"
-                          >
-                            All ({stats.flaggedMoves.length})
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setFlaggedFilter("win")}
-                            className={`px-2 py-0.5 rounded ${flaggedFilter === "win" ? "bg-emerald-600 text-white" : "text-muted-foreground hover:text-foreground"}`}
-                            data-testid="flagged-filter-win"
-                          >
-                            Wins ({flaggedWinsCount})
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setFlaggedFilter("loss")}
-                            className={`px-2 py-0.5 rounded ${flaggedFilter === "loss" ? "bg-red-600 text-white" : "text-muted-foreground hover:text-foreground"}`}
-                            data-testid="flagged-filter-loss"
-                          >
-                            Losses ({flaggedLossesCount})
-                          </button>
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
-                        {visibleFlaggedMoves.map(item => (
-                          <div
-                            key={item.id}
-                            className={`rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 text-[11px] ${
-                              item.result === "win"
-                                ? "border-emerald-500/25 bg-emerald-500/5"
-                                : "border-red-500/25 bg-red-500/5"
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <p className="font-bold text-foreground truncate">
-                                {SPORT_EMOJI[item.sport] ?? ""} {item.matchup}
-                              </p>
-                              <p className="text-[10px] font-mono text-muted-foreground truncate">
-                                {item.market}: {item.moveLabel}
-                                {item.verified15m && item.minsBefore != null ? ` · ${fmtMinsBefore(item.minsBefore)}` : ""}
-                              </p>
-                            </div>
-                            <span
-                              className={`text-[10px] font-extrabold font-mono px-2 py-0.5 rounded border shrink-0 ${
-                                item.result === "win"
-                                  ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-                                  : "bg-red-500/15 text-red-400 border-red-500/30"
-                              }`}
-                            >
-                              {item.betLabel} {item.result === "win" ? "WON" : "LOST"}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Live Move Alerts — Upcoming by Start Time + Started/Final at Bottom */}
+                {/* Live Move Alerts (top of section) — Upcoming by Start Time + Started/Final at Bottom */}
                 <div
-                  className="pt-2.5 border-t border-border/60 space-y-2.5"
+                  className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2.5"
                   data-testid="live-move-alerts"
                 >
                   <div className="flex items-center justify-between flex-wrap gap-2">
@@ -1755,6 +1407,355 @@ export function LineMovementAnalytics({
                     );
                   })()}
                 </div>
+
+          {scope === "7d" && isLoading && stats.totalGames === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground">
+              Aggregating the past 7 days of completed games and pre-game line movements...
+            </div>
+          ) : stats.totalGames === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground border border-dashed border-border rounded-lg">
+              No completed games found for {sportFilter === "All" ? "this view" : sportFilter}. Switch to 7-Day Rollup or another sport to inspect hit rates.
+            </div>
+          ) : (
+            <>
+              {/* PART A: Bet Type Hit Rates (Opening Favorite + Over/Under) */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3" data-testid="bet-type-hit-rates">
+                {/* Moneyline Favorite */}
+                <div className="rounded-xl border border-border/80 bg-background/60 p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-foreground/70">Moneyline (Fav)</span>
+                    <span className={`text-sm font-black font-mono ${(mlFavPct ?? 0) >= 50 ? "text-emerald-400" : "text-red-400"}`}>
+                      {fmtPct(mlFavPct)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs font-mono">
+                    <span className="text-emerald-400 font-bold">{stats.mlFav.w} Won</span>
+                    <span className="text-red-400 font-bold">{stats.mlFav.l} Lost</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-red-500/20 overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-400 rounded-full transition-all"
+                      style={{ width: `${mlFavPct ?? 0}%` }}
+                    />
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">
+                    Opening moneyline favorites outright record
+                  </p>
+                </div>
+
+                {/* Spread Favorite */}
+                <div className="rounded-xl border border-border/80 bg-background/60 p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-foreground/70">Spread (Fav ATS)</span>
+                    <span className={`text-sm font-black font-mono ${(spreadFavPct ?? 0) >= 52.4 ? "text-emerald-400" : (spreadFavPct ?? 0) >= 48 ? "text-amber-400" : "text-red-400"}`}>
+                      {fmtPct(spreadFavPct)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs font-mono">
+                    <span className="text-emerald-400 font-bold">{stats.spreadFav.w} Covered</span>
+                    <span className="text-red-400 font-bold">{stats.spreadFav.l} Missed</span>
+                    {stats.spreadFav.p > 0 && <span className="text-amber-400">{stats.spreadFav.p} Push</span>}
+                  </div>
+                  <div className="h-2 rounded-full bg-red-500/20 overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-400 rounded-full transition-all"
+                      style={{ width: `${spreadFavPct ?? 0}%` }}
+                    />
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">
+                    Opening favorite vs. opening spread (52.4% breakeven)
+                  </p>
+                </div>
+
+                {/* Over / Under */}
+                <div className="rounded-xl border border-border/80 bg-background/60 p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-foreground/70">Over / Under (Open)</span>
+                    <span className="text-xs font-black font-mono text-foreground">
+                      O {fmtPct(overPct)} · U {fmtPct(underPct)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs font-mono">
+                    <span className="text-emerald-400 font-bold">{stats.totalOu.over} Over</span>
+                    <span className="text-sky-400 font-bold">{stats.totalOu.under} Under</span>
+                    {stats.totalOu.p > 0 && <span className="text-amber-400">{stats.totalOu.p} Push</span>}
+                  </div>
+                  <div className="h-2 rounded-full bg-sky-500/35 overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-400 rounded-full transition-all"
+                      style={{ width: `${overPct ?? 50}%` }}
+                    />
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">
+                    Combined final score vs. original opening total
+                  </p>
+                </div>
+              </div>
+
+              {/* PART B: Pre-Game Movement & Follow-the-Movement Analytical Breakdown */}
+              <div className="rounded-xl border border-primary/25 bg-primary/[0.03] p-3.5 space-y-3" data-testid="follow-movement-analytics">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <TrendingUp size={15} className="text-primary" />
+                    <div>
+                      <h3 className="text-xs font-extrabold text-foreground uppercase tracking-wide">
+                        Pre-Game Line Movement — Did Following the Move Hit?
+                      </h3>
+                      <p className="text-[11px] text-muted-foreground">
+                        Measures how often lines moved before start and the win rate if you bet in the direction of the movement.
+                      </p>
+                    </div>
+                  </div>
+                  {stats.combinedFollowPct != null && (
+                    <div
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-extrabold border ${
+                        stats.combinedFollowPct >= 52.4
+                          ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/35"
+                          : stats.combinedFollowPct >= 48
+                            ? "bg-amber-500/15 text-amber-400 border-amber-500/35"
+                            : "bg-red-500/15 text-red-400 border-red-500/35"
+                      }`}
+                    >
+                      {stats.combinedFollowPct >= 52.4 ? <CheckCircle size={12} /> : <Activity size={12} />}
+                      Follow-Move Overall (Open): {stats.combinedFollowW}-{stats.combinedFollowL} ({fmtPct(stats.combinedFollowPct)})
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {/* Follow Spread Movement */}
+                  <div className="rounded-lg border border-border/70 bg-card/80 p-3 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-foreground">Spread Movement</span>
+                      <span className="text-[10px] font-mono text-muted-foreground">
+                        Moved: {stats.spreadMoved}/{stats.spreadEligible} ({stats.spreadEligible ? Math.round((stats.spreadMoved / stats.spreadEligible) * 100) : 0}%)
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-[11px] text-muted-foreground">Follow Move (at Open):</span>
+                      <span className={`text-xs font-extrabold font-mono ${(followSpreadOpenPct ?? 0) >= 52.4 ? "text-emerald-400" : "text-foreground"}`}>
+                        {stats.followSpreadOpen.w}-{stats.followSpreadOpen.l}{stats.followSpreadOpen.p ? `-${stats.followSpreadOpen.p}` : ""} ({fmtPct(followSpreadOpenPct)})
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-[11px] text-muted-foreground">Follow Move (at Close):</span>
+                      <span className={`text-xs font-bold font-mono ${(followSpreadClosePct ?? 0) >= 52.4 ? "text-emerald-400" : "text-foreground/80"}`}>
+                        {stats.followSpreadClose.w}-{stats.followSpreadClose.l}{stats.followSpreadClose.p ? `-${stats.followSpreadClose.p}` : ""} ({fmtPct(followSpreadClosePct)})
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between pt-1 border-t border-border/50 text-[10px] text-muted-foreground">
+                      <span>Big Moves (≥1.5 pts):</span>
+                      <span className="font-mono font-bold text-foreground">
+                        {stats.followSpreadBig.w}-{stats.followSpreadBig.l} ({fmtPct(pct(stats.followSpreadBig.w, stats.followSpreadBig.l))})
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Follow Total Movement */}
+                  <div className="rounded-lg border border-border/70 bg-card/80 p-3 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-foreground">Total (O/U) Movement</span>
+                      <span className="text-[10px] font-mono text-muted-foreground">
+                        Moved: {stats.totalMoved}/{stats.totalEligible} ({stats.totalEligible ? Math.round((stats.totalMoved / stats.totalEligible) * 100) : 0}%)
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-[11px] text-muted-foreground">Follow Move (at Open):</span>
+                      <span className={`text-xs font-extrabold font-mono ${(followTotalOpenPct ?? 0) >= 52.4 ? "text-emerald-400" : "text-foreground"}`}>
+                        {stats.followTotalOpen.w}-{stats.followTotalOpen.l}{stats.followTotalOpen.p ? `-${stats.followTotalOpen.p}` : ""} ({fmtPct(followTotalOpenPct)})
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-[11px] text-muted-foreground">Follow Move (at Close):</span>
+                      <span className={`text-xs font-bold font-mono ${(followTotalClosePct ?? 0) >= 52.4 ? "text-emerald-400" : "text-foreground/80"}`}>
+                        {stats.followTotalClose.w}-{stats.followTotalClose.l}{stats.followTotalClose.p ? `-${stats.followTotalClose.p}` : ""} ({fmtPct(followTotalClosePct)})
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between pt-1 border-t border-border/50 text-[10px] text-muted-foreground">
+                      <span>Big Moves (≥1.5 pts):</span>
+                      <span className="font-mono font-bold text-foreground">
+                        {stats.followTotalBig.w}-{stats.followTotalBig.l} ({fmtPct(pct(stats.followTotalBig.w, stats.followTotalBig.l))})
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Follow Moneyline Movement */}
+                  <div className="rounded-lg border border-border/70 bg-card/80 p-3 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-foreground">Moneyline Steam (≥10¢)</span>
+                      <span className="text-[10px] font-mono text-muted-foreground">
+                        Moved: {stats.mlMoved}/{stats.mlEligible} ({stats.mlEligible ? Math.round((stats.mlMoved / stats.mlEligible) * 100) : 0}%)
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-[11px] text-muted-foreground">Follow ML Move:</span>
+                      <span className={`text-xs font-extrabold font-mono ${(followMlPct ?? 0) >= 55 ? "text-emerald-400" : "text-foreground"}`}>
+                        {stats.followMl.w}-{stats.followMl.l} ({fmtPct(followMlPct)})
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-[11px] text-muted-foreground">Sharp ML Move (≥20¢):</span>
+                      <span className="text-xs font-bold font-mono text-foreground/80">
+                        {stats.followMlBig.w}-{stats.followMlBig.l} ({fmtPct(pct(stats.followMlBig.w, stats.followMlBig.l))})
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between pt-1 border-t border-border/50 text-[10px] text-muted-foreground">
+                      <span>Combined at Closing Line:</span>
+                      <span className="font-mono font-bold text-foreground">
+                        {stats.combinedFollowCloseW}-{stats.combinedFollowCloseL} ({fmtPct(stats.combinedFollowClosePct)})
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Common Winning Movement Themes (Directional Edge Tracker) */}
+                <div className="pt-2 border-t border-border/60 space-y-2.5" data-testid="winning-movement-themes">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                      <Flame size={13} className="text-amber-400" />
+                      Common Winning Movement Themes (Closing Line Results)
+                    </p>
+                    <span className="text-[10px] text-muted-foreground">
+                      Flags directional pre-game moves beating 52.4% breakeven
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                    {[
+                      {
+                        label: "Total Drops → Under",
+                        desc: "e.g. 49 → 43, Under hits",
+                        rec: stats.totalDropUnder,
+                        winPct: totalDropPct,
+                      },
+                      {
+                        label: "Total Rises → Over",
+                        desc: "e.g. 43 → 47, Over hits",
+                        rec: stats.totalRiseOver,
+                        winPct: totalRisePct,
+                      },
+                      {
+                        label: "Spread Steam → Fav",
+                        desc: "Line moves toward favorite",
+                        rec: stats.spreadTowardFav,
+                        winPct: spreadFavMovePct,
+                      },
+                      {
+                        label: "Spread Move → Dog",
+                        desc: "Line moves toward underdog",
+                        rec: stats.spreadTowardDog,
+                        winPct: spreadDogMovePct,
+                      },
+                    ].map(theme => {
+                      const isHot = (theme.winPct ?? 0) >= 55 && theme.rec.w + theme.rec.l >= 3;
+                      return (
+                        <div
+                          key={theme.label}
+                          className={`rounded-lg border p-2.5 space-y-1 ${
+                            isHot ? "border-emerald-500/40 bg-emerald-500/5" : "border-border/70 bg-card/60"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[11px] font-bold text-foreground truncate">{theme.label}</span>
+                            {isHot && (
+                              <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 shrink-0">
+                                WINNING THEME
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-baseline justify-between">
+                            <span className={`text-sm font-black font-mono ${isHot ? "text-emerald-400" : "text-foreground"}`}>
+                              {fmtPct(theme.winPct)}
+                            </span>
+                            <span className="text-[11px] font-mono text-muted-foreground">
+                              {theme.rec.w}-{theme.rec.l}{theme.rec.p ? `-${theme.rec.p}` : ""}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-muted-foreground">{theme.desc}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Recent Flagged Moves — BOTH Wins & Losses (Verified ≥15m Pre-Game) */}
+                  {stats.flaggedMoves.length > 0 && (
+                    <div className="space-y-2" data-testid="flagged-moves-log">
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <div className="flex items-center flex-wrap gap-2">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                            Flagged Pre-Game Moves ({scope === "7d" ? "Past 7 Days" : "Current View"}) —{" "}
+                            <span className="text-emerald-400">{flaggedWinsCount} Won</span> ·{" "}
+                            <span className="text-red-400">{flaggedLossesCount} Lost</span>
+                          </p>
+                          <span
+                            className="text-[9px] font-bold px-1.5 py-0.5 rounded border border-sky-500/35 bg-sky-500/10 text-sky-300"
+                            data-testid="verified-15m-badge"
+                          >
+                            Verified ≥15m before start
+                            {stats.excludedLateMoves > 0 ? ` (${stats.excludedLateMoves} late <15m excluded)` : ""}
+                          </span>
+                        </div>
+                        <div className="inline-flex rounded-md border border-border bg-card p-0.5 text-[10px] font-bold">
+                          <button
+                            type="button"
+                            onClick={() => setFlaggedFilter("all")}
+                            className={`px-2 py-0.5 rounded ${flaggedFilter === "all" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                            data-testid="flagged-filter-all"
+                          >
+                            All ({stats.flaggedMoves.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setFlaggedFilter("win")}
+                            className={`px-2 py-0.5 rounded ${flaggedFilter === "win" ? "bg-emerald-600 text-white" : "text-muted-foreground hover:text-foreground"}`}
+                            data-testid="flagged-filter-win"
+                          >
+                            Wins ({flaggedWinsCount})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setFlaggedFilter("loss")}
+                            className={`px-2 py-0.5 rounded ${flaggedFilter === "loss" ? "bg-red-600 text-white" : "text-muted-foreground hover:text-foreground"}`}
+                            data-testid="flagged-filter-loss"
+                          >
+                            Losses ({flaggedLossesCount})
+                          </button>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+                        {visibleFlaggedMoves.map(item => (
+                          <div
+                            key={item.id}
+                            className={`rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 text-[11px] ${
+                              item.result === "win"
+                                ? "border-emerald-500/25 bg-emerald-500/5"
+                                : "border-red-500/25 bg-red-500/5"
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <p className="font-bold text-foreground truncate">
+                                {SPORT_EMOJI[item.sport] ?? ""} {item.matchup}
+                              </p>
+                              <p className="text-[10px] font-mono text-muted-foreground truncate">
+                                {item.market}: {item.moveLabel}
+                                {item.verified15m && item.minsBefore != null ? ` · ${fmtMinsBefore(item.minsBefore)}` : ""}
+                              </p>
+                            </div>
+                            <span
+                              className={`text-[10px] font-extrabold font-mono px-2 py-0.5 rounded border shrink-0 ${
+                                item.result === "win"
+                                  ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                                  : "bg-red-500/15 text-red-400 border-red-500/30"
+                              }`}
+                            >
+                              {item.betLabel} {item.result === "win" ? "WON" : "LOST"}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
               </div>
             </>
           )}

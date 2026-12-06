@@ -96,6 +96,7 @@ export interface FadePublicData {
       roi: number;
       h1Units: number;
       h2Units: number;
+      last30?: { w: number; l: number; n: number; winPct: number | null; units: number };
       series: SeriesPt[];
     }>;
   };
@@ -330,6 +331,11 @@ export function VerifiedStrategyBadge({
       title={matches.map(m => `${m.label} · ${m.detail}`).join(" | ")}
     >
       Verified Strategy: {first.label} · {first.detail}
+      {(() => {
+        const r = strategies?.find(x => x.id === first.id)?.last30;
+        if (!r || !r.n) return null;
+        return <span data-testid="verified-badge-last30" style={{ marginLeft: 6, fontWeight: 700, opacity: 0.85 }}>· Last 30d {r.w}-{r.l}</span>;
+      })()}
     </span>
   );
 }
@@ -531,6 +537,11 @@ export function PublicFadeTracker({ currentSport, defaultOpen = false }: { curre
                                 </td>
                                 <td style={{ padding: "7px 6px", textAlign: "right", fontFamily: "monospace", whiteSpace: "nowrap", color: NAVY }}>
                                   {st.w}-{st.l}
+                                  {st.last30 && (
+                                    <div data-testid={`verified-last30-${st.id}`} style={{ fontSize: 10, fontWeight: 700, color: st.last30.n === 0 ? MUTED : (st.last30.winPct ?? 0) >= 55 ? GREEN : (st.last30.winPct ?? 0) >= 50 ? "#B45309" : RED }}>
+                                      {st.last30.n === 0 ? "30d: no plays" : `30d: ${st.last30.w}-${st.last30.l} (${st.last30.units >= 0 ? "+" : ""}${st.last30.units.toFixed(1)}u)`}
+                                    </div>
+                                  )}
                                 </td>
                                 <td style={{ padding: "7px 6px", textAlign: "right", fontFamily: "monospace", fontWeight: 700, color: NAVY }}>
                                   {st.winPct.toFixed(1)}%

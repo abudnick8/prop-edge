@@ -9247,6 +9247,60 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     }
   }
 
+  // Action Network scoreboard fallback (works from Railway when ESPN is blocked).
+  async function _fetchAnScores(league: string, espnDate: string): Promise<any[]> {
+    try {
+      const url = `https://api.actionnetwork.com/web/v2/scoreboard/${league}?bookIds=15&date=${espnDate}&periods=event`;
+      const r = await fetch(url, {
+        signal: AbortSignal.timeout(10000),
+        headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36", Accept: "application/json", Referer: "https://www.actionnetwork.com/" },
+      });
+      if (!r.ok) return [];
+      const d: any = await r.json();
+      const out: any[] = [];
+      const want = `${espnDate.slice(0, 4)}-${espnDate.slice(4, 6)}-${espnDate.slice(6, 8)}`;
+      for (const g of (d?.games ?? [])) {
+        // NFL returns the whole week — keep only games on the requested Central date
+        const ct = g.start_time ? new Date(g.start_time).toLocaleDateString("en-CA", { timeZone: "America/Chicago" }) : want;
+        if (ct !== want) continue;
+        const teams: any[] = g.teams ?? [];
+        const home = teams.find((t: any) => t.id === g.home_team_id) ?? teams[1] ?? {};
+        const away = teams.find((t: any) => t.id === g.away_team_id) ?? teams[0] ?? {};
+        const bx = g.boxscore ?? {};
+        const st = String(g.status ?? "scheduled");
+        const state = st === "complete" || st === "closed" ? "post" : st === "inprogress" || st === "halftime" ? "in" : "pre";
+        const period = Number(bx.period ?? 0);
+        const clock = String(bx.clock ?? "");
+        const team = (t: any, side: "home" | "away") => ({
+          id: String(t.id ?? ""), abbr: t.abbr ?? "?", displayName: t.full_name ?? t.display_name ?? t.abbr ?? "",
+          shortName: t.display_name ?? t.abbr ?? "", logo: t.logo ?? null,
+          color: t.primary_color ? `#${t.primary_color}` : null,
+          score: String(bx[`total_${side}_points`] ?? (state === "pre" ? "" : 0)), homeAway: side,
+          linescores: (bx.linescore ?? []).filter((l: any) => l[`${side}_points`] != null).map((l: any) => ({ period: l.id, value: String(l[`${side}_points`]) })),
+          records: [],
+        });
+        out.push({
+          id: `an-${g.id}`, uid: `an-${g.id}`, sport: league.toUpperCase(),
+          name: `${away.full_name ?? away.abbr} at ${home.full_name ?? home.abbr}`,
+          shortName: `${away.abbr ?? "?"} @ ${home.abbr ?? "?"}`,
+          date: g.start_time ?? new Date().toISOString(),
+          status: {
+            state, description: state === "post" ? "Final" : state === "in" ? "In Progress" : "Scheduled",
+            detail: g.status_display ?? "", shortDetail: g.status_display ?? (state === "pre" ? "Scheduled" : ""),
+            period, clock, completed: state === "post",
+          },
+          venue: null,
+          teams: [team(home, "home"), team(away, "away")],
+          situation: null, leaders: [], broadcasts: g.broadcast?.network ? [g.broadcast.network] : [],
+        });
+      }
+      return out;
+    } catch (e: any) {
+      console.warn(`[live-scores] Action Network fallback error (${league}):`, e.message);
+      return [];
+    }
+  }
+
   app.get("/api/live-scores", async (req, res) => {
     try {
       const sport = (req.query.sport as string ?? "all").toLowerCase();
@@ -9276,6 +9330,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         try {
           // ── Try ESPN first ────────────────────────────────────────────────────
           const url = `https://site.api.espn.com/apis/site/v2/sports/${s.sn}/${s.lg}/scoreboard?dates=${espnDateParam}`;
+          if (process.env.LIVE_SCORES_SKIP_ESPN === "1") throw new Error("ESPN skipped (test)");
           const r   = await fetch(url, { signal: AbortSignal.timeout(8000) });
           let espnGames: any[] = [];
           if (r.ok) {
@@ -9297,6 +9352,9 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
               results[s.key] = await _fetchNhlScores(todayStr);
               return;
             }
+            // NBA / NFL: no native feed, use the Action Network scoreboard
+            results[s.key] = await _fetchAnScores(s.key, espnDateParam);
+            return;
           }
 
           results[s.key] = espnGames;
@@ -9307,7 +9365,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           } else if (s.key === "nhl") {
             results[s.key] = await _fetchNhlScores(todayStr);
           } else {
-            results[s.key] = [];
+            results[s.key] = await _fetchAnScores(s.key, espnDateParam);
           }
         }
       }));

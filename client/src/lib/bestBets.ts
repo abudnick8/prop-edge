@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useFadePublicData, matchVerifiedStrategies } from "@/components/PublicFadeTracker";
+import { mlFavorite, useFavBandRecords, FAV_BAND_META, fmtRec } from "@/lib/favoriteTier";
 
 /**
  * Best Bets — one ranked list of today's bets to take, pulled from every
@@ -20,7 +21,7 @@ export interface BestBet {
   id: string;
   tier: BetTier;
   sport: string;
-  source: "Verified Strategy" | "Sharp Money" | "NFL Pick of the Week" | "NFL Prop" | "Beat the Streak" | "Top Play";
+  source: "Verified Strategy" | "Favorite" | "Sharp Money" | "NFL Pick of the Week" | "NFL Prop" | "Beat the Streak" | "Top Play";
   pick: string;
   odds?: string;
   matchup?: string;
@@ -81,6 +82,7 @@ export function useBestBets() {
   const bts = useJson<any>(["/api/bts-picks"], "/api/bts-picks", 10 * 60 * 1000);
   const btsStreak = useJson<any>(["/api/bts/ciq-streak"], "/api/bts/ciq-streak", 15 * 60 * 1000);
   const btsAnalytics = useJson<any>(["/api/bts-analytics"], "/api/bts-analytics", 30 * 60 * 1000);
+  const favRecs = useFavBandRecords();
   const top = useJson<any[]>(["/api/bets/high-confidence"], "/api/bets/high-confidence", 10 * 60 * 1000);
 
   const bets = useMemo<BestBet[]>(() => {
@@ -118,23 +120,22 @@ export function useBestBets() {
         });
       }
 
-      // Sharp money: Strong when 2+ markets point the same team, or RLM + money gap; otherwise Lean.
+      // Favorites first: raw sharp / RLM signals went 32-42 (43%) in the 7-day
+      // review, so they are no longer bets on their own. They ride along as
+      // info on the favorite card when a favorite sits in a winning price band.
       const sh = g.sharp;
-      if (sh?.headline && !hits.length) {
-        const sp = sh.spread, ml = sh.moneyline;
-        const sideTeam = sp?.side === "away" ? g.awayTeam : sp?.side === "home" ? g.homeTeam : ml?.side === "away" ? g.awayTeam : ml?.side === "home" ? g.homeTeam : null;
-        const agree = sp?.side && ml?.side && sp.side === ml.side;
-        const rlmPlusGap = (sp?.rlm || ml?.rlm) && ((sp?.divergence ?? 0) >= 10 || (ml?.divergence ?? 0) >= 10);
-        const reasons = [sp?.reason, ml?.reason, sh.total?.reason].filter(Boolean).slice(0, 2) as string[];
-        const isTotal = !sideTeam && sh.total?.side;
-        if (!sideTeam && !isTotal) continue;
+      const fav = mlFavorite(g);
+      if (!hits.length && fav && FAV_BAND_META[fav.band].bet) {
+        const meta = FAV_BAND_META[fav.band];
+        const r = favRecs.bands[fav.band];
+        const reasons = [`${meta.label}s: ${fmtRec(r)} over the last ${favRecs.days} days`];
+        if (sh?.headline) reasons.push(`Line-move read (info only): ${sh.headline}`);
         out.push({
-          id: `sh-${g.id}`, tier: agree || rlmPlusGap ? "Strong" : "Lean", sport, source: "Sharp Money",
-          pick: sh.headline.replace(/^Sharp:\s*/, ""), matchup, gameTime: g.gameTime,
-          // Only show moneyline odds when the bet is the moneyline (spread/total bets carry their number in the pick)
-          odds: sideTeam && !sp?.side && ml?.side ? fmtOdds(sideTeam === g.awayTeam ? g.moneyline?.awayCurrent : g.moneyline?.homeCurrent) : undefined,
-          edge: { label: [sp?.rlm || ml?.rlm ? "Reverse line move" : null, (ml?.divergence ?? sp?.divergence) ? `${ml?.divergence ?? sp?.divergence}pt money gap` : null].filter(Boolean).join(" · ") || undefined },
-          reasons, link: "/line-movement", score: (agree ? 20 : 0) + (ml?.divergence ?? sp?.divergence ?? 0),
+          id: `fav-${g.id}`, tier: (r.pct ?? 0) >= 70 && r.w + r.l >= 10 ? "Strong" : "Lean", sport, source: "Favorite",
+          pick: `${fav.team} ML`, odds: fmtOdds(fav.odds), matchup, gameTime: g.gameTime,
+          record: r.w + r.l > 0 ? `${r.w}-${r.l} (${r.pct}%) · last ${favRecs.days}d` : undefined,
+          edge: { label: `${meta.icon} ${meta.short}` },
+          reasons, link: "/line-movement", score: (r.pct ?? 0) - Math.abs(fav.odds) / 100,
         });
       }
     }
@@ -205,7 +206,7 @@ export function useBestBets() {
     }
 
     return out.sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || b.score - a.score);
-  }, [fade.data, lm.data, pow.data, props.data, bts.data, btsStreak.data, btsAnalytics.data, top.data]);
+  }, [fade.data, lm.data, pow.data, props.data, bts.data, btsStreak.data, btsAnalytics.data, top.data, favRecs]);
 
   const portfolio = fade.data?.verifiedStrategies?.portfolio;
   const isLoading = lm.isLoading || fade.isLoading;
@@ -223,4 +224,133 @@ export function useBestBets() {
     isLoading: bts.isLoading,
   };
   return { bets, counts, portfolio, isLoading, fmtLine, short, btsInfo };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Results: today's team bets + up to 5 previous days, graded automatically.
+// Picks are rebuilt with the same rules the board uses (Verified Strategy hits,
+// then a favorite in a winning price band) from each day's graded line data,
+// plus graded BTS Lock picks. Everything refreshes on its own.
+// ─────────────────────────────────────────────────────────────────────────────
+export type PickResult = "won" | "lost" | "push" | "pending";
+export interface ResultPick {
+  id: string;
+  date: string;          // YYYY-MM-DD (Central)
+  sport: string;
+  source: "Verified Strategy" | "Favorite" | "Beat the Streak";
+  pick: string;
+  odds?: string;
+  matchup?: string;
+  gameTime?: string | null;
+  score?: string;
+  result: PickResult;
+}
+export interface ResultDay { date: string; label: string; picks: ResultPick[]; w: number; l: number; p: number; pending: number }
+
+const ctDate = (iso: string | null | undefined) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+};
+
+function gradeSide(g: any, market: "ml" | "spread" | "total", side: string): PickResult {
+  const gr = g?.grading;
+  const final = g?.finalScore || g?.status === "final";
+  if (!final || !gr) return "pending";
+  const res = market === "ml" ? gr.mlResult : market === "spread" ? gr.atsResult : gr.totalResult;
+  if (res == null) return "pending";
+  if (res === "push") return "push";
+  return res === side ? "won" : "lost";
+}
+
+function teamResultPicks(g: any, strategies: any[]): ResultPick[] {
+  const out: ResultPick[] = [];
+  const sport = String(g.sport ?? "").toUpperCase();
+  const date = ctDate(g.gameTime);
+  const matchup = `${g.awayTeam} @ ${g.homeTeam}`;
+  const score = g.finalScore ? `${g.finalScore.away}-${g.finalScore.home}` : undefined;
+  const awayShort = String(g.awayTeam).split(" ").pop() || g.awayTeam;
+  const hits = matchVerifiedStrategies({
+    sport: g.sport ?? "", awayTeam: g.awayTeam, homeTeam: g.homeTeam,
+    spreadCurrent: g.spread?.current, spreadAwayTix: g.spread?.awayPublic, spreadHomeTix: g.spread?.homePublic,
+    mlAwayOdds: g.moneyline?.awayCurrent, mlHomeOdds: g.moneyline?.homeCurrent,
+    mlAwayTix: g.moneyline?.awayPublic, mlHomeTix: g.moneyline?.homePublic,
+    mlAwayMoney: g.moneyline?.awayMoney, mlHomeMoney: g.moneyline?.homeMoney,
+    overTix: g.total?.overPublic, underTix: g.total?.underPublic,
+    overMoney: g.total?.overMoney, underMoney: g.total?.underMoney,
+  }, strategies);
+  const seen = new Set<string>();
+  for (const h of hits) {
+    const cb = cleanTeamBet(g, h.label);
+    if (seen.has(cb.pick)) continue;
+    seen.add(cb.pick);
+    let market: "ml" | "spread" | "total" = "ml";
+    let side = h.label.startsWith(awayShort) ? "away" : "home";
+    if (/^Over/.test(h.label)) { market = "total"; side = "over"; }
+    else if (/^Under/.test(h.label)) { market = "total"; side = "under"; }
+    else if (/Puck Line|ATS/.test(h.label)) market = "spread";
+    out.push({ id: `r-vs-${g.id}-${h.id}`, date, sport, source: "Verified Strategy", pick: cb.pick, odds: cb.odds, matchup, gameTime: g.gameTime, score, result: gradeSide(g, market, side) });
+  }
+  if (!hits.length) {
+    const fav = mlFavorite(g);
+    if (fav && FAV_BAND_META[fav.band].bet) {
+      out.push({ id: `r-fav-${g.id}`, date, sport, source: "Favorite", pick: `${fav.team} ML`, odds: fmtOdds(fav.odds), matchup, gameTime: g.gameTime, score, result: gradeSide(g, "ml", fav.side) });
+    }
+  }
+  return out;
+}
+
+export function useBestBetsResults(daysBack = 5) {
+  const fade = useFadePublicData("all");
+  const today = useJson<any>(["/api/line-movement", "today", ""], "/api/line-movement?day=today", 5 * 60 * 1000);
+  const past = useJson<any>(["/api/line-movement/analytics", daysBack], `/api/line-movement/analytics?days=${daysBack}`, 20 * 60 * 1000);
+  const btsHist = useJson<any>(["/api/bts-history"], "/api/bts-history", 30 * 60 * 1000);
+
+  const days = useMemo<ResultDay[]>(() => {
+    const strategies = fade.data?.verifiedStrategies?.strategies ?? [];
+    const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+    const allowed: string[] = [];
+    for (let i = 0; i <= daysBack; i++) {
+      allowed.push(new Date(Date.now() - i * 86400000).toLocaleDateString("en-CA", { timeZone: "America/Chicago" }));
+    }
+    const byId = new Map<string, any>();
+    for (const g of past.data?.games ?? []) byId.set(g.id, g);
+    const todayGames: any[] = Array.isArray(today.data) ? today.data : (today.data?.games ?? []);
+    for (const g of todayGames) byId.set(g.id, g);
+    const picks: ResultPick[] = [];
+    for (const g of Array.from(byId.values())) picks.push(...teamResultPicks(g, strategies));
+    for (const d of btsHist.data?.days ?? []) {
+      if (!allowed.includes(d.date)) continue;
+      for (const p of d.picks ?? []) {
+        const hp = Number(p.hitProbability);
+        const pct = hp > 0 && hp <= 1 ? hp * 100 : hp;
+        if (!(pct >= 75)) continue;
+        picks.push({
+          id: `r-bts-${d.date}-${p.playerId}`, date: d.date, sport: "MLB", source: "Beat the Streak",
+          pick: `${p.name} 1+ Hit`, matchup: p.team, score: p.ab != null ? `${p.hits ?? 0}-for-${p.ab}` : undefined,
+          result: p.result === "win" ? "won" : p.result === "loss" ? "lost" : "pending",
+        });
+      }
+    }
+    const fmtLabel = (ds: string) => {
+      if (ds === todayStr) return "Today";
+      const dt = new Date(`${ds}T12:00:00`);
+      return dt.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+    };
+    return allowed.map(ds => {
+      const list = picks.filter(p => p.date === ds).sort((a, b) => String(a.gameTime ?? "").localeCompare(String(b.gameTime ?? "")));
+      return {
+        date: ds, label: fmtLabel(ds), picks: list,
+        w: list.filter(p => p.result === "won").length,
+        l: list.filter(p => p.result === "lost").length,
+        p: list.filter(p => p.result === "push").length,
+        pending: list.filter(p => p.result === "pending").length,
+      };
+    });
+  }, [fade.data, today.data, past.data, btsHist.data, daysBack]);
+
+  const loading = today.isLoading || past.isLoading;
+  const total = days.reduce((acc, d) => ({ w: acc.w + d.w, l: acc.l + d.l }), { w: 0, l: 0 });
+  return { days, loading, total };
 }
