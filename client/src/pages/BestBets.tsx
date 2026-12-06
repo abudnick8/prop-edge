@@ -207,6 +207,13 @@ function ResultsSection({ sport }: { sport: string }) {
           <b>{day.label}:</b> {list.length} pick{list.length === 1 ? "" : "s"} · <b style={{ color: pctColor(dr.pct) }}>{dr.w}-{dr.l}{dr.pct != null ? ` (${dr.pct}%)` : ""}</b>{dr.pending ? ` · ${dr.pending} pending` : ""}
         </p>
       )}
+      {day && (
+        <p data-testid="best-bets-results-basis" style={{ fontSize: 10.5, margin: 0, fontWeight: 700, color: day.basis === "logged" ? "#15803D" : "#B45309" }}>
+          {day.basis === "logged"
+            ? "✓ Picks exactly as shown on the board before game time."
+            : "Rebuilt from closing lines. No saved board for this day, so these may differ from what was shown before the games."}
+        </p>
+      )}
       {loading && !list.length && <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>Loading graded picks…</p>}
       {!loading && !list.length && <p style={{ fontSize: 12, color: "#94a3b8", margin: 0 }}>No picks for this day{sport !== "All" ? ` in ${sport}` : ""}.</p>}
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -227,7 +234,7 @@ function ResultsSection({ sport }: { sport: string }) {
           );
         })}
       </div>
-      <p style={{ fontSize: 10, color: "#94a3b8", margin: 0 }}>Team bets are Verified Strategy picks graded on the closing line (minus spreads graded as moneylines). BTS shows the top pick plus Locks. Days with fewer than 2 plays are topped up with Daily Minimum picks. NFL props are graded in the Track Record above.</p>
+      <p style={{ fontSize: 10, color: "#94a3b8", margin: 0 }}>Days with a saved board show those exact picks. Older days are rebuilt: team bets are Verified Strategy picks graded on the closing line (minus spreads graded as moneylines). BTS shows the top pick plus Locks. Days with fewer than 2 plays are topped up with Daily Minimum picks. NFL props are graded in the Track Record above.</p>
     </section>
   );
 }

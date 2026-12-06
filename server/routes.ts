@@ -23578,9 +23578,20 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           source: String(c.source ?? "").slice(0, 40), pick: String(c.pick ?? "").slice(0, 140),
           odds: c.odds ? String(c.odds).slice(0, 8) : null, matchup: c.matchup ? String(c.matchup).slice(0, 100) : null,
           gameTime: c.gameTime ?? null, grade: g,
-          loggedAt: prev?.loggedAt ?? new Date().toISOString(), result: "pending",
+          loggedAt: prev?.loggedAt ?? new Date().toISOString(), lastSeenAt: new Date().toISOString(), result: "pending",
         };
         if (!prev) added++;
+      }
+      // Cards pulled from the board before kickoff are marked dropped (restored if they come back),
+      // so Results shows what was on the board at game time.
+      const posted = new Set(cards.map((c: any) => c?.id).filter(Boolean));
+      if (posted.size) {
+        for (const e of Object.values(bbLog) as any[]) {
+          if (e.result !== "pending") continue;
+          const kick = e.gameTime ? new Date(e.gameTime).getTime() : NaN;
+          if (!Number.isFinite(kick) || kick <= now || kick - now > 36 * 3600_000) continue;
+          if (posted.has(e.id)) delete e.dropped; else e.dropped = true;
+        }
       }
       if (added || cards.length) saveBbLog();
       res.json({ ok: true, added });
