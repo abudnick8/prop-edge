@@ -23,7 +23,8 @@ export type AllBreakdownId =
   | "mlb-park-factors"
   | "mlb-umpire-zones"
   | "mlb-bullpen-fatigue"
-  | "nfl-draft-strategy";
+  | "nfl-draft-strategy"
+  | "nfl-adp-history";
 
 interface GuideSection {
   title: string;
@@ -990,6 +991,27 @@ function buildLiveInsight(moduleId: AllBreakdownId, ctx: any): LiveInsight | nul
     };
   }
 
+  if (moduleId === "nfl-adp-history" && ctx.data) {
+    const d = ctx.data;
+    const pos = ctx.pos ?? "RB";
+    const r1 = (d.hitRates?.[pos] ?? [])[0];
+    const r2 = (d.hitRates?.[pos] ?? [])[1];
+    const fmtL = ({ ppr: "PPR", half: "Half-PPR", std: "Standard" } as any)[d.fmt] ?? "PPR";
+    return {
+      scopeBadge: `${fmtL} · 2010–2025 · ${pos}`,
+      headline: r1 ? `Round 1 ${pos}s hit Top-12 ${r1.top12}% of the time with a ${r1.bust}% bust rate and ${r1.avgVor >= 0 ? "+" : ""}${r1.avgVor} avg VOR across 16 seasons (n=${r1.n}).` : `16 seasons of ADP vs. actual finish.`,
+      fanTakeaway: `Compare RB and WR cliff curves below to see why top-tier RBs dry up faster while usable WRs run deeper.`,
+      fantasyTakeaway: r2 ? `Round 2 ${pos}s drop to ${r2.top12}% Top-12 hit rate (${r2.bust}% bust). Use the VOR table to find where each position returns peak value.` : `Use the VOR table to target positions where supply drops sharply.`,
+      bettingTakeaway: `Check the Sleeper vs. ESPN gaps card to spot players priced a full round differently between platforms.`,
+      keyStats: [
+        { label: `R1 ${pos} Top-12`, value: r1?.top12 != null ? `${r1.top12}%` : "—" },
+        { label: `R1 ${pos} Bust`, value: r1?.bust != null ? `${r1.bust}%` : "—" },
+        { label: `R1 Avg VOR`, value: r1?.avgVor != null ? `${r1.avgVor >= 0 ? "+" : ""}${r1.avgVor}` : "—" },
+        { label: "Seasons", value: "2010–2025" },
+      ],
+    };
+  }
+
   if (moduleId === "nfl-draft-strategy" && ctx.data) {
     const d = ctx.data, b = ctx.build;
     const fmtL = ({ ppr: "PPR", half: "Half-PPR", std: "Standard", all: "All formats" } as any)[d.fmt] ?? "PPR";
@@ -1599,6 +1621,25 @@ const GUIDES: Record<AllBreakdownId, GuideSection> = {
       { term: "Consistency", meaning: "How often his calls match his own zone across the game." },
       { term: "Hitter favor", meaning: "Net runs that missed calls added for batters per game (negative helps pitchers)." },
       { term: "ABS overturn", meaning: "Share of automated ball-strike challenges that reversed his call." },
+    ],
+  },
+  "nfl-adp-history": {
+    title: "NFL — ADP vs. Finish History",
+    overview: "Joins 16 seasons (2010–2025) of 12-team ADP to actual nflverse fantasy points to show hit rates, bust rates, positional cliff curves, value over replacement (VOR), and Sleeper vs. ESPN pricing gaps.",
+    viewsAndFilters: [
+      { name: "Scoring", whatItShows: "PPR (default), Half-PPR or Standard." },
+      { name: "Hit & Bust Table", whatItShows: "Top-12, Top-24 (RB/WR) and Bust rates by draft round and position." },
+      { name: "VOR by Round", whatItShows: "Average points above replacement (RB25, WR30, QB13, TE13) returned by each position in rounds 1–12." },
+      { name: "Positional Cliff Curves", whatItShows: "Average season points by finish rank across 2010–2025, 2023–2025 or 2010–2016." },
+      { name: "Sleeper vs. ESPN Gaps", whatItShows: "Biggest ADP differences between ESPN 2026 live ADP, Sleeper 2025 real-league ADP and FFC." },
+    ],
+    followingSport: ["Updated each draft season with live ESPN ADP and new completed nflverse/Sleeper seasons."],
+    fantasyUse: ["Spot the exact rounds where RB value cliffs and WR value holds up.", "Exploit platform ADP gaps when drafting on ESPN vs. Sleeper."],
+    bettingUse: ["Historical hit rates calibrate expectations for player-season totals and award futures."],
+    glossary: [
+      { term: "Hit", meaning: "Top-12 finish at the position (or Top-24 for RB/WR)." },
+      { term: "Bust", meaning: "Finished outside Top-36 (RB/WR) or outside Top-24 (QB/TE)." },
+      { term: "VOR", meaning: "Value Over Replacement: season points minus the replacement starter baseline (RB25, WR30, QB13, TE13)." },
     ],
   },
   "nfl-draft-strategy": {

@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { DraftLabTab } from "@/components/DraftLabTab";
 import {
   ChevronDown, ChevronUp, TrendingUp, Target, Zap, AlertCircle,
   CheckCircle, Clock, Search, X, Lock, Trophy, BarChart2,
@@ -3153,7 +3154,7 @@ export default function EndZone() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const [activeTab, setActiveTab] = useState<"projections" | "news" | "radar">("projections");
+  const [activeTab, setActiveTab] = useState<"projections" | "news" | "radar" | "draftlab">("projections");
   const [slate, setSlate] = useState("week");
   const [market, setMarket] = useState("all");
   const [minEdge, setMinEdge] = useState(0);
@@ -3341,13 +3342,14 @@ export default function EndZone() {
           </div>
 
           {/* Tabs */}
-          <div style={{ display: "flex", gap: 2 }}>
-            {([["projections", "🏈 Projections"], ["news", "📰 Fantasy News"], ["radar", "🎯 Radar"]] as const).map(([tab, label]) => (
+          <div style={{ display: "flex", gap: 2, overflowX: "auto" }}>
+            {([["projections", "🏈 Projections"], ["news", "📰 Fantasy News"], ["radar", "🎯 Radar"], ["draftlab", "🧪 Draft Lab"]] as const).map(([tab, label]) => (
               <button
                 key={tab}
+                data-testid={`endzone-tab-${tab}`}
                 onClick={() => setActiveTab(tab)}
                 style={{
-                  padding: "10px 18px", background: "transparent", border: "none", cursor: "pointer",
+                  padding: "10px 16px", background: "transparent", border: "none", cursor: "pointer", whiteSpace: "nowrap",
                   fontWeight: 800, fontSize: 13, color: activeTab === tab ? GOLD_COLOR : "rgba(246,241,231,0.55)",
                   borderBottom: activeTab === tab ? `2px solid ${GOLD_COLOR}` : "2px solid transparent",
                   transition: "all 0.15s",
@@ -3604,6 +3606,12 @@ export default function EndZone() {
         )}
 
         {/* ════ TAB 3: Radar ════ */}
+        {activeTab === "draftlab" && (
+          <div style={{ marginTop: 14 }}>
+            <DraftLabTab />
+          </div>
+        )}
+
         {activeTab === "radar" && (
           <div style={{ marginTop: 20 }}>
             {/* Live data notice banner */}

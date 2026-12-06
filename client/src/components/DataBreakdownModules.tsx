@@ -26,7 +26,8 @@ export type NewBreakdownModuleId =
   | "mlb-park-factors"
   | "mlb-umpire-zones"
   | "mlb-bullpen-fatigue"
-  | "nfl-draft-strategy";
+  | "nfl-draft-strategy"
+  | "nfl-adp-history";
 
 function SeasonBar({
   season,
@@ -3332,6 +3333,275 @@ function NflDraftStrategyView({ showSummary }: { showSummary: boolean }) {
   );
 }
 
+// ── NFL — ADP vs. Finish History (2010–2025) ────────────────────────────────
+const ADP_POS_COLORS: Record<string, string> = { RB: "#15803d", WR: "#1d4ed8", QB: "#b91c1c", TE: "#b45309" };
+
+function PositionalCliffChart({ cliffs }: { cliffs: Record<string, number[]> }) {
+  const rb: number[] = cliffs?.RB ?? [];
+  const wr: number[] = cliffs?.WR ?? [];
+  const qb: number[] = cliffs?.QB ?? [];
+  const te: number[] = cliffs?.TE ?? [];
+  const maxX = Math.max(rb.length, wr.length, 36);
+  const allVals = [...rb, ...wr, ...qb, ...te];
+  const maxY = Math.max(300, Math.ceil(Math.max(...allVals, 300) / 50) * 50);
+  const W = 580, H = 220, L = 40, R = 14, T = 12, B = 28;
+  const x = (rank: number) => L + ((rank - 1) / Math.max(1, maxX - 1)) * (W - L - R);
+  const y = (v: number) => T + (H - T - B) * (1 - v / maxY);
+
+  const series = [
+    { pos: "RB", arr: rb, color: ADP_POS_COLORS.RB },
+    { pos: "WR", arr: wr, color: ADP_POS_COLORS.WR },
+    { pos: "QB", arr: qb, color: ADP_POS_COLORS.QB },
+    { pos: "TE", arr: te, color: ADP_POS_COLORS.TE },
+  ];
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img" aria-label="Positional cliff curves" data-testid="adp-cliff-chart">
+      {[0, Math.round(maxY / 3), Math.round((2 * maxY) / 3), maxY].map(v => (
+        <g key={v}>
+          <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="rgba(19,35,58,0.08)" />
+          <text x={L - 6} y={y(v) + 3} textAnchor="end" fontSize="9.5" fill="#475569">{v}</text>
+        </g>
+      ))}
+      {[1, 12, 24, 36, 48].filter(rk => rk <= maxX).map(rk => (
+        <g key={rk}>
+          <line x1={x(rk)} x2={x(rk)} y1={T} y2={H - B} stroke="rgba(19,35,58,0.06)" strokeDasharray="3 3" />
+          <text x={x(rk)} y={H - 8} textAnchor="middle" fontSize="9.5" fill="#475569">#{rk}</text>
+        </g>
+      ))}
+      {series.map(s => (
+        <polyline
+          key={s.pos}
+          points={s.arr.map((v, i) => `${x(i + 1)},${y(v)}`).join(" ")}
+          fill="none"
+          stroke={s.color}
+          strokeWidth={2.2}
+        />
+      ))}
+    </svg>
+  );
+}
+
+function NflAdpHistoryView({ showSummary }: { showSummary: boolean }) {
+  const [season, setSeason] = useState("auto");
+  const [fmt, setFmt] = useState<"ppr" | "half" | "std">("ppr");
+  const [era, setEra] = useState<"all" | "recent" | "early">("all");
+  const [pos, setPos] = useState<"RB" | "WR" | "QB" | "TE">("RB");
+  const [gapTab, setGapTab] = useState<"espn26" | "sleeper25">("espn26");
+
+  const q = useQuery<any>({
+    queryKey: ["/api/data-breakdown/nfl-adp-history", fmt, era],
+    queryFn: () => apiRequest("GET", `/api/data-breakdown/nfl-adp-history?fmt=${fmt}&era=${era}`).then(r => r.json()),
+    staleTime: 30 * 60 * 1000,
+  });
+
+  const data = q.data;
+  const rows: any[] = data?.hitRates?.[pos] ?? [];
+  const vorRows: any[] = data?.vorByRound ?? [];
+  const gaps: any[] = gapTab === "espn26" ? (data?.espnLiveGaps ?? []) : (data?.platformGaps2025 ?? []);
+
+  const pill = (active: boolean) =>
+    `px-2.5 py-1 rounded-full text-xs font-bold border ${
+      active ? "bg-primary text-primary-foreground border-primary" : "bg-card text-foreground/80 border-border hover:bg-accent/40"
+    }`;
+
+  return (
+    <ModuleShell
+      moduleKey="nfl-adp-history"
+      season={season}
+      setSeason={setSeason}
+      q={q}
+      showSummary={showSummary}
+      loadingLabel="Loading 2010–2025 ADP vs. Finish history..."
+      sourceLabel="Fantasy Football Calculator + nflverse + Sleeper & ESPN"
+      hideSeason
+    >
+      <LiveDataSummaryCard moduleId="nfl-adp-history" liveContext={{ data, pos }} />
+
+      {/* Filters */}
+      <div className="bg-card border border-border rounded-xl p-3 space-y-2" data-testid="adp-history-filters">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-bold text-muted-foreground w-16">Scoring</span>
+          {([["ppr", "PPR"], ["half", "Half-PPR"], ["std", "Standard"]] as const).map(([v, l]) => (
+            <button key={v} type="button" className={pill(fmt === v)} onClick={() => setFmt(v)} data-testid={`adp-fmt-${v}`}>{l}</button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-bold text-muted-foreground w-16">Position</span>
+          {(["RB", "WR", "QB", "TE"] as const).map(p => (
+            <button key={p} type="button" className={pill(pos === p)} onClick={() => setPos(p)} data-testid={`adp-pos-${p}`}>{p}</button>
+          ))}
+          <span className="ml-auto text-[11px] font-semibold text-muted-foreground">16 seasons (2010–2025)</span>
+        </div>
+      </div>
+
+      {/* Hit & Bust Rates by Round + VOR by Round */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <div className="bg-card border border-border rounded-xl p-3 min-w-0" data-testid="adp-hit-table">
+          <h3 className="text-sm font-bold text-foreground">{pos} Hit &amp; Bust Rate by Draft Round</h3>
+          <p className="text-[11px] text-muted-foreground mb-2">
+            2010–2025 {fmt.toUpperCase()}. Hit = Top-12 finish{pos === "RB" || pos === "WR" ? " (or Top-24 starter)" : ""}; Bust = outside Top-{pos === "RB" || pos === "WR" ? "36" : "24"}.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="text-foreground/70 border-b border-border/60">
+                <tr>
+                  <th className="text-left py-1.5">Rd</th>
+                  <th className="text-right py-1.5">Top-12</th>
+                  {(pos === "RB" || pos === "WR") && <th className="text-right py-1.5">Top-24</th>}
+                  <th className="text-right py-1.5">Bust</th>
+                  <th className="text-right py-1.5">Avg Pts</th>
+                  <th className="text-right py-1.5">Avg VOR</th>
+                  <th className="text-right py-1.5">n</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/50">
+                {rows.map((r: any) => (
+                  <tr key={r.round}>
+                    <td className="py-1 font-bold text-foreground">Rd {r.round}</td>
+                    <td className={`py-1 text-right font-mono font-bold ${(r.top12 ?? 0) >= 40 ? "text-emerald-700" : "text-foreground"}`}>
+                      {r.top12 != null ? `${r.top12}%` : "—"}
+                    </td>
+                    {(pos === "RB" || pos === "WR") && (
+                      <td className="py-1 text-right font-mono">{r.top24 != null ? `${r.top24}%` : "—"}</td>
+                    )}
+                    <td className={`py-1 text-right font-mono ${(r.bust ?? 0) >= 55 ? "text-red-700 font-semibold" : "text-foreground/80"}`}>
+                      {r.bust != null ? `${r.bust}%` : "—"}
+                    </td>
+                    <td className="py-1 text-right font-mono">{r.avgPts ?? "—"}</td>
+                    <td className={`py-1 text-right font-mono font-semibold ${(r.avgVor ?? 0) > 0 ? "text-emerald-700" : "text-red-700"}`}>
+                      {r.avgVor != null ? (r.avgVor > 0 ? `+${r.avgVor}` : r.avgVor) : "—"}
+                    </td>
+                    <td className="py-1 text-right font-mono text-muted-foreground">{r.n}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="bg-card border border-border rounded-xl p-3 min-w-0" data-testid="adp-vor-table">
+          <h3 className="text-sm font-bold text-foreground">Value Over Replacement (VOR) by Round</h3>
+          <p className="text-[11px] text-muted-foreground mb-2">
+            Points above replacement (RB25 / WR30 / QB13 / TE13). Green = highest-value position in that round.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="text-foreground/70 border-b border-border/60">
+                <tr>
+                  <th className="text-left py-1.5">Rd</th>
+                  {["RB", "WR", "QB", "TE"].map(p => <th key={p} className="text-right py-1.5">{p}</th>)}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/50">
+                {vorRows.map((r: any) => {
+                  const vals = ["RB", "WR", "QB", "TE"].map(p => r[p]).filter((v: any) => v != null) as number[];
+                  const best = vals.length ? Math.max(...vals) : null;
+                  return (
+                    <tr key={r.round}>
+                      <td className="py-1 font-bold text-foreground">Rd {r.round}</td>
+                      {["RB", "WR", "QB", "TE"].map(p => {
+                        const v = r[p];
+                        const isBest = v != null && best != null && v === best;
+                        return (
+                          <td key={p} className="py-1 text-right font-mono">
+                            <span className={`px-1.5 py-0.5 rounded ${isBest ? "bg-emerald-500/15 text-emerald-700 font-bold" : v != null && v < 0 ? "text-red-700" : "text-foreground/80"}`}>
+                              {v == null ? "—" : v > 0 ? `+${v}` : v}
+                            </span>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {/* Positional Cliff Curves + Sleeper vs ESPN Gaps */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <div className="bg-card border border-border rounded-xl p-3 space-y-2 min-w-0">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-foreground">Positional Cliff Curves</h3>
+              <p className="text-[11px] text-muted-foreground">Avg season points by finish rank (RB1–36 vs. WR1–48). Shows why RBs dry up faster.</p>
+            </div>
+            <div className="flex items-center gap-1">
+              {([["all", "2010–25"], ["recent", "2023–25"], ["early", "2010–16"]] as const).map(([v, l]) => (
+                <button key={v} type="button" onClick={() => setEra(v)} data-testid={`adp-era-${v}`}
+                  className={`px-2 py-0.5 rounded text-[11px] font-bold border ${era === v ? "bg-primary text-primary-foreground border-primary" : "bg-background text-foreground/80 border-border"}`}>
+                  {l}
+                </button>
+              ))}
+            </div>
+          </div>
+          <PositionalCliffChart cliffs={data?.cliffs ?? {}} />
+          <div className="flex flex-wrap gap-3 text-[11px] font-semibold">
+            {(["RB", "WR", "QB", "TE"] as const).map(p => (
+              <span key={p} className="inline-flex items-center gap-1">
+                <span className="w-3 h-1.5 rounded" style={{ background: ADP_POS_COLORS[p] }} />
+                {p}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-card border border-border rounded-xl p-3 space-y-2 min-w-0" data-testid="adp-platform-gaps">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-foreground">Sleeper vs. ESPN ADP Gaps</h3>
+              <p className="text-[11px] text-muted-foreground">Biggest pricing differences across platforms (PPR).</p>
+            </div>
+            <div className="flex items-center gap-1">
+              <button type="button" onClick={() => setGapTab("espn26")}
+                className={`px-2 py-0.5 rounded text-[11px] font-bold border ${gapTab === "espn26" ? "bg-primary text-primary-foreground border-primary" : "bg-background text-foreground/80 border-border"}`}>
+                2026 ESPN Live
+              </button>
+              <button type="button" onClick={() => setGapTab("sleeper25")}
+                className={`px-2 py-0.5 rounded text-[11px] font-bold border ${gapTab === "sleeper25" ? "bg-primary text-primary-foreground border-primary" : "bg-background text-foreground/80 border-border"}`}>
+                2025 Sleeper
+              </button>
+            </div>
+          </div>
+          <div className="overflow-x-auto max-h-[16.5rem] overflow-y-auto">
+            <table className="w-full text-xs">
+              <thead className="text-foreground/70 border-b border-border/60 sticky top-0 bg-card">
+                <tr>
+                  <th className="text-left py-1">Player</th>
+                  <th className="text-right py-1">{gapTab === "espn26" ? "ESPN" : "Sleeper"}</th>
+                  <th className="text-right py-1">{gapTab === "espn26" ? "Market" : "FFC"}</th>
+                  <th className="text-right py-1">Diff</th>
+                  {gapTab === "sleeper25" && <th className="text-right py-1">Finish</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/50">
+                {gaps.slice(0, 14).map((g: any) => (
+                  <tr key={g.name}>
+                    <td className="py-1 font-semibold text-foreground whitespace-nowrap">
+                      {g.name} <span className="text-[10px] text-muted-foreground">{g.pos}</span>
+                    </td>
+                    <td className="py-1 text-right font-mono">{gapTab === "espn26" ? g.espnAdp : g.sleeperAdp}</td>
+                    <td className="py-1 text-right font-mono text-muted-foreground">{gapTab === "espn26" ? g.refAdp : g.ffcAdp}</td>
+                    <td className={`py-1 text-right font-mono font-bold ${g.diff > 0 ? "text-emerald-700" : "text-red-700"}`}>
+                      {g.diff > 0 ? `+${g.diff}` : g.diff}
+                    </td>
+                    {gapTab === "sleeper25" && <td className="py-1 text-right font-mono text-foreground/80">{g.finish}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-[10.5px] text-muted-foreground">
+            Positive diff = drafted later (cheaper) on {gapTab === "espn26" ? "ESPN" : "Sleeper"}.
+          </p>
+        </div>
+      </div>
+    </ModuleShell>
+  );
+}
+
 // ============================================================================
 // DISPATCHER
 // ============================================================================
@@ -3389,6 +3659,8 @@ export function DataBreakdownModuleRenderer({ moduleId }: { moduleId: NewBreakdo
         return <MlbBullpenFatigueView showSummary={showSummary} />;
       case "nfl-draft-strategy":
         return <NflDraftStrategyView showSummary={showSummary} />;
+      case "nfl-adp-history":
+        return <NflAdpHistoryView showSummary={showSummary} />;
     }
   };
 
