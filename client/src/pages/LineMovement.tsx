@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SteamIntelBanner } from "@/components/SteamIntelBanner";
 import { SharpMoneyPanel } from "@/components/SharpMoneyPanel";
 import { LineMovementAnalytics } from "@/components/LineMovementAnalytics";
+import { PublicFadeTracker, useFadePublicData } from "@/components/PublicFadeTracker";
 import { VerifyBadge, SharpHeadlineChip, SharpReadPanel, SourceCheckPanel, LineHistoryChart, type SharpReadData, type VerifyData, type EndZoneCheck } from "@/components/LineSourceCheck";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -2119,6 +2120,7 @@ function GameCard({ game }: { game: GameLine }) {
               <Badge className="text-[9px] px-1.5 py-0.5 bg-indigo-500/10 text-indigo-400 border-indigo-500/20">$ DATA</Badge>
             )}
             {rec && !game.finalScore && <RecBadge rec={rec} />}
+            <PublicFadeGameTag game={game} />
             {ciqAvailable && ciqGrade && (
               <span
                 className="text-[10px] font-black uppercase tracking-wide px-2 py-0.5 rounded-md border flex-shrink-0"
@@ -2372,6 +2374,49 @@ function getPastDayOption(daysBack: number): { daysBack: number; shortLabel: str
   const weekday = d.toLocaleDateString("en-US", { weekday: "short", timeZone: "America/New_York" });
   const shortLabel = daysBack === 1 ? "Yesterday" : `${weekday} (${daysBack}d ago)`;
   return { daysBack, shortLabel, dateLabel };
+}
+
+function PublicFadeGameTag({ game }: { game: GameLine }) {
+  const { data } = useFadePublicData();
+  if ((game.sport ?? "").toUpperCase() !== "NFL" || game.finalScore) return null;
+  const tags: Array<{ label: string; record: string }> = [];
+
+  const check = (
+    mkt: "spread" | "total" | "moneyline",
+    aT: number | null | undefined,
+    hT: number | null | undefined,
+    fadeA: string,
+    fadeH: string,
+  ) => {
+    const pct = aT != null && aT >= 70 ? aT : hT != null && hT >= 70 ? hT : null;
+    if (pct == null) return;
+    const fadeTarget = aT != null && aT >= 70 ? fadeH : fadeA;
+    const th = pct >= 80 ? 80 : pct >= 75 ? 75 : 70;
+    const tier = data?.markets?.[mkt]?.tiers?.find(t => t.threshold === th);
+    const rec = tier ? `${tier.all.w}-${tier.all.l} (${tier.all.winPct ?? "—"}%)` : "";
+    tags.push({
+      label: `Fade ${fadeTarget} (${pct}% tix)`,
+      record: rec ? ` · ${th}%+ ${rec}` : "",
+    });
+  };
+
+  const awayShort = game.awayTeam.split(" ").pop() || game.awayTeam;
+  const homeShort = game.homeTeam.split(" ").pop() || game.homeTeam;
+  check("spread", game.spread?.awayPublic, game.spread?.homePublic, `${awayShort} ATS`, `${homeShort} ATS`);
+  check("total", game.total?.overPublic, game.total?.underPublic, "Over", "Under");
+  check("moneyline", game.moneyline?.awayPublic, game.moneyline?.homePublic, `${awayShort} ML`, `${homeShort} ML`);
+
+  if (!tags.length) return null;
+  const first = tags[0];
+  return (
+    <span
+      data-testid="game-public-fade-tag"
+      className="text-[10px] font-bold px-2 py-0.5 rounded-md border border-indigo-500/35 bg-indigo-500/10 text-indigo-700 flex-shrink-0"
+      title={tags.map(t => `${t.label}${t.record}`).join(" | ")}
+    >
+      Public Fade 70%+: {first.label}{first.record}
+    </span>
+  );
 }
 
 export default function LineMovement() {
@@ -2655,6 +2700,9 @@ export default function LineMovement() {
 
       {/* Bet Type Hit Rates & Follow-the-Movement Analytics */}
       <LineMovementAnalytics currentViewGames={games} currentSport={sport} />
+
+      {/* NFL Public Fade Tracker & Bet Now Guardrail */}
+      <PublicFadeTracker currentSport={sport} />
 
       {/* Summary stat bar */}
       {!isLoading && (games as GameLine[]).length > 0 && (

@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { BarChart2, TrendingUp, Activity, CheckCircle, XCircle, ChevronDown, ChevronUp, Bell, Flame, AlertTriangle, Clock } from "lucide-react";
+import { useFadePublicData } from "@/components/PublicFadeTracker";
 
 interface AnalyticsGame {
   id: string;
@@ -468,6 +469,8 @@ export function LineMovementAnalytics({
   const [alertStatusFilter, setAlertStatusFilter] = useState<"all" | "upcoming" | "live" | "final">("all");
   const [showAllAlerts, setShowAllAlerts] = useState(false);
 
+  const { data: fadeData } = useFadePublicData();
+
   const liveAlerts = useMemo(() => {
     const nowMs = Date.now();
     const out: Array<{
@@ -493,7 +496,17 @@ export function LineMovementAnalytics({
       isPre15mEligible: boolean;
       significantMove: boolean;
       movePct: number | null;
+      heavyPublicPct: number | null;
+      fadeBooster: string | null;
     }> = [];
+
+    const checkFadeBooster = (sport: string, mktKey: "spread" | "total" | "moneyline", oppPublic: number | null | undefined): string | null => {
+      if ((sport ?? "").toUpperCase() !== "NFL" || oppPublic == null || !fadeData?.guardrail?.active) return null;
+      const hit = fadeData.guardrail.passingTiers
+        .filter(t => t.market === mktKey && oppPublic >= t.threshold)
+        .sort((a, b) => b.threshold - a.threshold)[0];
+      return hit ? `Fade ${hit.threshold}%+ (${hit.allWinPct ?? "—"}%)` : null;
+    };
 
     for (const g of currentViewGames || []) {
       if (sportFilter !== "All" && (g.sport ?? "").toUpperCase() !== sportFilter) continue;
@@ -544,6 +557,8 @@ export function LineMovementAnalytics({
               outcome = res === "push" ? "push" : res === recSide ? "win" : "loss";
             }
             const updatedAtIso = g.pre15m?.totalTimestamp ?? g.currentInserted ?? g.openingInserted ?? null;
+            const recTotPub = isDrop ? (g.total as any)?.underPublic : (g.total as any)?.overPublic;
+            const oppTotPub = isDrop ? (g.total as any)?.overPublic : (g.total as any)?.underPublic;
             out.push({
               id: `${g.id}-live-tot`,
               sport: g.sport,
@@ -567,6 +582,8 @@ export function LineMovementAnalytics({
               isPre15mEligible,
               significantMove,
               movePct,
+              heavyPublicPct: recTotPub != null && recTotPub >= 75 ? recTotPub : null,
+              fadeBooster: checkFadeBooster(g.sport, "total", oppTotPub),
             });
           }
         }
@@ -603,6 +620,8 @@ export function LineMovementAnalytics({
               outcome = res === "push" ? "push" : res === moveDir ? "win" : "loss";
             }
             const updatedAtIso = g.pre15m?.spreadTimestamp ?? g.currentInserted ?? g.openingInserted ?? null;
+            const recSpPub = moveDir === "away" ? (g.spread as any)?.awayPublic : (g.spread as any)?.homePublic;
+            const oppSpPub = moveDir === "away" ? (g.spread as any)?.homePublic : (g.spread as any)?.awayPublic;
             out.push({
               id: `${g.id}-live-sp`,
               sport: g.sport,
@@ -626,6 +645,8 @@ export function LineMovementAnalytics({
               isPre15mEligible,
               significantMove,
               movePct,
+              heavyPublicPct: recSpPub != null && recSpPub >= 75 ? recSpPub : null,
+              fadeBooster: checkFadeBooster(g.sport, "spread", oppSpPub),
             });
           }
         }
@@ -662,6 +683,8 @@ export function LineMovementAnalytics({
               outcome = res === "tie" ? "push" : res === moveDir ? "win" : "loss";
             }
             const updatedAtIso = g.currentInserted ?? g.openingInserted ?? null;
+            const recMlPub = moveDir === "away" ? (g.moneyline as any)?.awayPublic : (g.moneyline as any)?.homePublic;
+            const oppMlPub = moveDir === "away" ? (g.moneyline as any)?.homePublic : (g.moneyline as any)?.awayPublic;
             out.push({
               id: `${g.id}-live-ml`,
               sport: g.sport,
@@ -685,6 +708,8 @@ export function LineMovementAnalytics({
               isPre15mEligible,
               significantMove,
               movePct,
+              heavyPublicPct: recMlPub != null && recMlPub >= 75 ? recMlPub : null,
+              fadeBooster: checkFadeBooster(g.sport, "moneyline", oppMlPub),
             });
           }
         }
@@ -710,7 +735,7 @@ export function LineMovementAnalytics({
       if (a.startMs !== b.startMs) return a.startMs - b.startMs;
       return b.updatedAtMs - a.updatedAtMs;
     });
-  }, [currentViewGames, sportFilter, stats]);
+  }, [currentViewGames, sportFilter, stats, fadeData]);
 
   // Combine alerts for the same game (Moneyline + Spread + Total) into one card per game.
   // liveAlerts is already sorted by phase/start time, so first-seen order preserves card ordering.
@@ -1525,6 +1550,23 @@ export function LineMovementAnalytics({
                               {b.phase === "upcoming" && b.hotPattern && (
                                 <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
                                   Hot Pattern
+                                </span>
+                              )}
+                              {b.heavyPublicPct != null && (
+                                <span
+                                  data-testid="badge-heavy-public"
+                                  className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 border border-amber-500/45 shrink-0"
+                                  title="75%+ of public tickets are on this side (warning flag only — not downgraded)"
+                                >
+                                  Heavy Public Side ({b.heavyPublicPct}% tix)
+                                </span>
+                              )}
+                              {b.fadeBooster && (
+                                <span
+                                  data-testid="badge-fade-booster"
+                                  className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 border border-emerald-500/45 shrink-0"
+                                >
+                                  {b.fadeBooster}
                                 </span>
                               )}
                             </div>
