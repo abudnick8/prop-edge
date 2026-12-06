@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { Target, ChevronDown, ChevronUp } from "lucide-react";
-import { useBestBets, type BetTier } from "@/lib/bestBets";
+import { useBestBets, useBestBetsResults, type BetTier, type ResultPick } from "@/lib/bestBets";
 import { EdgeCard, TIER_STYLE } from "@/components/EdgeCard";
 import { TodaysEdges } from "@/components/EdgeChips";
 
@@ -69,6 +69,8 @@ export default function BestBets() {
       </div>
 
       {isLoading && <p style={{ fontSize: 12, color: "#64748b" }}>Loading today's bets…</p>}
+
+      <ResultsSection sport={sport} />
 
       <Section tier="Verified">
         {byTier("Verified").length ? byTier("Verified").map(b => <EdgeCard key={b.id} bet={b} />) : <p style={{ fontSize: 12, color: "#94a3b8", margin: 0 }}>No Verified Strategy bets active for this filter.</p>}
@@ -153,6 +155,80 @@ function BtsSection({ info }: { info: { picks: any[]; note?: string; streak: any
           {info.note && /no mlb games/i.test(info.note) ? "No MLB games today (offseason) — daily BTS picks return automatically when games are on the schedule." : "No BTS picks posted yet today — they post automatically once lineups are set."}
         </p>
       )}
+    </section>
+  );
+}
+
+const RESULT_STYLE: Record<ResultPick["result"], { label: string; color: string; bg: string }> = {
+  won:     { label: "WON",     color: "#15803D", bg: "rgba(21,128,61,0.12)" },
+  lost:    { label: "LOST",    color: "#B91C1C", bg: "rgba(185,28,28,0.10)" },
+  push:    { label: "PUSH",    color: "#475569", bg: "rgba(71,85,105,0.12)" },
+  pending: { label: "PENDING", color: "#B45309", bg: "rgba(180,83,9,0.10)" },
+};
+
+/** Today's picks with won/lost results, plus the previous 5 days. Grades itself as games finish. */
+function ResultsSection({ sport }: { sport: string }) {
+  const { days, loading } = useBestBetsResults(5);
+  const [sel, setSel] = useState(0);
+  const filt = (list: ResultPick[]) => list.filter(p => sport === "All" || p.sport === sport);
+  const rec = (list: ResultPick[]) => {
+    const w = list.filter(p => p.result === "won").length, l = list.filter(p => p.result === "lost").length;
+    return { w, l, pct: w + l ? Math.round((w / (w + l)) * 100) : null, pending: list.filter(p => p.result === "pending").length };
+  };
+  const all = rec(days.flatMap(d => filt(d.picks)));
+  const day = days[sel];
+  const list = day ? filt(day.picks) : [];
+  const dr = rec(list);
+  const pctColor = (pct: number | null) => pct == null ? "#64748b" : pct >= 70 ? "#15803D" : pct >= 55 ? "#B45309" : "#B91C1C";
+  return (
+    <section data-testid="best-bets-results" style={{ background: "#fff", border: "1px solid rgba(19,35,58,0.12)", borderRadius: 14, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+        <h2 style={{ fontSize: 15, fontWeight: 900, margin: 0 }}>📋 Picks &amp; Results</h2>
+        <span data-testid="best-bets-results-total" style={{ fontSize: 12, fontWeight: 800, color: pctColor(all.pct) }}>
+          Last 6 days: {all.w}-{all.l}{all.pct != null ? ` (${all.pct}%)` : ""}
+        </span>
+      </div>
+      <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
+        {days.map((d, i) => {
+          const r = rec(filt(d.picks));
+          const active = i === sel;
+          return (
+            <button key={d.date} data-testid={`best-bets-results-day-${i}`} onClick={() => setSel(i)} style={{
+              flexShrink: 0, padding: "5px 9px", borderRadius: 10, cursor: "pointer", textAlign: "center",
+              border: `1px solid ${active ? "#131A24" : "rgba(19,35,58,0.12)"}`, background: active ? "#131A24" : "#FAF8F3", color: active ? "#fff" : "#334155",
+            }}>
+              <div style={{ fontSize: 11, fontWeight: 800 }}>{d.label}</div>
+              <div style={{ fontSize: 10.5, fontWeight: 700, opacity: 0.85 }}>{r.w + r.l ? `${r.w}-${r.l}` : r.pending ? `${r.pending} live` : "—"}</div>
+            </button>
+          );
+        })}
+      </div>
+      {day && (
+        <p style={{ fontSize: 11.5, margin: 0, color: "#334155" }}>
+          <b>{day.label}:</b> {list.length} pick{list.length === 1 ? "" : "s"} · <b style={{ color: pctColor(dr.pct) }}>{dr.w}-{dr.l}{dr.pct != null ? ` (${dr.pct}%)` : ""}</b>{dr.pending ? ` · ${dr.pending} pending` : ""}
+        </p>
+      )}
+      {loading && !list.length && <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>Loading graded picks…</p>}
+      {!loading && !list.length && <p style={{ fontSize: 12, color: "#94a3b8", margin: 0 }}>No picks for this day{sport !== "All" ? ` in ${sport}` : ""}.</p>}
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        {list.map(p => {
+          const st = RESULT_STYLE[p.result];
+          return (
+            <div key={p.id} data-testid="best-bets-result-row" style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 9px", borderRadius: 10, background: "#FAF8F3", border: "1px solid rgba(19,35,58,0.07)" }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 800, overflowWrap: "anywhere" }}>
+                  {p.pick}{p.odds ? <span style={{ color: "#64748b", fontWeight: 700 }}> {p.odds}</span> : null}
+                </div>
+                <div style={{ fontSize: 10.5, color: "#64748b", overflowWrap: "anywhere" }}>
+                  {p.sport} · {p.source === "Favorite" ? "Favorite price band" : p.source}{p.matchup ? ` · ${p.matchup}` : ""}{p.score ? ` · ${p.score}` : ""}
+                </div>
+              </div>
+              <span data-testid={`best-bets-result-${p.result}`} style={{ flexShrink: 0, fontSize: 10, fontWeight: 900, padding: "3px 8px", borderRadius: 8, color: st.color, background: st.bg }}>{st.label}</span>
+            </div>
+          );
+        })}
+      </div>
+      <p style={{ fontSize: 10, color: "#94a3b8", margin: 0 }}>Team bets are graded on the closing line (Verified Strategies first, then favorites in a winning price band). BTS shows Lock picks. Props are not graded yet.</p>
     </section>
   );
 }
