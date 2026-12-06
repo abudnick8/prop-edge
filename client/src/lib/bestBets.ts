@@ -71,6 +71,23 @@ function isPlusSpread(g: any, side: string): boolean {
   return (side === "away" ? cur : -cur) > 0;
 }
 
+/**
+ * One-year backtest filters (Dec 2025–Dec 2026, 5,036 games): 451-240 (65%) → 294-113 (72%), +51u → +57u.
+ * Returns false when a Verified Strategy hit should be skipped on Best Bets.
+ */
+export function passesBestBetFilter(stratId: string, g: any, side: string): boolean {
+  const mlOdds = side === "away" ? g?.moneyline?.awayCurrent : side === "home" ? g?.moneyline?.homeCurrent : null;
+  const sport = String(g?.sport ?? "").toLowerCase();
+  switch (stratId) {
+    case "nhl-puck-follow75": return isPlusSpread(g, side);              // +1.5 side only
+    case "nba-ml-sharp15": return typeof mlOdds === "number" && mlOdds < 0;  // favorites only
+    case "nba-sp-fade-dog70": return typeof mlOdds === "number" && mlOdds <= -200; // favorite −200 or shorter
+    case "nfl-ml-sharp15": return typeof mlOdds === "number" && mlOdds <= 150;     // no dogs above +150
+    case "all-tot-contrarian-sharp20": return sport !== "nhl";           // no NHL totals
+    default: return true;
+  }
+}
+
 /** Moneyline version of a spread / puck-line pick on the same team. */
 function spreadToMl(g: any, side: string): { pick: string; odds?: string; note?: string } {
   const team = side === "away" ? g.awayTeam : g.homeTeam;
@@ -98,6 +115,7 @@ export function useBestBets() {
   const btsStreak = useJson<any>(["/api/bts/ciq-streak"], "/api/bts/ciq-streak", 15 * 60 * 1000);
   const btsAnalytics = useJson<any>(["/api/bts-analytics"], "/api/bts-analytics", 30 * 60 * 1000);
   const track = useBestBetsTrackRecord();
+  const propsGraded = useJson<any>(["/api/nfl/props/graded"], "/api/nfl/props/graded", 30 * 60 * 1000);
 
   const bets = useMemo<BestBet[]>(() => {
     // Highest-confidence picks only:
@@ -134,6 +152,7 @@ export function useBestBets() {
         if (/^Over/.test(h.label)) { market = "total"; side = "over"; }
         else if (/^Under/.test(h.label)) { market = "total"; side = "under"; }
         else if (/Puck Line|ATS|Spread|Run Line/i.test(h.label)) market = "spread";
+        if (!passesBestBetFilter(h.id, g, side)) continue;
         // Best Bets: moneylines, totals, and + spreads only — a minus spread / puck-line signal becomes a ML bet on the same team.
         const fromSpread = market === "spread" && !isPlusSpread(g, side);
         const cb = fromSpread ? spreadToMl(g, side) : cleanTeamBet(g, h.label);
@@ -178,10 +197,15 @@ export function useBestBets() {
       .filter(r => { const e = Number(r.edge ?? 0); return e >= 5 && e <= MAX_CREDIBLE_EDGE; })
       .sort((a, b) => (b.confidence === "Strong" ? 1 : 0) - (a.confidence === "Strong" ? 1 : 0) || Number(b.edge ?? 0) - Number(a.edge ?? 0));
     const topProps = propRows.slice(0, 1).concat(propRows.slice(1, 2).filter(r => r.confidence === "Strong"));
+    // Props stay Lean until the graded record proves them: 30+ graded at 55%+.
+    const pg = propsGraded.data?.total;
+    const propsProven = !!pg && pg.w + pg.l >= 30 && (pg.pct ?? 0) >= 55;
+    const propsRec = pg && pg.w + pg.l > 0 ? `Props graded ${pg.w}-${pg.l} (${pg.pct}%)` : "Props graded 0-0 so far";
     for (const r of topProps) {
       const e = Number(r.edge ?? 0);
       out.push({
-        id: `prop-${r.id}`, tier: r.confidence === "Strong" ? "Strong" : "Lean", sport: "NFL", source: "NFL Prop",
+        id: `prop-${r.id}`, tier: propsProven && r.confidence === "Strong" ? "Strong" : "Lean", sport: "NFL", source: "NFL Prop",
+        record: propsProven ? propsRec : `${propsRec} — Lean until 30+ graded at 55%+`,
         pick: `${r.playerName} ${r.pickSide} ${r.line} ${String(r.market ?? "").replace(/\s*O\/U$/, "")}`,
         matchup: `${r.team} vs ${r.opponent}`, gameTime: r.gameTime,
         edge: { model: r.modelPct, book: r.bookPct, pct: e },
@@ -227,7 +251,7 @@ export function useBestBets() {
     }
 
     return out.sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || b.score - a.score);
-  }, [fade.data, lm.data, pow.data, props.data, bts.data, btsStreak.data, btsAnalytics.data, track.data]);
+  }, [fade.data, lm.data, pow.data, props.data, bts.data, btsStreak.data, btsAnalytics.data, track.data, propsGraded.data]);
 
   useLogBestBets(bets);
   const portfolio = fade.data?.verifiedStrategies?.portfolio;
@@ -313,6 +337,7 @@ function teamResultPicks(g: any, strategies: any[]): ResultPick[] {
     else if (/^Under/.test(h.label)) { market = "total"; side = "under"; }
     else if (/Puck Line|ATS|Spread|Run Line/i.test(h.label)) market = "spread";
     // moneylines, totals and + spreads only — minus-spread signals are graded as a ML bet on the same team
+    if (!passesBestBetFilter(h.id, g, side)) continue;
     const toMl = market === "spread" && !isPlusSpread(g, side);
     const cb = toMl ? spreadToMl(g, side) : cleanTeamBet(g, h.label);
     if (toMl) market = "ml";
