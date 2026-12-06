@@ -148,6 +148,12 @@ const BREAKDOWN_MODULES: BreakdownModuleDef[] = [
     title: "MLB — Bullpen Fatigue",
     subtitle: "Reliever pitch counts over the last 5 days · availability status and team freshness scores · MLB box scores",
   },
+  {
+    id: "nfl-draft-strategy",
+    sport: "NFL",
+    title: "NFL — Draft Strategy Outcomes",
+    subtitle: "How RB-RB, WR-WR, Zero RB and other builds finished in thousands of real Sleeper leagues · PPR default · by season and draft slot",
+  },
 ];
 
 interface InningBucket {
