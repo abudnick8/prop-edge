@@ -40,7 +40,7 @@ export default function BestBets() {
       <header style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <h1 style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 22, fontWeight: 900, margin: 0 }}><Target size={20} /> Best Bets</h1>
         <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>
-          Only the highest-confidence moneyline and total picks: every Verified Strategy ML/total hit, the top 2 NFL game picks, the top 1–2 NFL props and the top 1–2 Beat the Streak picks. Every card is logged before start time and graded automatically.
+          Only the highest-confidence moneyline, total and plus-spread picks: every Verified Strategy hit (minus spreads become moneylines), the top 2 NFL game picks, the top 1–2 NFL props and the top 1–2 Beat the Streak picks. Every card is logged before start time and graded automatically.
         </p>
         {portfolio && (
           <p style={{ fontSize: 12, margin: 0 }}>
