@@ -151,7 +151,9 @@ export function resolveMarket(markets: any, period = "event"): ResolvedLine | nu
     awaySpreadOdds: cons?.awaySpreadOdds ?? null, homeSpreadOdds: cons?.homeSpreadOdds ?? null,
     total, overOdds: cons?.overOdds ?? null, underOdds: cons?.underOdds ?? null, mlAway, mlHome, bet,
     spreadSource, booksUsed: validSpreads.length,
-    books: books.map(b => ({ book: AN_BOOKS[b.id], awaySpread: b.r!.spreadConsistent ? b.r!.awaySpread : null, total: b.r!.total, mlAway: b.r!.mlAway, mlHome: b.r!.mlHome })),
+    books: books.map(({ id, r }) => ({ book: AN_BOOKS[id], awaySpread: r!.spreadConsistent ? r!.awaySpread : null, total: r!.total, mlAway: r!.mlAway, mlHome: r!.mlHome,
+      awaySpreadOdds: r!.awaySpreadOdds, homeSpreadOdds: r!.homeSpreadOdds, overOdds: r!.overOdds,
+      underOdds: pickOutcome(markets?.[id]?.[period], "total", "under")?.value === r!.total ? r!.underOdds : null })),
     notes,
   };
 }

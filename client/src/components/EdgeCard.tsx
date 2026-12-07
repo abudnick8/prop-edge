@@ -47,7 +47,7 @@ export function EdgeCard({ bet, compact = false }: { bet: BestBet; compact?: boo
         </div>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, minWidth: 0 }}>
           <span style={{ fontSize: compact ? 13 : 14, fontWeight: 900, color: "#131A24", minWidth: 0, lineHeight: 1.25 }}>
-            <span style={{ fontSize: 9.5, fontWeight: 800, color: t.color, letterSpacing: 0.4, marginRight: 5, verticalAlign: 1 }}>BET</span>{bet.pick}
+            <span style={{ fontSize: 9.5, fontWeight: 800, color: t.color, letterSpacing: 0.4, marginRight: 5, verticalAlign: 1 }}>{bet.permanentId ? "BET" : "NOT OPEN FOR CAPTURE"}</span>{bet.pick}
           </span>
           {bet.odds && <span style={{ fontSize: 13, fontWeight: 900, color: t.color, whiteSpace: "nowrap" }}>{bet.odds}</span>}
         </div>

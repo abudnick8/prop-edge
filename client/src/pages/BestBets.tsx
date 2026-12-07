@@ -7,7 +7,7 @@ import { EdgeCard, TIER_STYLE } from "@/components/EdgeCard";
 const SPORTS = ["All", "NFL", "NBA", "NHL", "MLB"] as const;
 
 export default function BestBets() {
-  const { bets, counts, portfolio, isLoading, btsInfo } = useBestBets();
+  const { bets, counts, portfolio, isLoading, btsInfo, captureError } = useBestBets();
   const [sport, setSport] = useState<(typeof SPORTS)[number]>("All");
   const [showUnverified, setShowUnverified] = useState(false);
   const [showAllLeans, setShowAllLeans] = useState(false);
@@ -68,6 +68,7 @@ export default function BestBets() {
       </div>
 
       {isLoading && <p style={{ fontSize: 12, color: "#64748b" }}>Loading today's bets…</p>}
+      {captureError && <p role="status">Pregame capture is delayed. No new board has been confirmed.</p>}
 
       <TrackRecordSection />
 
@@ -228,6 +229,7 @@ function ResultsSection({ sport }: { sport: string }) {
                 <div style={{ fontSize: 10.5, color: "#64748b", overflowWrap: "anywhere" }}>
                   {p.sport} · {p.source === "Favorite" ? "Favorite price band" : p.source}{p.matchup ? ` · ${p.matchup}` : ""}{p.score ? ` · ${p.score}` : ""}
                 </div>
+                {p.permanentId && <a href={`/api/best-bets/originals/${p.permanentId}`} target="_blank" rel="noopener noreferrer" style={{fontSize:11}}>Original pregame record</a>}
               </div>
               <span data-testid={`best-bets-result-${p.result}`} style={{ flexShrink: 0, fontSize: 10, fontWeight: 900, padding: "3px 8px", borderRadius: 8, color: st.color, background: st.bg }}>{st.label}</span>
             </div>
