@@ -1404,7 +1404,7 @@ function BettingEdgePanel({
             items={[
               { label: "Spread Move", desc: "Opening line vs. current consensus line, shown as the home team's spread. A line moving against the public side signals sharp (professional) money." },
               { label: "Sharp Action", desc: "⚡ SHARP ACTION fires when ≥60% of bets are on one side but the line moves at least half a point the other way (reverse line movement)." },
-              { label: "Verified Strategy", desc: "Green badge fires when an NFL game matches one of our out-of-sample verified positive-ROI strategies (Sharp ML Handle Gap ≥+15%, NFL Public Moderate Fav ≥80%, Contrarian Sharp Total, or Fade ≥80% Public Under)." },
+              { label: "Strategy Alert", desc: "Badge fires when an NFL game matches one of our archive strategies (Sharp ML Handle Gap ≥+15%, NFL Public Moderate Fav ≥80%, Contrarian Sharp Total, or Fade ≥80% Public Under). Their records were selected in-sample on archive closing lines that may include post-start numbers, so each shows as Tracking – not verified until it passes on lines frozen before start." },
               { label: "Public Bets / Money", desc: "Bets = share of tickets; Money = share of dollars. When the money majority is on the side with fewer tickets, bigger bettors are on that side." },
               { label: "Total Move", desc: "Change in the game total from open to current. Big total drops often signal weather or key offensive injuries." },
               { label: "Data source", desc: "Action Network — consensus line across sportsbooks, opening line, and public bets/money %. Refreshes every few minutes; no API key needed." },

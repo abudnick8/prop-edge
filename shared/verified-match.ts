@@ -1,3 +1,4 @@
+import { signedPct } from "./strategy-evidence";
 export interface VerifiedMatchInput {
   sport: string;
   awayTeam: string;
@@ -25,7 +26,7 @@ export interface VerifiedMatchHit {
 
 export function matchVerifiedStrategies(
   input: VerifiedMatchInput,
-  strategies?: Array<{ id: string; roi: number }>,
+  strategies?: Array<{ id: string; roi: number; n?: number }>,
 ): VerifiedMatchHit[] {
   const spKey = (input.sport ?? "").toLowerCase();
   if (!["nfl", "nba", "nhl", "mlb"].includes(spKey)) return [];
@@ -35,7 +36,8 @@ export function matchVerifiedStrategies(
   const strats = strategies ?? [];
   const roiOf = (id: string) => {
     const s = strats.find(x => x.id === id);
-    return s ? ` (+${s.roi.toFixed(1)}% ROI)` : "";
+    // Archive ROI is in-sample and graded on unverified closes; print the real sign and sample.
+    return s ? ` (${signedPct(s.roi)} archive ROI${s.n ? `, n=${s.n}` : ""})` : "";
   };
 
   const matches: VerifiedMatchHit[] = [];

@@ -83,13 +83,13 @@ function LineMovementCard() {
         badge={isLoading ? undefined : `${alerts.length} active`} />
       {portfolio && (
         <p style={muted}>
-          Verified Strategies: <b style={{ color: "#131A24" }}>{portfolio.w}-{portfolio.l}</b> ·{" "}
+          Strategies, archive record (unverified closes): <b style={{ color: "#131A24" }}>{portfolio.w}-{portfolio.l}</b> ·{" "}
           <b style={{ color: portfolio.units >= 0 ? "#15803D" : "#dc2626" }}>{portfolio.units >= 0 ? "+" : ""}{portfolio.units.toFixed(1)}u</b>
           {portfolio.roi != null && <> · {portfolio.roi >= 0 ? "+" : ""}{portfolio.roi.toFixed(1)}% ROI</>}
         </p>
       )}
       {isLoading ? <Loading /> : alerts.length === 0 ? (
-        <p style={muted}>No Verified Strategy bets active right now.</p>
+        <p style={muted}>No strategy alerts active right now.</p>
       ) : alerts.slice(0, 3).map(a => (
         <div key={a.key} style={row}>
           <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>

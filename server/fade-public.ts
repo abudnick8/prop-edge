@@ -12,6 +12,7 @@ import axios from "axios";
 import { db } from "./db";
 import baseData from "./data/fade-public.json";
 import { settleFrozen } from "./pregame-close";
+import { pregameGate, isPregameVerified, PREGAME_MIN_BETS, TRACKING_LABEL, VERIFIED_LABEL } from "../shared/strategy-evidence";
 
 type SportKey = "nfl" | "nba" | "nhl" | "mlb";
 type SportFilter = "all" | SportKey;
@@ -401,10 +402,13 @@ function buildVerifiedStrategies(games: FadeGame[]) {
 
   for (const strat of CANDIDATE_STRATEGIES) {
     const plays: Array<{ d: string; result: 1 | -1; units: number }> = [];
+    // Pregame evidence: only games graded from lines frozen 5–10 minutes before start.
+    const pregamePlays: Array<{ d: string; result: 1 | -1; units: number }> = [];
     for (const g of games) {
       const r = strat.evalGame(g);
       if (r && r.result !== 0) {
         plays.push({ d: gameDate(g), result: r.result, units: r.units });
+        if (g.closeSource) pregamePlays.push({ d: gameDate(g), result: r.result, units: r.units });
       }
     }
     const n = plays.length;
@@ -416,7 +420,9 @@ function buildVerifiedStrategies(games: FadeGame[]) {
     const h1Units = plays.slice(0, mid).reduce((acc, p) => acc + p.units, 0);
     const h2Units = plays.slice(mid).reduce((acc, p) => acc + p.units, 0);
 
-    // Strict out-of-sample guardrail: positive overall AND positive in both chronological halves
+    // Archive selection (in-sample split-half check): positive overall AND positive in both
+    // chronological halves. Archive closes are unverified, so this alone does not mark a
+    // strategy Verified; see `pregame` below.
     if (units <= 0 || h1Units <= 0 || h2Units <= 0) continue;
 
     // Rolling 30-day record (relative to today, so it keeps updating as games grade)
@@ -454,6 +460,9 @@ function buildVerifiedStrategies(games: FadeGame[]) {
         return { label: pt.label, cumUnits: Math.round(cum * 100) / 100, w: pt.w, l: pt.l };
       });
 
+    pregamePlays.sort((a, b) => a.d.localeCompare(b.d));
+    const pregame = pregameGate(pregamePlays);
+
     passing.push({
       id: strat.id,
       sport: strat.sport,
@@ -471,6 +480,10 @@ function buildVerifiedStrategies(games: FadeGame[]) {
       h2Units: Math.round(h2Units * 100) / 100,
       last30,
       series,
+      evidenceBasis: "legacy-archive-unverified-close",
+      pregame,
+      status: pregame.passed ? "verified" : "tracking",
+      statusLabel: pregame.passed ? VERIFIED_LABEL : TRACKING_LABEL,
     });
   }
 
@@ -505,7 +518,9 @@ function buildVerifiedStrategies(games: FadeGame[]) {
     });
 
   return {
-    rule: "Out-of-sample verified: n ≥ 60 bets, positive net units & ROI at actual closing odds, AND positive units in both early half (H1) and recent half (H2).",
+    rule: "Archive selection (in-sample): n ≥ 60 bets, positive net units, and positive units in both the early half (H1) and recent half (H2), graded on archive closing lines that may include post-start numbers.",
+    pregameRule: `Verified only after the same test passes on games graded from lines frozen 5–10 minutes before start: n ≥ ${PREGAME_MIN_BETS} bets, positive units, positive H1 and H2.`,
+    pregameVerifiedCount: passing.filter(isPregameVerified).length,
     portfolio: {
       w: pw,
       l: pl,

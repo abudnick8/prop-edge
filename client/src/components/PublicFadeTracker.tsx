@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { ShieldAlert, TrendingDown, ChevronDown, ChevronUp, Users } from "lucide-react";
+import { ARCHIVE_BANNER, TRACKING_LABEL, isPregameVerified, pregameProgress, strategyStatusLabel, topTierLabel, type PregameEvidence } from "@shared/strategy-evidence";
 
 type WindowKey = "season" | "last30" | "all";
 type ChartWindow = "season" | "all";
@@ -71,6 +72,8 @@ export interface FadePublicData {
   sportBreakdown: SportBreakdownRow[];
   verifiedStrategies?: {
     rule: string;
+    pregameRule?: string;
+    pregameVerifiedCount?: number;
     portfolio: {
       w: number;
       l: number;
@@ -99,6 +102,10 @@ export interface FadePublicData {
       h2Units: number;
       last30?: { w: number; l: number; n: number; winPct: number | null; units: number };
       series: SeriesPt[];
+      evidenceBasis?: string;
+      pregame?: PregameEvidence;
+      status?: "verified" | "tracking";
+      statusLabel?: string;
     }>;
   };
   guardrail: {
@@ -224,6 +231,8 @@ export function VerifiedStrategyBadge({
   const matches = matchVerifiedStrategies(input, strategies);
   if (!matches.length) return null;
   const first = matches[0];
+  const firstStrat = strategies?.find(x => x.id === first.id);
+  const ok = isPregameVerified(firstStrat);
   return (
     <span
       data-testid={testId}
@@ -232,16 +241,16 @@ export function VerifiedStrategyBadge({
         fontWeight: 800,
         padding: "3px 8px",
         borderRadius: 8,
-        background: "rgba(21,128,61,0.10)",
-        color: "#15803D",
-        border: "1px solid rgba(21,128,61,0.32)",
+        background: ok ? "rgba(21,128,61,0.10)" : "rgba(71,85,105,0.08)",
+        color: ok ? "#15803D" : "#475569",
+        border: ok ? "1px solid rgba(21,128,61,0.32)" : "1px solid rgba(71,85,105,0.30)",
         whiteSpace: "nowrap",
         display: "inline-flex",
         alignItems: "center",
       }}
-      title={matches.map(m => `${m.label} · ${m.detail}`).join(" | ")}
+      title={`${matches.map(m => `${m.label} · ${m.detail}`).join(" | ")}${ok ? "" : ` | ${ARCHIVE_BANNER}`}`}
     >
-      Verified Strategy: {first.label} · {first.detail}
+      {ok ? "Verified Strategy" : `Strategy (${TRACKING_LABEL})`}: {first.label} · {first.detail}
       {(() => {
         const r = strategies?.find(x => x.id === first.id)?.last30;
         if (!r || !r.n) return null;
@@ -332,11 +341,16 @@ export function PublicFadeTracker({ currentSport, defaultOpen = false }: { curre
           </span>
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13.5, fontWeight: 800, color: NAVY, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <span>{viewMode === "verified" ? "Verified Public & Sharp Strategies" : (data ? `${data.sportLabel} Public Fade Tracker` : "All-Sports Public Fade Tracker")}</span>
+              <span>{viewMode === "verified" ? "Public & Sharp Strategies" : (data ? `${data.sportLabel} Public Fade Tracker` : "All-Sports Public Fade Tracker")}</span>
               {vs?.portfolio && vs.portfolio.n > 0 && (
-                <span style={{ fontSize: 11, fontWeight: 800, padding: "2px 8px", borderRadius: 999, background: "rgba(21,128,61,0.12)", color: GREEN }}>
-                  Verified Portfolio: {vs.portfolio.w}-{vs.portfolio.l} ({fmtUnits(vs.portfolio.units)} · {fmtRoi(vs.portfolio.roi)} ROI)
-                </span>
+                <>
+                  <span data-testid="strategy-status-chip" title={ARCHIVE_BANNER} style={{ fontSize: 11, fontWeight: 800, padding: "2px 8px", borderRadius: 999, background: "rgba(71,85,105,0.10)", color: "#475569" }}>
+                    {topTierLabel(vs.pregameVerifiedCount ?? 0, vs.strategies.length)}
+                  </span>
+                  <span style={{ fontSize: 11, fontWeight: 800, padding: "2px 8px", borderRadius: 999, background: "rgba(71,85,105,0.08)", color: NAVY }}>
+                    Archive Portfolio: {vs.portfolio.w}-{vs.portfolio.l} ({fmtUnits(vs.portfolio.units)} · {fmtRoi(vs.portfolio.roi)} ROI)
+                  </span>
+                </>
               )}
               {viewMode === "raw" && active70 && (
                 <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: active70.units >= 0 ? "rgba(21,128,61,0.12)" : "rgba(185,28,28,0.10)", color: active70.units >= 0 ? GREEN : RED }}>
@@ -374,7 +388,7 @@ export function PublicFadeTracker({ currentSport, defaultOpen = false }: { curre
                     onClick={() => setViewMode("verified")}
                     style={pillBtn(viewMode === "verified")}
                   >
-                    Verified Strategies ({vs?.strategies?.length ?? 0} passing · {vs?.portfolio ? fmtUnits(vs.portfolio.units) : "+0.0u"})
+                    Strategies ({vs?.strategies?.length ?? 0} tracked · {vs?.pregameVerifiedCount ?? 0} pregame verified)
                   </button>
                   <button
                     type="button"
@@ -389,17 +403,22 @@ export function PublicFadeTracker({ currentSport, defaultOpen = false }: { curre
 
               {viewMode === "verified" && vs ? (
                 <div style={{ display: "grid", gap: 14 }} data-testid="verified-strategies-panel">
-                  {/* Verified Portfolio + Individual Strategies Table */}
-                  <div style={{ border: "1px solid rgba(21,128,61,0.22)", borderRadius: 10, padding: "10px 12px", background: "rgba(21,128,61,0.04)" }}>
+                  {/* Archive Portfolio + Individual Strategies Table */}
+                  <div style={{ border: "1px solid rgba(71,85,105,0.25)", borderRadius: 10, padding: "10px 12px", background: "rgba(71,85,105,0.04)" }}>
                     <div style={{ fontSize: 11.5, fontWeight: 800, color: NAVY, marginBottom: 4 }}>
-                      Out-of-Sample Verified Strategies (Positive in Both Early H1 &amp; Recent H2 · Actual Closing Odds)
+                      Archive Strategies (In-Sample H1 &amp; H2 Check · Archive Closing Lines)
                     </div>
-                    <div style={{ fontSize: 11, color: MUTED, marginBottom: 8 }}>{vs.rule}</div>
+                    <div data-testid="strategy-archive-banner" style={{ fontSize: 11.5, fontWeight: 700, color: "#92400e", background: "rgba(212,168,67,0.14)", border: "1px solid rgba(212,168,67,0.35)", borderRadius: 8, padding: "6px 8px", marginBottom: 6 }}>
+                      {ARCHIVE_BANNER}
+                    </div>
+                    <div style={{ fontSize: 11, color: MUTED, marginBottom: 2 }}>{vs.rule}</div>
+                    {vs.pregameRule && <div style={{ fontSize: 11, color: MUTED, marginBottom: 8 }}>{vs.pregameRule}</div>}
                     <div style={{ overflowX: "auto" }}>
                       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
                         <thead>
                           <tr style={{ borderBottom: "1px solid rgba(19,35,58,0.14)", color: MUTED, fontSize: 10.5, textTransform: "uppercase" }}>
                             <th style={{ textAlign: "left", padding: "5px 6px" }}>Strategy</th>
+                            <th style={{ textAlign: "left", padding: "5px 6px" }}>Status</th>
                             <th style={{ textAlign: "right", padding: "5px 6px" }}>Record</th>
                             <th style={{ textAlign: "right", padding: "5px 6px" }}>Win %</th>
                             <th style={{ textAlign: "right", padding: "5px 6px" }}>Net Units</th>
@@ -417,7 +436,10 @@ export function PublicFadeTracker({ currentSport, defaultOpen = false }: { curre
                             }}
                           >
                             <td style={{ padding: "7px 6px", fontWeight: 800, color: NAVY }}>
-                              Combined Verified Portfolio ({vs.strategies.length} strategies)
+                              Combined Archive Portfolio ({vs.strategies.length} strategies)
+                            </td>
+                            <td style={{ padding: "7px 6px", fontSize: 10.5, fontWeight: 800, color: "#475569", whiteSpace: "nowrap" }}>
+                              {vs.pregameVerifiedCount ?? 0} of {vs.strategies.length} pregame verified
                             </td>
                             <td style={{ padding: "7px 6px", textAlign: "right", fontFamily: "monospace", fontWeight: 700, whiteSpace: "nowrap", color: NAVY }}>
                               {vs.portfolio.w}-{vs.portfolio.l}
@@ -451,6 +473,10 @@ export function PublicFadeTracker({ currentSport, defaultOpen = false }: { curre
                                   <div style={{ fontWeight: sel ? 800 : 700 }}>{st.title}</div>
                                   <div style={{ fontSize: 10.5, color: MUTED }}>{st.rule}</div>
                                 </td>
+                                <td data-testid={`strategy-status-${st.id}`} style={{ padding: "7px 6px", fontSize: 10.5, whiteSpace: "nowrap" }}>
+                                  <div style={{ fontWeight: 800, color: isPregameVerified(st) ? GREEN : "#475569" }}>{strategyStatusLabel(st)}</div>
+                                  <div style={{ color: MUTED }}>{pregameProgress(st.pregame)}</div>
+                                </td>
                                 <td style={{ padding: "7px 6px", textAlign: "right", fontFamily: "monospace", whiteSpace: "nowrap", color: NAVY }}>
                                   {st.w}-{st.l}
                                   {st.last30 && (
@@ -483,7 +509,7 @@ export function PublicFadeTracker({ currentSport, defaultOpen = false }: { curre
                   <div style={{ background: "#FAF8F3", border: "1px solid rgba(19,35,58,0.09)", borderRadius: 10, padding: "10px 12px" }}>
                     <FadeUnitsChart
                       series={activeStrat ? activeStrat.series : vs.portfolio.series}
-                      title={activeStrat ? `${activeStrat.title} · Cumulative Units (monthly)` : "Combined Verified Portfolio · Cumulative Units (monthly)"}
+                      title={activeStrat ? `${activeStrat.title} · Cumulative Units (monthly)` : "Combined Archive Portfolio · Cumulative Units (monthly, unverified closes)"}
                     />
                   </div>
                 </div>

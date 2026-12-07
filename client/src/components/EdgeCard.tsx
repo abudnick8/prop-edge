@@ -1,16 +1,24 @@
 import { Link } from "wouter";
-import { ShieldCheck, Zap, TrendingUp, AlertTriangle, ChevronRight } from "lucide-react";
+import { ShieldCheck, Zap, TrendingUp, AlertTriangle, ChevronRight, Hourglass } from "lucide-react";
+import { TRACKING_LABEL, VERIFIED_LABEL } from "@shared/strategy-evidence";
 import type { BestBet, BetTier } from "@/lib/bestBets";
 
 export const TIER_STYLE: Record<BetTier, { label: string; color: string; bg: string; border: string; Icon: any; hint: string }> = {
-  Verified:   { label: "Verified",        color: "#15803D", bg: "rgba(21,128,61,0.10)",  border: "rgba(21,128,61,0.32)",  Icon: ShieldCheck,   hint: "Backtested strategy with a winning out-of-sample record" },
+  Verified:   { label: TRACKING_LABEL,    color: "#475569", bg: "rgba(71,85,105,0.08)",  border: "rgba(71,85,105,0.30)",  Icon: Hourglass,     hint: "Line-movement strategy whose archive record used closing lines that may include post-start numbers. Not verified until it passes on lines frozen before start." },
   Strong:     { label: "Strong",          color: "#1d4ed8", bg: "rgba(29,78,216,0.08)",  border: "rgba(29,78,216,0.28)",  Icon: Zap,           hint: "Two or more signals agree, or a top-grade model pick" },
   Lean:       { label: "Lean",            color: "#a16207", bg: "rgba(161,98,7,0.08)",   border: "rgba(161,98,7,0.25)",   Icon: TrendingUp,    hint: "One signal — smaller stake or pass" },
   Unverified: { label: "Unverified edge", color: "#b91c1c", bg: "rgba(185,28,28,0.07)",  border: "rgba(185,28,28,0.22)",  Icon: AlertTriangle, hint: "Model edge too large to trust until recalibrated" },
 };
 
-export function TierChip({ tier }: { tier: BetTier }) {
-  const t = TIER_STYLE[tier];
+/** Style once a strategy has passed the pregame evidence check. */
+export const PREGAME_VERIFIED_STYLE = { label: VERIFIED_LABEL, color: "#15803D", bg: "rgba(21,128,61,0.10)", border: "rgba(21,128,61,0.32)", Icon: ShieldCheck, hint: "Strategy passed on lines frozen 5–10 minutes before start" };
+
+export function tierStyle(tier: BetTier, bet?: Pick<BestBet, "displayTier"> | null) {
+  return tier === "Verified" && bet?.displayTier === VERIFIED_LABEL ? PREGAME_VERIFIED_STYLE : TIER_STYLE[tier];
+}
+
+export function TierChip({ tier, bet }: { tier: BetTier; bet?: Pick<BestBet, "displayTier"> | null }) {
+  const t = tierStyle(tier, bet);
   return (
     <span title={t.hint} style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 10, fontWeight: 800, padding: "2px 7px", borderRadius: 8, color: t.color, background: t.bg, border: `1px solid ${t.border}`, whiteSpace: "nowrap" }}>
       <t.Icon size={10} /> {t.label}
@@ -28,7 +36,7 @@ function fmtTime(iso?: string | null) {
 }
 
 export function EdgeCard({ bet, compact = false }: { bet: BestBet; compact?: boolean }) {
-  const t = TIER_STYLE[bet.tier];
+  const t = tierStyle(bet.tier, bet);
   const e = bet.edge;
   const edgeText = [
     e?.model != null && e?.book != null ? `Model ${Math.round(e.model)}% vs book ${Math.round(e.book)}%` : e?.model != null ? `Model ${Math.round(e.model)}%` : null,
@@ -41,7 +49,7 @@ export function EdgeCard({ bet, compact = false }: { bet: BestBet; compact?: boo
     <Link href={bet.link}>
       <div data-testid="edge-card" data-tier={bet.tier} style={{ cursor: "pointer", background: "#fff", border: `1px solid ${t.border}`, borderLeft: `4px solid ${t.color}`, borderRadius: 12, padding: compact ? "8px 10px" : "10px 12px", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-          <TierChip tier={bet.tier} />
+          <TierChip tier={bet.tier} bet={bet} />
           <span style={{ fontSize: 10, fontWeight: 700, color: "#64748b" }}>{bet.sport} · {bet.source}</span>
           {time && <span style={{ fontSize: 10, color: "#94a3b8", marginLeft: "auto" }}>{time}</span>}
         </div>
