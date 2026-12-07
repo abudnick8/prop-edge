@@ -28,7 +28,7 @@ import { registerDraftLabRoutes } from "./draft-lab";
 import { registerFadePublicRoutes } from "./fade-public";
 import { registerMlbAdvancedRoutes } from "./mlb-advanced";
 import { db } from "./db";
-import { signJWT, verifyJWT, hashPIN, checkPIN, isValidPIN, isValidEmail } from "./auth";
+import { signJWT, verifyJWT, hashPIN, checkPIN, isValidPIN, isValidEmail, requireSigningKey } from "./auth";
 import { requireAuth, requireBasic, requirePro, requireOwner } from "./middleware";
 import { sendPINResetEmail, sendWelcomeEmail, sendNewSignupNotification, SUPPORT_EMAIL } from "./email";
 import crypto from "crypto";
@@ -1557,7 +1557,7 @@ export async function registerRoutes(httpServer: Server, app: Express) {
     return String(row?.value ?? "ABUD").toUpperCase().trim();
   }
 
-  app.post("/api/auth/signup", async (req: Request, res: Response) => {
+  app.post("/api/auth/signup", requireSigningKey, async (req: Request, res: Response) => {
     try {
       const { email, pin } = req.body ?? {};
       // All new accounts get full access — no tier selection needed
@@ -1607,7 +1607,7 @@ export async function registerRoutes(httpServer: Server, app: Express) {
   });
 
   // POST /api/auth/login
-  app.post("/api/auth/login", async (req: Request, res: Response) => {
+  app.post("/api/auth/login", requireSigningKey, async (req: Request, res: Response) => {
     try {
       const { email, pin } = req.body ?? {};
       if (!email || !pin) return res.status(400).json({ error: "Email and PIN required" });
@@ -1948,7 +1948,7 @@ export async function registerRoutes(httpServer: Server, app: Express) {
 
   // ── POST /api/admin/redeem-trial — login with trial code (public) ─────────
   // Creates account if needed, sets trial tier+expiry, returns JWT
-  app.post("/api/admin/redeem-trial", async (req: Request, res: Response) => {
+  app.post("/api/admin/redeem-trial", requireSigningKey, async (req: Request, res: Response) => {
     try {
     const { code, email } = req.body ?? {};
     if (!code || !email) return res.status(400).json({ error: "code and email required" });
@@ -2025,7 +2025,7 @@ export async function registerRoutes(httpServer: Server, app: Express) {
   });
 
   // ── POST /api/auth/dev-login — public, accepts dev code, returns real owner JWT ──
-  app.post("/api/auth/dev-login", async (req: Request, res: Response) => {
+  app.post("/api/auth/dev-login", requireSigningKey, async (req: Request, res: Response) => {
     try {
       const wait = ownerAuthBlocked(req);
       if (wait) return res.status(429).json({ error: `Too many attempts. Try again in ${wait} minute${wait === 1 ? "" : "s"}.` });
@@ -2044,7 +2044,7 @@ export async function registerRoutes(httpServer: Server, app: Express) {
 
   // ── POST /api/auth/owner-setup — set or reset the owner email + PIN.
   // Requires the current owner access code, so only the owner can do it.
-  app.post("/api/auth/owner-setup", async (req: Request, res: Response) => {
+  app.post("/api/auth/owner-setup", requireSigningKey, async (req: Request, res: Response) => {
     try {
       const wait = ownerAuthBlocked(req);
       if (wait) return res.status(429).json({ error: `Too many attempts. Try again in ${wait} minute${wait === 1 ? "" : "s"}.` });

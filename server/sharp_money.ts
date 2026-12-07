@@ -16,7 +16,8 @@ import { findDkGameSplits } from "./dk-splits";
 const PINNACLE_GUEST_BASE = "https://guest.api.arcadia.pinnacle.com/0.1";
 
 const ODDSPAPI_BASE = "https://api.oddspapi.io/v4";
-const ODDSPAPI_KEY  = process.env.ODDSPAPI_KEY || "15c62ebc-0905-4858-87e4-87160b253149";
+const ODDSPAPI_KEY = process.env.ODDSPAPI_KEY?.trim();
+if (!ODDSPAPI_KEY) console.info("[SharpMoney] Optional OddsPapi source disabled (no key).");
 
 
 // Pinnacle Guest API league IDs
@@ -223,14 +224,14 @@ async function fetchPinnacleOdds(matchupId: number): Promise<PinnacleOdds> {
 
 // ── Source 2: OddsPapi ───────────────────────────────────────────────────────
 
-async function fetchOddsPapiData(sport: string, homeTeam: string, awayTeam: string): Promise<{
+export async function fetchOddsPapiData(sport: string, homeTeam: string, awayTeam: string): Promise<{
   softSpread: number | null;
   softTotal:  number | null;
   softMLHome: number | null;
   softMLAway: number | null;
   sharpBooksAgree: boolean;
 } | null> {
-  if (!canUseOddsPapi()) return null;
+  if (!ODDSPAPI_KEY || !canUseOddsPapi()) return null;
   try {
     const tournId = ODDSPAPI_TOURNAMENTS[sport];
     if (!tournId) return null;
@@ -325,7 +326,7 @@ async function fetchOddsPapiData(sport: string, homeTeam: string, awayTeam: stri
       sharpBooksAgree,
     };
   } catch (e: any) {
-    console.warn(`[SharpMoney] OddsPapi error: ${e.message}`);
+    console.warn("[SharpMoney] OddsPapi request failed");
     return null;
   }
 }
