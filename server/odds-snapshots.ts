@@ -1,0 +1,319 @@
+/**
+ * Timestamped price snapshots from The Odds API (free Starter plan, 500 credits/month).
+ *
+ * Why: the app needs its own record of sharp-book (Pinnacle, Circa) and retail prices
+ * over time to measure line movement and closing line value (CLV). The Odds API terms
+ * allow storing the data indefinitely and showing it in a commercial app
+ * (https://the-odds-api.com/terms-and-conditions.html).
+ *
+ * Cost: 1 credit per market per region per call. Up to 10 named bookmakers count as one
+ * region, and the /events endpoint is free (https://the-odds-api.com/liveapi/guides/v4/).
+ *
+ * Schedule (per sport, America/New_York days):
+ *   NFL  – one "early" snapshot 30 min to 4 h before the first game of the day, plus a frozen
+ *          close 5–10 min before every distinct kickoff time. Markets: h2h, spreads, totals.
+ *   NBA  – one frozen close per day, before the start time with the most games. spreads, totals.
+ *   NHL  – same as NBA. h2h, totals.
+ *   MLB  – same as NBA. h2h, totals.
+ *
+ * Budget guards: a monthly cap (default 450 credits), and the API's own
+ * x-requests-remaining header (stop when fewer than 50 would remain). Each planned
+ * snapshot is claimed in Postgres before the request so a restart can't spend twice.
+ */
+import type { Express, Request, Response } from "express";
+import axios from "axios";
+import { db } from "./db";
+import { requireOwner } from "./middleware";
+
+export type SnapSport = "nfl" | "nba" | "nhl" | "mlb";
+type Query = (sql: string, args?: any[]) => Promise<{ rows: any[] }>;
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const API = "https://api.the-odds-api.com/v4";
+
+// 9 bookmakers (≤ 10) = one region for credit purposes.
+export const SNAPSHOT_BOOKMAKERS = [
+  "pinnacle", "circasports", "lowvig", "betonlineag",
+  "draftkings", "fanduel", "betmgm", "williamhill_us", "betrivers",
+];
+export const SHARP_BOOKS = new Set(["pinnacle", "circasports"]);
+
+interface SportPlan { key: string; markets: string[]; early: boolean; closes: "every-start" | "main-start" }
+export const SPORT_PLANS: Record<SnapSport, SportPlan> = {
+  nfl: { key: "americanfootball_nfl", markets: ["h2h", "spreads", "totals"], early: true, closes: "every-start" },
+  nba: { key: "basketball_nba", markets: ["spreads", "totals"], early: false, closes: "main-start" },
+  nhl: { key: "icehockey_nhl", markets: ["h2h", "totals"], early: false, closes: "main-start" },
+  mlb: { key: "baseball_mlb", markets: ["h2h", "totals"], early: false, closes: "main-start" },
+};
+
+export const DEFAULT_MONTHLY_CAP = 450;
+export const MIN_REMAINING_RESERVE = 50;
+
+export interface ApiEvent { id: string; commence_time: string; home_team: string; away_team: string }
+export interface DueSnapshot { planKey: string; kind: "early" | "close"; sport: SnapSport; targetStart: string | null }
+
+/** YYYY-MM-DD in America/New_York. */
+export function etDay(ms: number): string {
+  return new Date(ms).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+}
+/** Calendar month used for the cap (UTC, YYYY-MM). */
+export function monthKey(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 7);
+}
+
+/**
+ * Which snapshots are due right now for one sport. Pure, so it can be tested.
+ * `taken` holds plan keys already claimed.
+ */
+export function dueSnapshots(sport: SnapSport, events: ApiEvent[], now: number, taken: Set<string>): DueSnapshot[] {
+  const plan = SPORT_PLANS[sport];
+  const byDay = new Map<string, Map<number, number>>(); // day -> start ms -> count
+  for (const e of events) {
+    const t = Date.parse(e?.commence_time);
+    // Keep games that already started today so the day's main start time can't shift
+    // to a later start (which would spend a second close on the same day).
+    if (!Number.isFinite(t) || t < now - 24 * HOUR) continue;
+    const day = etDay(t);
+    const starts = byDay.get(day) ?? new Map<number, number>();
+    starts.set(t, (starts.get(t) ?? 0) + 1);
+    byDay.set(day, starts);
+  }
+  const due: DueSnapshot[] = [];
+  const inClose = (t: number) => now >= t - 10 * MIN && now <= t - 5 * MIN;
+  for (const [day, starts] of Array.from(byDay.entries())) {
+    const sorted = Array.from(starts.keys()).sort((a, b) => a - b);
+    if (plan.early) {
+      const first = sorted[0];
+      const key = `${sport}:early:${day}`;
+      if (now >= first - 4 * HOUR && now <= first - 30 * MIN && !taken.has(key)) {
+        due.push({ planKey: key, kind: "early", sport, targetStart: new Date(first).toISOString() });
+      }
+    }
+    let targets = sorted;
+    if (plan.closes === "main-start") {
+      // Start time with the most games; ties go to the earlier start.
+      let best = sorted[0];
+      for (const t of sorted) if ((starts.get(t) ?? 0) > (starts.get(best) ?? 0)) best = t;
+      targets = [best];
+    }
+    for (const t of targets) {
+      const iso = new Date(t).toISOString();
+      const key = plan.closes === "main-start" ? `${sport}:close:${day}` : `${sport}:close:${iso}`;
+      if (inClose(t) && !taken.has(key)) due.push({ planKey: key, kind: "close", sport, targetStart: iso });
+    }
+  }
+  // At most one call per sport per tick: a close beats an early snapshot (it covers every event).
+  due.sort((a, b) => (a.kind === "close" ? 0 : 1) - (b.kind === "close" ? 0 : 1));
+  return due.slice(0, 1);
+}
+
+/** Credits a call will use: markets × 1 region. */
+export function creditCost(sport: SnapSport): number {
+  return SPORT_PLANS[sport].markets.length;
+}
+
+export function budgetAllows(cost: number, usedThisMonth: number, cap: number, reportedRemaining: number | null): boolean {
+  if (usedThisMonth + cost > cap) return false;
+  if (reportedRemaining != null && reportedRemaining - cost < MIN_REMAINING_RESERVE) return false;
+  return true;
+}
+
+export interface SnapshotRow {
+  eventId: string; commenceTime: string; homeTeam: string; awayTeam: string;
+  minutesToStart: number; isClose: boolean; bookmakers: any[];
+}
+
+/** Keep only the fields we need; reject malformed events and prices. */
+export function normalizeOdds(data: any, receivedMs: number): SnapshotRow[] {
+  if (!Array.isArray(data)) return [];
+  const rows: SnapshotRow[] = [];
+  for (const e of data) {
+    const t = Date.parse(e?.commence_time);
+    if (!e?.id || !Number.isFinite(t) || !e.home_team || !e.away_team) continue;
+    const bookmakers = (Array.isArray(e.bookmakers) ? e.bookmakers : []).map((b: any) => ({
+      key: String(b?.key ?? ""),
+      lastUpdate: b?.last_update ?? null,
+      markets: (Array.isArray(b?.markets) ? b.markets : []).map((m: any) => ({
+        key: String(m?.key ?? ""),
+        lastUpdate: m?.last_update ?? null,
+        outcomes: (Array.isArray(m?.outcomes) ? m.outcomes : [])
+          .filter((o: any) => o && typeof o.name === "string" && Number.isFinite(o.price) && Math.abs(o.price) >= 100)
+          .map((o: any) => (o.point == null ? { name: o.name, price: o.price } : { name: o.name, price: o.price, point: o.point })),
+      })).filter((m: any) => m.key && m.outcomes.length >= 2),
+    })).filter((b: any) => b.key && b.markets.length);
+    const minutesToStart = Math.round(((t - receivedMs) / MIN) * 10) / 10;
+    if (minutesToStart <= 0) continue; // never store an in-game price as pregame
+    rows.push({
+      eventId: String(e.id), commenceTime: new Date(t).toISOString(), homeTeam: e.home_team, awayTeam: e.away_team,
+      minutesToStart, isClose: minutesToStart >= 5 && minutesToStart <= 10, bookmakers,
+    });
+  }
+  return rows;
+}
+
+export const snapshotDDL = [
+  `CREATE TABLE IF NOT EXISTS odds_api_calls (
+    plan_key text PRIMARY KEY, sport text NOT NULL, kind text NOT NULL, target_start timestamptz,
+    claimed_at timestamptz NOT NULL DEFAULT clock_timestamp(), month text NOT NULL,
+    credits int NOT NULL DEFAULT 0, status text NOT NULL DEFAULT 'claimed',
+    http_status int, requests_remaining int, requests_used int, events int)`,
+  `CREATE INDEX IF NOT EXISTS odds_api_calls_month ON odds_api_calls(month)`,
+  `CREATE TABLE IF NOT EXISTS odds_api_snapshots (
+    id bigserial PRIMARY KEY, plan_key text NOT NULL REFERENCES odds_api_calls(plan_key),
+    sport text NOT NULL, event_id text NOT NULL, commence_time timestamptz NOT NULL,
+    home_team text NOT NULL, away_team text NOT NULL,
+    captured_at timestamptz NOT NULL, minutes_to_start numeric NOT NULL, is_close boolean NOT NULL,
+    bookmakers jsonb NOT NULL,
+    UNIQUE(plan_key, event_id),
+    CHECK (captured_at < commence_time),
+    CHECK (NOT is_close OR captured_at BETWEEN commence_time - interval '10 minutes' AND commence_time - interval '5 minutes'))`,
+  `CREATE INDEX IF NOT EXISTS odds_api_snapshots_event ON odds_api_snapshots(sport, event_id, captured_at)`,
+];
+
+// ── Runtime ─────────────────────────────────────────────────────────────────
+const eventsCache = new Map<SnapSport, { ts: number; events: ApiEvent[] }>();
+let lastRemaining: number | null = null;
+let lastError: string | null = null;
+let lastTick: string | null = null;
+
+export function snapshotsEnabled(): boolean {
+  return !!process.env.ODDS_API_KEY && !!process.env.DATABASE_URL && process.env.ODDS_SNAPSHOTS_ENABLED !== "false";
+}
+function monthlyCap(): number {
+  const n = Number(process.env.ODDS_SNAPSHOTS_MONTHLY_CAP);
+  return Number.isInteger(n) && n > 0 && n <= 500 ? n : DEFAULT_MONTHLY_CAP;
+}
+
+async function getEvents(sport: SnapSport, now: number): Promise<ApiEvent[]> {
+  const c = eventsCache.get(sport);
+  if (c && now - c.ts < HOUR) return c.events;
+  // /events is free (no credits).
+  const { data } = await axios.get(`${API}/sports/${SPORT_PLANS[sport].key}/events`, {
+    params: { apiKey: process.env.ODDS_API_KEY, dateFormat: "iso" }, timeout: 12000,
+  });
+  const events: ApiEvent[] = Array.isArray(data) ? data : [];
+  eventsCache.set(sport, { ts: now, events });
+  return events;
+}
+
+async function usedThisMonth(query: Query, now: number): Promise<number> {
+  const { rows } = await query("SELECT COALESCE(SUM(credits),0)::int AS used FROM odds_api_calls WHERE month=$1", [monthKey(now)]);
+  return Number(rows[0]?.used ?? 0);
+}
+
+export async function runSnapshot(query: Query, due: DueSnapshot, now: number): Promise<string> {
+  const cost = creditCost(due.sport);
+  if (!budgetAllows(cost, await usedThisMonth(query, now), monthlyCap(), lastRemaining)) return "budget";
+  // Claim first so a restart or overlapping tick can't spend credits twice.
+  const claim = await query(
+    `INSERT INTO odds_api_calls (plan_key,sport,kind,target_start,month,credits) VALUES ($1,$2,$3,$4,$5,$6)
+     ON CONFLICT DO NOTHING RETURNING plan_key`,
+    [due.planKey, due.sport, due.kind, due.targetStart, monthKey(now), cost]);
+  if (!claim.rows.length) return "taken";
+  try {
+    const resp = await axios.get(`${API}/sports/${SPORT_PLANS[due.sport].key}/odds`, {
+      params: {
+        apiKey: process.env.ODDS_API_KEY, bookmakers: SNAPSHOT_BOOKMAKERS.join(","),
+        markets: SPORT_PLANS[due.sport].markets.join(","), oddsFormat: "american", dateFormat: "iso",
+      },
+      timeout: 15000, validateStatus: () => true,
+    });
+    const received = Date.now();
+    const remaining = Number(resp.headers?.["x-requests-remaining"]);
+    const used = Number(resp.headers?.["x-requests-used"]);
+    const last = Number(resp.headers?.["x-requests-last"]);
+    if (Number.isFinite(remaining)) lastRemaining = remaining;
+    if (resp.status !== 200) {
+      lastError = `HTTP ${resp.status} for ${due.sport}`;
+      await query("UPDATE odds_api_calls SET status='error', http_status=$2, credits=$3 WHERE plan_key=$1",
+        [due.planKey, resp.status, Number.isFinite(last) ? last : 0]);
+      return "error";
+    }
+    const rows = normalizeOdds(resp.data, received);
+    for (const r of rows) {
+      await query(
+        `INSERT INTO odds_api_snapshots (plan_key,sport,event_id,commence_time,home_team,away_team,captured_at,minutes_to_start,is_close,bookmakers)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) ON CONFLICT DO NOTHING`,
+        [due.planKey, due.sport, r.eventId, r.commenceTime, r.homeTeam, r.awayTeam, new Date(received).toISOString(),
+          r.minutesToStart, r.isClose, JSON.stringify(r.bookmakers)]);
+    }
+    await query(
+      "UPDATE odds_api_calls SET status='ok', http_status=200, credits=$2, requests_remaining=$3, requests_used=$4, events=$5 WHERE plan_key=$1",
+      [due.planKey, Number.isFinite(last) ? last : cost, Number.isFinite(remaining) ? remaining : null,
+        Number.isFinite(used) ? used : null, rows.length]);
+    lastError = null;
+    return "ok";
+  } catch (e: any) {
+    // Never log the request URL: it contains the key.
+    lastError = `request failed for ${due.sport}`;
+    await query("UPDATE odds_api_calls SET status='error' WHERE plan_key=$1", [due.planKey]).catch(() => {});
+    return "error";
+  }
+}
+
+async function takenKeys(query: Query, now: number): Promise<Set<string>> {
+  const { rows } = await query("SELECT plan_key FROM odds_api_calls WHERE claimed_at > $1", [new Date(now - 3 * 24 * HOUR).toISOString()]);
+  return new Set(rows.map(r => r.plan_key));
+}
+
+export async function tick(query: Query = db.query, now = Date.now()) {
+  lastTick = new Date(now).toISOString();
+  const taken = await takenKeys(query, now);
+  for (const sport of Object.keys(SPORT_PLANS) as SnapSport[]) {
+    try {
+      const events = await getEvents(sport, now);
+      for (const due of dueSnapshots(sport, events, now, taken)) {
+        const result = await runSnapshot(query, due, now);
+        console.log(`[odds-snapshots] ${due.planKey} -> ${result}`);
+      }
+    } catch {
+      lastError = `events unavailable for ${sport}`;
+    }
+  }
+}
+
+export function startOddsSnapshots() {
+  if (!snapshotsEnabled()) {
+    console.log("[odds-snapshots] disabled (needs ODDS_API_KEY and DATABASE_URL)");
+    return;
+  }
+  (async () => {
+    for (const sql of snapshotDDL) await db.query(sql);
+    const run = () => tick().catch(() => { lastError = "tick failed"; });
+    setTimeout(run, 30_000);
+    setInterval(run, MIN);
+    console.log("[odds-snapshots] scheduler started");
+  })().catch(() => console.warn("[odds-snapshots] setup failed"));
+}
+
+export function registerOddsSnapshotRoutes(app: Express) {
+  // Owner-only until the Sharp Score (PR B) is reviewed.
+  app.get("/api/odds-snapshots/status", requireOwner, async (_req: Request, res: Response) => {
+    const now = Date.now();
+    const base = { enabled: snapshotsEnabled(), monthlyCap: monthlyCap(), bookmakers: SNAPSHOT_BOOKMAKERS,
+      plans: SPORT_PLANS, lastTick, lastError, reportedRemaining: lastRemaining };
+    if (!snapshotsEnabled()) return res.json(base);
+    try {
+      const used = await usedThisMonth(db.query, now);
+      const { rows: calls } = await db.query(
+        "SELECT plan_key,sport,kind,target_start,claimed_at,credits,status,http_status,requests_remaining,events FROM odds_api_calls ORDER BY claimed_at DESC LIMIT 25");
+      res.json({ ...base, month: monthKey(now), usedThisMonth: used, recentCalls: calls });
+    } catch {
+      res.status(500).json({ ...base, error: "status unavailable" });
+    }
+  });
+
+  app.get("/api/odds-snapshots/:sport/:eventId", requireOwner, async (req: Request, res: Response) => {
+    const sport = String(req.params.sport).toLowerCase();
+    if (!(sport in SPORT_PLANS)) return res.status(400).json({ error: "unknown sport" });
+    try {
+      const { rows } = await db.query(
+        "SELECT plan_key,event_id,commence_time,home_team,away_team,captured_at,minutes_to_start,is_close,bookmakers FROM odds_api_snapshots WHERE sport=$1 AND event_id=$2 ORDER BY captured_at",
+        [sport, String(req.params.eventId)]);
+      res.json({ sport, eventId: req.params.eventId, snapshots: rows });
+    } catch {
+      res.status(500).json({ error: "snapshots unavailable" });
+    }
+  });
+}
