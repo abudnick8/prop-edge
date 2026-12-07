@@ -1,3 +1,4 @@
+import { finalGame, finalProp, settleSide, uniqueWeeklyRows } from "./final-settlement";
 import type { Express, Request, Response } from "express";
 import { Server } from "http";
 import { storage } from "./storage";
@@ -18088,36 +18089,24 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     if (!source) _nflPropGrading = true;
     try {
       const now = Date.now();
-      const pending = (source ?? Object.values(nflPropPicks)).filter((p: any) => p.result === "pending" && now - new Date(p.gameTime).getTime() > 4 * 3600_000);
-      const byPlayer = new Map<string, any[]>();
-      for (const p of pending) { const a = byPlayer.get(p.playerName) ?? []; a.push(p); byPlayer.set(p.playerName, a); }
+      const pending = (source ?? Object.values(nflPropPicks)).filter(p => p.result === "pending" && Date.parse(p.gameTime) <= now);
       let changed = false;
-      for (const [name, picks] of Array.from(byPlayer.entries())) {
-        _nflPlayerLogCache.delete(name);
-        await fetchNflPlayerRecentGames(name, picks[0].espnId ?? _nflPlayerEspnIds.get(name) ?? undefined).catch(() => []);
-        const log = _nflPlayerDatedLog.get(name) ?? [];
-        for (const p of picks) {
-          const kick = new Date(p.gameTime).getTime();
-          const g = log.find(x => x.date && Math.abs(new Date(x.date).getTime() - kick) < 30 * 3600_000);
-          if (!g) {
-            if (now - kick > 4 * 86400_000) { p.result = "void"; p.gradedAt = new Date().toISOString(); changed = true; }
-            continue;
-          }
-          const actual = PROP_STAT[p.market]?.(g.stats);
-          if (actual == null) continue;
-          const line = Number(p.line);
-          p.actual = actual;
-          p.result = actual === line ? "push" : (p.pickSide === "Over" ? actual > line : actual < line) ? "win" : "loss";
-          p.gradedAt = new Date().toISOString();
-          changed = true;
-        }
+      for (const p of pending) {
+        const actual = await finalProp(p);
+        if (actual == null) continue;
+        const line = Number(p.line);
+        if (!Number.isFinite(line) || !["Over","Under"].includes(p.pickSide)) continue;
+        p.actual = actual;
+        p.result = actual === line ? "push" : (p.pickSide === "Over" ? actual > line : actual < line) ? "win" : "loss";
+        p.gradedAt = new Date().toISOString();
+        changed = true;
       }
       if (changed) { if (source) onDone?.(true); else saveNflPropPicks(); }
     } catch (e: any) {
       console.warn("[NFL Props] grading error:", e.message);
     } finally { if (!source) _nflPropGrading = false; }
   }
-  setInterval(() => { gradeNflProps().catch(() => {}); }, 30 * 60 * 1000);
+  setInterval(() => { gradeNflProps().catch(() => {}); }, 60_000);
   setTimeout(() => { gradeNflProps().catch(() => {}); }, 90 * 1000);
 
   app.get("/api/nfl/props/graded", async (_req: Request, res: Response) => {
@@ -21866,57 +21855,22 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     await saveMlbDailyPicks();
     _mlbDailyPickCache = null; // bust so next request gets fresh data
 
-    // ── NFL: check all pending picks ──────────────────────────────────────
-    for (const [weekKey, entry] of Object.entries(nflWeeklyPicksHistory) as [string, any][]) {
-      if (!entry) continue;
-      for (const which of ["primary", "runnerUp"] as const) {
-        const pick = entry[which];
-        if (!pick || pick.result !== "pending") continue;
-        if (!pick.commenceTime) continue;
-        // Only check after game has had time to finish (3.5h window)
-        const gameMs = new Date(pick.commenceTime).getTime();
-        if (Date.now() < gameMs + 3.5 * 3600 * 1000) continue;
-        try {
-          const gameDate = new Date(pick.commenceTime);
-          const espnDateNum = `${gameDate.getUTCFullYear()}${String(gameDate.getUTCMonth()+1).padStart(2,"0")}${String(gameDate.getUTCDate()).padStart(2,"0")}`;
-          const r = await fetch(
-            `https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates=${espnDateNum}`,
-            { signal: AbortSignal.timeout(8000) }
-          );
-          if (!r.ok) continue;
-          const d: any = await r.json();
-          const events: any[] = d?.events ?? [];
-          for (const ev of events) {
-            const comp = ev.competitions?.[0];
-            const competitors: any[] = comp?.competitors ?? [];
-            const teamNames = competitors.map((c: any) => c.team?.displayName ?? "");
-            const matchesHome = teamNames.some((t: string) => t.includes(pick.homeTeam?.split(" ").pop() ?? "XX"));
-            const matchesAway = teamNames.some((t: string) => t.includes(pick.awayTeam?.split(" ").pop() ?? "XX"));
-            if (!matchesHome || !matchesAway) continue;
-            const status = ev.status?.type?.description ?? "";
-            if (status !== "Final") continue;
-            const homeComp = competitors.find((c: any) => c.homeAway === "home");
-            const awayComp = competitors.find((c: any) => c.homeAway === "away");
-            const homeScore = parseInt(homeComp?.score ?? "0", 10);
-            const awayScore = parseInt(awayComp?.score ?? "0", 10);
-            const homeWon = homeScore > awayScore;
-            const awayWon = awayScore > homeScore;
-            const pickIsHome = pick.pickSide === "home";
-            let gradeResult: string;
-            if (homeScore === awayScore) gradeResult = "push";
-            else if ((pickIsHome && homeWon) || (!pickIsHome && awayWon)) gradeResult = "win";
-            else gradeResult = "loss";
-            pick.result = gradeResult;
-            pick.finalScore = `${awayComp?.team?.displayName ?? pick.awayTeam} ${awayScore} - ${homeScore} ${homeComp?.team?.displayName ?? pick.homeTeam}`;
-            console.log(`[AutoGrade][NFL] ${weekKey} ${which} → ${gradeResult} (${pick.finalScore})`);
-          }
-        } catch (e: any) {
-          console.error(`[AutoGrade][NFL] ${weekKey} error:`, e.message);
-        }
+  }
+
+  async function gradeWeeklyFinals() {
+    let changed = false;
+    for (const week of Object.values(nflWeeklyPicksHistory) as any[]) {
+      for (const p of [week.primary, week.runnerUp]) {
+        if (p?.result !== "pending" || !["home","away"].includes(p.pickSide)) continue;
+        const g = await finalGame("NFL", p.commenceTime, p.awayTeam, p.homeTeam);
+        if (!g) continue;
+        const margin = (g.home-g.away)*(p.pickSide==="home"?1:-1);
+        p.result = margin===0?"push":margin>0?"win":"loss";
+        p.finalScore = p.awayTeam+" "+g.away+" - "+g.home+" "+p.homeTeam;
+        changed = true;
       }
     }
-    await saveNflWeeklyPicks();
-    _nflWeeklyPickCache = null;
+    if (changed) { _nflWeeklyPickCache = null; await saveNflWeeklyPicks(); }
   }
 
 
@@ -22767,7 +22721,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
 
       // ── WEEKLY LOCK: once this week's picks are saved to history, serve them frozen ──
       if (
-        nflWeeklyPicksHistory[weekLabel]?.games?.length &&
+        nflWeeklyPicksHistory[weekLabel]?.primary &&
         nflWeeklyPicksHistory[weekLabel].rosterVersion === 2
       ) {
         const weekEntry = nflWeeklyPicksHistory[weekLabel];
@@ -22775,6 +22729,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           week: weekLabel,
           primary:  weekEntry.primary  ?? null,
           runnerUp: weekEntry.runnerUp ?? null,
+          games: weekEntry.games ?? [weekEntry.primary, weekEntry.runnerUp].filter(Boolean),
           gamesAnalyzed: weekEntry.gamesAnalyzed ?? 2,
           fetchedAt: weekEntry.fetchedAt ?? new Date().toISOString(),
           liveData: true,
@@ -23497,6 +23452,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         (!nflWeeklyPicksHistory[weekLabel] || nflWeeklyPicksHistory[weekLabel].rosterVersion !== 2)
       ) {
         const nflPickSnap = (p: any) => p ? ({
+          ...p,
           pickTeam: p.pickTeam, oppTeam: p.oppTeam, homeTeam: p.homeTeam, awayTeam: p.awayTeam,
           pickSide: p.pickSide, pickML: p.pickML, spread: p.spread, total: p.total,
           grade: p.grade, score: p.score, result: "pending",
@@ -23511,6 +23467,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           rosterVersion: 2,
           primary: nflPickSnap(nflPrimary),
           runnerUp: nflPickSnap(nflRunnerUp),
+          games: scoredNfl, gamesAnalyzed: scoredNfl.length, fetchedAt: nflResult.fetchedAt,
         };
         await saveNflWeeklyPicks();
       }
@@ -23571,6 +23528,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         const date = Number.isFinite(kick) ? bbCtDate(new Date(kick)) : today;
         const key = `${date}|${c.id}`;
         const prev = bbLog[key];
+        if (prev?.gameTime && Date.parse(prev.gameTime) <= now) continue;
         if (prev && prev.result !== "pending") continue;
         if (!prev && todayCount + added >= 400) break;
         bbLog[key] = {
@@ -23604,50 +23562,24 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     _bbGrading = true;
     try {
       const now = Date.now();
-      const pending = Object.values(bbLog).filter((e: any) => e.result === "pending" && (!e.gameTime || now - new Date(e.gameTime).getTime() > 3 * 3600_000));
+      await gradeWeeklyFinals();
+      const pending = Object.values(bbLog).filter((e: any) => e.result === "pending" && (!e.gameTime || Date.parse(e.gameTime) <= now));
       if (!pending.length) return;
       let changed = false;
       const set = (e: any, result: string, detail?: string) => { e.result = result; if (detail) e.detail = detail; e.gradedAt = new Date().toISOString(); changed = true; };
 
-      // Team bets → line-movement grading (previous 1–4 days)
-      if (pending.some((e: any) => e.grade.kind === "team")) {
-        const byId = new Map<string, any>();
-        for (let d = 1; d <= 4; d++) {
-          const dk = `lm:previous:${d}`;
-          let rows = LINE_MOVEMENT_CACHE.get(dk);
-          if (!rows || Date.now() - rows.ts > 30 * 60 * 1000) {
-            const data = await buildPreviousDayLines(undefined, d).catch(() => [] as any[]);
-            rows = { data, ts: Date.now() };
-            LINE_MOVEMENT_CACHE.set(dk, rows);
-          }
-          for (const g of (rows.data ?? [])) if (g?.id) byId.set(String(g.id), g);
-        }
-        for (const e of pending.filter((x: any) => x.grade.kind === "team")) {
-          const g = byId.get(String(e.grade.gameId));
-          const gr = g?.grading;
-          if (!gr) { if (now - new Date(e.gameTime ?? e.loggedAt).getTime() > 5 * 86400_000) set(e, "void"); continue; }
-          const r = e.grade.market === "ml" ? gr.mlResult : e.grade.market === "spread" ? gr.atsResult : gr.totalResult;
-          if (r == null) continue;
-          const score = g.finalScore ? `${g.finalScore.away}-${g.finalScore.home}` : undefined;
-          set(e, r === "push" || r === "tie" ? "push" : r === e.grade.side ? "won" : "lost", score);
-        }
-      }
-      // NFL Pick of the Week → weekly history final score
-      for (const e of pending.filter((x: any) => x.grade.kind === "pow")) {
-        const p = nflWeeklyPicksHistory[e.grade.week]?.[e.grade.which === "runnerUp" ? "runnerUp" : "primary"];
-        if (!p || (p.result !== "win" && p.result !== "loss" && p.result !== "push")) continue;
-        if (e.grade.market === "spread") {
-          const m = typeof p.finalScore === "string" ? p.finalScore.match(/^(.*)\s(\d+)\s-\s(\d+)\s(.*)$/) : null;
-          if (!m) continue;
-          const away = Number(m[2]), home = Number(m[3]);
-          const cover = (p.pickSide === "home" ? home - away : away - home) + Number(e.grade.line);
-          set(e, cover > 0 ? "won" : cover < 0 ? "lost" : "push", p.finalScore);
-        } else set(e, p.result === "win" ? "won" : p.result === "loss" ? "lost" : "push", p.finalScore);
+      for (const e of pending.filter((x: any) => ["team","pow"].includes(x.grade.kind))) {
+        const [away,home] = String(e.matchup ?? "").split(" @ ");
+        const g = await finalGame(e.sport,e.gameTime,away,home);
+        if (!g) continue;
+        const result = settleSide(e,g.away,g.home);
+        if (result) set(e,result,g.away+"-"+g.home);
       }
       // BTS → graded BTS picks
       for (const e of pending.filter((x: any) => x.grade.kind === "bts")) {
         const hit = (btsPicksCache[e.date] ?? []).find(b => String(b.playerId) === String(e.grade.playerId) || b.name === e.grade.name);
         if (!hit) { if (now - new Date(e.loggedAt).getTime() > 3 * 86400_000) set(e, "void"); continue; }
+        if (!hit.gradedFinal) continue;
         if (hit.result === "win") set(e, "won", hit.ab != null ? `${hit.hits ?? 0}-for-${hit.ab}` : undefined);
         else if (hit.result === "loss") set(e, "lost", hit.ab != null ? `${hit.hits ?? 0}-for-${hit.ab}` : undefined);
         else if (hit.result === "no_game") set(e, "void");
@@ -23655,6 +23587,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       // NFL props → ESPN box scores (same grader as the props track record)
       const propEntries = pending.filter((x: any) => x.grade.kind === "prop").map((e: any) => ({
         _bb: e, playerName: e.grade.playerName, market: e.grade.market, line: e.grade.line, pickSide: e.grade.pickSide,
+        team: String(e.matchup??"").split(" vs ")[0], opponent: String(e.matchup??"").split(" vs ")[1],
         gameTime: e.gameTime, espnId: e.grade.espnId ?? null, result: "pending",
       }));
       if (propEntries.length) {
@@ -23669,11 +23602,11 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       console.warn("[Best Bets] grading error:", e.message);
     } finally { _bbGrading = false; }
   }
-  setInterval(() => { gradeBestBets().catch(() => {}); }, 30 * 60 * 1000);
-  setTimeout(() => { gradeBestBets().catch(() => {}); }, 2 * 60 * 1000);
+  setInterval(() => { gradeBestBets().catch(() => {}); }, 60_000);
+  setTimeout(() => { gradeBestBets().catch(() => {}); }, 10_000);
 
   function bbTrackRecord() {
-    const all = Object.values(bbLog) as any[];
+    const all = uniqueWeeklyRows(Object.values(bbLog)).filter(e=>!e.dropped);
     const graded = all.filter(e => e.result === "won" || e.result === "lost" || e.result === "push");
     const todayMs = Date.now();
     const within = (e: any, days: number) => todayMs - new Date(`${e.date}T12:00:00-06:00`).getTime() <= days * 86400_000;
@@ -23699,7 +23632,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   app.get("/api/best-bets/log", (req: Request, res: Response) => {
     const days = Math.max(1, Math.min(30, parseInt(String(req.query.days ?? "5"), 10) || 5));
     const cutoff = bbCtDate(new Date(Date.now() - days * 86400_000));
-    const rows = (Object.values(bbLog) as any[]).filter(e => e.date >= cutoff).sort((a, b) => String(b.gameTime ?? b.date).localeCompare(String(a.gameTime ?? a.date)));
+    const rows = uniqueWeeklyRows(Object.values(bbLog)).filter(e => e.date >= cutoff).sort((a, b) => String(b.gameTime ?? b.date).localeCompare(String(a.gameTime ?? a.date)));
     res.json({ days, rows });
   });
 
