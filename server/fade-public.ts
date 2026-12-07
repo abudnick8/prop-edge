@@ -4,13 +4,14 @@
  * Grades fading the public (betting against the side with >= X% of tickets)
  * across NFL, NBA, NHL, and MLB using Action Network v2 scoreboard splits.
  * Historical games (6,411 games across all 4 sports) ship in server/data/fade-public.json.
- * New completed games (NFL weeks + daily NBA/NHL/MLB slates) are fetched automatically
- * every 6 hours from Action Network and saved to Postgres (ml_data_store).
+ * The legacy archive is read-only. New grades use final scores plus a frozen
+ * pre-start observation and are stored separately in Postgres.
  */
 import type { Express } from "express";
 import axios from "axios";
 import { db } from "./db";
 import baseData from "./data/fade-public.json";
+import { settleFrozen } from "./pregame-close";
 
 type SportKey = "nfl" | "nba" | "nhl" | "mlb";
 type SportFilter = "all" | SportKey;
@@ -25,6 +26,7 @@ interface FadeGame {
   ap: number; // away points
   hp: number; // home points
   id?: number; // AN game id for deduping
+  closeSource?: string;
   sp?: MktTuple;
   tot?: MktTuple;
   ml?: MktTuple;
@@ -51,27 +53,17 @@ let liveStore: { buckets: Record<string, FadeGame[]>; updatedAt: string | null }
   updatedAt: null,
 };
 let liveLoaded = false;
+let prospective: FadeGame[] = [];
 
 async function loadLive() {
-  if (liveLoaded) return;
-  liveLoaded = true;
+  if (liveLoaded || !process.env.DATABASE_URL) return;
   try {
     const row = await db.queryOne(`SELECT content FROM ml_data_store WHERE filename = $1`, [LIVE_KEY]);
     if (row?.content) liveStore = JSON.parse(row.content);
+    liveLoaded = true;
   } catch { /* DB optional */ }
 }
 
-async function saveLive() {
-  try {
-    await db.query(
-      `INSERT INTO ml_data_store (filename, content, updated_at) VALUES ($1, $2, NOW())
-       ON CONFLICT (filename) DO UPDATE SET content = EXCLUDED.content, updated_at = NOW()`,
-      [LIVE_KEY, JSON.stringify(liveStore)],
-    );
-  } catch (e: any) {
-    console.warn("[fade-public] DB save failed:", e.message);
-  }
-}
 
 function gameSport(g: FadeGame): SportKey {
   return (g.lg as SportKey) || "nfl";
@@ -90,7 +82,7 @@ function allGames(): FadeGame[] {
   const merged: FadeGame[] = [];
 
   // Prefer live buckets for recent dates/weeks
-  for (const list of Object.values(liveStore.buckets)) {
+  for (const list of [...Object.values(liveStore.buckets), prospective]) {
     for (const g of list) {
       const k = g.id ? `${gameSport(g)}_${g.id}` : `${gameSport(g)}_${gameDate(g)}_${g.ap}_${g.hp}`;
       if (!seen.has(k)) {
@@ -625,6 +617,8 @@ export function buildFadePublicPayload(sportParam: string = "all") {
     sportLabel: SPORT_LABELS[sport],
     sports: ["all", ...SPORTS],
     sportCounts,
+    closeEvidence: { frozen: filtered.filter(g => !!g.closeSource).length,
+      legacyUnverified: filtered.filter(g => !g.closeSource).length },
     latestSeason: sport === "all" ? Math.max(...Object.values(latestBySport)) : latestBySport[sport],
     latestWeek: nflLatestWeek,
     latestDate: maxDate,
@@ -650,103 +644,45 @@ export function buildFadePublicPayload(sportParam: string = "all") {
   };
 }
 
-function parseMkt(arr: any[] | undefined, isTotal: boolean): MktTuple | undefined {
-  if (!Array.isArray(arr)) return undefined;
-  const a = arr.find(o => o.side === (isTotal ? "over" : "away"));
-  const h = arr.find(o => o.side === (isTotal ? "under" : "home"));
-  const aT = a?.bet_info?.tickets?.percent;
-  const hT = h?.bet_info?.tickets?.percent;
-  if (aT == null || hT == null) return undefined;
-  const aM = a?.bet_info?.money?.percent ?? null;
-  const hM = h?.bet_info?.money?.percent ?? null;
-  return [a?.value ?? 0, h?.value ?? 0, a?.odds ?? -110, h?.odds ?? -110, aT, hT, null, aM, hM];
-}
+// Never parse odds or splits from a completed game. Settlement contributes scores only.
 
-function parseAnGames(rawGames: any[], sport: SportKey, season: number, dateStr: string, week?: number): FadeGame[] {
-  const out: FadeGame[] = [];
-  for (const g of rawGames) {
-    if (g.status !== "complete") continue;
-    const ap = g.boxscore?.total_away_points;
-    const hp = g.boxscore?.total_home_points;
-    if (ap == null || hp == null) continue;
-    const mkts = g.markets ?? {};
-    const book = mkts["15"] ?? Object.values(mkts)[0];
-    if (!book?.event) continue;
-    const sp = parseMkt(book.event.spread, false);
-    const tot = parseMkt(book.event.total, true);
-    const ml = parseMkt(book.event.moneyline, false);
-    if (!sp && !tot && !ml) continue;
-    const rec: FadeGame = { lg: sport, s: season, d: dateStr, ap, hp, id: g.id };
-    if (week != null) rec.w = week;
-    if (sp) rec.sp = sp;
-    if (tot) rec.tot = tot;
-    if (ml) rec.ml = ml;
-    out.push(rec);
-  }
-  return out;
-}
-
-async function fetchAnDaily(sport: "nba" | "nhl" | "mlb", dateStr: string): Promise<FadeGame[]> {
-  try {
-    const url = `https://api.actionnetwork.com/web/v2/scoreboard/${sport}?bookIds=15,30,76,75,123,69,68,972,71,247,79&date=${dateStr}`;
-    const { data } = await axios.get(url, { timeout: 10000, headers: { "User-Agent": "Mozilla/5.0" } });
-    const y = Number(dateStr.slice(0, 4));
-    const m = Number(dateStr.slice(4, 6));
-    const season = sport === "mlb" ? y : (m >= 9 ? y : y - 1);
-    return parseAnGames(data?.games ?? [], sport, season, dateStr);
-  } catch {
-    return [];
-  }
-}
-
-async function fetchAnNflWeek(season: number, week: number): Promise<FadeGame[]> {
-  try {
-    const url = `https://api.actionnetwork.com/web/v2/scoreboard/nfl?bookIds=15,30,76,75,123,69,68,972,71,247,79&season=${season}&week=${week}&seasonType=reg`;
-    const { data } = await axios.get(url, { timeout: 10000, headers: { "User-Agent": "Mozilla/5.0" } });
-    const dt = new Date(Date.UTC(season, 8, 7 + (week - 1) * 7)).toISOString().slice(0, 10).replace(/-/g, "");
-    return parseAnGames(data?.games ?? [], "nfl", season, dt, week);
-  } catch {
-    return [];
-  }
+async function fetchScores(sport: SportKey, date: string): Promise<FadeGame[]> {
+  const {data} = await axios.get(`https://api.actionnetwork.com/web/v2/scoreboard/${sport}`, {
+    params: {date, bookIds:"15"}, timeout:10_000,
+  });
+  const month = Number(date.slice(4,6)), year = Number(date.slice(0,4));
+  const season = sport === "mlb" || month >= (sport === "nfl" ? 7 : 9) ? year : year-1;
+  return settleFrozen(db.query, sport, data?.games ?? [], season, date);
 }
 
 export async function refreshFadePublicLive() {
   await loadLive();
-  let changed = false;
-
-  // 1. Check latest NFL weeks
-  const games = allGames();
-  const nflLatestSeason = getLatestSeasonBySport(games).nfl;
-  const nflLatestWeek = games.filter(g => gameSport(g) === "nfl" && g.s === nflLatestSeason).reduce((mx, g) => Math.max(mx, g.w ?? 0), 0);
-  for (let wk = Math.max(1, nflLatestWeek); wk <= Math.min(18, nflLatestWeek + 2); wk++) {
-    const fetched = await fetchAnNflWeek(nflLatestSeason, wk);
-    const key = `nfl_${nflLatestSeason}_w${wk}`;
-    if (fetched.length > (liveStore.buckets[key]?.length ?? 0)) {
-      liveStore.buckets[key] = fetched;
-      changed = true;
+  if (!process.env.DATABASE_URL) return;
+  prospective = (await db.query("SELECT evidence FROM fade_frozen_grades")).rows.map(r => r.evidence);
+  if (!liveLoaded || process.env.AN_PREGAME_CAPTURE_AUTHORIZED !== "true") return;
+  const known = new Set(allGames().filter(g => g.id).map(g => gameSport(g) + ":" + g.id));
+  async function appendNew(fetched: FadeGame[]) {
+    for (const g of fetched) {
+      const id = gameSport(g) + ":" + g.id;
+      if (known.has(id)) continue;
+      const saved = await db.query("INSERT INTO fade_frozen_grades(sport,event_id,evidence) VALUES($1,$2,$3::jsonb) ON CONFLICT DO NOTHING RETURNING evidence",[gameSport(g),g.id,JSON.stringify(g)]);
+      known.add(id);
+      if (saved.rows.length) prospective.push(saved.rows[0].evidence);
     }
   }
 
-  // 2. Check last 3 days of NBA, NHL, and MLB
-  const now = new Date();
-  for (let back = 1; back <= 3; back++) {
-    const dt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - back));
-    const ymd = dt.toISOString().slice(0, 10).replace(/-/g, "");
-    for (const sp of ["nba", "nhl", "mlb"] as const) {
-      const fetched = await fetchAnDaily(sp, ymd);
-      const key = `${sp}_${ymd}`;
-      if (fetched.length > (liveStore.buckets[key]?.length ?? 0)) {
-        liveStore.buckets[key] = fetched;
-        changed = true;
-      }
-    }
+  // Only request scores for days with pending snapshots. Do not fetch markets to backfill a miss.
+  const pending = await db.query(`SELECT sport,event_id,
+    to_char(start_at AT TIME ZONE 'America/New_York','YYYYMMDD') AS day
+    FROM fade_pregame_closes WHERE start_at < now() AND start_at > now() - interval '7 days'`);
+  const days = new Map<string,{sport:SportKey,day:string}>();
+  for (const r of pending.rows) if (!known.has(r.sport+":"+r.event_id))
+    days.set(r.sport+":"+r.day,{sport:r.sport,day:r.day});
+  for (const {sport,day} of Array.from(days.values())) {
+    try { await appendNew(await fetchScores(sport,day)); }
+    catch { console.warn("[fade-public] score settlement unavailable",sport,day); }
   }
 
-  if (changed) {
-    liveStore.updatedAt = new Date().toISOString();
-    await saveLive();
-    console.log(`[fade-public] Updated live multi-sport fade store (${Object.keys(liveStore.buckets).length} live buckets)`);
-  }
 }
 
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
