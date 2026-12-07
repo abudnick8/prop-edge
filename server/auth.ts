@@ -1,7 +1,19 @@
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 
-const JWT_SECRET = process.env.JWT_SECRET || "ciq-dev-secret-change-in-production";
+import type { RequestHandler } from "express";
+
+const JWT_SECRET = process.env.JWT_SECRET?.trim() ? process.env.JWT_SECRET : undefined;
+if (!JWT_SECRET) console.error("[Auth] JWT_SECRET missing; sign-in disabled.");
+else if (JWT_SECRET.length < 32) console.warn("[Auth] Use a random JWT_SECRET of at least 32 characters.");
+
+export const requireSigningKey: RequestHandler = (_req, res, next) => {
+  if (!JWT_SECRET) {
+    res.status(503).json({ error: "Sign-in temporarily unavailable" });
+    return;
+  }
+  next();
+};
 const JWT_EXPIRES = "30d";
 const BCRYPT_ROUNDS = 10;
 
@@ -15,10 +27,12 @@ export interface JWTPayload {
 }
 
 export function signJWT(payload: JWTPayload): string {
+  if (!JWT_SECRET) throw new Error("Sign-in temporarily unavailable");
   return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES });
 }
 
 export function verifyJWT(token: string): JWTPayload | null {
+  if (!JWT_SECRET) return null;
   try {
     return jwt.verify(token, JWT_SECRET) as JWTPayload;
   } catch {
