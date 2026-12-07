@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { Target, ChevronDown, ChevronUp } from "lucide-react";
 import { useBestBets, useBestBetsResults, useBestBetsTrackRecord, type BetTier, type ResultPick, type TierRec } from "@/lib/bestBets";
 import { EdgeCard, TIER_STYLE } from "@/components/EdgeCard";
+import { ARCHIVE_BANNER } from "@shared/strategy-evidence";
 
 const SPORTS = ["All", "NFL", "NBA", "NHL", "MLB"] as const;
 
@@ -40,14 +41,15 @@ export default function BestBets() {
       <header style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <h1 style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 22, fontWeight: 900, margin: 0 }}><Target size={20} /> Best Bets</h1>
         <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>
-          Only the highest-confidence moneyline, total and plus-spread picks: every Verified Strategy hit (minus spreads become moneylines), the top 2 NFL game picks, the top 1–2 NFL props and the top 1–2 Beat the Streak picks. On light days the board tops up to at least 2 plays with Daily Minimum picks (shown as Lean). Filtered by a one-year backtest (65% → 72% win rate). Every card is logged before start time and graded automatically.
+          Only the highest-confidence moneyline, total and plus-spread picks: every line-movement strategy hit, shown as Tracking – not verified until it passes the pregame evidence check (minus spreads become moneylines), the top 2 NFL game picks, the top 1–2 NFL props and the top 1–2 Beat the Streak picks. On light days the board tops up to at least 2 plays with Daily Minimum picks (shown as Lean). Filtered by a one-year backtest (65% → 72% win rate). Every card is logged before start time and graded automatically.
         </p>
         {portfolio && (
           <p style={{ fontSize: 12, margin: 0 }}>
-            Verified Strategies record: <b>{portfolio.w}-{portfolio.l}</b> · <b style={{ color: portfolio.units >= 0 ? "#15803D" : "#dc2626" }}>{portfolio.units >= 0 ? "+" : ""}{portfolio.units.toFixed(1)}u</b>
+            Strategy archive record (unverified closes): <b>{portfolio.w}-{portfolio.l}</b> · <b style={{ color: portfolio.units >= 0 ? "#15803D" : "#dc2626" }}>{portfolio.units >= 0 ? "+" : ""}{portfolio.units.toFixed(1)}u</b>
             {portfolio.roi != null && <> · {portfolio.roi >= 0 ? "+" : ""}{portfolio.roi.toFixed(1)}% ROI</>}
           </p>
         )}
+        <p data-testid="best-bets-archive-banner" style={{ fontSize: 11, color: "#475569", margin: 0 }}>{ARCHIVE_BANNER}</p>
       </header>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
@@ -75,7 +77,7 @@ export default function BestBets() {
       <ResultsSection sport={sport} />
 
       <Section tier="Verified">
-        {byTier("Verified").length ? byTier("Verified").map(b => <EdgeCard key={b.id} bet={b} />) : <p style={{ fontSize: 12, color: "#94a3b8", margin: 0 }}>No Verified Strategy bets active for this filter.</p>}
+        {byTier("Verified").length ? byTier("Verified").map(b => <EdgeCard key={b.id} bet={b} />) : <p style={{ fontSize: 12, color: "#94a3b8", margin: 0 }}>No strategy bets active for this filter.</p>}
       </Section>
 
       <Section tier="Strong">
@@ -236,7 +238,7 @@ function ResultsSection({ sport }: { sport: string }) {
           );
         })}
       </div>
-      <p style={{ fontSize: 10, color: "#94a3b8", margin: 0 }}>Days with a saved board show those exact picks. Older days are rebuilt: team bets are Verified Strategy picks graded on the closing line (minus spreads graded as moneylines). BTS shows the top pick plus Locks. Days with fewer than 2 plays are topped up with Daily Minimum picks. NFL props are graded in the Track Record above.</p>
+      <p style={{ fontSize: 10, color: "#94a3b8", margin: 0 }}>Days with a saved board show those exact picks. Older days are rebuilt: team bets are strategy picks graded on the archive closing line, which may include post-start numbers (minus spreads graded as moneylines). BTS shows the top pick plus Locks. Days with fewer than 2 plays are topped up with Daily Minimum picks. NFL props are graded in the Track Record above.</p>
     </section>
   );
 }
@@ -291,7 +293,7 @@ function TrackRecordSection() {
         </>
       )}
       <p style={{ fontSize: 10.5, color: "#64748b", margin: 0 }}>
-        Each card is logged before its start time and graded from final scores. If Verified or Strong falls under {target}% while losing units over 30 days (20+ graded), its new cards drop one tier until it recovers.
+        Each card is logged before its start time and graded from final scores. If Tracking or Strong falls under {target}% while losing units over 30 days (20+ graded), its new cards drop one tier until it recovers.
       </p>
     </section>
   );

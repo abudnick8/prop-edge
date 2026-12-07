@@ -1,8 +1,11 @@
 import { matchVerifiedStrategies } from "./verified-match";
+import { TRACKING_LABEL, VERIFIED_LABEL } from "./strategy-evidence";
 /**
  * Best Bets — one ranked list of today's bets to take, pulled from every
  * signal source in the app. Ranking is "proven record first":
- *   Verified  → backtested strategy with an out-of-sample record
+ *   Verified  → line-movement strategy hit. Shown as "Tracking – not verified" until
+ *               its rule passes on lines frozen before start (shared/strategy-evidence.ts).
+ *               The internal tier key stays "Verified" so order and saved picks do not change.
  *   Strong    → 2+ signals agree, or a high-grade model pick
  *   Lean      → single signal
  *   Unverified→ model edge too large to trust (e.g. 98% vs 50%) — shown last
@@ -30,6 +33,10 @@ export interface BestBet {
   link: string;
   score: number; // secondary sort within tier (higher = better)
   rawTier?: BetTier; // tier before auto-demotion (what the track record measures)
+  /** Display label for the tier. Verified Strategy cards read "Tracking – not verified" until pregame evidence passes. */
+  displayTier?: string;
+  /** True only when the card's strategy passed the pregame evidence check. */
+  pregameVerified?: boolean;
   grade?: Record<string, any>; // how the server grades this card after the game
 }
 
@@ -229,7 +236,7 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
     //   • BTS: top 1–2 (2nd only if it is also a Lock)
     // Favorites and Top Plays no longer appear as bets.
     const out: BestBet[] = [];
-    const strategies: {id:string;w:number;l:number;units:number;roi:number}[] = fade?.verifiedStrategies?.strategies ?? [];
+    const strategies: {id:string;w:number;l:number;n?:number;units:number;roi:number;pregame?:{passed?:boolean}}[] = fade?.verifiedStrategies?.strategies ?? [];
     const games: any[] = Array.isArray(lm) ? lm : (lm?.games ?? []);
 
     // 1. Verified Strategy alerts (Line Movement)
@@ -263,18 +270,19 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
         if (fromSpread) market = "ml";
         const why = strategyReason(h.id, g, side, fromSpread);
         if (why) reasons.push(why);
-        else reasons.push(h.detail.replace(/\s*\(\+?[\d.]+% ROI\)/, ""));
+        else reasons.push(h.detail.replace(/\s*\([^)]*ROI[^)]*\)/, ""));
         if (fromSpread && h.id !== "nhl-puck-follow75") reasons.push(`The signal is on the spread; recommended as a moneyline so ${side === "away" ? g.awayTeam : g.homeTeam} only needs to win.`);
         const sn = sharpNote(g, market, side);
         if (sn) reasons.push(sn);
         const howTo = betInstruction(g, market, side);
-        const record = s ? `${s.w}-${s.l} · ${s.units >= 0 ? "+" : ""}${s.units.toFixed(1)}u · ${s.roi >= 0 ? "+" : ""}${s.roi.toFixed(1)}% ROI` : undefined;
+        const record = s ? `Archive ${s.w}-${s.l} · ${s.units >= 0 ? "+" : ""}${s.units.toFixed(1)}u · ${s.roi >= 0 ? "+" : ""}${s.roi.toFixed(1)}% ROI (unverified closes)` : undefined;
+        const pregameVerified = s?.pregame?.passed === true;
         const dup = out.find(o => o.source === "Verified Strategy" && o.matchup === matchup && o.pick === cb.pick);
-        if (dup) { dup.reasons = Array.from(new Set([...dup.reasons, ...reasons])); dup.score = Math.max(dup.score, s?.roi ?? 0); continue; }
+        if (dup) { dup.reasons = Array.from(new Set([...dup.reasons, ...reasons])); dup.score = Math.max(dup.score, s?.roi ?? 0); dup.pregameVerified = dup.pregameVerified || pregameVerified; continue; }
         out.push({
           id: `vs-${g.id}-${h.id}`, tier: "Verified", sport, source: "Verified Strategy",
           pick: cb.pick, odds: cb.odds, matchup, gameTime: g.gameTime,
-          record, reasons, howTo, link: "/line-movement", score: s?.roi ?? 0,
+          record, reasons, howTo, link: "/line-movement", score: s?.roi ?? 0, pregameVerified,
           grade: { kind: "team", gameId: g.id, market, side, line: market === "total" ? g.total?.current : market === "spread" && typeof g.spread?.current === "number" ? g.spread.current * (side === "home" ? -1 : 1) : null },
         });
       }
@@ -386,7 +394,7 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
           id: `min-${g.id}-${c.market}-${c.side}`, tier: "Lean", sport: String(g.sport ?? "").toUpperCase(), source: "Daily Minimum",
           pick: isSpread ? `${team} +${Math.abs(Number(line ?? 1.5))} ${lineTxt}` : `${team} ML`,
           odds: typeof odds === "number" ? fmtOdds(odds) : undefined, matchup, gameTime: g.gameTime,
-          reasons: [c.why, "Added so the board has at least 2 plays today. Lower confidence than Verified picks."],
+          reasons: [c.why, "Added so the board has at least 2 plays today. Lower confidence than strategy and Strong picks."],
           howTo: betInstruction(g, c.market, c.side),
           link: "/line-movement", score: c.rank,
           grade: { kind: "team", gameId: g.id, market: c.market, side: c.side, line: isSpread ? line : null },
@@ -401,9 +409,10 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
       if (tr?.demote?.[b.tier]) {
         const d30 = tr.byTier?.[b.tier]?.d30;
         const next: BetTier = b.tier === "Verified" ? "Strong" : "Lean";
-        b.reasons = [`${b.tier} tier is ${d30 ? `${d30.w}-${d30.l} (${d30.pct}%)` : "below target"} over 30 days, under the ${tr.target}% target. Shown as ${next} until it recovers.`, ...b.reasons];
+        b.reasons = [`${b.tier === "Verified" ? TRACKING_LABEL : b.tier} tier is ${d30 ? `${d30.w}-${d30.l} (${d30.pct}%)` : "below target"} over 30 days, under the ${tr.target}% target. Shown as ${next} until it recovers.`, ...b.reasons];
         b.tier = next;
       }
+      if (b.tier === "Verified") b.displayTier = b.source === "Verified Strategy" && !b.pregameVerified ? TRACKING_LABEL : VERIFIED_LABEL;
     }
 
     return out.sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || b.score - a.score);

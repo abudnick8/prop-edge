@@ -19,6 +19,7 @@ import { SteamIntelBanner } from "@/components/SteamIntelBanner";
 import { SharpMoneyPanel } from "@/components/SharpMoneyPanel";
 import { LineMovementAnalytics } from "@/components/LineMovementAnalytics";
 import { PublicFadeTracker, useFadePublicData, VerifiedStrategyBadge, matchVerifiedStrategies } from "@/components/PublicFadeTracker";
+import { ARCHIVE_BANNER, signedPct, topTierLabel } from "@shared/strategy-evidence";
 import { NflGameEdgeChips } from "@/components/EdgeChips";
 import { mlFavorite, useFavBandRecords, FAV_BAND_META, fmtRec, type FavPick, type FavBandRecords } from "@/lib/favoriteTier";
 import { VerifyBadge, SharpHeadlineChip, SharpReadPanel, SourceCheckPanel, LineHistoryChart, type SharpReadData, type VerifyData, type EndZoneCheck } from "@/components/LineSourceCheck";
@@ -1907,7 +1908,7 @@ function demoteSharpRec(rec: BetRec, recs: FavBandRecords): BetRec {
     ...rec,
     strength: "weak",
     directive: rec.directive.replace(/^(BET|WATCH)\s+/, "INFO · "),
-    urgency: `ℹ️ Info only — raw line-move signals went ${fmtRec(recs.sharp)} over the last ${recs.days} days. Bet only when a Verified Strategy agrees.`,
+    urgency: `ℹ️ Info only — raw line-move signals went ${fmtRec(recs.sharp)} over the last ${recs.days} days. Bet only when a strategy alert agrees.`,
     color: "#475569",
     bg: "rgba(71,85,105,0.08)",
   };
@@ -1941,7 +1942,7 @@ function FavBandChip({ fav, recs }: { fav: FavPick | null; recs: FavBandRecords 
       data-testid={`fav-band-${fav.band}`}
       className="text-[10px] font-extrabold px-2 py-0.5 rounded-full border whitespace-nowrap"
       style={{ background: meta.bg, color: meta.color, borderColor: `${meta.color}40` }}
-      title={`${meta.label}: ${fmtRec(r)} over the last ${recs.days} days${meta.bet ? "" : " — no edge, pass or find a Verified Strategy"}`}
+      title={`${meta.label}: ${fmtRec(r)} over the last ${recs.days} days${meta.bet ? "" : " — no edge, pass or find a strategy alert"}`}
     >
       {meta.icon} {meta.short}: {nick} {fmtOdds(fav.odds)}{r.w + r.l > 0 ? ` · ${r.pct}%` : ""}
     </span>
@@ -2521,8 +2522,10 @@ function VerifiedStrategyAlertsBar({
   }, [games, strategies]);
 
   const portSummary = portfolio
-    ? `${portfolio.w}-${portfolio.l} · ${portfolio.units >= 0 ? "+" : ""}${portfolio.units.toFixed(1)}u · ${portfolio.roi != null ? `+${portfolio.roi.toFixed(1)}% ROI` : ""}`
+    ? `${portfolio.w}-${portfolio.l} · ${portfolio.units >= 0 ? "+" : ""}${portfolio.units.toFixed(1)}u · ${portfolio.roi != null ? `${signedPct(portfolio.roi)} ROI` : ""}`
     : "";
+  const passedCount = data?.verifiedStrategies?.pregameVerifiedCount ?? 0;
+  const stratCount = strategies?.length ?? 0;
 
   return (
     <div
@@ -2537,7 +2540,10 @@ function VerifiedStrategyAlertsBar({
         <div className="flex items-center gap-2 flex-wrap">
           <span className="inline-flex items-center gap-1.5 text-xs font-extrabold tracking-tight text-foreground">
             <span className={`w-2 h-2 rounded-full ${activeAlerts.length > 0 ? "bg-emerald-600 animate-pulse" : "bg-muted-foreground/50"}`} />
-            Verified Strategy Bet Alerts
+            Strategy Bet Alerts
+          </span>
+          <span data-testid="strategy-status-chip" title={ARCHIVE_BANNER} className="text-[10.5px] font-bold px-2 py-0.5 rounded-full border border-slate-400/40 bg-slate-500/10 text-slate-600">
+            {topTierLabel(passedCount, stratCount)}
           </span>
           <span
             className={`text-[10.5px] font-bold px-2 py-0.5 rounded-full ${
@@ -2549,8 +2555,8 @@ function VerifiedStrategyAlertsBar({
             {activeAlerts.length > 0 ? `${activeAlerts.length} Active Bet${activeAlerts.length === 1 ? "" : "s"}` : "0 Active on This Slate"}
           </span>
           {portSummary && (
-            <span className="text-[11px] font-mono font-semibold text-emerald-700">
-              7 Verified Strategies ({portSummary})
+            <span className="text-[11px] font-mono font-semibold text-slate-600" title={ARCHIVE_BANNER}>
+              {stratCount} strategies · archive record ({portSummary}) · {passedCount} pregame verified
             </span>
           )}
         </div>
@@ -2565,7 +2571,7 @@ function VerifiedStrategyAlertsBar({
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            Verified Alerts Only ({activeAlerts.length})
+            Strategy Alerts Only ({activeAlerts.length})
           </button>
           <button
             type="button"
@@ -2598,7 +2604,7 @@ function VerifiedStrategyAlertsBar({
         </div>
       ) : (
         <p className="mt-1 text-[11px] text-muted-foreground">
-          Monitoring today&apos;s upcoming lines for our 7 out-of-sample positive-ROI rules. Expand the Verified Strategies drawer below for full backtest stats.
+          Monitoring today&apos;s upcoming lines for our {stratCount || 7} archive rules. {ARCHIVE_BANNER}
         </p>
       )}
     </div>
@@ -3144,7 +3150,7 @@ export default function LineMovement() {
             {(games as GameLine[]).length === 0
               ? (day === "week" ? `No NFL games found for week ${weekInfo?.week ?? ""}` : day === "previous" ? "No completed games found for yesterday" : day === "next" ? "No games found for tomorrow yet" : "No games found for today")
               : showVerifiedOnly && day !== "previous"
-                ? "No Verified Strategy alerts match the current sport/slate"
+                ? "No strategy alerts match the current sport/slate"
                 : "No games match the current filter"}
           </p>
           <p className="text-xs text-muted-foreground mt-1">
@@ -3155,7 +3161,7 @@ export default function LineMovement() {
                   ? "Lines will appear here once books post odds for tomorrow's games."
                   : "Lines will appear here as books post odds for today's games.")
               : showVerifiedOnly && day !== "previous"
-                ? `Showing Verified Strategy Alerts only. Switch to All Bets to view all ${(games as GameLine[]).length} games on this slate.`
+                ? `Showing strategy alerts only (Tracking – not verified). Switch to All Bets to view all ${(games as GameLine[]).length} games on this slate.`
                 : "Try a different sport or filter."}
           </p>
           {(games as GameLine[]).length > 0 && showVerifiedOnly && day !== "previous" && (
