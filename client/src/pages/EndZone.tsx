@@ -3103,8 +3103,8 @@ function NflPickOfWeekPanel() {
   const { data, isLoading, error } = useQuery<any>({
     queryKey: ["/api/nfl/pick-of-week"],
     staleTime: 60 * 60 * 1000,
-    // Stop polling once locked — no further updates until next week
-    refetchInterval: (query) => (query.state.data?.locked ? false : 60 * 60 * 1000),
+    // Locked selections can still change from pending to graded.
+    refetchInterval: (query) => (query.state.data?.locked ? 60_000 : 60 * 60 * 1000),
   });
   const isPickLocked = data?.locked === true;
 
@@ -3880,8 +3880,8 @@ function PropsTrackRecord() {
   const { data } = useQuery<any>({
     queryKey: ["/api/nfl/props/graded"],
     queryFn: () => fetch("/api/nfl/props/graded").then(r => r.json()),
-    staleTime: 10 * 60 * 1000,
-    refetchInterval: 30 * 60 * 1000,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
   });
   if (!data?.total) return null;
   const t = data.total;

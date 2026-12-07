@@ -299,7 +299,7 @@ export function useBestBets() {
           id: `vs-${g.id}-${h.id}`, tier: "Verified", sport, source: "Verified Strategy",
           pick: cb.pick, odds: cb.odds, matchup, gameTime: g.gameTime,
           record, reasons, howTo, link: "/line-movement", score: s?.roi ?? 0,
-          grade: { kind: "team", gameId: g.id, market, side },
+          grade: { kind: "team", gameId: g.id, market, side, line: market === "total" ? g.total?.current : market === "spread" && typeof g.spread?.current === "number" ? g.spread.current * (side === "home" ? -1 : 1) : null },
         });
       }
     }
@@ -323,7 +323,7 @@ export function useBestBets() {
         edge: { model: p.modelWinPct ?? null, label: `${which === "primary" ? "Pick of the Week" : "Runner-Up"}${p.grade ? ` · Grade ${p.grade}` : ""}` },
         reasons: powReasons.slice(0, 2), link: "/endzone", score: p.score ?? 0,
         howTo: `Bet ${p.pickTeam} to win the game (moneyline)${typeof p.pickML === "number" ? ` at ${fmtOdds(p.pickML)}: ${payoutText(p.pickML)}` : ""}.${typeof p.pickML === "number" && p.pickML <= -400 ? " Heavy price, so it works best as a parlay leg or a small stake." : ""}`,
-        grade: { kind: "pow", week: pow.data?.week, which, market: alt ? "spread" : "ml", line: alt ? alt.spread : null },
+        grade: { kind: "pow", week: pow.data?.week, which, side: p.pickSide, market: alt ? "spread" : "ml", line: alt ? alt.spread : null },
       });
     }
 
@@ -414,7 +414,7 @@ export function useBestBets() {
           reasons: [c.why, "Added so the board has at least 2 plays today. Lower confidence than Verified picks."],
           howTo: betInstruction(g, c.market, c.side),
           link: "/line-movement", score: c.rank,
-          grade: { kind: "team", gameId: g.id, market: c.market, side: c.side },
+          grade: { kind: "team", gameId: g.id, market: c.market, side: c.side, line: isSpread ? line : null },
         });
       }
     }
@@ -538,7 +538,7 @@ export function useBestBetsResults(daysBack = 5) {
   const today = useJson<any>(["/api/line-movement", "today", ""], "/api/line-movement?day=today", 5 * 60 * 1000);
   const past = useJson<any>(["/api/line-movement/analytics", daysBack + 1], `/api/line-movement/analytics?days=${daysBack + 1}`, 20 * 60 * 1000);
   const btsHist = useJson<any>(["/api/bts-history"], "/api/bts-history", 30 * 60 * 1000);
-  const log = useJson<any>(["/api/best-bets/log", daysBack + 1], `/api/best-bets/log?days=${daysBack + 1}`, 5 * 60 * 1000);
+  const log = useJson<any>(["/api/best-bets/log", daysBack + 1], `/api/best-bets/log?days=${daysBack + 1}`, 60_000);
 
   const days = useMemo<ResultDay[]>(() => {
     const strategies = fade.data?.verifiedStrategies?.strategies ?? [];
@@ -649,7 +649,7 @@ export interface TrackRecord {
   total: TierRec;
 }
 export function useBestBetsTrackRecord() {
-  return useJson<TrackRecord>(["/api/best-bets/track-record"], "/api/best-bets/track-record", 30 * 60 * 1000);
+  return useJson<TrackRecord>(["/api/best-bets/track-record"], "/api/best-bets/track-record", 60_000);
 }
 /** Post the current board so every card is logged before kickoff and graded server-side. */
 export function useLogBestBets(bets: BestBet[], ready = true) {
