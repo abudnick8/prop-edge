@@ -45,6 +45,7 @@ interface SportBreakdownRow {
 }
 
 export interface FadePublicData {
+  closeEvidence?: { frozen: number; legacyUnverified: number };
   sport: SportFilter;
   sportLabel: string;
   sports: SportFilter[];
@@ -360,6 +361,11 @@ export function PublicFadeTracker({ currentSport, defaultOpen = false }: { curre
           ) : (
             <>
               {/* Mode Switcher: Verified Positive-ROI Strategies vs Raw Blind Public Fade */}
+              <p data-testid="fade-close-evidence" style={{margin:0,fontSize:12,color:MUTED}}>
+                Pregame evidence: {data.closeEvidence?.frozen ?? 0} games with frozen lines.
+                {" "}{data.closeEvidence?.legacyUnverified ?? data.totalGames} legacy games have unverified closing lines.
+                New games without a matching pregame snapshot are not graded here.
+              </p>
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   <button

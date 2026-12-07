@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { closeDDL } from "./pregame-close";
 
 // Railway injects DATABASE_URL automatically when Postgres addon is added.
 // Falls back gracefully if not yet configured so the app still boots.
@@ -24,6 +25,8 @@ async function runMigrations() {
   try {
     await pool.query("CREATE TABLE IF NOT EXISTS best_bet_originals (id TEXT PRIMARY KEY, game_day DATE NOT NULL, evidence JSONB NOT NULL)");
     await pool.query("CREATE INDEX IF NOT EXISTS best_bet_originals_day ON best_bet_originals(game_day)");
+    await pool.query(closeDDL);
+    await pool.query("CREATE TABLE IF NOT EXISTS fade_frozen_grades (sport TEXT NOT NULL,event_id BIGINT NOT NULL,evidence JSONB NOT NULL, PRIMARY KEY(sport,event_id))");
     // Core users table
     await pool.query(`
       CREATE TABLE IF NOT EXISTS users (

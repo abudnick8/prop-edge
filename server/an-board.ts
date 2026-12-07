@@ -21,6 +21,7 @@
  */
 import axios from "axios";
 import { db } from "./db";
+import { captureCloses } from "./pregame-close";
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 const AN_HEADERS = { "User-Agent": UA, Accept: "application/json", Referer: "https://www.actionnetwork.com/" };
@@ -55,7 +56,13 @@ export async function anV2Games(league: string, opts: { date?: string; week?: nu
   const url = `https://api.actionnetwork.com/web/v2/scoreboard/${league}?${qs.join("&")}`;
   const { data } = await axios.get(url, { timeout: 12000, headers: AN_HEADERS });
   const games: any[] = Array.isArray(data?.games) ? data.games : [];
-  _raw.set(key, { ts: Date.now(), data: games });
+  const received = Date.now();
+  _raw.set(key, { ts: received, data: games });
+  // Only fresh responses, not cache hits. No extra upstream requests or board latency.
+  if (process.env.AN_PREGAME_CAPTURE_AUTHORIZED === "true" && process.env.DATABASE_URL) {
+    void captureCloses(db.query, league, games, received).catch(() =>
+      console.warn("[pregame-close] snapshot unavailable"));
+  }
   return games;
 }
 
