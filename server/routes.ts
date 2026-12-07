@@ -26,6 +26,7 @@ import { registerSavantStatcastRoutes } from "./savant-statcast";
 import { registerDraftStrategyRoutes } from "./draft-strategy";
 import { registerDraftLabRoutes } from "./draft-lab";
 import { registerFadePublicRoutes } from "./fade-public";
+import { registerOddsSnapshotRoutes, startOddsSnapshots } from "./odds-snapshots";
 import { registerMlbAdvancedRoutes } from "./mlb-advanced";
 import { db } from "./db";
 import { signJWT, verifyJWT, hashPIN, checkPIN, isValidPIN, isValidEmail, requireSigningKey } from "./auth";
@@ -13046,6 +13047,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   registerDraftStrategyRoutes(app);
   registerDraftLabRoutes(app);
   registerFadePublicRoutes(app);
+  registerOddsSnapshotRoutes(app);
+  startOddsSnapshots();
 
   app.get("/api/mlb/inning-breakdown", async (req, res) => {
     try {
