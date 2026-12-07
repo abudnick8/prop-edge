@@ -1,7 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {matchFinal, settleSide, propActual, uniqueWeeklyRows} from "./final-settlement";
+import {anFinalEvents, matchFinal, settleSide, propActual, uniqueWeeklyRows} from "./final-settlement";
 const kick="2026-12-06T18:00Z";
+test("fallback: same-date confirmed finals only, never default missing scores to zero",()=>{
+  const g={id:123,start_time:kick,status:"complete",away_team_id:1,home_team_id:2,
+    teams:[{id:2,full_name:"Tennessee Titans"},{id:1,full_name:"Washington Commanders"}],
+    boxscore:{total_away_points:20,total_home_points:27}};
+  const find=(x:any,day="20261206")=>matchFinal(anFinalEvents([x],day),kick,"Washington Commanders","Tennessee Titans");
+  assert.deepEqual(find(g),{id:"an-123",away:20,home:27});
+  assert.equal(find({...g,status:"inprogress"}),null);
+  assert.equal(find({...g,boxscore:{total_home_points:27}}),null);
+  assert.equal(find(g,"20261207"),null);
+});
 test("duplicate weekly slot counts once; other official bets remain",()=>{
   const a={pick:"Bills ML",date:"2026-12-06",matchup:"Bills @ Patriots",grade:{kind:"pow",market:"ml"}};
   assert.deepEqual(uniqueWeeklyRows([{...a,dropped:true},a,{...a,pick:"Patriots ML"}]),[a,{...a,pick:"Patriots ML"}]);
