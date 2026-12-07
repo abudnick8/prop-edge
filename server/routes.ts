@@ -1,4 +1,6 @@
 import { finalGame, finalProp, settleSide, uniqueWeeklyRows } from "./final-settlement";
+import { registerOfficialBoard } from "./official-board";
+import { EvidenceStore } from "./pick-evidence";
 import type { Express, Request, Response } from "express";
 import { Server } from "http";
 import { storage } from "./storage";
@@ -12073,7 +12075,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
                       hardHitPct: parseFloat(savant?.hard_hit_percent ?? "0") || 0,
                       xba: parseFloat(savant?.xba ?? "0") || 0,
                       xwoba: parseFloat(savant?.xwoba ?? "0") || 0, ghp14: stats.ghp14 ?? null },
-                    game: { matchup: slateEntry.matchup, venue, gameTime: localTime, gameStartMs: gameDate ? new Date(gameDate).getTime() : null },
+                    game: { gamePk: game.gamePk, matchup: slateEntry.matchup, venue, gameTime: localTime, gameStartMs: gameDate ? new Date(gameDate).getTime() : null },
                     confidenceTier: confTierBTS, analyticsNote, _mbSubThreshold: true });
                 }
                 console.log(`[BTS] prob filter OUT: ${fullName} pid=${pid} prob=${hitProbabilityPct} raw=${rawScore.toFixed(3)}`);
@@ -12166,7 +12168,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
                 },
                 gamelog: stats.gamelog,
                 game: {
-                  matchup:     slateEntry.matchup,
+                  gamePk: game.gamePk,
+                  matchup: slateEntry.matchup,
                   total,
                   venue,
                   gameTime:    localTime,
@@ -17665,8 +17668,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         const underVal = dk.under?.current?.value;
         const line = typeof overVal === "number" ? overVal : (typeof underVal === "number" ? underVal : null);
         if (line == null) continue;
-        const overOdds = typeof dk.over?.current?.odds?.american === "number" ? dk.over.current.odds.american : null;
-        const underOdds = typeof dk.under?.current?.odds?.american === "number" ? dk.under.current.odds.american : null;
+        const overOdds = overVal === line && typeof dk.over?.current?.odds?.american === "number" ? dk.over.current.odds.american : null;
+        const underOdds = underVal === line && typeof dk.under?.current?.odds?.american === "number" ? dk.under.current.odds.american : null;
         byKey[dkPropKey(playerName, marketName)] = {
           line,
           overOdds,
@@ -17694,7 +17697,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     dkLines: Record<string, NflBookProp>,
     playerName: string, marketLabel: string, fallbackLine: number, fallbackBookPct: number,
     expectedTeam?: string
-  ): { line: number; bookPct: number; onDraftKings: boolean } {
+  ): { line: number; bookPct: number; onDraftKings: boolean; overOdds?: number | null; underOdds?: number | null } {
     const marketKey = NFL_DK_MARKET_KEY[marketLabel];
     const dk = marketKey ? dkLines[dkPropKey(playerName, marketKey)] : undefined;
     const normalizedExpectedTeam = expectedTeam === "WSH" ? "WAS" : expectedTeam;
@@ -17712,7 +17715,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     } else if (overPct != null) {
       bookPct = overPct;
     }
-    return { line: dk.line, bookPct, onDraftKings: true };
+    return { line: dk.line, bookPct, onDraftKings: true, overOdds: dk.overOdds, underOdds: dk.underOdds };
   }
 
   async function buildNflPropsData(slate: string): Promise<PropRow[]> {
@@ -17764,7 +17767,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           if (!total || total < 30) total = 44;
 
           const gameTime = ev.date ?? comp.date ?? null;
-          games.push({ gameId: ev.id ?? comp.id ?? Math.random().toString(36).slice(2), homeTeam, awayTeam, spread, total, gameTime, weather: null });
+          games.push({ gameId: ev.id ?? comp.id ?? [homeTeam,awayTeam,gameTime].join(":"), homeTeam, awayTeam, spread, total, gameTime, weather: null });
         }
       }
     }
@@ -17881,7 +17884,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
             lastNGames: qbYds,
             redZoneShare: null, targetShare: null, defRank: null,
             weather: game.weather, gameTime: game.gameTime, homeAway: side,
-            onDraftKings: qbDk.onDraftKings,
+            onDraftKings: qbDk.onDraftKings, priceAmerican: qbPick.pickSide === "Over" ? qbDk.overOdds : qbDk.underOdds,
             notes: `Pick: ${qbPick.pickSide.toUpperCase()} ${qbDk.line}. ${roster.qb} averaged ${Math.round(qbMean)} pass yds over the last ${qbYds.length} real games. The model gives the ${qbPick.pickSide.toLowerCase()} a ${qbPick.modelPct}% chance versus the book's ${qbPick.bookPct}% at the ${qbDk.onDraftKings ? "DraftKings" : "model-estimated"} line.`,
           } as any);
         }
@@ -17906,7 +17909,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
             lastNGames: rb1Yds,
             redZoneShare: null, targetShare: null, defRank: null,
             weather: game.weather, gameTime: game.gameTime, homeAway: side,
-            onDraftKings: rb1Dk.onDraftKings,
+            onDraftKings: rb1Dk.onDraftKings, priceAmerican: rb1Pick.pickSide === "Over" ? rb1Dk.overOdds : rb1Dk.underOdds,
             notes: `Pick: ${rb1Pick.pickSide.toUpperCase()} ${rb1Dk.line}. ${roster.rb1} averaged ${Math.round(rb1Mean)} rush yds over the last ${rb1Yds.length} real games. The model gives the ${rb1Pick.pickSide.toLowerCase()} a ${rb1Pick.modelPct}% chance versus the book's ${rb1Pick.bookPct}% at the ${rb1Dk.onDraftKings ? "DraftKings" : "model-estimated"} line.`,
           } as any);
 
@@ -17926,7 +17929,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
                 lastNGames: rb1TDs,
                 redZoneShare: null, targetShare: null, defRank: null,
                 weather: game.weather, gameTime: game.gameTime, homeAway: side,
-                onDraftKings: rb1TDDk.onDraftKings,
+                onDraftKings: rb1TDDk.onDraftKings, priceAmerican: rb1TDDk.line === 0.5 ? rb1TDDk.overOdds : null,
                 notes: `Pick: OVER 0.5 anytime TD. ${roster.rb1} scored in ${rb1TDPick.scoredGames} of the last ${rb1TDs.length} games and averaged ${rb1TDLambda.toFixed(2)} rushing TDs. The RB1 role and ${impliedTeamTotal.toFixed(1)} implied team points produce a ${rb1TDPick.contextPct}% scoring baseline. TDs are high-variance, so the model only publishes the Over when its ${rb1TDPick.modelPct}% estimate beats the book's ${rb1TDPick.bookPct}%.`,
               } as any);
             }
@@ -17955,7 +17958,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
               lastNGames: recYds,
               redZoneShare: null, targetShare: null, defRank: null,
               weather: game.weather, gameTime: game.gameTime, homeAway: side,
-              onDraftKings: dk.onDraftKings,
+              onDraftKings: dk.onDraftKings, priceAmerican: pick.pickSide === "Over" ? dk.overOdds : dk.underOdds,
               notes: `Pick: ${pick.pickSide.toUpperCase()} ${dk.line}. ${playerName} (${tag}) averaged ${Math.round(mean)} receiving yds over the last ${recYds.length} real games. The model gives the ${pick.pickSide.toLowerCase()} a ${pick.modelPct}% chance versus the book's ${pick.bookPct}% at the ${dk.onDraftKings ? "DraftKings" : "model-estimated"} line.`,
             } as any);
           }
@@ -17975,7 +17978,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
               lastNGames: recs,
               redZoneShare: null, targetShare: null, defRank: null,
               weather: game.weather, gameTime: game.gameTime, homeAway: side,
-              onDraftKings: dkR.onDraftKings,
+              onDraftKings: dkR.onDraftKings, priceAmerican: pickR.pickSide === "Over" ? dkR.overOdds : dkR.underOdds,
               notes: `Pick: ${pickR.pickSide.toUpperCase()} ${dkR.line}. ${playerName} (${tag}) averaged ${meanR.toFixed(1)} receptions over the last ${recs.length} real games. The model gives the ${pickR.pickSide.toLowerCase()} a ${pickR.modelPct}% chance versus the book's ${pickR.bookPct}% at the ${dkR.onDraftKings ? "DraftKings" : "model-estimated"} line.`,
             } as any);
           }
@@ -17995,7 +17998,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
                 lastNGames: tds,
                 redZoneShare: null, targetShare: null, defRank: null,
                 weather: game.weather, gameTime: game.gameTime, homeAway: side,
-                onDraftKings: dkTd.onDraftKings,
+                onDraftKings: dkTd.onDraftKings, priceAmerican: dkTd.line === 0.5 ? dkTd.overOdds : null,
                 notes: `Pick: OVER 0.5 anytime TD. ${playerName} (${tag}) scored in ${pickTd.scoredGames} of the last ${tds.length} games and averaged ${lambda.toFixed(2)} receiving TDs. The ${tag} role and ${impliedTeamTotal.toFixed(1)} implied team points produce a ${pickTd.contextPct}% scoring baseline. TDs are high-variance, so the model only publishes the Over when its ${pickTd.modelPct}% estimate beats the book's ${pickTd.bookPct}%.`,
               } as any);
             }
@@ -18010,7 +18013,10 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
 
     // End Zone is a sportsbook-prop surface. Never display a model-estimated
     // player or line when the current DraftKings feed cannot verify it.
-    return rows.filter(row => row.onDraftKings);
+    return rows.filter(row => row.onDraftKings).map(row=>{
+      const fixture=games.find(g=>g.gameTime===row.gameTime && [g.homeTeam,g.awayTeam].includes(row.team) && [g.homeTeam,g.awayTeam].includes(row.opponent));
+      return {...row,fixtureId:fixture?.gameId??null};
+    });
   }
 
   // ── GET /api/nfl/props ─────────────────────────────────────────────────────
@@ -23490,7 +23496,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   const BB_TARGET = 70;
   let bbLog: Record<string, any> = {};
   try { if (fs.existsSync(BB_LOG_FILE)) bbLog = JSON.parse(fs.readFileSync(BB_LOG_FILE, "utf-8")); } catch { bbLog = {}; }
-  (async () => {
+  const bbHydrated=(async () => {
     try {
       const row = await db.query(`SELECT content FROM ml_data_store WHERE filename='best_bets_log.json'`);
       const parsed = row.rows?.[0]?.content ? JSON.parse(row.rows[0].content) : null;
@@ -23511,9 +23517,9 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     return 0;
   };
 
-  app.post("/api/best-bets/log", async (req: Request, res: Response) => {
-    try {
-      const cards = Array.isArray(req.body?.cards) ? req.body.cards.slice(0, 120) : [];
+  // Old clients may still POST; only the trusted server publisher can create records.
+  app.post("/api/best-bets/log", (_req, res) => res.json({ok:true, added:0, serverManaged:true}));
+  function logPublishedBoard(cards:any[]) {
       const now = Date.now();
       const today = bbCtDate(new Date());
       const todayCount = Object.values(bbLog).filter((e: any) => e.date === today).length;
@@ -23526,13 +23532,17 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         const kick = c.gameTime ? new Date(c.gameTime).getTime() : NaN;
         if (Number.isFinite(kick) && kick <= now) continue; // frozen at kickoff
         const date = Number.isFinite(kick) ? bbCtDate(new Date(kick)) : today;
-        const key = `${date}|${c.id}`;
+        const legacyKey = `${date}|${c.id}`;
+        const legacy = bbLog[legacyKey];
+        const key = legacy && legacy.pick === c.pick && legacy.matchup === c.matchup && !legacy.permanentId
+          ? legacyKey : Object.values(bbLog).find((e:any)=>e.permanentId===c.permanentId)?.key ?? `${date}|${c.permanentId}`;
         const prev = bbLog[key];
+        if(prev?.permanentId) { prev.lastSeenAt=new Date().toISOString(); delete prev.dropped; continue; }
         if (prev?.gameTime && Date.parse(prev.gameTime) <= now) continue;
         if (prev && prev.result !== "pending") continue;
         if (!prev && todayCount + added >= 400) break;
         bbLog[key] = {
-          key, date, id: c.id, tier: c.tier, rawTier: c.rawTier ?? c.tier, sport: String(c.sport ?? "").slice(0, 8),
+          key, date, id: c.id, permanentId:c.permanentId, tier: c.tier, rawTier: c.rawTier ?? c.tier, sport: String(c.sport ?? "").slice(0, 8),
           source: String(c.source ?? "").slice(0, 40), pick: String(c.pick ?? "").slice(0, 140),
           odds: c.odds ? String(c.odds).slice(0, 8) : null, matchup: c.matchup ? String(c.matchup).slice(0, 100) : null,
           gameTime: c.gameTime ?? null, grade: g,
@@ -23542,19 +23552,18 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       }
       // Cards pulled from the board before kickoff are marked dropped (restored if they come back),
       // so Results shows what was on the board at game time.
-      const posted = new Set(cards.map((c: any) => c?.id).filter(Boolean));
+      const posted = new Set(cards.flatMap((c: any) => [c.id,c.permanentId]).filter(Boolean));
       if (posted.size) {
         for (const e of Object.values(bbLog) as any[]) {
           if (e.result !== "pending") continue;
           const kick = e.gameTime ? new Date(e.gameTime).getTime() : NaN;
           if (!Number.isFinite(kick) || kick <= now || kick - now > 36 * 3600_000) continue;
-          if (posted.has(e.id)) delete e.dropped; else e.dropped = true;
+          if (posted.has(e.permanentId ?? e.id)) delete e.dropped; else e.dropped = true;
         }
       }
       if (added || cards.length) saveBbLog();
-      res.json({ ok: true, added });
-    } catch (e: any) { res.status(500).json({ error: e.message }); }
-  });
+  }
+  registerOfficialBoard(app,new EvidenceStore(path.join(ML_DATA_DIR,"best-bets-originals"),process.env.DATABASE_URL ? db.query : undefined),bbTrackRecord,async cards=>{await bbHydrated;logPublishedBoard(cards);});
 
   let _bbGrading = false;
   async function gradeBestBets() {

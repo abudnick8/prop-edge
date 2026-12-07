@@ -22,6 +22,8 @@ export const db = {
 // ── Auto-migrations ── run on every boot, all idempotent ────────────────────
 async function runMigrations() {
   try {
+    await pool.query("CREATE TABLE IF NOT EXISTS best_bet_originals (id TEXT PRIMARY KEY, game_day DATE NOT NULL, evidence JSONB NOT NULL)");
+    await pool.query("CREATE INDEX IF NOT EXISTS best_bet_originals_day ON best_bet_originals(game_day)");
     // Core users table
     await pool.query(`
       CREATE TABLE IF NOT EXISTS users (
