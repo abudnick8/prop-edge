@@ -142,14 +142,43 @@ export function normalizeOdds(data: any, receivedMs: number): SnapshotRow[] {
           .map((o: any) => (o.point == null ? { name: o.name, price: o.price } : { name: o.name, price: o.price, point: o.point })),
       })).filter((m: any) => m.key && m.outcomes.length >= 2),
     })).filter((b: any) => b.key && b.markets.length);
-    const minutesToStart = Math.round(((t - receivedMs) / MIN) * 10) / 10;
-    if (minutesToStart <= 0) continue; // never store an in-game price as pregame
+    const msToStart = t - receivedMs;
+    if (msToStart <= 0) continue; // never store an in-game price as pregame
+    // Same bounds as the database CHECK, on exact milliseconds (not the rounded minutes),
+    // so a capture right at 5 or 10 minutes can't be flagged as a close and then rejected.
+    const isClose = msToStart >= 5 * MIN && msToStart <= 10 * MIN;
+    const minutesToStart = Math.round((msToStart / MIN) * 10) / 10;
     rows.push({
       eventId: String(e.id), commenceTime: new Date(t).toISOString(), homeTeam: e.home_team, awayTeam: e.away_team,
-      minutesToStart, isClose: minutesToStart >= 5 && minutesToStart <= 10, bookmakers,
+      minutesToStart, isClose, bookmakers,
     });
   }
   return rows;
+}
+
+export const SAVED_GAMES_SQL = `SELECT sport, event_id, away_team, home_team, commence_time,
+    COUNT(*)::int AS snapshots, BOOL_OR(is_close) AS has_close,
+    MIN(captured_at) AS first_captured, MAX(captured_at) AS last_captured
+  FROM odds_api_snapshots
+  WHERE commence_time >= $1 AND ($2::text IS NULL OR sport = $2)
+  GROUP BY sport, event_id, away_team, home_team, commence_time
+  ORDER BY commence_time DESC, sport, away_team
+  LIMIT $3`;
+
+/** Saved games with their Odds API game IDs and a link to each game's snapshots. */
+export async function savedGames(query: Query, now: number, opts: { sport?: string | null; days?: number; limit?: number } = {}) {
+  const days = Number.isInteger(opts.days) && opts.days! > 0 && opts.days! <= 60 ? opts.days! : 3;
+  const limit = Number.isInteger(opts.limit) && opts.limit! > 0 && opts.limit! <= 500 ? opts.limit! : 100;
+  const sport = opts.sport && opts.sport in SPORT_PLANS ? opts.sport : null;
+  const { rows } = await query(SAVED_GAMES_SQL, [new Date(now - days * 24 * HOUR).toISOString(), sport, limit]);
+  return rows.map(r => ({
+    sport: r.sport, eventId: r.event_id, game: `${r.away_team} at ${r.home_team}`,
+    awayTeam: r.away_team, homeTeam: r.home_team, commenceTime: new Date(r.commence_time).toISOString(),
+    snapshots: Number(r.snapshots), hasClose: r.has_close === true,
+    firstCaptured: r.first_captured ? new Date(r.first_captured).toISOString() : null,
+    lastCaptured: r.last_captured ? new Date(r.last_captured).toISOString() : null,
+    snapshotsUrl: `/api/odds-snapshots/${r.sport}/${encodeURIComponent(r.event_id)}`,
+  }));
 }
 
 export const snapshotDDL = [
@@ -231,18 +260,25 @@ export async function runSnapshot(query: Query, due: DueSnapshot, now: number): 
       return "error";
     }
     const rows = normalizeOdds(resp.data, received);
+    let stored = 0;
     for (const r of rows) {
+      // One bad row must not lose the rest of a call that already spent credits.
+      try {
       await query(
         `INSERT INTO odds_api_snapshots (plan_key,sport,event_id,commence_time,home_team,away_team,captured_at,minutes_to_start,is_close,bookmakers)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) ON CONFLICT DO NOTHING`,
         [due.planKey, due.sport, r.eventId, r.commenceTime, r.homeTeam, r.awayTeam, new Date(received).toISOString(),
           r.minutesToStart, r.isClose, JSON.stringify(r.bookmakers)]);
+        stored++;
+      } catch {
+        lastError = `snapshot row rejected for ${due.sport}`;
+      }
     }
     await query(
       "UPDATE odds_api_calls SET status='ok', http_status=200, credits=$2, requests_remaining=$3, requests_used=$4, events=$5 WHERE plan_key=$1",
       [due.planKey, Number.isFinite(last) ? last : cost, Number.isFinite(remaining) ? remaining : null,
-        Number.isFinite(used) ? used : null, rows.length]);
-    lastError = null;
+        Number.isFinite(used) ? used : null, stored]);
+    if (stored === rows.length) lastError = null;
     return "ok";
   } catch (e: any) {
     // Never log the request URL: it contains the key.
@@ -298,9 +334,26 @@ export function registerOddsSnapshotRoutes(app: Express) {
       const used = await usedThisMonth(db.query, now);
       const { rows: calls } = await db.query(
         "SELECT plan_key,sport,kind,target_start,claimed_at,credits,status,http_status,requests_remaining,events FROM odds_api_calls ORDER BY claimed_at DESC LIMIT 25");
-      res.json({ ...base, month: monthKey(now), usedThisMonth: used, recentCalls: calls });
+      const games = await savedGames(db.query, now, { days: 3, limit: 100 });
+      res.json({ ...base, month: monthKey(now), usedThisMonth: used, recentCalls: calls, savedGames: games });
     } catch {
       res.status(500).json({ ...base, error: "status unavailable" });
+    }
+  });
+
+  // Game ID lookup: ?sport=nfl&days=7&team=seahawks
+  app.get("/api/odds-snapshots/games", requireOwner, async (req: Request, res: Response) => {
+    if (!snapshotsEnabled()) return res.json({ games: [] });
+    const sport = req.query.sport ? String(req.query.sport).toLowerCase() : null;
+    if (sport && !(sport in SPORT_PLANS)) return res.status(400).json({ error: "unknown sport" });
+    const days = req.query.days ? Number(req.query.days) : undefined;
+    const team = req.query.team ? String(req.query.team).toLowerCase().slice(0, 40) : "";
+    try {
+      let games = await savedGames(db.query, Date.now(), { sport, days, limit: 500 });
+      if (team) games = games.filter(g => g.game.toLowerCase().includes(team));
+      res.json({ sport: sport ?? "all", games });
+    } catch {
+      res.status(500).json({ error: "games unavailable" });
     }
   });
 
