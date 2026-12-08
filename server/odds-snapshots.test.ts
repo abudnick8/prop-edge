@@ -84,3 +84,57 @@ test("a claimed plan is never requested twice, and an over-budget month never cl
   const full = async (q: string) => ({ rows: q.includes("SUM(credits)") ? [{ used: 449 }] : [] });
   assert.equal(await runSnapshot(full, due, Date.now()), "budget");
 });
+
+test("close flag uses exact milliseconds, matching the database CHECK at both edges", async () => {
+  const { normalizeOdds } = await import("./odds-snapshots");
+  const start = Date.parse("2026-12-08T01:15:00Z");
+  const one = (msBefore: number) => normalizeOdds([{ id: "e", commence_time: "2026-12-08T01:15:00Z", home_team: "SEA", away_team: "DAL", bookmakers: [] }], start - msBefore)[0];
+  assert.equal(one(5 * MIN - 2000).isClose, false); // 4:58 rounds to 5.0 minutes but is outside the window
+  assert.equal(one(5 * MIN - 2000).minutesToStart, 5);
+  assert.equal(one(5 * MIN).isClose, true);
+  assert.equal(one(10 * MIN).isClose, true);
+  assert.equal(one(10 * MIN + 2000).isClose, false); // 10:02 rounds to 10.0
+  assert.equal(one(1000).isClose, false);
+  assert.equal(one(0), undefined);
+});
+
+test("saved games list game IDs, matchup and a link to each game's snapshots", async () => {
+  const { savedGames } = await import("./odds-snapshots");
+  const args: any[][] = [];
+  const q = async (_s: string, a: any[] = []) => { args.push(a); return { rows: [
+    { sport: "nfl", event_id: "abc123", away_team: "Dallas Cowboys", home_team: "Seattle Seahawks", commence_time: new Date("2026-12-08T01:15:00Z"),
+      snapshots: "2", has_close: true, first_captured: new Date("2026-12-07T21:15:14Z"), last_captured: new Date("2026-12-08T01:05:14Z") },
+  ] }; };
+  const now = Date.parse("2026-12-08T05:00:00Z");
+  const games = await savedGames(q, now, { sport: "nfl", days: 7 });
+  assert.deepEqual(games, [{ sport: "nfl", eventId: "abc123", game: "Dallas Cowboys at Seattle Seahawks", awayTeam: "Dallas Cowboys",
+    homeTeam: "Seattle Seahawks", commenceTime: "2026-12-08T01:15:00.000Z", snapshots: 2, hasClose: true,
+    firstCaptured: "2026-12-07T21:15:14.000Z", lastCaptured: "2026-12-08T01:05:14.000Z", snapshotsUrl: "/api/odds-snapshots/nfl/abc123" }]);
+  assert.deepEqual(args[0], [new Date(now - 7 * 24 * 3600_000).toISOString(), "nfl", 100]);
+  await savedGames(q, now, { sport: "cricket", days: 999, limit: 10_000 });
+  assert.deepEqual(args[1], [new Date(now - 3 * 24 * 3600_000).toISOString(), null, 100]);
+});
+
+test("one rejected row does not lose the rest of a paid call", async () => {
+  const axios = (await import("axios")).default as any;
+  const { runSnapshot } = await import("./odds-snapshots");
+  const orig = axios.get;
+  const start = Date.now() + 8 * MIN;
+  axios.get = async () => ({ status: 200, headers: { "x-requests-remaining": "480", "x-requests-used": "20", "x-requests-last": "3" },
+    data: ["a", "b"].map(id => ({ id, commence_time: new Date(start).toISOString(), home_team: "H" + id, away_team: "A" + id, bookmakers: [] })) });
+  const updates: any[][] = [];
+  let inserts = 0;
+  const q = async (s: string, a: any[] = []) => {
+    if (s.includes("SUM(credits)")) return { rows: [{ used: 0 }] };
+    if (s.includes("INSERT INTO odds_api_calls")) return { rows: [{ plan_key: a[0] }] };
+    if (s.includes("INSERT INTO odds_api_snapshots")) { if (inserts++ === 0) throw new Error("check"); return { rows: [] }; }
+    if (s.startsWith("UPDATE")) updates.push(a);
+    return { rows: [] };
+  };
+  try {
+    const due = { planKey: "nfl:close:test", kind: "close" as const, sport: "nfl" as const, targetStart: null };
+    assert.equal(await runSnapshot(q, due, Date.now()), "ok");
+    assert.equal(inserts, 2);
+    assert.deepEqual(updates[0], ["nfl:close:test", 3, 480, 20, 1]);
+  } finally { axios.get = orig; }
+});
