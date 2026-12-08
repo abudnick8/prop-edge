@@ -1,0 +1,1128 @@
+{
+"source": "https://statsapi.mlb.com/api/v1/schedule?sportId=1&gameType=R&hydrate=linescore (trimmed to the matchups used in tests; fetched 2026-12-08)",
+"dates": [
+{
+"date": "2024-05-20",
+"games": [
+{
+"gamePk": 745181,
+"officialDate": "2024-05-20",
+"gameDate": "2024-05-20T23:45:00Z",
+"gameType": "R",
+"seriesGameNumber": 1,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 110,
+"name": "Baltimore Orioles"
+},
+"score": 3
+},
+"home": {
+"team": {
+"id": 138,
+"name": "St. Louis Cardinals"
+},
+"score": 6
+}
+},
+"venue": {
+"id": 2889
+},
+"linescore": {
+"currentInning": 9
+}
+}
+]
+},
+{
+"date": "2024-05-21",
+"games": [
+{
+"gamePk": 745180,
+"officialDate": "2024-05-21",
+"gameDate": "2024-05-21T23:45:00Z",
+"gameType": "R",
+"seriesGameNumber": 2,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 110,
+"name": "Baltimore Orioles"
+},
+"score": 1
+},
+"home": {
+"team": {
+"id": 138,
+"name": "St. Louis Cardinals"
+},
+"score": 3
+}
+},
+"venue": {
+"id": 2889
+},
+"linescore": {
+"currentInning": 9
+},
+"resumeDate": "2024-05-22T16:15:00Z"
+}
+]
+},
+{
+"date": "2024-05-22",
+"games": [
+{
+"gamePk": 745180,
+"officialDate": "2024-05-21",
+"gameDate": "2024-05-22T16:15:00Z",
+"gameType": "R",
+"seriesGameNumber": 3,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 110,
+"name": "Baltimore Orioles"
+},
+"score": 1
+},
+"home": {
+"team": {
+"id": 138,
+"name": "St. Louis Cardinals"
+},
+"score": 3
+}
+},
+"venue": {
+"id": 2889
+},
+"linescore": {
+"currentInning": 9
+},
+"resumedFrom": "2024-05-21T23:45:00Z"
+},
+{
+"gamePk": 745173,
+"officialDate": "2024-05-22",
+"gameDate": "2024-05-22T17:46:00Z",
+"gameType": "R",
+"seriesGameNumber": 3,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 110,
+"name": "Baltimore Orioles"
+},
+"score": 4
+},
+"home": {
+"team": {
+"id": 138,
+"name": "St. Louis Cardinals"
+},
+"score": 5
+}
+},
+"venue": {
+"id": 2889
+},
+"linescore": {
+"currentInning": 9
+}
+}
+]
+},
+{
+"date": "2025-05-27",
+"games": [
+{
+"gamePk": 777748,
+"officialDate": "2025-05-27",
+"gameDate": "2025-05-27T22:45:00Z",
+"gameType": "R",
+"seriesGameNumber": 1,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 144,
+"name": "Atlanta Braves"
+},
+"score": 0
+},
+"home": {
+"team": {
+"id": 143,
+"name": "Philadelphia Phillies"
+},
+"score": 2
+}
+},
+"venue": {
+"id": 2681
+},
+"linescore": {
+"currentInning": 9
+}
+}
+]
+},
+{
+"date": "2025-05-28",
+"games": [
+{
+"gamePk": 777735,
+"officialDate": "2025-05-29",
+"gameDate": "2025-05-28T22:45:00Z",
+"gameType": "R",
+"seriesGameNumber": 2,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "DR",
+"abstractGameCode": "F",
+"detailedState": "Postponed"
+},
+"teams": {
+"away": {
+"team": {
+"id": 144,
+"name": "Atlanta Braves"
+},
+"score": null
+},
+"home": {
+"team": {
+"id": 143,
+"name": "Philadelphia Phillies"
+},
+"score": null
+}
+},
+"venue": {
+"id": 2681
+},
+"linescore": {
+"currentInning": null
+}
+}
+]
+},
+{
+"date": "2025-05-29",
+"games": [
+{
+"gamePk": 777735,
+"officialDate": "2025-05-29",
+"gameDate": "2025-05-29T17:05:00Z",
+"gameType": "R",
+"seriesGameNumber": 2,
+"gamesInSeries": 3,
+"doubleHeader": "S",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 144,
+"name": "Atlanta Braves"
+},
+"score": 4
+},
+"home": {
+"team": {
+"id": 143,
+"name": "Philadelphia Phillies"
+},
+"score": 5
+}
+},
+"venue": {
+"id": 2681
+},
+"linescore": {
+"currentInning": 9
+}
+},
+{
+"gamePk": 777723,
+"officialDate": "2025-05-29",
+"gameDate": "2025-05-29T22:45:00Z",
+"gameType": "R",
+"seriesGameNumber": 3,
+"gamesInSeries": 3,
+"doubleHeader": "S",
+"gameNumber": 2,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 144,
+"name": "Atlanta Braves"
+},
+"score": 9
+},
+"home": {
+"team": {
+"id": 143,
+"name": "Philadelphia Phillies"
+},
+"score": 3
+}
+},
+"venue": {
+"id": 2681
+},
+"linescore": {
+"currentInning": 9
+}
+}
+]
+},
+{
+"date": "2026-03-26",
+"games": [
+{
+"gamePk": 824865,
+"officialDate": "2026-03-26",
+"gameDate": "2026-03-26T19:05:00Z",
+"gameType": "R",
+"seriesGameNumber": 1,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 142,
+"name": "Minnesota Twins"
+},
+"score": 1
+},
+"home": {
+"team": {
+"id": 110,
+"name": "Baltimore Orioles"
+},
+"score": 2
+}
+},
+"venue": {
+"id": 2
+},
+"linescore": {
+"currentInning": 9
+}
+},
+{
+"gamePk": 824541,
+"officialDate": "2026-03-26",
+"gameDate": "2026-03-26T20:10:00Z",
+"gameType": "R",
+"seriesGameNumber": 1,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 111,
+"name": "Boston Red Sox"
+},
+"score": 3
+},
+"home": {
+"team": {
+"id": 113,
+"name": "Cincinnati Reds"
+},
+"score": 0
+}
+},
+"venue": {
+"id": 2602
+},
+"linescore": {
+"currentInning": 9
+}
+}
+]
+},
+{
+"date": "2026-03-27",
+"games": [
+{
+"gamePk": 823893,
+"officialDate": "2026-03-27",
+"gameDate": "2026-03-27T23:10:00Z",
+"gameType": "R",
+"seriesGameNumber": 1,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 115,
+"name": "Colorado Rockies"
+},
+"score": 1
+},
+"home": {
+"team": {
+"id": 146,
+"name": "Miami Marlins"
+},
+"score": 2
+}
+},
+"venue": {
+"id": 4169
+},
+"linescore": {
+"currentInning": 9
+}
+}
+]
+},
+{
+"date": "2026-03-28",
+"games": [
+{
+"gamePk": 824862,
+"officialDate": "2026-03-28",
+"gameDate": "2026-03-28T20:05:00Z",
+"gameType": "R",
+"seriesGameNumber": 2,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 142,
+"name": "Minnesota Twins"
+},
+"score": 4
+},
+"home": {
+"team": {
+"id": 110,
+"name": "Baltimore Orioles"
+},
+"score": 1
+}
+},
+"venue": {
+"id": 2
+},
+"linescore": {
+"currentInning": 9
+}
+},
+{
+"gamePk": 824540,
+"officialDate": "2026-03-28",
+"gameDate": "2026-03-28T20:10:00Z",
+"gameType": "R",
+"seriesGameNumber": 2,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 111,
+"name": "Boston Red Sox"
+},
+"score": 5
+},
+"home": {
+"team": {
+"id": 113,
+"name": "Cincinnati Reds"
+},
+"score": 6
+}
+},
+"venue": {
+"id": 2602
+},
+"linescore": {
+"currentInning": 11
+}
+},
+{
+"gamePk": 823892,
+"officialDate": "2026-03-28",
+"gameDate": "2026-03-28T20:10:00Z",
+"gameType": "R",
+"seriesGameNumber": 2,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 115,
+"name": "Colorado Rockies"
+},
+"score": 3
+},
+"home": {
+"team": {
+"id": 146,
+"name": "Miami Marlins"
+},
+"score": 4
+}
+},
+"venue": {
+"id": 4169
+},
+"linescore": {
+"currentInning": 9
+}
+}
+]
+},
+{
+"date": "2026-03-29",
+"games": [
+{
+"gamePk": 824864,
+"officialDate": "2026-03-29",
+"gameDate": "2026-03-29T17:35:00Z",
+"gameType": "R",
+"seriesGameNumber": 3,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 142,
+"name": "Minnesota Twins"
+},
+"score": 6
+},
+"home": {
+"team": {
+"id": 110,
+"name": "Baltimore Orioles"
+},
+"score": 8
+}
+},
+"venue": {
+"id": 2
+},
+"linescore": {
+"currentInning": 9
+}
+},
+{
+"gamePk": 824538,
+"officialDate": "2026-03-29",
+"gameDate": "2026-03-29T17:40:00Z",
+"gameType": "R",
+"seriesGameNumber": 3,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 111,
+"name": "Boston Red Sox"
+},
+"score": 2
+},
+"home": {
+"team": {
+"id": 113,
+"name": "Cincinnati Reds"
+},
+"score": 3
+}
+},
+"venue": {
+"id": 2602
+},
+"linescore": {
+"currentInning": 9
+}
+},
+{
+"gamePk": 823891,
+"officialDate": "2026-03-29",
+"gameDate": "2026-03-29T17:40:00Z",
+"gameType": "R",
+"seriesGameNumber": 3,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 115,
+"name": "Colorado Rockies"
+},
+"score": 3
+},
+"home": {
+"team": {
+"id": 146,
+"name": "Miami Marlins"
+},
+"score": 4
+}
+},
+"venue": {
+"id": 4169
+},
+"linescore": {
+"currentInning": 9
+}
+}
+]
+},
+{
+"date": "2026-03-30",
+"games": [
+{
+"gamePk": 824539,
+"officialDate": "2026-03-30",
+"gameDate": "2026-03-30T22:40:00Z",
+"gameType": "R",
+"seriesGameNumber": 1,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 134,
+"name": "Pittsburgh Pirates"
+},
+"score": 0
+},
+"home": {
+"team": {
+"id": 113,
+"name": "Cincinnati Reds"
+},
+"score": 2
+}
+},
+"venue": {
+"id": 2602
+},
+"linescore": {
+"currentInning": 9
+}
+}
+]
+},
+{
+"date": "2026-03-31",
+"games": [
+{
+"gamePk": 824537,
+"officialDate": "2026-03-31",
+"gameDate": "2026-03-31T22:40:00Z",
+"gameType": "R",
+"seriesGameNumber": 2,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 134,
+"name": "Pittsburgh Pirates"
+},
+"score": 8
+},
+"home": {
+"team": {
+"id": 113,
+"name": "Cincinnati Reds"
+},
+"score": 3
+}
+},
+"venue": {
+"id": 2602
+},
+"linescore": {
+"currentInning": 9
+}
+}
+]
+},
+{
+"date": "2026-04-03",
+"games": [
+{
+"gamePk": 824458,
+"officialDate": "2026-04-03",
+"gameDate": "2026-04-03T20:10:00Z",
+"gameType": "R",
+"seriesGameNumber": 1,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 112,
+"name": "Chicago Cubs"
+},
+"score": 1
+},
+"home": {
+"team": {
+"id": 114,
+"name": "Cleveland Guardians"
+},
+"score": 4
+}
+},
+"venue": {
+"id": 5
+},
+"linescore": {
+"currentInning": 9
+}
+},
+{
+"gamePk": 824377,
+"officialDate": "2026-04-03",
+"gameDate": "2026-04-03T20:10:00Z",
+"gameType": "R",
+"seriesGameNumber": 1,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 143,
+"name": "Philadelphia Phillies"
+},
+"score": 10
+},
+"home": {
+"team": {
+"id": 115,
+"name": "Colorado Rockies"
+},
+"score": 1
+}
+},
+"venue": {
+"id": 19
+},
+"linescore": {
+"currentInning": 9
+}
+}
+]
+},
+{
+"date": "2026-04-04",
+"games": [
+{
+"gamePk": 824378,
+"officialDate": "2026-04-04",
+"gameDate": "2026-04-05T00:10:00Z",
+"gameType": "R",
+"seriesGameNumber": 2,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 143,
+"name": "Philadelphia Phillies"
+},
+"score": 2
+},
+"home": {
+"team": {
+"id": 115,
+"name": "Colorado Rockies"
+},
+"score": 1
+}
+},
+"venue": {
+"id": 19
+},
+"linescore": {
+"currentInning": 9
+}
+},
+{
+"gamePk": 824460,
+"officialDate": "2026-04-05",
+"gameDate": "2026-04-04T23:15:00Z",
+"gameType": "R",
+"seriesGameNumber": 2,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "DR",
+"abstractGameCode": "F",
+"detailedState": "Postponed"
+},
+"teams": {
+"away": {
+"team": {
+"id": 112,
+"name": "Chicago Cubs"
+},
+"score": null
+},
+"home": {
+"team": {
+"id": 114,
+"name": "Cleveland Guardians"
+},
+"score": null
+}
+},
+"venue": {
+"id": 5
+},
+"linescore": {
+"currentInning": null
+}
+}
+]
+},
+{
+"date": "2026-04-05",
+"games": [
+{
+"gamePk": 824459,
+"officialDate": "2026-04-05",
+"gameDate": "2026-04-05T17:10:00Z",
+"gameType": "R",
+"seriesGameNumber": 2,
+"gamesInSeries": 3,
+"doubleHeader": "Y",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 112,
+"name": "Chicago Cubs"
+},
+"score": 1
+},
+"home": {
+"team": {
+"id": 114,
+"name": "Cleveland Guardians"
+},
+"score": 0
+}
+},
+"venue": {
+"id": 5
+},
+"linescore": {
+"currentInning": 9
+}
+},
+{
+"gamePk": 824460,
+"officialDate": "2026-04-05",
+"gameDate": "2026-04-05T17:15:00Z",
+"gameType": "R",
+"seriesGameNumber": 3,
+"gamesInSeries": 3,
+"doubleHeader": "Y",
+"gameNumber": 2,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 112,
+"name": "Chicago Cubs"
+},
+"score": 5
+},
+"home": {
+"team": {
+"id": 114,
+"name": "Cleveland Guardians"
+},
+"score": 6
+}
+},
+"venue": {
+"id": 5
+},
+"linescore": {
+"currentInning": 9
+}
+},
+{
+"gamePk": 824379,
+"officialDate": "2026-04-05",
+"gameDate": "2026-04-05T19:10:00Z",
+"gameType": "R",
+"seriesGameNumber": 3,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 143,
+"name": "Philadelphia Phillies"
+},
+"score": 1
+},
+"home": {
+"team": {
+"id": 115,
+"name": "Colorado Rockies"
+},
+"score": 4
+}
+},
+"venue": {
+"id": 19
+},
+"linescore": {
+"currentInning": 9
+}
+}
+]
+},
+{
+"date": "2026-04-10",
+"games": [
+{
+"gamePk": 824297,
+"officialDate": "2026-04-10",
+"gameDate": "2026-04-10T22:40:00Z",
+"gameType": "R",
+"seriesGameNumber": 1,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 146,
+"name": "Miami Marlins"
+},
+"score": 0
+},
+"home": {
+"team": {
+"id": 116,
+"name": "Detroit Tigers"
+},
+"score": 2
+}
+},
+"venue": {
+"id": 2394
+},
+"linescore": {
+"currentInning": 9
+}
+}
+]
+},
+{
+"date": "2026-04-11",
+"games": [
+{
+"gamePk": 824294,
+"officialDate": "2026-04-11",
+"gameDate": "2026-04-11T17:10:00Z",
+"gameType": "R",
+"seriesGameNumber": 2,
+"gamesInSeries": 3,
+"doubleHeader": "N",
+"gameNumber": 1,
+"status": {
+"statusCode": "F",
+"abstractGameCode": "F",
+"detailedState": "Final"
+},
+"teams": {
+"away": {
+"team": {
+"id": 146,
+"name": "Miami Marlins"
+},
+"score": 1
+},
+"home": {
+"team": {
+"id": 116,
+"name": "Detroit Tigers"
+},
+"score": 6
+}
+},
+"venue": {
+"id": 2394
+},
+"linescore": {
+"currentInning": 9
+}
+}
+]
+}
+]
+}
