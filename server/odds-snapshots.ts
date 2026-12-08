@@ -24,6 +24,8 @@ import type { Express, Request, Response } from "express";
 import axios from "axios";
 import { db } from "./db";
 import { requireOwner } from "./middleware";
+import { anV2Games } from "./an-board";
+import { scoreGame, matchAnGame, anSplits, crossCheckAn, type Snap, type GameScore, type AnCheck } from "./sharp-score";
 
 export type SnapSport = "nfl" | "nba" | "nhl" | "mlb";
 type Query = (sql: string, args?: any[]) => Promise<{ rows: any[] }>;
@@ -181,6 +183,58 @@ export async function savedGames(query: Query, now: number, opts: { sport?: stri
   }));
 }
 
+/** Max Action Network scoreboard pulls per status page load (4 sports × 2 days). */
+export const MAX_AN_PULLS = 8;
+
+type SavedGame = Awaited<ReturnType<typeof savedGames>>[number];
+
+/**
+ * Sharp Score for each saved game, from its stored snapshots plus Action Network's current
+ * splits (read live, not stored). `fetchAn` is injectable for tests.
+ */
+export async function withSharpScores(query: Query, games: SavedGame[],
+  fetchAn: (league: string, date: string) => Promise<any[]> = (l, d) => anV2Games(l, { date: d })) {
+  if (!games.length) return [];
+  const { rows } = await query(
+    "SELECT sport,event_id,captured_at,is_close,bookmakers FROM odds_api_snapshots WHERE (sport,event_id) IN (SELECT * FROM UNNEST($1::text[],$2::text[])) ORDER BY captured_at",
+    [games.map(g => g.sport), games.map(g => g.eventId)]);
+  const snaps = new Map<string, Snap[]>();
+  for (const r of rows) {
+    const k = `${r.sport}|${r.event_id}`;
+    const list = snaps.get(k) ?? [];
+    list.push({ capturedAt: new Date(r.captured_at).toISOString(), isClose: r.is_close === true, bookmakers: r.bookmakers ?? [] });
+    snaps.set(k, list);
+  }
+  // Action Network is free (no credits), but keep pulls small: one per sport per ET day,
+  // at most MAX_AN_PULLS per page load, on top of an-board's 3-minute response cache.
+  // Nothing here calls The Odds API; scores use only stored snapshots.
+  const anCache = new Map<string, Promise<any[]>>();
+  const an = (league: string, date: string) => {
+    const k = `${league}|${date}`;
+    if (!anCache.has(k)) {
+      if (anCache.size >= MAX_AN_PULLS) return Promise.resolve([] as any[]);
+      anCache.set(k, fetchAn(league, date).catch(() => []));
+    }
+    return anCache.get(k)!;
+  };
+  const out: (SavedGame & { sharpScore: GameScore | null; splitsSource: string | null; actionNetworkCheck: AnCheck })[] = [];
+  for (const g of games) {
+    const list = snaps.get(`${g.sport}|${g.eventId}`) ?? [];
+    const date = etDay(Date.parse(g.commenceTime)).replace(/-/g, "");
+    const match = matchAnGame(await an(g.sport, date), g.awayTeam, g.homeTeam, g.commenceTime);
+    const check = crossCheckAn(g.sport as any, match, g.awayTeam, g.homeTeam, list);
+    // Splits feed the score only when Action Network's line agrees with our own snapshot
+    // and the splits pass the sanity check; otherwise G and R are left out.
+    const usable = check.status === "agrees";
+    const splits = match && usable ? anSplits(match, g.awayTeam, g.homeTeam) : undefined;
+    const key: Record<string, "spreads" | "totals" | "h2h"> = { spread: "spreads", total: "totals", moneyline: "h2h" };
+    if (splits) for (const sc of check.splits) if (!sc.ok) delete splits[key[sc.market]];
+    out.push({ ...g, sharpScore: list.length ? scoreGame(g.sport as any, g.awayTeam, g.homeTeam, list, splits) : null,
+      splitsSource: splits ? "Action Network (current, not frozen)" : null, actionNetworkCheck: check });
+  }
+  return out;
+}
+
 export const snapshotDDL = [
   `CREATE TABLE IF NOT EXISTS odds_api_calls (
     plan_key text PRIMARY KEY, sport text NOT NULL, kind text NOT NULL, target_start timestamptz,
@@ -334,7 +388,7 @@ export function registerOddsSnapshotRoutes(app: Express) {
       const used = await usedThisMonth(db.query, now);
       const { rows: calls } = await db.query(
         "SELECT plan_key,sport,kind,target_start,claimed_at,credits,status,http_status,requests_remaining,events FROM odds_api_calls ORDER BY claimed_at DESC LIMIT 25");
-      const games = await savedGames(db.query, now, { days: 3, limit: 100 });
+      const games = await withSharpScores(db.query, await savedGames(db.query, now, { days: 3, limit: 100 }));
       res.json({ ...base, month: monthKey(now), usedThisMonth: used, recentCalls: calls, savedGames: games });
     } catch {
       res.status(500).json({ ...base, error: "status unavailable" });
