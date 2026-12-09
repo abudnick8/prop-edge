@@ -1,5 +1,6 @@
 import { matchVerifiedStrategies } from "./verified-match";
 import { TRACKING_LABEL, VERIFIED_LABEL } from "./strategy-evidence";
+import type { BoardStatus } from "./board-lock";
 /**
  * Best Bets — one ranked list of today's bets to take, pulled from every
  * signal source in the app. Ranking is "proven record first":
@@ -38,6 +39,8 @@ export interface BestBet {
   /** True only when the card's strategy passed the pregame evidence check. */
   pregameVerified?: boolean;
   grade?: Record<string, any>; // how the server grades this card after the game
+  /** Lock status: held on the board until the game is over; red when no longer recommended. */
+  status?: BoardStatus;
 }
 
 /** Edges above this are almost always a calibration problem, not a real bet. */

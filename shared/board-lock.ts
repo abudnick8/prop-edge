@@ -1,0 +1,184 @@
+import { TIER_ORDER, fmtOdds, MAX_CREDIBLE_EDGE, type BestBet } from "./best-bets-board";
+
+/**
+ * Best Bets lock: once a card is shown it stays on the board until its game is over.
+ * Each minute every held card gets a status. A card the app no longer recommends
+ * turns red with a plain instruction (pass, or sell/hedge if already bet, or the
+ * bet it is switching to). Slotted sources hold their slots, so a new card only
+ * appears when a held one is no longer recommended.
+ */
+export type LockState = "recommended" | "not_recommended" | "switched" | "started";
+export interface BoardStatus {
+  state: LockState;
+  /** For "started": the last pregame status, frozen at the start. */
+  lastState?: Exclude<LockState, "started">;
+  text: string;
+  since: string;
+  reason?: string;
+  replaces?: string;
+  switchTo?: string;
+  now?: string;
+}
+
+/** The saved original plus the card as first shown. */
+export interface HeldOriginal {
+  id: string; event: string; sport: string; source: string; pick: string; matchup?: string | null;
+  market: string; side: string; athlete: string | number | null; line: number | null;
+  priceAmerican: number | null; gameTime: string; capturedAt: string; day: string;
+  card?: BestBet;
+}
+
+/** Sources that show a fixed number of picks, so a re-rank would swap the card. */
+export const SLOTTED_SOURCES = ["NFL Prop", "Beat the Streak", "Daily Minimum", "NFL Pick of the Week"] as const;
+const isSlotted = (s: string) => (SLOTTED_SOURCES as readonly string[]).includes(s);
+
+/** Hours after the start when a game with no final flag is treated as over. */
+export const GAME_HOURS: Record<string, number> = { NFL: 4, NCAAF: 4.5, NBA: 3, NCAAB: 3, NHL: 3.5, MLB: 4 };
+const HOUR = 3600_000;
+
+export const PASS_OR_SELL = "If not bet yet: pass. If already bet: hold to grade, or sell/hedge if your book offers a cash-out.";
+
+const ct = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }) + " CT";
+const kindOf = (o: HeldOriginal) => o.card?.grade?.kind ?? (o.market === "hits" ? "bts" : o.source === "NFL Prop" ? "prop" : "team");
+/** Same game, market and player, any side. */
+export const switchKey = (o: { sport: string; event: string; market: string; athlete: unknown }) => JSON.stringify([o.sport, o.event, o.market, o.athlete ?? null]);
+
+export function gameOver(o: HeldOriginal, data: Record<string, any>, now: number): boolean {
+  const games: any[] = Array.isArray(data.lm) ? data.lm : data.lm?.games ?? [];
+  const g = games.find(x => x.id === o.event) ?? (o.matchup ? games.find(x => `${x.awayTeam} @ ${x.homeTeam}` === o.matchup && Date.parse(x.gameTime) === Date.parse(o.gameTime)) : undefined);
+  if (g && (g.finalScore || String(g.status ?? "").toLowerCase() === "final")) return true;
+  const start = Date.parse(o.gameTime);
+  return !Number.isFinite(start) || now > start + (GAME_HOURS[o.sport] ?? 4) * HOUR;
+}
+
+/** Whether a held card that left the ranked list still qualifies, independent of rank. */
+export function stillQualifies(o: HeldOriginal, data: Record<string, any>): { ok: boolean; reason?: string; switchTo?: string; now?: string } {
+  const kind = kindOf(o);
+  if (kind === "prop") {
+    const rows: any[] = (data.props?.rows ?? []).filter((r: any) => r.playerName === o.athlete && r.market === o.market);
+    if (!rows.length) return { ok: false, reason: "the prop is no longer posted (player ruled out or market pulled)" };
+    const ok = (r: any) => { const e = Number(r.edge ?? 0); return e >= 5 && e <= MAX_CREDIBLE_EDGE; };
+    const same = rows.find(r => String(r.pickSide).toLowerCase() === o.side);
+    const now = same && same.line !== o.line ? `Now ${same.line} (was ${o.line})` : undefined;
+    if (same && ok(same)) return { ok: true, now };
+    const other = rows.find(r => String(r.pickSide).toLowerCase() !== o.side && ok(r));
+    if (other) return { ok: false, reason: "the model switched sides", switchTo: `${other.playerName} ${other.pickSide} ${other.line} ${String(other.market ?? "").replace(/\s*O\/U$/, "")}`, now };
+    const e = Number(same?.edge ?? 0);
+    return { ok: false, reason: e > MAX_CREDIBLE_EDGE ? `edge rose to ${e.toFixed(1)}%, above the 10% trust limit` : `edge fell to ${e.toFixed(1)}%, under 5%`, now };
+  }
+  if (kind === "bts") {
+    const card = o.card?.grade;
+    const hit = (data.bts?.picks ?? []).find((p: any) => (p.playerId ?? p.name) === (card?.playerId ?? card?.name ?? o.athlete));
+    return hit ? { ok: true } : { ok: false, reason: "dropped from today's Beat the Streak picks (lineup or matchup change)" };
+  }
+  return { ok: false, reason: kind === "pow" ? "no longer the Pick of the Week" : "the signal no longer fires at the current line" };
+}
+
+export function statusText(s: Omit<BoardStatus, "text">): string {
+  const since = `On the board since ${ct(s.since)}.`;
+  const tail = [s.now ? `${s.now}.` : null, s.replaces ? `Replaces ${s.replaces}, which is no longer recommended.` : null].filter(Boolean).join(" ");
+  const st = s.state === "started" ? s.lastState ?? "recommended" : s.state;
+  let body: string;
+  if (st === "recommended") body = `Still recommended. ${since}`;
+  else if (st === "switched" && s.switchTo) body = `Not recommended anymore: model now leans ${s.switchTo}. If not bet yet: pass, or bet ${s.switchTo} instead. If already bet: hold to grade, or sell/hedge if your book offers a cash-out.`;
+  else body = `Not recommended anymore${s.reason ? `: ${s.reason}` : ""}. ${PASS_OR_SELL}${s.switchTo ? ` Switching to ${s.switchTo}.` : ""}`;
+  if (s.state === "started") body = `Game started, locked. ${body}`;
+  return [body, tail].filter(Boolean).join(" ");
+}
+
+const mkStatus = (s: Omit<BoardStatus, "text">): BoardStatus => {
+  const out = { ...s } as BoardStatus;
+  for (const k of Object.keys(out) as (keyof BoardStatus)[]) if (out[k] === undefined) delete out[k];
+  out.text = statusText(s);
+  return out;
+};
+export const isRed = (s?: BoardStatus | null) => !!s && (s.state === "not_recommended" || s.state === "switched"
+  || (s.state === "started" && (s.lastState === "not_recommended" || s.lastState === "switched")));
+
+export interface CurrentCard { bet: BestBet; id: string | null; key: string | null }
+
+/**
+ * Decide the board. `current` is this minute's ranked list with identities; `held` are saved
+ * originals still within their game. Returns the cards allowed to be newly saved and a function
+ * that builds the final board once those have permanent IDs.
+ */
+export function lockBoard(current: CurrentCard[], held: HeldOriginal[], data: Record<string, any>, now: number,
+  lastStates: Map<string, Exclude<LockState, "started">>) {
+  const live = held.filter(o => !gameOver(o, data, now));
+  const heldIds = new Set(live.map(o => o.id));
+  const byId = new Map(current.filter(c => c.id).map(c => [c.id!, c]));
+  const curByKey = new Map<string, CurrentCard[]>();
+  for (const c of current) if (c.key) curByKey.set(c.key, [...(curByKey.get(c.key) ?? []), c]);
+
+  // 1. Status for every held card.
+  const heldStatus = new Map<string, BoardStatus>();
+  for (const o of live) {
+    const cur = byId.get(o.id);
+    let state: Exclude<LockState, "started">, reason: string | undefined, switchTo: string | undefined, nowTxt: string | undefined;
+    if (cur) {
+      state = "recommended";
+      const odds = cur.bet.odds, saved = fmtOdds(o.priceAmerican);
+      if (cur.bet.pick !== o.pick || (odds && saved && odds !== saved)) nowTxt = `Now ${cur.bet.pick}${odds ? ` ${odds}` : ""} (was ${o.pick}${saved ? ` ${saved}` : ""})`;
+    } else {
+      const flip = (curByKey.get(switchKey(o)) ?? []).find(c => c.id !== o.id);
+      const q = stillQualifies(o, data);
+      nowTxt = q.now;
+      if (flip) { state = "switched"; switchTo = flip.bet.pick; }
+      else if (q.ok) state = "recommended";
+      else if (q.switchTo) { state = "switched"; switchTo = q.switchTo; }
+      else { state = "not_recommended"; reason = q.reason; }
+    }
+    const started = now >= Date.parse(o.gameTime);
+    if (started) {
+      const last = lastStates.get(o.id) ?? state;
+      heldStatus.set(o.id, mkStatus({ state: "started", lastState: last, since: o.capturedAt, reason: last === "not_recommended" ? reason : undefined, switchTo: last === "switched" ? switchTo : undefined }));
+    } else {
+      lastStates.set(o.id, state);
+      heldStatus.set(o.id, mkStatus({ state, since: o.capturedAt, reason, switchTo, now: nowTxt }));
+    }
+  }
+
+  // 2. Slots: a slotted source adds a new card only when a held card in that source is no longer recommended.
+  const allowed: CurrentCard[] = [];
+  const replaces = new Map<CurrentCard, HeldOriginal>();
+  const sources = Array.from(new Set(current.map(c => c.bet.source)));
+  for (const src of sources) {
+    const cur = current.filter(c => c.bet.source === src);
+    const fresh = cur.filter(c => !c.id || !heldIds.has(c.id));
+    if (!isSlotted(src)) { allowed.push(...fresh); continue; }
+    const heldSrc = live.filter(o => o.source === src);
+    const active = heldSrc.filter(o => !isRed(heldStatus.get(o.id)));
+    const open = Math.max(0, cur.length - active.length);
+    const red = heldSrc.filter(o => isRed(heldStatus.get(o.id)) && now < Date.parse(o.gameTime))
+      .sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
+    fresh.slice(0, open).forEach((c, i) => { allowed.push(c); if (red[i]) replaces.set(c, red[i]); });
+  }
+
+  /** Build the final board once allowed cards are saved (savedIds maps CurrentCard → permanent ID or null). */
+  function finish(saved: Map<CurrentCard, HeldOriginal | null>): BestBet[] {
+    const out: BestBet[] = [];
+    for (const o of live) {
+      const status = { ...heldStatus.get(o.id)! };
+      for (const [c, old] of Array.from(replaces)) if (old.id === o.id && !status.switchTo && status.state !== "started") {
+        status.switchTo = c.bet.pick; status.text = statusText(status);
+      }
+      const cur = byId.get(o.id);
+      const base: BestBet = cur ? cur.bet : o.card ?? { id: `held-${o.id}`, tier: "Lean", sport: o.sport, source: o.source as BestBet["source"],
+        pick: o.pick, matchup: o.matchup ?? undefined, reasons: [], link: "/best-bets", score: 0 };
+      out.push({ ...base, pick: o.pick, odds: fmtOdds(o.priceAmerican), gameTime: o.gameTime, permanentId: o.id, status,
+        grade: { ...base.grade, line: o.line } });
+    }
+    for (const c of allowed) {
+      const o = saved.get(c);
+      if (c.id && heldIds.has(c.id)) continue;
+      if (!o) { out.push(c.bet); continue; } // no identity (not capturable): shown as before, never held
+      const old = replaces.get(c);
+      out.push({ ...c.bet, pick: o.pick, odds: fmtOdds(o.priceAmerican), gameTime: o.gameTime, permanentId: o.id,
+        grade: { ...c.bet.grade, line: o.line },
+        status: mkStatus({ state: "recommended", since: o.capturedAt, replaces: old?.pick }) });
+      lastStates.set(o.id, "recommended");
+    }
+    return out.sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || Number(isRed(a.status)) - Number(isRed(b.status)) || b.score - a.score);
+  }
+  return { allowed, finish, live };
+}

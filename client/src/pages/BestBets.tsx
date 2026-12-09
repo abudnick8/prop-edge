@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { Target, ChevronDown, ChevronUp } from "lucide-react";
 import { useBestBets, useBestBetsResults, useBestBetsTrackRecord, type BetTier, type ResultPick, type TierRec } from "@/lib/bestBets";
-import { EdgeCard, TIER_STYLE } from "@/components/EdgeCard";
+import { EdgeCard, TIER_STYLE, BoardStatusLine, RED } from "@/components/EdgeCard";
+import { isRed } from "@shared/board-lock";
 import { ARCHIVE_BANNER } from "@shared/strategy-evidence";
 
 const SPORTS = ["All", "NFL", "NBA", "NHL", "MLB"] as const;
@@ -84,7 +85,7 @@ export default function BestBets() {
         {byTier("Strong").length ? byTier("Strong").map(b => <EdgeCard key={b.id} bet={b} />) : <p style={{ fontSize: 12, color: "#94a3b8", margin: 0 }}>No Strong bets for this filter.</p>}
       </Section>
 
-      {(sport === "All" || sport === "MLB") && <BtsSection info={btsInfo} />}
+      {(sport === "All" || sport === "MLB") && <BtsSection info={{ ...btsInfo, picks: bets.filter(b => b.grade?.kind === "bts") }} />}
 
       <Section tier="Lean" extra={leans.length > 5 && (
         <button data-testid="best-bets-leans-toggle" onClick={() => setShowAllLeans(v => !v)} style={{ fontSize: 11, fontWeight: 700, color: "#3b82f6", background: "none", border: "none", cursor: "pointer" }}>
@@ -137,17 +138,21 @@ function BtsSection({ info }: { info: { picks: any[]; note?: string; streak: any
         <p style={{ fontSize: 12, color: "#94a3b8", margin: 0 }}>Loading today's BTS picks…</p>
       ) : info.picks.length ? (
         info.picks.map((b: any, i: number) => {
-          const hp = Math.round(b.hitProbability ?? 0);
+          const hp = Math.round(b.edge?.model ?? 0);
+          const red = isRed(b.status);
           return (
-            <Link key={b.name} href="/bts">
-              <div data-testid="best-bets-bts-pick" style={{ cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "7px 9px", borderRadius: 10, border: "1px solid rgba(19,35,58,0.08)", background: i === 0 ? "rgba(21,128,61,0.06)" : "#fff" }}>
-                <span style={{ minWidth: 0 }}>
-                  {hp >= 75 && <span data-testid="best-bets-bts-lock" style={{ fontSize: 9, fontWeight: 900, color: "#fff", background: "#15803D", borderRadius: 5, padding: "1px 5px", marginRight: 5 }}>🔒 LOCK</span>}
-                  <span style={{ fontSize: 9.5, fontWeight: 800, color: "#15803D", marginRight: 5 }}>BET</span>
-                  <b style={{ fontSize: 13 }}>{b.name} 1+ Hit</b>
-                  <span style={{ display: "block", fontSize: 11, color: "#64748b" }}>{[b.team, b.opponentPitcher?.name && b.opponentPitcher.name !== "TBD" ? `vs SP ${b.opponentPitcher.name}` : null].filter(Boolean).join(" · ")}</span>
-                </span>
-                <span style={{ fontSize: 13, fontWeight: 900, color: hp >= 75 ? "#15803D" : "#a16207", whiteSpace: "nowrap" }}>{hp}% hit</span>
+            <Link key={b.permanentId ?? b.id} href="/bts">
+              <div data-testid="best-bets-bts-pick" data-status={b.status?.state} style={{ cursor: "pointer", display: "flex", flexDirection: "column", gap: 4, padding: "7px 9px", borderRadius: 10, border: `1px solid ${red ? RED.border : "rgba(19,35,58,0.08)"}`, background: red ? "#FEF6F6" : i === 0 ? "rgba(21,128,61,0.06)" : "#fff" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                  <span style={{ minWidth: 0 }}>
+                    {!red && hp >= 75 && <span data-testid="best-bets-bts-lock" style={{ fontSize: 9, fontWeight: 900, color: "#fff", background: "#15803D", borderRadius: 5, padding: "1px 5px", marginRight: 5 }}>🔒 LOCK</span>}
+                    <span style={{ fontSize: 9.5, fontWeight: 800, color: red ? RED.color : "#15803D", marginRight: 5 }}>{red ? "PASS" : "BET"}</span>
+                    <b style={{ fontSize: 13, textDecoration: red ? "line-through" : undefined }}>{b.pick}</b>
+                    <span style={{ display: "block", fontSize: 11, color: "#64748b" }}>{b.matchup}</span>
+                  </span>
+                  <span style={{ fontSize: 13, fontWeight: 900, color: red ? RED.color : hp >= 75 ? "#15803D" : "#a16207", whiteSpace: "nowrap" }}>{hp}% hit</span>
+                </div>
+                <BoardStatusLine bet={b} compact />
               </div>
             </Link>
           );
@@ -207,7 +212,7 @@ function ResultsSection({ sport }: { sport: string }) {
       </div>
       {day && (
         <p style={{ fontSize: 11.5, margin: 0, color: "#334155" }}>
-          <b>{day.label}:</b> {list.length} pick{list.length === 1 ? "" : "s"} · <b style={{ color: pctColor(dr.pct) }}>{dr.w}-{dr.l}{dr.pct != null ? ` (${dr.pct}%)` : ""}</b>{dr.pending ? ` · ${dr.pending} pending` : ""}
+          <b>{day.label}:</b> {list.length} pick{list.length === 1 ? "" : "s"}{list.some(p => p.noLongerRecommended) ? ` (${list.filter(p => p.noLongerRecommended).length} no longer recommended)` : ""} · <b style={{ color: pctColor(dr.pct) }}>{dr.w}-{dr.l}{dr.pct != null ? ` (${dr.pct}%)` : ""}</b>{dr.pending ? ` · ${dr.pending} pending` : ""}
         </p>
       )}
       {day && (
@@ -231,6 +236,7 @@ function ResultsSection({ sport }: { sport: string }) {
                 <div style={{ fontSize: 10.5, color: "#64748b", overflowWrap: "anywhere" }}>
                   {p.sport} · {p.source === "Favorite" ? "Favorite price band" : p.source}{p.matchup ? ` · ${p.matchup}` : ""}{p.score ? ` · ${p.score}` : ""}
                 </div>
+                {p.noLongerRecommended && <div data-testid="best-bets-result-not-recommended" style={{ fontSize: 10.5, fontWeight: 800, color: RED.color }}>Not recommended anymore before the game (graded at the original terms)</div>}
                 {p.permanentId && <a href={`/api/best-bets/originals/${p.permanentId}`} target="_blank" rel="noopener noreferrer" style={{fontSize:11}}>Original pregame record</a>}
               </div>
               <span data-testid={`best-bets-result-${p.result}`} style={{ flexShrink: 0, fontSize: 10, fontWeight: 900, padding: "3px 8px", borderRadius: 8, color: st.color, background: st.bg }}>{st.label}</span>

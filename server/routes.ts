@@ -23552,7 +23552,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         const key = legacy && legacy.pick === c.pick && legacy.matchup === c.matchup && !legacy.permanentId
           ? legacyKey : Object.values(bbLog).find((e:any)=>e.permanentId===c.permanentId)?.key ?? `${date}|${c.permanentId}`;
         const prev = bbLog[key];
-        if(prev?.permanentId) { prev.lastSeenAt=new Date().toISOString(); delete prev.dropped; continue; }
+        const boardState = c.status?.state === "not_recommended" || c.status?.state === "switched" ? c.status.state : c.status ? "recommended" : undefined;
+        if(prev?.permanentId) { prev.lastSeenAt=new Date().toISOString(); delete prev.dropped; if (boardState) prev.boardStatus = boardState; continue; }
         if (prev?.gameTime && Date.parse(prev.gameTime) <= now) continue;
         if (prev && prev.result !== "pending") continue;
         if (!prev && todayCount + added >= 400) break;
@@ -23562,6 +23563,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           odds: c.odds ? String(c.odds).slice(0, 8) : null, matchup: c.matchup ? String(c.matchup).slice(0, 100) : null,
           gameTime: c.gameTime ?? null, grade: g,
           loggedAt: prev?.loggedAt ?? new Date().toISOString(), lastSeenAt: new Date().toISOString(), result: "pending",
+          ...(boardState ? { boardStatus: boardState } : {}),
         };
         if (!prev) added++;
       }

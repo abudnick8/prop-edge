@@ -1,30 +1,41 @@
 import type { Express } from "express";
 import { buildBestBets, type BestBet } from "../shared/best-bets-board";
+import { lockBoard, switchKey, type CurrentCard, type HeldOriginal, type LockState } from "../shared/board-lock";
 import { originalPick, EvidenceStore } from "./pick-evidence";
-
 const feeds = {fade:"/api/line-movement/fade-public?sport=all", lm:"/api/line-movement?day=today", pow:"/api/nfl/pick-of-week", props:"/api/nfl/props", bts:"/api/bts-picks", btsStreak:"/api/bts/ciq-streak", btsAnalytics:"/api/bts-analytics", propsGraded:"/api/nfl/props/graded"};
 // Published evidence refreshes every minute. Slow-moving historical summaries
 // need not be rebuilt on every tick; never substitute an empty failed feed.
 const referenceTTL:Record<string,number>={fade:300_000,btsStreak:900_000,btsAnalytics:1_800_000,propsGraded:1_800_000};
 
-export async function publishBoard(data:Record<string,any>, store:EvidenceStore) {
-  const bets = buildBestBets(data);
-  const logged:BestBet[]=[];
-  for(const bet of bets) {
-    const r=originalPick(bet,data,Date.now());
-    if(!r) continue;
-    const saved=await store.put(r);
-    if(!saved) continue;
-    bet.permanentId=saved.id;
-    bet.gameTime=saved.gameTime;
-    logged.push({...bet,pick:saved.pick,odds:saved.priceAmerican==null?undefined:String(saved.priceAmerican),
-      grade:{...bet.grade,line:saved.line}});
+const DAY=86_400_000;
+const ctDay=(ms:number)=>new Date(ms).toLocaleDateString("en-CA",{timeZone:"America/Chicago"});
+/** Card as first shown, kept with the original so a held card renders after it leaves the ranked list or after a restart. */
+const snapshot=(b:BestBet):BestBet=>{const {status:_s,permanentId:_p,...rest}=b;return rest;};
+const defaultStates=new Map<string,Exclude<LockState,"started">>();
+
+export async function publishBoard(data:Record<string,any>, store:EvidenceStore, lastStates=defaultStates, now=Date.now()) {
+  const built = buildBestBets(data);
+  const current:CurrentCard[]=built.map(bet=>{
+    const r=originalPick(bet,data,now,{allowStarted:true});
+    return {bet,id:r?.id??null,key:r?switchKey(r):null};
+  });
+  // Held: originals saved with a card snapshot (the lock), from yesterday through 8 days ahead (weekly picks).
+  const held=(await store.range(ctDay(now-DAY),ctDay(now+8*DAY))).filter(o=>o.card) as HeldOriginal[];
+  const lock=lockBoard(current,held,data,now,lastStates);
+  const saved=new Map<CurrentCard,HeldOriginal|null>();
+  for(const c of lock.allowed){
+    const r=originalPick(c.bet,data,now);
+    const s=r?await store.put({...r,card:snapshot(c.bet)}):null;
+    saved.set(c,(s as HeldOriginal|null)??null);
   }
+  const bets=lock.finish(saved);
+  const logged=bets.filter(b=>b.permanentId);
   return {bets,logged};
 }
 
 export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()=>unknown, log:(bets:BestBet[])=>void|Promise<void>) {
   let latest:{bets:BestBet[];asOf:string}|undefined;
+  const lastStates=new Map<string,Exclude<LockState,"started">>();
   const cached=new Map<string,{data:unknown;until:number}>();
   let flight:Promise<void>|undefined;
   async function refresh() {
@@ -41,7 +52,7 @@ export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()
         return [key,data];
       }));
       const data={...Object.fromEntries(entries),track:track()};
-      const {bets,logged}=await publishBoard(data,store);
+      const {bets,logged}=await publishBoard(data,store,lastStates);
       await log(logged);
       latest={bets,asOf:new Date().toISOString()};
     })().finally(()=>{flight=undefined;});
