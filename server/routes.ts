@@ -30,6 +30,7 @@ import { registerOddsSnapshotRoutes, startOddsSnapshots } from "./odds-snapshots
 import { registerLeadTrackingRoutes, startLeadCaptureMlb } from "./lead-capture-mlb";
 import { registerNflLeadRoutes, startLeadCaptureNfl } from "./lead-capture-nfl";
 import { registerLeadGradingRoutes, startLeadGrading } from "./lead-grading";
+import { registerNhlLeadRoutes, startLeadCaptureNhl } from "./lead-capture-nhl";
 import { registerMlbAdvancedRoutes } from "./mlb-advanced";
 import { db } from "./db";
 import { signJWT, verifyJWT, hashPIN, checkPIN, isValidPIN, isValidEmail, requireSigningKey } from "./auth";
@@ -13056,6 +13057,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   startLeadCaptureMlb();
   registerNflLeadRoutes(app);
   startLeadCaptureNfl();
+  registerNhlLeadRoutes(app);
+  startLeadCaptureNhl();
   registerLeadGradingRoutes(app);
   startLeadGrading();
 

@@ -5,8 +5,9 @@
  * Grades are written once, after the game is final, into an insert-only table that points at the
  * original pregame record. A grade can never overwrite or change the saved bet.
  *
- * Finals: MLB Stats API (runs and innings) and the free nflverse games file (home minus away).
- * Runs only when LEAD_TRACKING_MLB or LEAD_TRACKING_NFL is "true" and DATABASE_URL is set.
+ * Finals: MLB Stats API (runs and innings), the free nflverse games file (home minus away), and the
+ * NHL API (overtime and shootout included) with the DraftKings close from ESPN's public odds feed.
+ * Runs only when LEAD_TRACKING_MLB, LEAD_TRACKING_NFL or LEAD_TRACKING_NHL is "true" and DATABASE_URL is set.
  */
 import type { Express, Request, Response } from "express";
 import axios from "axios";
@@ -17,6 +18,8 @@ import {
   summarize, stopStatus, type Grade, type MlbGame, type TrackedBet,
 } from "../shared/lead-rules";
 import { LeadRecordStore, type LeadRecord } from "./lead-records";
+import { NHL_F5, nhlGradeMoneyline, nhlClv, noVigHome } from "../shared/nhl-rule";
+import { defaultNhlFetchers, isFinal as nhlIsFinal, notPlayed as nhlNotPlayed, type NhlApiGame, type DkLine } from "./lead-capture-nhl";
 import { parseCsv } from "./lead-capture-nfl";
 
 type Query = (sql: string, args?: any[]) => Promise<{ rows: any[] }>;
@@ -31,13 +34,16 @@ const MINUS = "\u2212";
 
 export const LABEL = "Tracking – not verified";
 export const HOLD_TEXT = "Hold. This lead was tested as bet-and-hold, so there is no sell or switch signal.";
+export const NHL_HOLD_TEXT = "Tracking keeps the saved price. If the price moves against it before puck drop, it is not a bet to chase.";
 
 /** Snapshots whose BETs make up the headline record, and the secondary (untested-timing) record. */
-export const HEADLINE = { [MLB_L03.id]: ["mlb_morning", "mlb_after_game1"], [NFL_R3.id]: ["nfl_close"] } as Record<string, string[]>;
-export const SECONDARY = { [MLB_L03.id]: [] as string[], [NFL_R3.id]: ["nfl_early"] } as Record<string, string[]>;
+export const HEADLINE = { [MLB_L03.id]: ["mlb_morning", "mlb_after_game1"], [NFL_R3.id]: ["nfl_close"], [NHL_F5.id]: ["nhl_t24"] } as Record<string, string[]>;
+export const SECONDARY = { [MLB_L03.id]: [] as string[], [NFL_R3.id]: ["nfl_early"], [NHL_F5.id]: [] as string[] } as Record<string, string[]>;
+export const LEAD_IDS = [MLB_L03.id, NFL_R3.id, NHL_F5.id];
 
 export function gradingEnabled(): boolean {
-  return (process.env.LEAD_TRACKING_MLB === "true" || process.env.LEAD_TRACKING_NFL === "true") && !!process.env.DATABASE_URL;
+  return (process.env.LEAD_TRACKING_MLB === "true" || process.env.LEAD_TRACKING_NFL === "true" || process.env.LEAD_TRACKING_NHL === "true")
+    && !!process.env.DATABASE_URL;
 }
 
 // ── Storage ─────────────────────────────────────────────────────────────────
@@ -133,6 +139,31 @@ export function gradeNfl(rec: Rec, res: NflResult | undefined): { grade: Grade; 
   return { grade: nflGradeSpread(rec.side, rec.line, res.result, rec.price), final: res };
 }
 
+/**
+ * Grade an NHL moneyline from the NHL API final. A postponed or cancelled game is void a day after the
+ * scheduled start. The DraftKings close (from ESPN) is kept with the grade for the closing-line check.
+ */
+export function gradeNhl(rec: Rec, game: NhlApiGame | undefined, dk: DkLine | null, now: number): { grade: Grade; final: any } | null {
+  if (rec.decision !== "BET" || rec.price == null || (rec.side !== "home" && rec.side !== "away")) return null;
+  if (!game) return null;
+  const closeHome = dk?.closeHome ?? null, closeAway = dk?.closeAway ?? null;
+  if (nhlIsFinal(game)) {
+    return { grade: nhlGradeMoneyline(rec.side, game.hs!, game.as!, rec.price),
+      final: { homeScore: game.hs, awayScore: game.as, lastPeriodType: game.lastPeriodType, date: game.date,
+        closeHome, closeAway, closeNoVigHome: noVigHome(closeHome, closeAway) } };
+  }
+  if (nhlNotPlayed(game) && now > Date.parse(rec.startAt) + DAY)
+    return { grade: { outcome: "VOID", units: 0 }, final: { state: game.state, schedule: game.schedule, note: "postponed or cancelled" } };
+  return null;
+}
+
+/** NHL closing-line value in no-vig points, from the saved price and the close stored with the grade. */
+export function nhlClvFor(bet: Rec, g: StoredGrade | undefined): number | null {
+  const saved = (bet.inputs as any)?.noVigHome, close = g?.final?.closeNoVigHome;
+  if (bet.decision !== "BET" || (bet.side !== "home" && bet.side !== "away") || typeof saved !== "number" || typeof close !== "number") return null;
+  return nhlClv(bet.side, saved, close);
+}
+
 /** Line and price at a close record: the saved bet if it was a BET, else the consensus it was read from. */
 function closeLine(rec: Rec | undefined): { line: number; price: number } | null {
   if (!rec) return null;
@@ -169,6 +200,13 @@ const sentence = (s: string) => s.replace(/(^|\s)-(\d)/g, `$1${MINUS}$2`);
 /** The plain-language line shown for one saved record. */
 export function wording(rec: Rec): string {
   const saved = rec.savedAt ?? rec.capturedAt;
+  if (rec.lead === NHL_F5.id) {
+    if (rec.decision === "BET") {
+      const team = rec.side === "home" ? rec.homeTeam : rec.awayTeam;
+      return `NHL lead – Tracking, not verified: ${nickname(team)} moneyline ${price(rec.price!)}, saved ${etTime(saved)}. Model expects the line to move toward ${nickname(team)}.`;
+    }
+    return `Pass – no NHL lead on this game (${sentence(rec.reason ?? "")}).`;
+  }
   if (rec.lead === MLB_L03.id) {
     const tag = rec.snapshot === "mlb_close" ? "CLOSE RECORD" : null;
     if (rec.decision === "BET") {
@@ -224,10 +262,29 @@ export const BACKTEST = {
       "7 of 20 seasons lost. Single seasons ranged from about −19% to +42%.",
     ],
   },
+  [NHL_F5.id]: {
+    title: "Backtest, not saved before the game",
+    rows: [
+      { period: "2011–23 (discovery)", line: "Opening line (research feed)", record: "831-672", winRate: "55.3%", roi: "+4.3%" },
+      { period: "2011–23 (discovery)", line: "Close", record: "831-672", winRate: "55.3%", roi: "+0.9%" },
+      { period: "2024–25 (hold-out)", line: "Opening line (research feed)", record: "193-135", winRate: "58.8%", roi: "+10.6%" },
+      { period: "2026–27 to Dec 6", line: "Opening line (research feed)", record: "33-19", winRate: "63.5%", roi: "+15.9%" },
+      { period: "Dec 2025–Dec 2026", line: "Same picks at the DraftKings opener", record: "120-89", winRate: "57.4%", roi: "+3.6%" },
+      { period: "Dec 2025–Dec 2026", line: "Model run on the DraftKings opener (what the app does)", record: "41-55", winRate: "42.7%", roi: "−18.1%" },
+    ],
+    cautions: [
+      "The research audit rejected this rule as a bettable edge. The honest forward estimate is about 0% to +3%.",
+      "Run on DraftKings' first price, the model fired about half as often and lost 18% over 96 bets (range about −38% to +2%).",
+      "DraftKings' first price already holds about 79% of the move the model predicts.",
+      "The saved price (DraftKings, about 24 hours before) is untested timing.",
+      "Losing seasons in the backtest: 2012 (−11%), 2016 (−13%), 2018 (−1.7%). It fails the multiple-testing check.",
+      "About 72% of research bets faded a team on a back-to-back.",
+    ],
+  },
 } as const;
 
 export const COMMON_CAUTIONS = [
-  "Neither lead is a proven edge. Both backtests won 55% to 57%, not the 70% to 80% goal.",
+  "None of these leads is a proven edge. Backtests won 55% to 59%, not the 70% to 80% goal.",
   "A realistic forward return, if the lead is real, is +3% to +5%. Zero or a loss is just as consistent with the evidence.",
   "Not a Best Bet. Moving it toward Best Bets or real stakes needs a new written plan and your approval.",
 ];
@@ -235,16 +292,19 @@ export const COMMON_CAUTIONS = [
 /** Which seasons are over for the stop rule's season-end checks. */
 export function completedSeasons(lead: string, now: number): number[] {
   const y = new Date(now).getUTCFullYear();
+  if (lead === NHL_F5.id) // NHL season s (2026 = 2026–27) is over by July 1 of the next year.
+    return [y - 4, y - 3, y - 2, y - 1].filter(s => s >= 2026 && now > Date.parse(`${s + 1}-07-01T12:00:00Z`));
   const cutoff = (s: number) => Date.parse(lead === MLB_L03.id ? `${s}-10-01T12:00:00Z` : `${s}-11-01T12:00:00Z`);
   return [y - 3, y - 2, y - 1, y].filter(s => s >= 2027 && now > cutoff(s));
 }
 
-const seasonOf = (r: Rec) => (r.lead === NFL_R3.id && typeof (r.inputs as any)?.season === "number"
+const seasonOf = (r: Rec) => ((r.lead === NFL_R3.id || r.lead === NHL_F5.id) && typeof (r.inputs as any)?.season === "number"
   ? (r.inputs as any).season : Number(r.gameDay.slice(0, 4)));
 const round = (n: number | null, d = 3) => (n == null ? null : Math.round(n * 10 ** d) / 10 ** d);
 
 export function leadSummary(lead: string, records: Rec[], grades: Map<string, StoredGrade>, now: number, today: string) {
-  const SNAP_ORDER = ["mlb_morning", "mlb_after_game1", "mlb_close", "nfl_early", "nfl_close"];
+  const SNAP_ORDER = ["mlb_morning", "mlb_after_game1", "mlb_close", "nfl_early", "nfl_close", "nhl_t24"];
+  const isNhl = lead === NHL_F5.id;
   const byStart = [...records].sort((a, b) => a.startAt.localeCompare(b.startAt) || a.eventKey.localeCompare(b.eventKey)
     || SNAP_ORDER.indexOf(a.snapshot) - SNAP_ORDER.indexOf(b.snapshot));
   const closeOf = (r: Rec) => records.find(x => x.eventKey === r.eventKey && x.snapshot === (lead === MLB_L03.id ? "mlb_close" : "nfl_close"));
@@ -254,15 +314,20 @@ export function leadSummary(lead: string, records: Rec[], grades: Map<string, St
   const gradeOf = (r: Rec): Grade | null => { const g = grades.get(r.id); return g ? { outcome: g.outcome, units: g.units } : null; };
 
   // CLV: MLB tracked bets against their close; NFL early reads against the close.
-  const clvBets = lead === MLB_L03.id ? headline : secondary;
-  const clvs = clvBets.map(r => ({ r, v: clvFor(r, closeOf(r)) }));
+  const clvBets = lead === MLB_L03.id || isNhl ? headline : secondary;
+  const clvOf = (r: Rec): { clv: number; clvPp?: number } | null => {
+    if (!isNhl) return clvFor(r, closeOf(r));
+    const v = nhlClvFor(r, grades.get(r.id));
+    return v == null ? null : { clv: v };
+  };
+  const clvs = clvBets.map(r => ({ r, v: clvOf(r) }));
   const withClv = clvs.filter(x => x.v);
   const avgClv = withClv.length ? withClv.reduce((s, x) => s + x.v!.clv, 0) / withClv.length : null;
   const avgPp = lead === MLB_L03.id && withClv.length ? withClv.reduce((s, x) => s + (x.v!.clvPp ?? 0), 0) / withClv.length : null;
 
   // Stop-rule input in time order: headline bets carry grades; for NFL, early reads carry the CLV.
-  const tracked: Array<TrackedBet & { at: string }> = lead === MLB_L03.id
-    ? headline.map(r => { const v = clvFor(r, closeOf(r)); return { at: r.startAt, season: seasonOf(r), grade: gradeOf(r), clv: v?.clv ?? null, clvPp: v?.clvPp ?? null }; })
+  const tracked: Array<TrackedBet & { at: string }> = lead === MLB_L03.id || isNhl
+    ? headline.map(r => { const v = clvOf(r); return { at: r.startAt, season: seasonOf(r), grade: gradeOf(r), clv: v?.clv ?? null, clvPp: v?.clvPp ?? null }; })
     : [...headline.map(r => ({ at: r.startAt, season: seasonOf(r), grade: gradeOf(r), clv: null })),
       ...secondary.map(r => ({ at: r.startAt + "~", season: seasonOf(r), grade: null, clv: clvFor(r, closeOf(r))?.clv ?? null }))]
       .sort((a, b) => a.at.localeCompare(b.at));
@@ -274,19 +339,21 @@ export function leadSummary(lead: string, records: Rec[], grades: Map<string, St
   const todays = byStart.filter(r => r.gameDay === today).map(r => ({
     id: r.id, snapshot: r.snapshot, decision: r.decision, awayTeam: r.awayTeam, homeTeam: r.homeTeam,
     startAt: r.startAt, savedAt: r.savedAt ?? r.capturedAt, line: r.line, price: r.price, side: r.side,
-    wording: wording(r), hold: r.decision === "BET" && r.snapshot !== "mlb_close" ? HOLD_TEXT : null,
+    wording: wording(r), hold: r.decision === "BET" && r.snapshot !== "mlb_close" ? (isNhl ? NHL_HOLD_TEXT : HOLD_TEXT) : null,
     grade: grades.get(r.id) ?? null,
   }));
   const clvBetsWithValue = withClv.length;
   return {
-    lead, label: LABEL, sport: lead === MLB_L03.id ? "mlb" : "nfl",
-    name: lead === MLB_L03.id ? "MLB low-scoring series Under" : "NFL early-season win totals vs the spread",
+    lead, label: LABEL, sport: isNhl ? "nhl" : lead === MLB_L03.id ? "mlb" : "nfl",
+    name: isNhl ? "NHL opening-line move model" : lead === MLB_L03.id ? "MLB low-scoring series Under" : "NFL early-season win totals vs the spread",
     today: todays,
     record: { ...rec, roi: round(rec.roi, 4), winPct: round(rec.winPct, 4), pending: headline.filter(r => !grades.has(r.id)).length,
-      basis: lead === MLB_L03.id ? "Saved morning (or after game 1) line" : "Close, as tested" },
+      basis: isNhl ? "DraftKings price saved about 24 hours before (untested timing)" : lead === MLB_L03.id ? "Saved morning (or after game 1) line" : "Close, as tested" },
     secondaryRecord: lead === NFL_R3.id ? { ...sec, roi: round(sec.roi, 4), winPct: round(sec.winPct, 4), basis: "Early read, untested timing" } : null,
     clv: { average: round(avgClv), averagePp: round(avgPp, 2), bets: clvBetsWithValue,
-      unit: lead === MLB_L03.id ? "runs" : "points", benchmark: lead === MLB_L03.id ? "Backtest open-to-close: +0.11 runs. No benchmark for a 10:00 am bet." : null },
+      unit: lead === MLB_L03.id ? "runs" : "points",
+      benchmark: lead === MLB_L03.id ? "Backtest open-to-close: +0.11 runs. No benchmark for a 10:00 am bet."
+        : isNhl ? "Against the DraftKings close, in no-vig points. DraftKings-opener check: +0.87 points, yet the bets lost." : null },
     checkpoint: { decided: stop.decided, at: rule.roiCheckAt, remaining: stop.betsToNextCheck, clvWindow: rule.clvWindow },
     stop: { pause: stop.pause, reasons: stop.reasons, checks: stop.checks },
     backtest: BACKTEST[lead as keyof typeof BACKTEST],
@@ -299,6 +366,8 @@ export function leadSummary(lead: string, records: Rec[], grades: Map<string, St
 export interface GradeFetchers {
   mlb: (gamePks: number[]) => Promise<MlbGame[]>;
   nfl: () => Promise<Map<string, NflResult>>;
+  nhl?: (day: string) => Promise<NhlApiGame[]>;
+  nhlDk?: (espnId: string) => Promise<DkLine | null>;
 }
 let nflCache: { ts: number; data: Map<string, NflResult> } | null = null;
 const defaultFetchers: GradeFetchers = {
@@ -313,6 +382,8 @@ const defaultFetchers: GradeFetchers = {
     nflCache = { ts: Date.now(), data: nflResultsFromCsv(String(data)) };
     return nflCache.data;
   },
+  nhl: defaultNhlFetchers.score,
+  nhlDk: defaultNhlFetchers.dk,
 };
 
 let lastRun: string | null = null;
@@ -324,7 +395,7 @@ export async function gradeTick(query: Query = db.query, now = Date.now(), fetch
   const records = new LeadRecordStore(query);
   const store = new GradeStore(query);
   const graded: string[] = [];
-  for (const lead of [MLB_L03.id, NFL_R3.id]) {
+  for (const lead of LEAD_IDS) {
     const all = await records.list(lead);
     const done = await store.all(lead);
     const due = all.filter(r => r.decision === "BET" && [...HEADLINE[lead], ...SECONDARY[lead]].includes(r.snapshot)
@@ -337,6 +408,18 @@ export async function gradeTick(query: Query = db.query, now = Date.now(), fetch
         for (const r of due) {
           const g = gradeMlb(r, games.filter(x => x.gamePk === Number(r.ids.gamePk)), now);
           if (g && await store.put(r, g.grade, g.final, "MLB Stats API")) graded.push(`${r.snapshot}:${r.eventKey}:${g.grade.outcome}`);
+        }
+      } else if (lead === NHL_F5.id) {
+        const nhl = fetchers.nhl ?? defaultNhlFetchers.score, nhlDk = fetchers.nhlDk ?? defaultNhlFetchers.dk;
+        const byDay = new Map<string, NhlApiGame[]>();
+        for (const r of due) {
+          const day = String((r.inputs as any)?.gameDay ?? new Date(r.startAt).toLocaleDateString("en-CA", { timeZone: "America/New_York" }));
+          if (!byDay.has(day)) byDay.set(day, await nhl(day));
+          const game = byDay.get(day)!.find(x => x.id === Number(r.ids.nhlGameId));
+          const espnId = r.ids.espnId == null ? null : String(r.ids.espnId);
+          const dk = game && nhlIsFinal(game) && espnId ? await nhlDk(espnId).catch(() => null) : null;
+          const g = gradeNhl(r, game, dk, now);
+          if (g && await store.put(r, g.grade, g.final, "NHL API; ESPN (DraftKings close)")) graded.push(`${r.snapshot}:${r.eventKey}:${g.grade.outcome}`);
         }
       } else {
         const results = await fetchers.nfl();
@@ -357,7 +440,7 @@ export async function trackerSummary(query: Query, now = Date.now()) {
   const store = new GradeStore(query);
   const today = new Date(now).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
   const leads = [];
-  for (const lead of [MLB_L03.id, NFL_R3.id]) leads.push(leadSummary(lead, await records.list(lead), await store.all(lead), now, today));
+  for (const lead of LEAD_IDS) leads.push(leadSummary(lead, await records.list(lead), await store.all(lead), now, today));
   return { label: LABEL, today, leads };
 }
 
@@ -373,10 +456,11 @@ export function registerLeadGradingRoutes(app: Express) {
   app.get("/api/lead-tracking/summary", requireOwner, async (_req: Request, res: Response) => {
     const now = Date.now();
     const empty = { label: LABEL, enabled: gradingEnabled(), lastRun, lastError,
-      mlbEnabled: process.env.LEAD_TRACKING_MLB === "true", nflEnabled: process.env.LEAD_TRACKING_NFL === "true" };
+      mlbEnabled: process.env.LEAD_TRACKING_MLB === "true", nflEnabled: process.env.LEAD_TRACKING_NFL === "true",
+      nhlEnabled: process.env.LEAD_TRACKING_NHL === "true" };
     if (!process.env.DATABASE_URL) {
       const today = new Date(now).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
-      return res.json({ ...empty, today, leads: [MLB_L03.id, NFL_R3.id].map(l => leadSummary(l, [], new Map(), now, today)) });
+      return res.json({ ...empty, today, leads: LEAD_IDS.map(l => leadSummary(l, [], new Map(), now, today)) });
     }
     try {
       res.json({ ...empty, ...(await trackerSummary(db.query, now)) });

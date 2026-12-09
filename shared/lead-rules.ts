@@ -348,7 +348,11 @@ export function nflClv(side: "home" | "away", earlySpreadHome: number, closeSpre
 export const STOP_RULES = Object.freeze({
   [MLB_L03.id]: { roiFloor: -0.05, roiCheckAt: 200, clvWindow: 150 },
   [NFL_R3.id]: { roiFloor: -0.05, roiCheckAt: 150, clvWindow: 100 },
+  // NHL opening-line move model (id from shared/nhl-rule.ts): reviews at 100 and 175 decided bets and each
+  // season end; pause at -5% or worse.
+  nhl_ml_f5_open: { roiFloor: -0.05, roiCheckAt: 100, clvWindow: 100, extraChecksAt: [175], floorInclusive: true },
 });
+type StopRule = { roiFloor: number; roiCheckAt: number; clvWindow: number; extraChecksAt?: number[]; floorInclusive?: boolean };
 
 export interface TrackedBet { season: number; grade: Grade | null; clv: number | null; clvPp?: number | null }
 
@@ -359,7 +363,7 @@ export interface TrackedBet { season: number; grade: Grade | null; clv: number |
  * `completedSeasons` lists seasons that are over.
  */
 export function stopStatus(lead: string, bets: TrackedBet[], completedSeasons: number[]) {
-  const rule = (STOP_RULES as Record<string, { roiFloor: number; roiCheckAt: number; clvWindow: number }>)[lead];
+  const rule = (STOP_RULES as Record<string, StopRule>)[lead];
   if (!rule) throw new Error("unknown lead");
   const reasons: string[] = [];
   const decidedIdx: number[] = [];
@@ -372,6 +376,9 @@ export function stopStatus(lead: string, bets: TrackedBet[], completedSeasons: n
   if (decidedIdx.length >= rule.roiCheckAt) {
     const first = decidedIdx[rule.roiCheckAt - 1];
     checks.push({ at: `${rule.roiCheckAt} decided bets`, decided: rule.roiCheckAt, roi: roiThrough(first) });
+    for (const at of rule.extraChecksAt ?? []) {
+      if (decidedIdx.length >= at) checks.push({ at: `${at} decided bets`, decided: at, roi: roiThrough(decidedIdx[at - 1]) });
+    }
     const firstSeason = bets[first].season;
     for (const season of Array.from(new Set(completedSeasons)).sort((a, b) => a - b)) {
       if (season < firstSeason) continue;
@@ -381,8 +388,9 @@ export function stopStatus(lead: string, bets: TrackedBet[], completedSeasons: n
       checks.push({ at: `end of ${season}`, decided: decidedIdx.filter(i => i <= last).length, roi: roiThrough(last) });
     }
   }
+  checks.sort((a, b) => a.decided - b.decided);
   const latestCheck = checks[checks.length - 1];
-  if (latestCheck && latestCheck.roi < rule.roiFloor) reasons.push(`return ${(latestCheck.roi * 100).toFixed(1)}% at ${latestCheck.at}`);
+  if (latestCheck && (rule.floorInclusive ? latestCheck.roi <= rule.roiFloor : latestCheck.roi < rule.roiFloor)) reasons.push(`return ${(latestCheck.roi * 100).toFixed(1)}% at ${latestCheck.at}`);
   const withClv = bets.filter(b => typeof b.clv === "number");
   let clvMean: number | null = null;
   if (withClv.length >= rule.clvWindow) {
