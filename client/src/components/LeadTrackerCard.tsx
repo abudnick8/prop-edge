@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 
 /**
- * Owner-only tracker for the two leads (Clubhouse IQ Lead Tracking Plan, step T6).
+ * Owner-only tracker for the tracked leads (Lead Tracking Plan step T6; NHL plan step N4).
  * Everything here is "Tracking – not verified"; it is not a Best Bet.
  */
 
@@ -21,7 +21,7 @@ interface LeadSummary {
   backtest: { title: string; rows: Array<{ period: string; line: string; record: string; winRate: string; roi: string }>; cautions: readonly string[] };
   cautions: string[];
 }
-interface Summary { label: string; today: string; mlbEnabled?: boolean; nflEnabled?: boolean; leads: LeadSummary[]; error?: string }
+interface Summary { label: string; today: string; mlbEnabled?: boolean; nflEnabled?: boolean; nhlEnabled?: boolean; leads: LeadSummary[]; error?: string }
 
 const MINUS = "\u2212";
 const pct = (n: number | null) => (n == null ? "—" : `${n >= 0 ? "+" : MINUS}${Math.abs(n * 100).toFixed(1)}%`);
@@ -170,7 +170,7 @@ export function LeadTrackerCard() {
         <h2 className="text-base font-bold text-foreground">Lead Tracker <span className="text-xs font-normal text-muted-foreground">(owner only)</span></h2>
         {data && (
           <span className="text-[11px] text-muted-foreground">
-            MLB capture {data.mlbEnabled ? "on" : "off"} · NFL capture {data.nflEnabled ? "on" : "off"}
+            MLB capture {data.mlbEnabled ? "on" : "off"} · NFL capture {data.nflEnabled ? "on" : "off"} · NHL capture {data.nhlEnabled ? "on" : "off"}
           </span>
         )}
       </div>

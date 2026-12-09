@@ -1,6 +1,7 @@
 /**
  * Insert-only pregame records for the two tracked leads (Clubhouse IQ Lead Tracking Plan, step T2).
  *
+ * Leads: MLB, NFL and the NHL opening-line move model (moneyline, no line).
  * Each record is one lead's reading of one game at one snapshot time, saved before the game starts
  * under a permanent ID. Records are never updated or deleted, and the database rejects both.
  * Grades are stored separately in a later step, so a result can never overwrite the original.
@@ -9,12 +10,14 @@
  */
 import { createHash } from "node:crypto";
 import { MLB_L03, NFL_R3, americanOrNull } from "../shared/lead-rules";
+import { NHL_F5 } from "../shared/nhl-rule";
 
 type Query = (sql: string, params?: any[]) => Promise<{ rows: any[] }>;
 
 export const LEADS = Object.freeze({
   [MLB_L03.id]: { version: MLB_L03.version, sport: "mlb", market: "total", snapshots: ["mlb_morning", "mlb_after_game1", "mlb_close"] },
   [NFL_R3.id]: { version: NFL_R3.version, sport: "nfl", market: "spread", snapshots: ["nfl_early", "nfl_close"] },
+  [NHL_F5.id]: { version: NHL_F5.version, sport: "nhl", market: "moneyline", snapshots: ["nhl_t24"] },
 } as const);
 export type LeadId = keyof typeof LEADS;
 export const DECISIONS = Object.freeze(["BET", "PASS", "NO_BET"] as const);
@@ -47,7 +50,7 @@ export interface LeadRecordInput {
   decision: Decision;
   /** Required for PASS and NO_BET, e.g. "Under price -123 is worse than -120". */
   reason?: string | null;
-  /** "under" for MLB; "home" | "away" for NFL. Null when no side applies (e.g. not enough books). */
+  /** "under" for MLB; "home" | "away" for NFL and NHL. Null when no side applies (e.g. not enough books). */
   side?: string | null;
   /** The chosen line: MLB total, NFL home spread (points home is favoured by). */
   line?: number | null;
@@ -99,7 +102,8 @@ export function buildLeadRecord(x: LeadRecordInput, now: number = Date.now()): L
   const side = text(x.side, 10);
   const reason = text(x.reason, 300);
   if (x.decision === "BET") {
-    if (line === null || price === null || !side) throw new LeadRecordError("a BET needs a line, a price and a side");
+    // A moneyline has no line; every other market needs one.
+    if ((spec.market !== "moneyline" && line === null) || price === null || !side) throw new LeadRecordError("a BET needs a line, a price and a side");
     const okSide = spec.sport === "mlb" ? side === "under" : side === "home" || side === "away";
     if (!okSide) throw new LeadRecordError(`side ${side} is not valid for ${x.lead}`);
   } else if (!reason) {
