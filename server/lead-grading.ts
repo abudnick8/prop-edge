@@ -302,6 +302,20 @@ const seasonOf = (r: Rec) => ((r.lead === NFL_R3.id || r.lead === NHL_F5.id) && 
   ? (r.inputs as any).season : Number(r.gameDay.slice(0, 4)));
 const round = (n: number | null, d = 3) => (n == null ? null : Math.round(n * 10 ** d) / 10 ** d);
 
+export const ROLLING_CLV_WINDOW = 10;
+
+/** Rolling CLV over the newest `window` bets with a known close (input in time order). Information only. */
+export function rollingClv(values: Array<{ clv: number; clvPp?: number }>, withPp: boolean, window = ROLLING_CLV_WINDOW) {
+  const w = values.slice(-window);
+  const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  return {
+    window, bets: w.length,
+    average: round(mean(w.map(v => v.clv))),
+    averagePp: withPp ? round(mean(w.map(v => v.clvPp ?? 0)), 2) : null,
+    beatClose: w.filter(v => v.clv > 0).length,
+  };
+}
+
 export function leadSummary(lead: string, records: Rec[], grades: Map<string, StoredGrade>, now: number, today: string) {
   const SNAP_ORDER = ["mlb_morning", "mlb_after_game1", "mlb_close", "nfl_early", "nfl_close", "nhl_t24"];
   const isNhl = lead === NHL_F5.id;
@@ -351,6 +365,7 @@ export function leadSummary(lead: string, records: Rec[], grades: Map<string, St
       basis: isNhl ? "DraftKings price saved about 24 hours before (untested timing)" : lead === MLB_L03.id ? "Saved morning (or after game 1) line" : "Close, as tested" },
     secondaryRecord: lead === NFL_R3.id ? { ...sec, roi: round(sec.roi, 4), winPct: round(sec.winPct, 4), basis: "Early read, untested timing" } : null,
     clv: { average: round(avgClv), averagePp: round(avgPp, 2), bets: clvBetsWithValue,
+      last10: rollingClv(withClv.map(x => x.v!), lead === MLB_L03.id),
       unit: lead === MLB_L03.id ? "runs" : "points",
       benchmark: lead === MLB_L03.id ? "Backtest open-to-close: +0.11 runs. No benchmark for a 10:00 am bet."
         : isNhl ? "Against the DraftKings close, in no-vig points. DraftKings-opener check: +0.87 points, yet the bets lost." : null },

@@ -13,7 +13,7 @@ import {
   ELO_SEED, SEED_GAMES, SEED_THROUGH, capturePhase, captureNhlDay, dkFromEspnOdds, nhlGamesFromScore, espnEventsFromScoreboard,
   resetNhlCaptureState, syncNhlHistory, type NhlApiGame, type NhlFetchers, type DkLine,
 } from "./lead-capture-nhl";
-import { gradeNhl, nhlClvFor, leadSummary, wording, completedSeasons, gradeTick, GradeStore, BACKTEST, type StoredGrade } from "./lead-grading";
+import { gradeNhl, nhlClvFor, leadSummary, rollingClv, wording, completedSeasons, gradeTick, GradeStore, BACKTEST, type StoredGrade } from "./lead-grading";
 
 const HOUR = 3600_000;
 
@@ -272,4 +272,38 @@ test("Postgres: NHL capture saves once before puck drop, waits for a line, cutof
     client.release();
     await pool.end();
   }
+});
+
+// ── Rolling 10-bet CLV (information only) ────────────────────────────────────
+
+test("rollingClv: empty, under 10, exactly 10, newest 10 only, zero is not a beat", () => {
+  assert.deepEqual(rollingClv([], false), { window: 10, bets: 0, average: null, averagePp: null, beatClose: 0 });
+  assert.deepEqual(rollingClv([{ clv: 1 }, { clv: 0 }, { clv: -2 }], false), { window: 10, bets: 3, average: -0.333, averagePp: null, beatClose: 1 });
+  const ten = Array.from({ length: 10 }, (_, i) => ({ clv: i - 4, clvPp: 1 })); // -4..5
+  assert.deepEqual(rollingClv(ten, true), { window: 10, bets: 10, average: 0.5, averagePp: 1, beatClose: 5 });
+  const twelve = [{ clv: -100, clvPp: -50 }, { clv: -100, clvPp: -50 }, ...ten];
+  assert.deepEqual(rollingClv(twelve, true), rollingClv(ten, true));
+});
+
+test("NHL summary: last-10 CLV uses the newest 10 graded bets with a close", () => {
+  const base = Date.now() - 30 * 24 * HOUR;
+  const recs = Array.from({ length: 12 }, (_, i) => {
+    const r = nhlRec({ eventKey: `nhl:20260200${10 + i}`, ids: { nhlGameId: 2026020010 + i, espnId: String(401890000 + i) } },
+      new Date(base + i * 24 * HOUR).toISOString());
+    return { ...r, id: `${r.id}-${i}` };
+  });
+  // Saved no-vig home 0.67 on an away bet: a close of 0.67 - k/100 is k points toward the bet.
+  const closes = [-0.2, -0.2, 0.01, 0.02, -0.01, 0, 0.03, 0.01, -0.02, 0.01, 0.02, 0.01];
+  const grades = new Map<string, StoredGrade>(recs.map((r, i) => [r.id, { recordId: r.id, outcome: "WIN", units: 1.8,
+    final: { closeNoVigHome: 0.67 - closes[i] }, source: "test", gradedAt: r.startAt }]));
+  recs.push({ ...nhlRec({ eventKey: "nhl:2026020099" }, new Date(base + 13 * 24 * HOUR).toISOString()), id: "no-close" });
+  const s = leadSummary(NHL_F5.id, recs, grades, Date.now(), "2026-12-09");
+  const expected = closes.slice(2).map(k => nhlClv("away", 0.67, 0.67 - k));
+  const mean = expected.reduce((a, b) => a + b, 0) / 10;
+  assert.equal(s.clv.bets, 12);
+  assert.equal(s.clv.last10.bets, 10);
+  assert.ok(Math.abs(s.clv.last10.average! - Math.round(mean * 1000) / 1000) < 1e-9);
+  assert.equal(s.clv.last10.beatClose, expected.filter(v => v > 0).length);
+  assert.equal(s.clv.last10.averagePp, null);
+  assert.ok(s.clv.last10.average! > s.clv.average!, "dropping the two oldest -20 point bets lifts the rolling average");
 });

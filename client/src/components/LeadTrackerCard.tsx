@@ -15,7 +15,8 @@ interface RecordBox { w: number; l: number; p: number; v: number; decided: numbe
 interface LeadSummary {
   lead: string; label: string; sport: string; name: string; today: TodayRow[];
   record: RecordBox; secondaryRecord: RecordBox | null;
-  clv: { average: number | null; averagePp: number | null; bets: number; unit: string; benchmark: string | null };
+  clv: { average: number | null; averagePp: number | null; bets: number; unit: string; benchmark: string | null;
+    last10?: { window: number; bets: number; average: number | null; averagePp: number | null; beatClose: number } };
   checkpoint: { decided: number; at: number; remaining: number | null; clvWindow: number };
   stop: { pause: boolean; reasons: string[]; checks: Array<{ at: string; decided: number; roi: number }> };
   backtest: { title: string; rows: Array<{ period: string; line: string; record: string; winRate: string; roi: string }>; cautions: readonly string[] };
@@ -43,6 +44,31 @@ function RecordLine({ r, clv }: { r: RecordBox; clv?: LeadSummary["clv"] }) {
       <Stat label="Win rate" value={r.winPct == null ? "—" : `${(r.winPct * 100).toFixed(1)}%`} />
       {clv ? <Stat label="Avg CLV" value={clv.average == null ? "—" : `${clv.average >= 0 ? "+" : MINUS}${Math.abs(clv.average).toFixed(2)} ${clv.unit === "runs" ? "runs" : "pts"}`} /> : <Stat label="Voids" value={String(r.v)} />}
       <Stat label="Pending" value={r.pending == null ? "—" : String(r.pending)} />
+    </div>
+  );
+}
+
+const clvText = (v: number | null, unit: string) => (v == null ? "—" : `${v >= 0 ? "+" : MINUS}${Math.abs(v).toFixed(2)} ${unit === "runs" ? "runs" : "pts"}`);
+
+function RollingClv({ clv }: { clv: LeadSummary["clv"] }) {
+  const r = clv.last10;
+  if (!r) return null;
+  return (
+    <div className="space-y-1" data-testid="lead-clv-last10">
+      <div className="text-xs font-semibold text-muted-foreground pt-1">Last {r.window} CLV · Tracking – not verified</div>
+      {r.bets === 0 ? (
+        <p className="text-[11px] text-muted-foreground">No bets with a close yet.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+            <Stat label={`Last ${r.window} avg`} value={clvText(r.average, clv.unit)} />
+            {r.averagePp != null && <Stat label="Price pts" value={`${r.averagePp >= 0 ? "+" : MINUS}${Math.abs(r.averagePp).toFixed(2)}`} />}
+            <Stat label="Beat the close" value={`${r.beatClose} of ${r.bets}`} />
+            <Stat label="All bets avg" value={clvText(clv.average, clv.unit)} />
+          </div>
+          {r.bets < r.window && <p className="text-[11px] text-muted-foreground">{r.bets} of {r.window} so far; small sample.</p>}
+        </>
+      )}
     </div>
   );
 }
@@ -97,6 +123,7 @@ function LeadBlock({ s }: { s: LeadSummary }) {
       <div className="space-y-1.5">
         <div className="text-xs font-semibold text-muted-foreground">Tracked record · {s.record.basis}</div>
         <RecordLine r={s.record} clv={s.clv} />
+        <RollingClv clv={s.clv} />
         {s.secondaryRecord && (
           <>
             <div className="text-xs font-semibold text-muted-foreground pt-1">Second record · {s.secondaryRecord.basis}</div>
