@@ -1569,7 +1569,7 @@ async function fetchUnderdogProps(enabledSports?: string[]): Promise<InsertBet[]
     // Workaround: a GitHub Actions workflow fetches data every 30 min from a GH runner
     // (not CF-blocked) and commits it to the `cache` branch of this repo.
     // Railway reads the cached JSON via raw.githubusercontent.com — no IP block.
-    const CACHE_BASE = "https://raw.githubusercontent.com/abudnick8/clubhouse-iq/cache/data/underdog-cache";
+    const CACHE_BASE = "https://raw.githubusercontent.com/abudnick8/prop-edge/cache/data/underdog-cache";
     const UNDERDOG_SPORTS = ["NBA", "NHL", "MLB", "NFL"];
 
     const sportResponses = await Promise.allSettled(
@@ -1600,7 +1600,8 @@ async function fetchUnderdogProps(enabledSports?: string[]): Promise<InsertBet[]
       const cachedAt: string = d.cached_at ?? "init";
       const lineCount = (d.over_under_lines ?? []).length;
       if (cachedAt === "init" || lineCount === 0) {
-        console.log(`[Underdog] ${UNDERDOG_SPORTS[i]} cache is empty (cached_at=${cachedAt})`);
+        if (d.error) console.warn(`[Underdog] ${UNDERDOG_SPORTS[i]} cache is empty: feed returned ${d.error} (cached_at=${cachedAt})`);
+        else console.log(`[Underdog] ${UNDERDOG_SPORTS[i]} cache is empty (cached_at=${cachedAt})`);
         continue;
       }
       // Warn if cache is stale (>2 hours old)

@@ -23,7 +23,8 @@ jobs:
       - name: Fetch all sports
         run: |
           UA="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
-          BASE="https://api.underdogfantasy.com/beta/v5/over_under_lines"
+          # beta/v5 returns HTTP 426 (upgrade_required) since late Nov 2026; v1 serves the same shape.
+          BASE="https://api.underdogfantasy.com/v1/over_under_lines"
           NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
           for SPORT in NBA NHL MLB NFL; do
@@ -42,6 +43,7 @@ jobs:
               COUNT=$(jq '.over_under_lines | length' "$FILE")
               echo "$SPORT: $COUNT lines cached"
             else
+              echo "::warning::Underdog $SPORT returned HTTP $HTTP; saving an empty file"
               echo "{\"over_under_lines\":[],\"appearances\":[],\"players\":[],\"games\":[],\"solo_games\":[],\"cached_at\":\"$NOW\",\"sport\":\"$SPORT\",\"error\":\"HTTP $HTTP\"}" > "$FILE"
             fi
           done
