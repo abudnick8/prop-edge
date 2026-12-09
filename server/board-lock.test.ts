@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EvidenceStore } from "./pick-evidence";
-import { publishBoard } from "./official-board";
+import { publishBoard, LOCK_LIVE_AT } from "./official-board";
 import { lockBoard, statusText, isRed, switchKey, type HeldOriginal, type LockState } from "../shared/board-lock";
 import type { BestBet } from "../shared/best-bets-board";
 
@@ -148,4 +148,39 @@ test("status wording", () => {
   assert.match(statusText({ state: "recommended", since }), /^Still recommended\. On the board since \d{1,2}:\d{2} (AM|PM) CT\.$/);
   assert.equal(isRed({ state: "started", lastState: "recommended", since, text: "" }), false);
   assert.equal(isRed({ state: "started", lastState: "switched", since, text: "" }), true);
+});
+
+test("older cards saved before the lock: held and red if still shown when the lock went live, else left off", async () => {
+  const dirA = await mkdtemp(join(tmpdir(), "ciq-lock-a-")), dirB = await mkdtemp(join(tmpdir(), "ciq-lock-b-"));
+  try {
+    const t0 = Date.now();
+    // Make two originals the way the pre-lock code saved them: no card snapshot.
+    const seed = new EvidenceStore(dirA);
+    const first = (await publishBoard(feed(row("t", "Tate", "Over", 75.5, 8), row("e", "Egbuka", "Over", 3.5, 7)), seed, new Map(), t0)).bets;
+    const store = new EvidenceStore(dirB);
+    const log: Record<string, any> = {};
+    for (const b of props(first)) {
+      const { card, ...old } = (await seed.get(b.permanentId!))!;
+      await store.put(old as any);
+      const still = b.pick.startsWith("Tate");
+      log[b.permanentId!] = { id: card!.id, tier: card!.tier, rawTier: card!.rawTier, sport: "NFL", source: "NFL Prop", pick: b.pick,
+        odds: b.odds, matchup: b.matchup, gameTime: b.gameTime, grade: card!.grade,
+        lastSeenAt: still ? new Date(Date.parse(LOCK_LIVE_AT) + 16 * MIN).toISOString() : new Date(Date.parse(LOCK_LIVE_AT) - 30 * MIN).toISOString() };
+    }
+    const legacy = (id: string) => log[id];
+
+    // Tate's edge falls; Woody now leads. Tate stays, red, with the pass/sell wording. Egbuka left before the lock: stays off.
+    const b = (await publishBoard(feed(row("w", "Woody", "Under", 60.5, 8), row("t", "Tate", "Over", 75.5, 3)), store, new Map(), t0 + MIN, legacy)).bets;
+    const tate = byName(b, "Tate");
+    assert.ok(tate, "Tate is held");
+    assert.equal(tate.status?.state, "not_recommended");
+    assert.match(tate.status!.text, /^Not recommended anymore: edge fell to 3\.0%, under 5%\. If not bet yet: pass\./);
+    assert.equal(tate.grade?.kind, "prop");
+    assert.ok(!byName(b, "Egbuka"), "cards that left before the lock are not brought back");
+    assert.ok(byName(b, "Woody"), "Woody takes the open slot");
+
+    // Without the log lookup, behavior is as before (older card not held).
+    const plain = (await publishBoard(feed(row("w", "Woody", "Under", 60.5, 8), row("t", "Tate", "Over", 75.5, 3)), new EvidenceStore(dirB), new Map(), t0 + 2 * MIN)).bets;
+    assert.ok(!byName(plain, "Tate"));
+  } finally { await rm(dirA, { recursive: true, force: true }); await rm(dirB, { recursive: true, force: true }); }
 });

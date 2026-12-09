@@ -23580,7 +23580,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       }
       if (added || cards.length) saveBbLog();
   }
-  registerOfficialBoard(app,new EvidenceStore(path.join(ML_DATA_DIR,"best-bets-originals"),process.env.DATABASE_URL ? db.query : undefined),bbTrackRecord,async cards=>{await bbHydrated;logPublishedBoard(cards);});
+  registerOfficialBoard(app,new EvidenceStore(path.join(ML_DATA_DIR,"best-bets-originals"),process.env.DATABASE_URL ? db.query : undefined),bbTrackRecord,async cards=>{await bbHydrated;logPublishedBoard(cards);},id=>Object.values(bbLog).find((e:any)=>e.permanentId===id));
 
   let _bbGrading = false;
   async function gradeBestBets() {
