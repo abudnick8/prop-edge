@@ -58,6 +58,8 @@ export interface ResultPick {
   permanentId?: string;
   id: string;
   date: string;          // YYYY-MM-DD (Central)
+  /** The board marked it "Not recommended anymore" before the game started. Still graded at the original terms. */
+  noLongerRecommended?: boolean;
   sport: string;
   source: string;         // "Verified Strategy" | "Favorite" | "Beat the Streak" | "Daily Minimum" | logged card source
   pick: string;
@@ -206,6 +208,7 @@ export function useBestBetsResults(daysBack = 5) {
       (logged.get(e.date) ?? logged.set(e.date, []).get(e.date)!).push({
         id: `log-${e.key}`, permanentId:e.permanentId, date: e.date, sport: e.sport, source: e.source, pick: e.pick,
         odds: e.odds ?? undefined, matchup: e.matchup ?? undefined, gameTime: e.gameTime, score: e.detail, result: r,
+        noLongerRecommended: e.boardStatus === "not_recommended" || e.boardStatus === "switched",
       });
     }
     return allowed.map(ds => {

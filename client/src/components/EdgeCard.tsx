@@ -2,6 +2,22 @@ import { Link } from "wouter";
 import { ShieldCheck, Zap, TrendingUp, AlertTriangle, ChevronRight, Hourglass } from "lucide-react";
 import { TRACKING_LABEL, VERIFIED_LABEL } from "@shared/strategy-evidence";
 import type { BestBet, BetTier } from "@/lib/bestBets";
+import { isRed } from "@shared/board-lock";
+
+export const RED = { color: "#B91C1C", bg: "rgba(185,28,28,0.08)", border: "rgba(185,28,28,0.45)" };
+
+/** Lock status line: red banner when the bet is no longer recommended, quiet note otherwise. */
+export function BoardStatusLine({ bet, compact = false }: { bet: Pick<BestBet, "status">; compact?: boolean }) {
+  const s = bet.status;
+  if (!s) return null;
+  if (isRed(s)) return (
+    <div data-testid="edge-card-not-recommended" role="status" style={{ fontSize: compact ? 11 : 12, fontWeight: 800, color: RED.color, background: RED.bg, border: `1px solid ${RED.border}`, borderRadius: 8, padding: "6px 8px", lineHeight: 1.35 }}>
+      <span style={{ fontSize: 9.5, fontWeight: 900, letterSpacing: 0.4, marginRight: 5 }}>NOT RECOMMENDED ANYMORE</span>{(t => t.charAt(0).toUpperCase() + t.slice(1))(s.text.replace(/^Game started, locked\. /, "").replace(/^Not recommended anymore[:.]?\s*/, ""))}
+      {s.state === "started" && <span style={{ display: "block", fontSize: 10.5, fontWeight: 700, marginTop: 2 }}>Game started, locked.</span>}
+    </div>
+  );
+  return <span data-testid="edge-card-status" style={{ fontSize: 10.5, fontWeight: 700, color: "#475569" }}>{s.text}</span>;
+}
 
 export const TIER_STYLE: Record<BetTier, { label: string; color: string; bg: string; border: string; Icon: any; hint: string }> = {
   Verified:   { label: TRACKING_LABEL,    color: "#475569", bg: "rgba(71,85,105,0.08)",  border: "rgba(71,85,105,0.30)",  Icon: Hourglass,     hint: "Line-movement strategy whose archive record used closing lines that may include post-start numbers. Not verified until it passes on lines frozen before start." },
@@ -36,7 +52,9 @@ function fmtTime(iso?: string | null) {
 }
 
 export function EdgeCard({ bet, compact = false }: { bet: BestBet; compact?: boolean }) {
-  const t = tierStyle(bet.tier, bet);
+  const base = tierStyle(bet.tier, bet);
+  const red = isRed(bet.status);
+  const t = red ? { ...base, ...RED } : base;
   const e = bet.edge;
   const edgeText = [
     e?.model != null && e?.book != null ? `Model ${Math.round(e.model)}% vs book ${Math.round(e.book)}%` : e?.model != null ? `Model ${Math.round(e.model)}%` : null,
@@ -47,7 +65,7 @@ export function EdgeCard({ bet, compact = false }: { bet: BestBet; compact?: boo
 
   return (
     <Link href={bet.link}>
-      <div data-testid="edge-card" data-tier={bet.tier} style={{ cursor: "pointer", background: "#fff", border: `1px solid ${t.border}`, borderLeft: `4px solid ${t.color}`, borderRadius: 12, padding: compact ? "8px 10px" : "10px 12px", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+      <div data-testid="edge-card" data-tier={bet.tier} data-status={bet.status?.state} style={{ cursor: "pointer", background: red ? "#FEF6F6" : "#fff", border: `1px solid ${t.border}`, borderLeft: `4px solid ${t.color}`, borderRadius: 12, padding: compact ? "8px 10px" : "10px 12px", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <TierChip tier={bet.tier} bet={bet} />
           <span style={{ fontSize: 10, fontWeight: 700, color: "#64748b" }}>{bet.sport} · {bet.source}</span>
@@ -55,11 +73,12 @@ export function EdgeCard({ bet, compact = false }: { bet: BestBet; compact?: boo
         </div>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, minWidth: 0 }}>
           <span style={{ fontSize: compact ? 13 : 14, fontWeight: 900, color: "#131A24", minWidth: 0, lineHeight: 1.25 }}>
-            <span style={{ fontSize: 9.5, fontWeight: 800, color: t.color, letterSpacing: 0.4, marginRight: 5, verticalAlign: 1 }}>{bet.permanentId ? "BET" : "NOT OPEN FOR CAPTURE"}</span>{bet.pick}
+            <span style={{ fontSize: 9.5, fontWeight: 800, color: t.color, letterSpacing: 0.4, marginRight: 5, verticalAlign: 1 }}>{red ? "PASS" : bet.permanentId ? "BET" : "NOT OPEN FOR CAPTURE"}</span><span style={red ? { textDecoration: "line-through", textDecorationThickness: 1 } : undefined}>{bet.pick}</span>
           </span>
           {bet.odds && <span style={{ fontSize: 13, fontWeight: 900, color: t.color, whiteSpace: "nowrap" }}>{bet.odds}</span>}
         </div>
         {bet.matchup && <span style={{ fontSize: 11, color: "#64748b", ...ellip }}>{bet.matchup}</span>}
+        <BoardStatusLine bet={bet} compact={compact} />
         {edgeText && <span style={{ fontSize: 11, fontWeight: 700, color: bet.tier === "Unverified" ? "#b91c1c" : "#131A24" }}>{edgeText}</span>}
         {bet.howTo && (
           <div data-testid="edge-card-howto" style={{ fontSize: compact ? 11 : 12, fontWeight: 700, color: "#131A24", background: t.bg, border: `1px solid ${t.border}`, borderRadius: 8, padding: "6px 8px", lineHeight: 1.35 }}>
