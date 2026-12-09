@@ -17,6 +17,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SteamIntelBanner } from "@/components/SteamIntelBanner";
 import { SharpMoneyPanel } from "@/components/SharpMoneyPanel";
+import { LeadTrackerCard } from "@/components/LeadTrackerCard";
+import { useAuth } from "@/context/AuthContext";
 import { LineMovementAnalytics } from "@/components/LineMovementAnalytics";
 import { PublicFadeTracker, useFadePublicData, VerifiedStrategyBadge, matchVerifiedStrategies } from "@/components/PublicFadeTracker";
 import { ARCHIVE_BANNER, signedPct, topTierLabel } from "@shared/strategy-evidence";
@@ -2640,6 +2642,7 @@ function PublicFadeGameTag({ game }: { game: GameLine }) {
 }
 
 export default function LineMovement() {
+  const { isOwner } = useAuth();
   const [day, setDay] = useState<LmDay>("today");
   const [historyDaysBack, setHistoryDaysBack] = useState<number>(1);
   const [nflWeek, setNflWeek] = useState<string>("current");
@@ -3119,6 +3122,9 @@ export default function LineMovement() {
       {showErrorsOnly && (
         <BookErrorsSection errors={bookErrors as BookError[]} />
       )}
+
+      {/* Owner-only tracker for the two unproven leads (not Best Bets). */}
+      {isOwner && <LeadTrackerCard />}
 
       {/* ── Sharp Money Panel ── live book comparison; filtered to the selected day.
           Previous Day has no data source (once a game starts, sharp/soft book

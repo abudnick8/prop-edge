@@ -29,6 +29,7 @@ import { registerFadePublicRoutes } from "./fade-public";
 import { registerOddsSnapshotRoutes, startOddsSnapshots } from "./odds-snapshots";
 import { registerLeadTrackingRoutes, startLeadCaptureMlb } from "./lead-capture-mlb";
 import { registerNflLeadRoutes, startLeadCaptureNfl } from "./lead-capture-nfl";
+import { registerLeadGradingRoutes, startLeadGrading } from "./lead-grading";
 import { registerMlbAdvancedRoutes } from "./mlb-advanced";
 import { db } from "./db";
 import { signJWT, verifyJWT, hashPIN, checkPIN, isValidPIN, isValidEmail, requireSigningKey } from "./auth";
@@ -13055,6 +13056,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   startLeadCaptureMlb();
   registerNflLeadRoutes(app);
   startLeadCaptureNfl();
+  registerLeadGradingRoutes(app);
+  startLeadGrading();
 
   app.get("/api/mlb/inning-breakdown", async (req, res) => {
     try {
