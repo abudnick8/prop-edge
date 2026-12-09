@@ -5580,7 +5580,7 @@ export async function registerRoutes(httpServer: Server, app: Express) {
   app.get("/api/debug/nhl", async (req, res) => {
     try {
       const axios = (await import("axios")).default;
-      const cacheResp = await axios.get("https://raw.githubusercontent.com/abudnick8/clubhouse-iq/cache/data/underdog-cache/underdog_NHL.json", { timeout: 10000 });
+      const cacheResp = await axios.get("https://raw.githubusercontent.com/abudnick8/prop-edge/cache/data/underdog-cache/underdog_NHL.json", { timeout: 10000 });
       const cacheData = cacheResp.data;
       const lines: any[] = cacheData.over_under_lines ?? [];
       const goalLines = lines.filter((l: any) => {
@@ -6483,7 +6483,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     // 1. Underdog
     try {
       const { data } = await axios.get(
-        "https://api.underdogfantasy.com/beta/v5/over_under_lines",
+        "https://api.underdogfantasy.com/v1/over_under_lines",
         {
           headers: {
             "User-Agent": "UnderdogFantasy/2.0 (com.underdogfantasy.app; build:500; iOS 17.0; iPhone14,3)",
