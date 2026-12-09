@@ -263,7 +263,7 @@ let lastTick: string | null = null;
 export function snapshotsEnabled(): boolean {
   return !!process.env.ODDS_API_KEY && !!process.env.DATABASE_URL && process.env.ODDS_SNAPSHOTS_ENABLED !== "false";
 }
-function monthlyCap(): number {
+export function monthlyCap(): number {
   const n = Number(process.env.ODDS_SNAPSHOTS_MONTHLY_CAP);
   return Number.isInteger(n) && n > 0 && n <= 500 ? n : DEFAULT_MONTHLY_CAP;
 }
@@ -280,14 +280,28 @@ async function getEvents(sport: SnapSport, now: number): Promise<ApiEvent[]> {
   return events;
 }
 
-async function usedThisMonth(query: Query, now: number): Promise<number> {
+export async function usedThisMonth(query: Query, now: number): Promise<number> {
   const { rows } = await query("SELECT COALESCE(SUM(credits),0)::int AS used FROM odds_api_calls WHERE month=$1", [monthKey(now)]);
   return Number(rows[0]?.used ?? 0);
 }
 
 export async function runSnapshot(query: Query, due: DueSnapshot, now: number): Promise<string> {
-  const cost = creditCost(due.sport);
-  if (!budgetAllows(cost, await usedThisMonth(query, now), monthlyCap(), lastRemaining)) return "budget";
+  return callOddsApi(query, { ...due, markets: SPORT_PLANS[due.sport].markets }, now,
+    async cost => budgetAllows(cost, await usedThisMonth(query, now), monthlyCap(), lastRemaining));
+}
+
+/** Last x-requests-remaining reported by The Odds API (null until the first call). */
+export function reportedRemaining(): number | null { return lastRemaining; }
+
+/**
+ * One claimed, budget-checked Odds API call whose rows are stored in odds_api_snapshots.
+ * `allow` decides whether the call may spend `cost` credits; the claim is only made if it says yes.
+ */
+export async function callOddsApi(query: Query,
+  due: { planKey: string; sport: SnapSport; kind: string; targetStart: string | null; markets: string[] },
+  now: number, allow: (cost: number) => Promise<boolean>): Promise<string> {
+  const cost = due.markets.length;
+  if (!(await allow(cost))) return "budget";
   // Claim first so a restart or overlapping tick can't spend credits twice.
   const claim = await query(
     `INSERT INTO odds_api_calls (plan_key,sport,kind,target_start,month,credits) VALUES ($1,$2,$3,$4,$5,$6)
@@ -298,7 +312,7 @@ export async function runSnapshot(query: Query, due: DueSnapshot, now: number): 
     const resp = await axios.get(`${API}/sports/${SPORT_PLANS[due.sport].key}/odds`, {
       params: {
         apiKey: process.env.ODDS_API_KEY, bookmakers: SNAPSHOT_BOOKMAKERS.join(","),
-        markets: SPORT_PLANS[due.sport].markets.join(","), oddsFormat: "american", dateFormat: "iso",
+        markets: due.markets.join(","), oddsFormat: "american", dateFormat: "iso",
       },
       timeout: 15000, validateStatus: () => true,
     });
