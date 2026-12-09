@@ -1,0 +1,3274 @@
+{
+  "2026-W14": {
+    "week": "2026-W14",
+    "rosterVersion": 2,
+    "primary": {
+      "homeTeam": "Miami Dolphins",
+      "awayTeam": "Chicago Bears",
+      "pickTeam": "Chicago Bears",
+      "oppTeam": "Miami Dolphins",
+      "pickSide": "away",
+      "pickML": -2000,
+      "spread": 17,
+      "total": 43,
+      "score": 58,
+      "grade": "C+",
+      "modelWinPct": 91.4,
+      "reasons": [
+        "Chicago Bears won 91.4% of 10,000 market-anchored simulations",
+        "Heavy favorite: Chicago Bears at 93% implied win probability",
+        "Caution: sharp money (25/100) on opposite side from Chicago Bears",
+        "Reverse line movement against Chicago Bears",
+        "80% public on Chicago Bears — sharp fade risk",
+        "Sharp signals: 🚨 RLM: Sharp on HOME — Line moved 0.5 pts toward HOME despite 80% public on AWAY",
+        "Chicago Bears RB faces porous run defense (Rank 26 vs RB) — D'Andre Swift should have a big day",
+        "Chicago Bears favored by 17 — dominant market expectation"
+      ],
+      "weatherNote": "78°F, 2 mph SE — 🌤 Warm 78°F",
+      "sharpScore": 25,
+      "sharpDirection": "home",
+      "publicBetPct": 80,
+      "commenceTime": "2026-12-13T18:00:00.000Z",
+      "injuryNote": null,
+      "analysis": {
+        "market": {
+          "impliedWinPct": 93,
+          "pickML": -2000,
+          "oppML": 1200,
+          "spread": 17,
+          "total": 43,
+          "lineType": "Main market",
+          "source": "Action Network",
+          "books": [
+            "DraftKings",
+            "FanDuel",
+            "BetMGM",
+            "Caesars"
+          ]
+        },
+        "sharp": {
+          "sharpScore": 25,
+          "sharpDirection": "home",
+          "sharpBooksAgree": false,
+          "publicBetPct": 80,
+          "publicMoneyPct": 86,
+          "rlmDetected": true,
+          "rlmSide": "home",
+          "pinnacleML": -1872,
+          "sharpSignals": [
+            "🚨 RLM: Sharp on HOME — Line moved 0.5 pts toward HOME despite 80% public on AWAY"
+          ],
+          "spreadDivergence": null
+        },
+        "offenseDefense": {
+          "pickStats": null,
+          "oppStats": null
+        },
+        "keyPlayers": {
+          "pick": {
+            "qb": "Caleb Williams",
+            "rb": "D'Andre Swift",
+            "wr1": "Rome Odunze",
+            "wr2": "Zavion Thomas",
+            "te": "Colston Loveland",
+            "rosterSources": [
+              "Sleeper",
+              "ESPN"
+            ],
+            "crossVerified": true,
+            "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+          },
+          "opp": {
+            "qb": "Kyle McCord",
+            "rb": "Ollie Gordon II",
+            "wr1": "Caleb Douglas",
+            "wr2": "Jalen Tolbert",
+            "te": "Greg Dulcich",
+            "rosterSources": [
+              "Sleeper",
+              "ESPN"
+            ],
+            "crossVerified": true,
+            "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+          }
+        },
+        "defMatchup": {
+          "pickDef": {
+            "QB": 19,
+            "QB_ypg": 234,
+            "QB_why": "CHI is a below-average defenses vs QBs: 17.8 PPR pts, 234 pass yds and 1.25 TDs allowed per game (#19 of 32, 1 = fewest) over 12 games. Last 4: 13.8 pts/gm (#5). Biggest game allowed: Bryce Young 32.4 (Wk 1).",
+            "QB_keys": [
+              "Austin Booker",
+              "Jeffery Simmons"
+            ],
+            "RB": 17,
+            "RB_ypg": 124,
+            "RB_why": "CHI is a below-average defenses vs RBs: 22 PPR pts, 124 scrimmage yds and 0.92 TDs allowed per game (#17 of 32, 1 = fewest) over 12 games. Last 4: 30.4 pts/gm (#30). Biggest game allowed: Jahmyr Gibbs 48.2 (Wk 12).",
+            "RB_keys": [
+              "Devin Bush",
+              "Austin Booker"
+            ],
+            "WR": 9,
+            "WR_ypg": 152,
+            "WR_why": "CHI is an above-average defenses vs WRs: 29.8 PPR pts, 152 rec yds and 0.67 TDs allowed per game (#9 of 32, 1 = fewest) over 12 games. Last 4: 28.4 pts/gm (#10). Biggest game allowed: Jalen Coker 33.8 (Wk 1).",
+            "WR_keys": [
+              "Dillon Thieneman",
+              "Jaylon Johnson"
+            ],
+            "TE": 8,
+            "TE_ypg": 46,
+            "TE_why": "CHI is one of the stingiest defenses vs TEs: 10.9 PPR pts, 46 rec yds and 0.33 TDs allowed per game (#8 of 32, 1 = fewest) over 12 games. Last 4: 8.8 pts/gm (#6). Biggest game allowed: Kyle Pitts Sr. 23.0 (Wk 6).",
+            "TE_keys": [
+              "Dillon Thieneman",
+              "Jaylon Johnson"
+            ]
+          },
+          "oppDef": {
+            "QB": 15,
+            "QB_ypg": 226,
+            "QB_why": "MIA is an above-average defenses vs QBs: 17.3 PPR pts, 226 pass yds and 1.83 TDs allowed per game (#15 of 32, 1 = fewest) over 12 games. Last 4: 14.4 pts/gm (#9). Biggest game allowed: Brock Purdy 28.5 (Wk 2).",
+            "QB_keys": [
+              "Chop Robinson",
+              "Josh Uche"
+            ],
+            "RB": 26,
+            "RB_ypg": 143,
+            "RB_why": "MIA is one of the most generous defenses vs RBs: 25.3 PPR pts, 143 scrimmage yds and 1.08 TDs allowed per game (#26 of 32, 1 = fewest) over 12 games. Last 4: 27.8 pts/gm (#23). Biggest game allowed: Ashton Jeanty 32.7 (Wk 1).",
+            "RB_keys": [
+              "Jacob Rodriguez",
+              "Jordyn Brooks"
+            ],
+            "WR": 7,
+            "WR_ypg": 138,
+            "WR_why": "MIA is one of the stingiest defenses vs WRs: 28.8 PPR pts, 138 rec yds and 0.83 TDs allowed per game (#7 of 32, 1 = fewest) over 12 games. Last 4: 35.2 pts/gm (#22). Biggest game allowed: Pat Bryant 31.5 (Wk 13).",
+            "WR_keys": [
+              "Chris Johnson",
+              "Michael Taaffe"
+            ],
+            "TE": 24,
+            "TE_ypg": 54,
+            "TE_why": "MIA is a below-average defenses vs TEs: 14.4 PPR pts, 54 rec yds and 0.5 TDs allowed per game (#24 of 32, 1 = fewest) over 12 games. Last 4: 7.9 pts/gm (#3). Biggest game allowed: Mason Taylor 25.2 (Wk 7).",
+            "TE_keys": [
+              "Jacob Rodriguez",
+              "Chris Johnson"
+            ]
+          }
+        },
+        "homeField": {
+          "pickSide": "away",
+          "homeRecord": null
+        },
+        "injuries": {
+          "pickInjuries": [],
+          "oppInjuries": []
+        },
+        "weather": {
+          "tempF": 78,
+          "windMph": 2,
+          "windDir": "SE",
+          "windOut": false,
+          "windIn": false,
+          "humidity": 85,
+          "precipInches": 0,
+          "cloudPct": 37,
+          "description": "Partly Cloudy",
+          "isDome": false,
+          "hitterImpact": 0.5700000000000001,
+          "scoringImpact": 0.5700000000000001,
+          "impactLabel": "🌤 Warm 78°F",
+          "impactTier": "moderate",
+          "source": "open-meteo"
+        },
+        "total": 43,
+        "simulation": {
+          "trials": 10000,
+          "winProbability": 91.4,
+          "predictedPickScore": 30,
+          "predictedOppScore": 13,
+          "marketAnchored": true
+        },
+        "pickStats": null,
+        "oppStats": null,
+        "pickInjuries": [],
+        "oppInjuries": []
+      },
+      "result": "pending"
+    },
+    "runnerUp": {
+      "homeTeam": "Detroit Lions",
+      "awayTeam": "Tennessee Titans",
+      "pickTeam": "Detroit Lions",
+      "oppTeam": "Tennessee Titans",
+      "pickSide": "home",
+      "pickML": -422,
+      "spread": -7.5,
+      "total": 54.5,
+      "score": 58,
+      "grade": "C+",
+      "modelWinPct": 72.9,
+      "reasons": [
+        "Detroit Lions won 72.9% of 10,000 market-anchored simulations",
+        "Heavy favorite: Detroit Lions at 78% implied win probability",
+        "Caution: sharp money (25/100) on opposite side from Detroit Lions",
+        "Reverse line movement against Detroit Lions",
+        "80% public on Detroit Lions — sharp fade risk",
+        "Sharp signals: 🚨 RLM: Sharp on AWAY — Line moved 2.0 pts toward AWAY despite 80% public on HOME",
+        "Detroit Lions QB faces vulnerable pass defense (Rank 32 vs QB, 280 YPG allowed) — TEN is one of the most generous defenses vs QBs: 21.2 PPR pts, 280 pass yds and 1.5 TDs allowed per game (#32 of 32, 1 = fewest) over 12 games. Last 4: 25 pts/gm (#32). Biggest game allowed: Joe Burrow 42.5 (Wk 8).",
+        "Detroit Lions WRs face weak secondary (Rank 32 vs WR, 199 YPG allowed) — favorable receiving matchup",
+        "Home field advantage",
+        "Detroit Lions favored by 7.5 — dominant market expectation",
+        "Dome game — neutral controlled environment",
+        "High-total game (54.5) — offense-friendly, benefits stronger unit"
+      ],
+      "weatherNote": "Dome — controlled conditions, no weather variables",
+      "sharpScore": 25,
+      "sharpDirection": "away",
+      "publicBetPct": 80,
+      "commenceTime": "2026-12-13T18:00:00.000Z",
+      "injuryNote": null,
+      "analysis": {
+        "market": {
+          "impliedWinPct": 78,
+          "pickML": -422,
+          "oppML": 333,
+          "spread": -7.5,
+          "total": 54.5,
+          "lineType": "Main market",
+          "source": "Action Network",
+          "books": [
+            "DraftKings",
+            "FanDuel",
+            "BetMGM",
+            "Caesars"
+          ]
+        },
+        "sharp": {
+          "sharpScore": 25,
+          "sharpDirection": "away",
+          "sharpBooksAgree": false,
+          "publicBetPct": 80,
+          "publicMoneyPct": 90,
+          "rlmDetected": true,
+          "rlmSide": "away",
+          "pinnacleML": -403,
+          "sharpSignals": [
+            "🚨 RLM: Sharp on AWAY — Line moved 2.0 pts toward AWAY despite 80% public on HOME"
+          ],
+          "spreadDivergence": null
+        },
+        "offenseDefense": {
+          "pickStats": null,
+          "oppStats": null
+        },
+        "keyPlayers": {
+          "pick": {
+            "qb": "Jared Goff",
+            "rb": "Jahmyr Gibbs",
+            "wr1": "Amon-Ra St. Brown",
+            "wr2": "Tay Martin",
+            "te": "Sam LaPorta",
+            "rosterSources": [
+              "Sleeper",
+              "ESPN"
+            ],
+            "crossVerified": true,
+            "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+          },
+          "opp": {
+            "qb": "Cam Ward",
+            "rb": "Tony Pollard",
+            "wr1": "Carnell Tate",
+            "wr2": "Calvin Ridley",
+            "te": "Gunnar Helm",
+            "rosterSources": [
+              "Sleeper",
+              "ESPN"
+            ],
+            "crossVerified": true,
+            "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+          }
+        },
+        "defMatchup": {
+          "pickDef": {
+            "QB": 31,
+            "QB_ypg": 261,
+            "QB_why": "DET is one of the most generous defenses vs QBs: 21 PPR pts, 261 pass yds and 2 TDs allowed per game (#31 of 32, 1 = fewest) over 12 games. Last 4: 17 pts/gm (#17). Biggest game allowed: Josh Allen 40.8 (Wk 2).",
+            "QB_keys": [
+              "Alim McNeill",
+              "Aidan Hutchinson"
+            ],
+            "RB": 16,
+            "RB_ypg": 115,
+            "RB_why": "DET is an above-average defenses vs RBs: 21.4 PPR pts, 115 scrimmage yds and 0.83 TDs allowed per game (#16 of 32, 1 = fewest) over 12 games. Last 4: 28.8 pts/gm (#27). Biggest game allowed: D'Andre Swift 29.2 (Wk 12).",
+            "RB_keys": [
+              "Derrick Barnes",
+              "Jack Campbell"
+            ],
+            "WR": 24,
+            "WR_ypg": 148,
+            "WR_why": "DET is a below-average defenses vs WRs: 33.6 PPR pts, 148 rec yds and 0.92 TDs allowed per game (#24 of 32, 1 = fewest) over 12 games. Last 4: 30.1 pts/gm (#14). Biggest game allowed: Tetairoa McMillan 45.2 (Wk 4).",
+            "WR_keys": [
+              "Roger McCreary",
+              "Chuck Clark"
+            ],
+            "TE": 32,
+            "TE_ypg": 71,
+            "TE_why": "DET is one of the most generous defenses vs TEs: 19.1 PPR pts, 71 rec yds and 0.92 TDs allowed per game (#32 of 32, 1 = fewest) over 12 games. Last 4: 7.3 pts/gm (#2). Biggest game allowed: Kenyon Sadiq 23.5 (Wk 3).",
+            "TE_keys": [
+              "Roger McCreary",
+              "Chuck Clark"
+            ]
+          },
+          "oppDef": {
+            "QB": 32,
+            "QB_ypg": 280,
+            "QB_why": "TEN is one of the most generous defenses vs QBs: 21.2 PPR pts, 280 pass yds and 1.5 TDs allowed per game (#32 of 32, 1 = fewest) over 12 games. Last 4: 25 pts/gm (#32). Biggest game allowed: Joe Burrow 42.5 (Wk 8).",
+            "QB_keys": [
+              "Jacob Martin",
+              "Jeffery Simmons"
+            ],
+            "RB": 21,
+            "RB_ypg": 127,
+            "RB_why": "TEN is a below-average defenses vs RBs: 22.8 PPR pts, 127 scrimmage yds and 1.08 TDs allowed per game (#21 of 32, 1 = fewest) over 12 games. Last 4: 25 pts/gm (#20). Biggest game allowed: Javonte Williams 24.1 (Wk 11).",
+            "RB_keys": [
+              "Anthony Hill Jr.",
+              "Cedric Gray"
+            ],
+            "WR": 32,
+            "WR_ypg": 199,
+            "WR_why": "TEN is one of the most generous defenses vs WRs: 41.5 PPR pts, 199 rec yds and 0.92 TDs allowed per game (#32 of 32, 1 = fewest) over 12 games. Last 4: 43.2 pts/gm (#29). Biggest game allowed: Tee Higgins 37.5 (Wk 8).",
+            "WR_keys": [
+              "Amani Hooker",
+              "Cor'Dale Flott"
+            ],
+            "TE": 13,
+            "TE_ypg": 44,
+            "TE_why": "TEN is an above-average defenses vs TEs: 12.5 PPR pts, 44 rec yds and 0.5 TDs allowed per game (#13 of 32, 1 = fewest) over 12 games. Last 4: 12.3 pts/gm (#19). Biggest game allowed: Mike Gesicki 17.6 (Wk 8).",
+            "TE_keys": [
+              "Amani Hooker",
+              "Cor'Dale Flott"
+            ]
+          }
+        },
+        "homeField": {
+          "pickSide": "home",
+          "roadRecord": null
+        },
+        "injuries": {
+          "pickInjuries": [],
+          "oppInjuries": []
+        },
+        "weather": {
+          "tempF": 72,
+          "windMph": 0,
+          "windDir": "N",
+          "windOut": false,
+          "windIn": false,
+          "humidity": 50,
+          "precipInches": 0,
+          "cloudPct": 0,
+          "description": "Dome / Indoor",
+          "isDome": true,
+          "source": "dome",
+          "hitterImpact": 0.5,
+          "scoringImpact": 0.5,
+          "impactLabel": "🏟️ Dome — weather neutral",
+          "impactTier": "neutral"
+        },
+        "total": 54.5,
+        "simulation": {
+          "trials": 10000,
+          "winProbability": 72.9,
+          "predictedPickScore": 31,
+          "predictedOppScore": 24,
+          "marketAnchored": true
+        },
+        "pickStats": null,
+        "oppStats": null,
+        "pickInjuries": [],
+        "oppInjuries": []
+      },
+      "result": "pending"
+    },
+    "games": [
+      {
+        "homeTeam": "Miami Dolphins",
+        "awayTeam": "Chicago Bears",
+        "pickTeam": "Chicago Bears",
+        "oppTeam": "Miami Dolphins",
+        "pickSide": "away",
+        "pickML": -2000,
+        "spread": 17,
+        "total": 43,
+        "score": 58,
+        "grade": "C+",
+        "modelWinPct": 91.4,
+        "reasons": [
+          "Chicago Bears won 91.4% of 10,000 market-anchored simulations",
+          "Heavy favorite: Chicago Bears at 93% implied win probability",
+          "Caution: sharp money (25/100) on opposite side from Chicago Bears",
+          "Reverse line movement against Chicago Bears",
+          "80% public on Chicago Bears — sharp fade risk",
+          "Sharp signals: 🚨 RLM: Sharp on HOME — Line moved 0.5 pts toward HOME despite 80% public on AWAY",
+          "Chicago Bears RB faces porous run defense (Rank 26 vs RB) — D'Andre Swift should have a big day",
+          "Chicago Bears favored by 17 — dominant market expectation"
+        ],
+        "weatherNote": "78°F, 2 mph SE — 🌤 Warm 78°F",
+        "sharpScore": 25,
+        "sharpDirection": "home",
+        "publicBetPct": 80,
+        "commenceTime": "2026-12-13T18:00:00.000Z",
+        "injuryNote": null,
+        "analysis": {
+          "market": {
+            "impliedWinPct": 93,
+            "pickML": -2000,
+            "oppML": 1200,
+            "spread": 17,
+            "total": 43,
+            "lineType": "Main market",
+            "source": "Action Network",
+            "books": [
+              "DraftKings",
+              "FanDuel",
+              "BetMGM",
+              "Caesars"
+            ]
+          },
+          "sharp": {
+            "sharpScore": 25,
+            "sharpDirection": "home",
+            "sharpBooksAgree": false,
+            "publicBetPct": 80,
+            "publicMoneyPct": 86,
+            "rlmDetected": true,
+            "rlmSide": "home",
+            "pinnacleML": -1872,
+            "sharpSignals": [
+              "🚨 RLM: Sharp on HOME — Line moved 0.5 pts toward HOME despite 80% public on AWAY"
+            ],
+            "spreadDivergence": null
+          },
+          "offenseDefense": {
+            "pickStats": null,
+            "oppStats": null
+          },
+          "keyPlayers": {
+            "pick": {
+              "qb": "Caleb Williams",
+              "rb": "D'Andre Swift",
+              "wr1": "Rome Odunze",
+              "wr2": "Zavion Thomas",
+              "te": "Colston Loveland",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            },
+            "opp": {
+              "qb": "Kyle McCord",
+              "rb": "Ollie Gordon II",
+              "wr1": "Caleb Douglas",
+              "wr2": "Jalen Tolbert",
+              "te": "Greg Dulcich",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            }
+          },
+          "defMatchup": {
+            "pickDef": {
+              "QB": 19,
+              "QB_ypg": 234,
+              "QB_why": "CHI is a below-average defenses vs QBs: 17.8 PPR pts, 234 pass yds and 1.25 TDs allowed per game (#19 of 32, 1 = fewest) over 12 games. Last 4: 13.8 pts/gm (#5). Biggest game allowed: Bryce Young 32.4 (Wk 1).",
+              "QB_keys": [
+                "Austin Booker",
+                "Jeffery Simmons"
+              ],
+              "RB": 17,
+              "RB_ypg": 124,
+              "RB_why": "CHI is a below-average defenses vs RBs: 22 PPR pts, 124 scrimmage yds and 0.92 TDs allowed per game (#17 of 32, 1 = fewest) over 12 games. Last 4: 30.4 pts/gm (#30). Biggest game allowed: Jahmyr Gibbs 48.2 (Wk 12).",
+              "RB_keys": [
+                "Devin Bush",
+                "Austin Booker"
+              ],
+              "WR": 9,
+              "WR_ypg": 152,
+              "WR_why": "CHI is an above-average defenses vs WRs: 29.8 PPR pts, 152 rec yds and 0.67 TDs allowed per game (#9 of 32, 1 = fewest) over 12 games. Last 4: 28.4 pts/gm (#10). Biggest game allowed: Jalen Coker 33.8 (Wk 1).",
+              "WR_keys": [
+                "Dillon Thieneman",
+                "Jaylon Johnson"
+              ],
+              "TE": 8,
+              "TE_ypg": 46,
+              "TE_why": "CHI is one of the stingiest defenses vs TEs: 10.9 PPR pts, 46 rec yds and 0.33 TDs allowed per game (#8 of 32, 1 = fewest) over 12 games. Last 4: 8.8 pts/gm (#6). Biggest game allowed: Kyle Pitts Sr. 23.0 (Wk 6).",
+              "TE_keys": [
+                "Dillon Thieneman",
+                "Jaylon Johnson"
+              ]
+            },
+            "oppDef": {
+              "QB": 15,
+              "QB_ypg": 226,
+              "QB_why": "MIA is an above-average defenses vs QBs: 17.3 PPR pts, 226 pass yds and 1.83 TDs allowed per game (#15 of 32, 1 = fewest) over 12 games. Last 4: 14.4 pts/gm (#9). Biggest game allowed: Brock Purdy 28.5 (Wk 2).",
+              "QB_keys": [
+                "Chop Robinson",
+                "Josh Uche"
+              ],
+              "RB": 26,
+              "RB_ypg": 143,
+              "RB_why": "MIA is one of the most generous defenses vs RBs: 25.3 PPR pts, 143 scrimmage yds and 1.08 TDs allowed per game (#26 of 32, 1 = fewest) over 12 games. Last 4: 27.8 pts/gm (#23). Biggest game allowed: Ashton Jeanty 32.7 (Wk 1).",
+              "RB_keys": [
+                "Jacob Rodriguez",
+                "Jordyn Brooks"
+              ],
+              "WR": 7,
+              "WR_ypg": 138,
+              "WR_why": "MIA is one of the stingiest defenses vs WRs: 28.8 PPR pts, 138 rec yds and 0.83 TDs allowed per game (#7 of 32, 1 = fewest) over 12 games. Last 4: 35.2 pts/gm (#22). Biggest game allowed: Pat Bryant 31.5 (Wk 13).",
+              "WR_keys": [
+                "Chris Johnson",
+                "Michael Taaffe"
+              ],
+              "TE": 24,
+              "TE_ypg": 54,
+              "TE_why": "MIA is a below-average defenses vs TEs: 14.4 PPR pts, 54 rec yds and 0.5 TDs allowed per game (#24 of 32, 1 = fewest) over 12 games. Last 4: 7.9 pts/gm (#3). Biggest game allowed: Mason Taylor 25.2 (Wk 7).",
+              "TE_keys": [
+                "Jacob Rodriguez",
+                "Chris Johnson"
+              ]
+            }
+          },
+          "homeField": {
+            "pickSide": "away",
+            "homeRecord": null
+          },
+          "injuries": {
+            "pickInjuries": [],
+            "oppInjuries": []
+          },
+          "weather": {
+            "tempF": 78,
+            "windMph": 2,
+            "windDir": "SE",
+            "windOut": false,
+            "windIn": false,
+            "humidity": 85,
+            "precipInches": 0,
+            "cloudPct": 37,
+            "description": "Partly Cloudy",
+            "isDome": false,
+            "hitterImpact": 0.5700000000000001,
+            "scoringImpact": 0.5700000000000001,
+            "impactLabel": "🌤 Warm 78°F",
+            "impactTier": "moderate",
+            "source": "open-meteo"
+          },
+          "total": 43,
+          "simulation": {
+            "trials": 10000,
+            "winProbability": 91.4,
+            "predictedPickScore": 30,
+            "predictedOppScore": 13,
+            "marketAnchored": true
+          },
+          "pickStats": null,
+          "oppStats": null,
+          "pickInjuries": [],
+          "oppInjuries": []
+        }
+      },
+      {
+        "homeTeam": "Detroit Lions",
+        "awayTeam": "Tennessee Titans",
+        "pickTeam": "Detroit Lions",
+        "oppTeam": "Tennessee Titans",
+        "pickSide": "home",
+        "pickML": -422,
+        "spread": -7.5,
+        "total": 54.5,
+        "score": 58,
+        "grade": "C+",
+        "modelWinPct": 72.9,
+        "reasons": [
+          "Detroit Lions won 72.9% of 10,000 market-anchored simulations",
+          "Heavy favorite: Detroit Lions at 78% implied win probability",
+          "Caution: sharp money (25/100) on opposite side from Detroit Lions",
+          "Reverse line movement against Detroit Lions",
+          "80% public on Detroit Lions — sharp fade risk",
+          "Sharp signals: 🚨 RLM: Sharp on AWAY — Line moved 2.0 pts toward AWAY despite 80% public on HOME",
+          "Detroit Lions QB faces vulnerable pass defense (Rank 32 vs QB, 280 YPG allowed) — TEN is one of the most generous defenses vs QBs: 21.2 PPR pts, 280 pass yds and 1.5 TDs allowed per game (#32 of 32, 1 = fewest) over 12 games. Last 4: 25 pts/gm (#32). Biggest game allowed: Joe Burrow 42.5 (Wk 8).",
+          "Detroit Lions WRs face weak secondary (Rank 32 vs WR, 199 YPG allowed) — favorable receiving matchup",
+          "Home field advantage",
+          "Detroit Lions favored by 7.5 — dominant market expectation",
+          "Dome game — neutral controlled environment",
+          "High-total game (54.5) — offense-friendly, benefits stronger unit"
+        ],
+        "weatherNote": "Dome — controlled conditions, no weather variables",
+        "sharpScore": 25,
+        "sharpDirection": "away",
+        "publicBetPct": 80,
+        "commenceTime": "2026-12-13T18:00:00.000Z",
+        "injuryNote": null,
+        "analysis": {
+          "market": {
+            "impliedWinPct": 78,
+            "pickML": -422,
+            "oppML": 333,
+            "spread": -7.5,
+            "total": 54.5,
+            "lineType": "Main market",
+            "source": "Action Network",
+            "books": [
+              "DraftKings",
+              "FanDuel",
+              "BetMGM",
+              "Caesars"
+            ]
+          },
+          "sharp": {
+            "sharpScore": 25,
+            "sharpDirection": "away",
+            "sharpBooksAgree": false,
+            "publicBetPct": 80,
+            "publicMoneyPct": 90,
+            "rlmDetected": true,
+            "rlmSide": "away",
+            "pinnacleML": -403,
+            "sharpSignals": [
+              "🚨 RLM: Sharp on AWAY — Line moved 2.0 pts toward AWAY despite 80% public on HOME"
+            ],
+            "spreadDivergence": null
+          },
+          "offenseDefense": {
+            "pickStats": null,
+            "oppStats": null
+          },
+          "keyPlayers": {
+            "pick": {
+              "qb": "Jared Goff",
+              "rb": "Jahmyr Gibbs",
+              "wr1": "Amon-Ra St. Brown",
+              "wr2": "Tay Martin",
+              "te": "Sam LaPorta",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            },
+            "opp": {
+              "qb": "Cam Ward",
+              "rb": "Tony Pollard",
+              "wr1": "Carnell Tate",
+              "wr2": "Calvin Ridley",
+              "te": "Gunnar Helm",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            }
+          },
+          "defMatchup": {
+            "pickDef": {
+              "QB": 31,
+              "QB_ypg": 261,
+              "QB_why": "DET is one of the most generous defenses vs QBs: 21 PPR pts, 261 pass yds and 2 TDs allowed per game (#31 of 32, 1 = fewest) over 12 games. Last 4: 17 pts/gm (#17). Biggest game allowed: Josh Allen 40.8 (Wk 2).",
+              "QB_keys": [
+                "Alim McNeill",
+                "Aidan Hutchinson"
+              ],
+              "RB": 16,
+              "RB_ypg": 115,
+              "RB_why": "DET is an above-average defenses vs RBs: 21.4 PPR pts, 115 scrimmage yds and 0.83 TDs allowed per game (#16 of 32, 1 = fewest) over 12 games. Last 4: 28.8 pts/gm (#27). Biggest game allowed: D'Andre Swift 29.2 (Wk 12).",
+              "RB_keys": [
+                "Derrick Barnes",
+                "Jack Campbell"
+              ],
+              "WR": 24,
+              "WR_ypg": 148,
+              "WR_why": "DET is a below-average defenses vs WRs: 33.6 PPR pts, 148 rec yds and 0.92 TDs allowed per game (#24 of 32, 1 = fewest) over 12 games. Last 4: 30.1 pts/gm (#14). Biggest game allowed: Tetairoa McMillan 45.2 (Wk 4).",
+              "WR_keys": [
+                "Roger McCreary",
+                "Chuck Clark"
+              ],
+              "TE": 32,
+              "TE_ypg": 71,
+              "TE_why": "DET is one of the most generous defenses vs TEs: 19.1 PPR pts, 71 rec yds and 0.92 TDs allowed per game (#32 of 32, 1 = fewest) over 12 games. Last 4: 7.3 pts/gm (#2). Biggest game allowed: Kenyon Sadiq 23.5 (Wk 3).",
+              "TE_keys": [
+                "Roger McCreary",
+                "Chuck Clark"
+              ]
+            },
+            "oppDef": {
+              "QB": 32,
+              "QB_ypg": 280,
+              "QB_why": "TEN is one of the most generous defenses vs QBs: 21.2 PPR pts, 280 pass yds and 1.5 TDs allowed per game (#32 of 32, 1 = fewest) over 12 games. Last 4: 25 pts/gm (#32). Biggest game allowed: Joe Burrow 42.5 (Wk 8).",
+              "QB_keys": [
+                "Jacob Martin",
+                "Jeffery Simmons"
+              ],
+              "RB": 21,
+              "RB_ypg": 127,
+              "RB_why": "TEN is a below-average defenses vs RBs: 22.8 PPR pts, 127 scrimmage yds and 1.08 TDs allowed per game (#21 of 32, 1 = fewest) over 12 games. Last 4: 25 pts/gm (#20). Biggest game allowed: Javonte Williams 24.1 (Wk 11).",
+              "RB_keys": [
+                "Anthony Hill Jr.",
+                "Cedric Gray"
+              ],
+              "WR": 32,
+              "WR_ypg": 199,
+              "WR_why": "TEN is one of the most generous defenses vs WRs: 41.5 PPR pts, 199 rec yds and 0.92 TDs allowed per game (#32 of 32, 1 = fewest) over 12 games. Last 4: 43.2 pts/gm (#29). Biggest game allowed: Tee Higgins 37.5 (Wk 8).",
+              "WR_keys": [
+                "Amani Hooker",
+                "Cor'Dale Flott"
+              ],
+              "TE": 13,
+              "TE_ypg": 44,
+              "TE_why": "TEN is an above-average defenses vs TEs: 12.5 PPR pts, 44 rec yds and 0.5 TDs allowed per game (#13 of 32, 1 = fewest) over 12 games. Last 4: 12.3 pts/gm (#19). Biggest game allowed: Mike Gesicki 17.6 (Wk 8).",
+              "TE_keys": [
+                "Amani Hooker",
+                "Cor'Dale Flott"
+              ]
+            }
+          },
+          "homeField": {
+            "pickSide": "home",
+            "roadRecord": null
+          },
+          "injuries": {
+            "pickInjuries": [],
+            "oppInjuries": []
+          },
+          "weather": {
+            "tempF": 72,
+            "windMph": 0,
+            "windDir": "N",
+            "windOut": false,
+            "windIn": false,
+            "humidity": 50,
+            "precipInches": 0,
+            "cloudPct": 0,
+            "description": "Dome / Indoor",
+            "isDome": true,
+            "source": "dome",
+            "hitterImpact": 0.5,
+            "scoringImpact": 0.5,
+            "impactLabel": "🏟️ Dome — weather neutral",
+            "impactTier": "neutral"
+          },
+          "total": 54.5,
+          "simulation": {
+            "trials": 10000,
+            "winProbability": 72.9,
+            "predictedPickScore": 31,
+            "predictedOppScore": 24,
+            "marketAnchored": true
+          },
+          "pickStats": null,
+          "oppStats": null,
+          "pickInjuries": [],
+          "oppInjuries": []
+        }
+      },
+      {
+        "homeTeam": "Seattle Seahawks",
+        "awayTeam": "New York Giants",
+        "pickTeam": "Seattle Seahawks",
+        "oppTeam": "New York Giants",
+        "pickSide": "home",
+        "pickML": -335,
+        "spread": -7,
+        "total": 40.5,
+        "score": 75,
+        "grade": "B+",
+        "modelWinPct": 71.4,
+        "reasons": [
+          "Seattle Seahawks won 71.4% of 10,000 market-anchored simulations",
+          "Heavy favorite: Seattle Seahawks at 74% implied win probability",
+          "Sharp money on Seattle Seahawks (score 8/100)",
+          "Large bets ($) disproportionately on Seattle Seahawks: money% (74%) >> bet% (52%)",
+          "Sharp signals: 22pt money/ticket gap — possible sharp action · Public money leaning HOME (74% of money)",
+          "Seattle Seahawks QB faces vulnerable pass defense (Rank 29 vs QB, 214 YPG allowed) — NYG is one of the most generous defenses vs QBs: 20.1 PPR pts, 214 pass yds and 1.83 TDs allowed per game (#29 of 32, 1 = fewest) over 12 games. Last 4: 21.3 pts/gm (#27). Biggest game allowed: Jayden Daniels 32.3 (Wk 5).",
+          "Home field advantage",
+          "Seattle Seahawks favored by 7 — dominant market expectation"
+        ],
+        "weatherNote": "48°F, 5 mph SSW — 🌡 Cool 48°F",
+        "sharpScore": 8,
+        "sharpDirection": "home",
+        "publicBetPct": 52,
+        "commenceTime": "2026-12-13T21:25:00.000Z",
+        "injuryNote": null,
+        "analysis": {
+          "market": {
+            "impliedWinPct": 74,
+            "pickML": -335,
+            "oppML": 275,
+            "spread": -7,
+            "total": 40.5,
+            "lineType": "Main market",
+            "source": "Action Network",
+            "books": [
+              "DraftKings",
+              "FanDuel",
+              "BetMGM",
+              "Caesars"
+            ]
+          },
+          "sharp": {
+            "sharpScore": 8,
+            "sharpDirection": "home",
+            "sharpBooksAgree": false,
+            "publicBetPct": 52,
+            "publicMoneyPct": 74,
+            "rlmDetected": false,
+            "rlmSide": null,
+            "pinnacleML": -342,
+            "sharpSignals": [
+              "22pt money/ticket gap — possible sharp action",
+              "Public money leaning HOME (74% of money)"
+            ],
+            "spreadDivergence": null
+          },
+          "offenseDefense": {
+            "pickStats": null,
+            "oppStats": null
+          },
+          "keyPlayers": {
+            "pick": {
+              "qb": "Sam Darnold",
+              "rb": "Zach Charbonnet",
+              "wr1": "Jaxon Smith-Njigba",
+              "wr2": "Tory Horton",
+              "te": "AJ Barner",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            },
+            "opp": {
+              "qb": "J.J. McCarthy",
+              "rb": "Cam Skattebo",
+              "wr1": "Malik Nabers",
+              "wr2": "Xavier Gipson",
+              "te": "Isaiah Likely",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            }
+          },
+          "defMatchup": {
+            "pickDef": {
+              "QB": 2,
+              "QB_ypg": 175,
+              "QB_why": "SEA is one of the stingiest defenses vs QBs: 12 PPR pts, 175 pass yds and 1 TDs allowed per game (#2 of 32, 1 = fewest) over 12 games. Last 4: 12.3 pts/gm (#4). Biggest game allowed: Marcus Mariota 20.4 (Wk 3).",
+              "QB_keys": [
+                "Byron Murphy II",
+                "Derick Hall"
+              ],
+              "RB": 7,
+              "RB_ypg": 93,
+              "RB_why": "SEA is one of the stingiest defenses vs RBs: 19.2 PPR pts, 93 scrimmage yds and 0.83 TDs allowed per game (#7 of 32, 1 = fewest) over 12 games. Last 4: 13.1 pts/gm (#1). Biggest game allowed: D'Andre Swift 27.9 (Wk 8).",
+              "RB_keys": [
+                "Ernest Jones IV",
+                "Byron Murphy II"
+              ],
+              "WR": 2,
+              "WR_ypg": 103,
+              "WR_why": "SEA is one of the stingiest defenses vs WRs: 22.8 PPR pts, 103 rec yds and 0.5 TDs allowed per game (#2 of 32, 1 = fewest) over 12 games. Last 4: 21.7 pts/gm (#3). Biggest game allowed: Mike Evans 26.3 (Wk 5).",
+              "WR_keys": [
+                "Julian Love",
+                "Josh Jobe"
+              ],
+              "TE": 9,
+              "TE_ypg": 44,
+              "TE_why": "SEA is an above-average defenses vs TEs: 11 PPR pts, 44 rec yds and 0.25 TDs allowed per game (#9 of 32, 1 = fewest) over 12 games. Last 4: 12.4 pts/gm (#21). Biggest game allowed: Trey McBride 18.1 (Wk 2).",
+              "TE_keys": [
+                "Ernest Jones IV",
+                "Julian Love"
+              ]
+            },
+            "oppDef": {
+              "QB": 29,
+              "QB_ypg": 214,
+              "QB_why": "NYG is one of the most generous defenses vs QBs: 20.1 PPR pts, 214 pass yds and 1.83 TDs allowed per game (#29 of 32, 1 = fewest) over 12 games. Last 4: 21.3 pts/gm (#27). Biggest game allowed: Jayden Daniels 32.3 (Wk 5).",
+              "QB_keys": [
+                "Arvell Reese",
+                "Jevón Holland"
+              ],
+              "RB": 13,
+              "RB_ypg": 121,
+              "RB_why": "NYG is an above-average defenses vs RBs: 20.5 PPR pts, 121 scrimmage yds and 0.83 TDs allowed per game (#13 of 32, 1 = fewest) over 12 games. Last 4: 23.5 pts/gm (#19). Biggest game allowed: Jonathan Taylor 32.9 (Wk 12).",
+              "RB_keys": [
+                "Arvell Reese",
+                "Micah McFadden"
+              ],
+              "WR": 15,
+              "WR_ypg": 139,
+              "WR_why": "NYG is an above-average defenses vs WRs: 31.2 PPR pts, 139 rec yds and 1.08 TDs allowed per game (#15 of 32, 1 = fewest) over 12 games. Last 4: 33.9 pts/gm (#21). Biggest game allowed: Davante Adams 39.5 (Wk 2).",
+              "WR_keys": [
+                "Deonte Banks",
+                "Jevón Holland"
+              ],
+              "TE": 19,
+              "TE_ypg": 49,
+              "TE_why": "NYG is a below-average defenses vs TEs: 13.4 PPR pts, 49 rec yds and 0.42 TDs allowed per game (#19 of 32, 1 = fewest) over 12 games. Last 4: 15.5 pts/gm (#29). Biggest game allowed: Terrance Ferguson 17.4 (Wk 2).",
+              "TE_keys": [
+                "Jevón Holland",
+                "Deonte Banks"
+              ]
+            }
+          },
+          "homeField": {
+            "pickSide": "home",
+            "roadRecord": null
+          },
+          "injuries": {
+            "pickInjuries": [],
+            "oppInjuries": []
+          },
+          "weather": {
+            "tempF": 48,
+            "windMph": 5,
+            "windDir": "SSW",
+            "windOut": true,
+            "windIn": false,
+            "humidity": 74,
+            "precipInches": 0,
+            "cloudPct": 100,
+            "description": "Overcast",
+            "isDome": false,
+            "hitterImpact": 0.43,
+            "scoringImpact": 0.43,
+            "impactLabel": "🌡 Cool 48°F",
+            "impactTier": "moderate",
+            "source": "open-meteo"
+          },
+          "total": 40.5,
+          "simulation": {
+            "trials": 10000,
+            "winProbability": 71.4,
+            "predictedPickScore": 24,
+            "predictedOppScore": 17,
+            "marketAnchored": true
+          },
+          "pickStats": null,
+          "oppStats": null,
+          "pickInjuries": [],
+          "oppInjuries": []
+        }
+      },
+      {
+        "homeTeam": "Jacksonville Jaguars",
+        "awayTeam": "Pittsburgh Steelers",
+        "pickTeam": "Jacksonville Jaguars",
+        "oppTeam": "Pittsburgh Steelers",
+        "pickSide": "home",
+        "pickML": -300,
+        "spread": -6.5,
+        "total": 39.5,
+        "score": 51,
+        "grade": "C",
+        "modelWinPct": 69.6,
+        "reasons": [
+          "Jacksonville Jaguars won 69.6% of 10,000 market-anchored simulations",
+          "Heavy favorite: Jacksonville Jaguars at 72% implied win probability",
+          "Caution: sharp money (28/100) on opposite side from Jacksonville Jaguars",
+          "Reverse line movement against Jacksonville Jaguars",
+          "Large bets ($) disproportionately on Jacksonville Jaguars: money% (85%) >> bet% (62%)",
+          "Sharp signals: 🚨 RLM: Sharp UNDER — Total moved DOWN 1.0 pts despite 80% public on OVER · 23pt money/ticket gap — possible sharp action",
+          "Jacksonville Jaguars QB faces elite pass defense (Rank 4 vs QB, 241 YPG allowed) — PIT is one of the stingiest defenses vs QBs: 13.3 PPR pts, 241 pass yds and 1 TDs allowed per game (#4 of 32, 1 = fewest) over 12 games. Last 4: 13.9 pts/gm (#6). Biggest game allowed: Joe Burrow 33.2 (Wk 10).",
+          "Home field advantage",
+          "Jacksonville Jaguars favored by 6.5",
+          "Low total (39.5) — defensive game expected"
+        ],
+        "weatherNote": "63°F, 6 mph NNE — ⚖️ Weather neutral",
+        "sharpScore": 28,
+        "sharpDirection": "under",
+        "publicBetPct": 62,
+        "commenceTime": "2026-12-15T01:15:00.000Z",
+        "injuryNote": null,
+        "analysis": {
+          "market": {
+            "impliedWinPct": 72,
+            "pickML": -300,
+            "oppML": 245,
+            "spread": -6.5,
+            "total": 39.5,
+            "lineType": "Main market",
+            "source": "Action Network",
+            "books": [
+              "DraftKings",
+              "FanDuel",
+              "BetMGM",
+              "Caesars"
+            ]
+          },
+          "sharp": {
+            "sharpScore": 28,
+            "sharpDirection": "under",
+            "sharpBooksAgree": false,
+            "publicBetPct": 62,
+            "publicMoneyPct": 85,
+            "rlmDetected": true,
+            "rlmSide": "under",
+            "pinnacleML": -287,
+            "sharpSignals": [
+              "🚨 RLM: Sharp UNDER — Total moved DOWN 1.0 pts despite 80% public on OVER",
+              "23pt money/ticket gap — possible sharp action"
+            ],
+            "spreadDivergence": null
+          },
+          "offenseDefense": {
+            "pickStats": null,
+            "oppStats": null
+          },
+          "keyPlayers": {
+            "pick": {
+              "qb": "Trevor Lawrence",
+              "rb": "Bhayshul Tuten",
+              "wr1": "Parker Washington",
+              "wr2": "Brian Thomas Jr.",
+              "te": "Brenton Strange",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            },
+            "opp": {
+              "qb": "Mason Rudolph",
+              "rb": "Jaylen Warren",
+              "wr1": "DK Metcalf",
+              "wr2": "Max Hurleman",
+              "te": "Pat Freiermuth",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            }
+          },
+          "defMatchup": {
+            "pickDef": {
+              "QB": 10,
+              "QB_ypg": 232,
+              "QB_why": "JAX is an above-average defenses vs QBs: 16.4 PPR pts, 232 pass yds and 1.25 TDs allowed per game (#10 of 32, 1 = fewest) over 12 games. Last 4: 21.6 pts/gm (#29). Biggest game allowed: Joe Burrow 25.7 (Wk 4).",
+              "QB_keys": [
+                "Josh Hines-Allen",
+                "Foyesade Oluokun"
+              ],
+              "RB": 1,
+              "RB_ypg": 99,
+              "RB_why": "JAX is one of the stingiest defenses vs RBs: 16.9 PPR pts, 99 scrimmage yds and 0.42 TDs allowed per game (#1 of 32, 1 = fewest) over 12 games. Last 4: 15.3 pts/gm (#4). Biggest game allowed: Tony Pollard 23.9 (Wk 10).",
+              "RB_keys": [
+                "Foyesade Oluokun",
+                "Ventrell Miller"
+              ],
+              "WR": 28,
+              "WR_ypg": 170,
+              "WR_why": "JAX is one of the most generous defenses vs WRs: 34.8 PPR pts, 170 rec yds and 0.75 TDs allowed per game (#28 of 32, 1 = fewest) over 12 games. Last 4: 37.9 pts/gm (#24). Biggest game allowed: Rome Odunze 29.9 (Wk 13).",
+              "WR_keys": [
+                "Travis Hunter",
+                "Jarrian Jones"
+              ],
+              "TE": 1,
+              "TE_ypg": 31,
+              "TE_why": "JAX is one of the stingiest defenses vs TEs: 9.7 PPR pts, 31 rec yds and 0.42 TDs allowed per game (#1 of 32, 1 = fewest) over 12 games. Last 4: 8.4 pts/gm (#4). Biggest game allowed: Foster Moreau 14.7 (Wk 6).",
+              "TE_keys": [
+                "Travis Hunter",
+                "Foyesade Oluokun"
+              ]
+            },
+            "oppDef": {
+              "QB": 4,
+              "QB_ypg": 241,
+              "QB_why": "PIT is one of the stingiest defenses vs QBs: 13.3 PPR pts, 241 pass yds and 1 TDs allowed per game (#4 of 32, 1 = fewest) over 12 games. Last 4: 13.9 pts/gm (#6). Biggest game allowed: Joe Burrow 33.2 (Wk 10).",
+              "QB_keys": [
+                "T.J. Watt",
+                "Alex Highsmith"
+              ],
+              "RB": 15,
+              "RB_ypg": 113,
+              "RB_why": "PIT is an above-average defenses vs RBs: 21 PPR pts, 113 scrimmage yds and 0.67 TDs allowed per game (#15 of 32, 1 = fewest) over 12 games. Last 4: 22.7 pts/gm (#17). Biggest game allowed: Bijan Robinson 31.3 (Wk 1).",
+              "RB_keys": [
+                "Payton Wilson",
+                "Patrick Queen"
+              ],
+              "WR": 11,
+              "WR_ypg": 151,
+              "WR_why": "PIT is an above-average defenses vs WRs: 30 PPR pts, 151 rec yds and 0.42 TDs allowed per game (#11 of 32, 1 = fewest) over 12 games. Last 4: 32.6 pts/gm (#19). Biggest game allowed: Ja'Marr Chase 34.1 (Wk 10).",
+              "WR_keys": [
+                "Jaquan Brisker",
+                "Robert Spears-Jennings"
+              ],
+              "TE": 10,
+              "TE_ypg": 47,
+              "TE_why": "PIT is an above-average defenses vs TEs: 11.4 PPR pts, 47 rec yds and 0.33 TDs allowed per game (#10 of 32, 1 = fewest) over 12 games. Last 4: 8.7 pts/gm (#5). Biggest game allowed: Harold Fannin Jr. 23.4 (Wk 8).",
+              "TE_keys": [
+                "Payton Wilson",
+                "Patrick Queen"
+              ]
+            }
+          },
+          "homeField": {
+            "pickSide": "home",
+            "roadRecord": null
+          },
+          "injuries": {
+            "pickInjuries": [],
+            "oppInjuries": []
+          },
+          "weather": {
+            "tempF": 63,
+            "windMph": 6,
+            "windDir": "NNE",
+            "windOut": false,
+            "windIn": true,
+            "humidity": 94,
+            "precipInches": 0,
+            "cloudPct": 69,
+            "description": "Partly Cloudy",
+            "isDome": false,
+            "hitterImpact": 0.46,
+            "scoringImpact": 0.46,
+            "impactLabel": "⚖️ Weather neutral",
+            "impactTier": "minor",
+            "source": "open-meteo"
+          },
+          "total": 39.5,
+          "simulation": {
+            "trials": 10000,
+            "winProbability": 69.6,
+            "predictedPickScore": 23,
+            "predictedOppScore": 17,
+            "marketAnchored": true
+          },
+          "pickStats": null,
+          "oppStats": null,
+          "pickInjuries": [],
+          "oppInjuries": []
+        }
+      },
+      {
+        "homeTeam": "San Francisco 49ers",
+        "awayTeam": "Los Angeles Rams",
+        "pickTeam": "San Francisco 49ers",
+        "oppTeam": "Los Angeles Rams",
+        "pickSide": "home",
+        "pickML": -269,
+        "spread": -6,
+        "total": 46.5,
+        "score": 45,
+        "grade": "C",
+        "modelWinPct": 69.3,
+        "reasons": [
+          "San Francisco 49ers won 69.3% of 10,000 market-anchored simulations",
+          "Heavy favorite: San Francisco 49ers at 70% implied win probability",
+          "Caution: sharp money (20/100) on opposite side from San Francisco 49ers",
+          "Reverse line movement against San Francisco 49ers",
+          "Sharp signals: 🚨 RLM: Sharp UNDER — Total moved DOWN 1.0 pts despite 73% public on OVER",
+          "San Francisco 49ers QB faces elite pass defense (Rank 7 vs QB, 208 YPG allowed) — LAR is one of the stingiest defenses vs QBs: 14.8 PPR pts, 208 pass yds and 1 TDs allowed per game (#7 of 32, 1 = fewest) over 12 games. Last 4: 10.7 pts/gm (#2). Biggest game allowed: Josh Allen 31.5 (Wk 5).",
+          "Los Angeles Rams elite CB coverage (Rank 4 vs WR) — Mike Evans will be tested",
+          "Los Angeles Rams stout run defense (Rank 2 vs RB) — Christian McCaffrey faces a tough matchup",
+          "Home field advantage",
+          "San Francisco 49ers favored by 6"
+        ],
+        "weatherNote": "56°F, 9 mph NW — ⚖️ Weather neutral",
+        "sharpScore": 20,
+        "sharpDirection": "under",
+        "publicBetPct": 60,
+        "commenceTime": "2026-12-13T21:25:00.000Z",
+        "injuryNote": null,
+        "analysis": {
+          "market": {
+            "impliedWinPct": 70,
+            "pickML": -269,
+            "oppML": 220,
+            "spread": -6,
+            "total": 46.5,
+            "lineType": "Main market",
+            "source": "Action Network",
+            "books": [
+              "DraftKings",
+              "FanDuel",
+              "BetMGM",
+              "Caesars"
+            ]
+          },
+          "sharp": {
+            "sharpScore": 20,
+            "sharpDirection": "under",
+            "sharpBooksAgree": false,
+            "publicBetPct": 60,
+            "publicMoneyPct": 63,
+            "rlmDetected": true,
+            "rlmSide": "under",
+            "pinnacleML": -254,
+            "sharpSignals": [
+              "🚨 RLM: Sharp UNDER — Total moved DOWN 1.0 pts despite 73% public on OVER"
+            ],
+            "spreadDivergence": null
+          },
+          "offenseDefense": {
+            "pickStats": null,
+            "oppStats": null
+          },
+          "keyPlayers": {
+            "pick": {
+              "qb": "Brock Purdy",
+              "rb": "Christian McCaffrey",
+              "wr1": "Mike Evans",
+              "wr2": "Jordan Watkins",
+              "te": "George Kittle",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            },
+            "opp": {
+              "qb": "Matthew Stafford",
+              "rb": "Blake Corum",
+              "wr1": "Konata Mumpfield",
+              "wr2": "Tutu Atwell",
+              "te": "Tyler Higbee",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            }
+          },
+          "defMatchup": {
+            "pickDef": {
+              "QB": 16,
+              "QB_ypg": 237,
+              "QB_why": "SF is an above-average defenses vs QBs: 17.5 PPR pts, 237 pass yds and 1.67 TDs allowed per game (#16 of 32, 1 = fewest) over 12 games. Last 4: 21.1 pts/gm (#26). Biggest game allowed: Dak Prescott 35.4 (Wk 10).",
+              "QB_keys": [
+                "Osa Odighizuwa",
+                "Keion White"
+              ],
+              "RB": 5,
+              "RB_ypg": 104,
+              "RB_why": "SF is one of the stingiest defenses vs RBs: 18.8 PPR pts, 104 scrimmage yds and 0.5 TDs allowed per game (#5 of 32, 1 = fewest) over 12 games. Last 4: 14.3 pts/gm (#3). Biggest game allowed: Jeremiyah Love 21.9 (Wk 3).",
+              "RB_keys": [
+                "Fred Warner",
+                "Dre Greenlaw"
+              ],
+              "WR": 25,
+              "WR_ypg": 150,
+              "WR_why": "SF is one of the most generous defenses vs WRs: 33.7 PPR pts, 150 rec yds and 1.08 TDs allowed per game (#25 of 32, 1 = fewest) over 12 games. Last 4: 46.6 pts/gm (#32). Biggest game allowed: George Pickens 43.5 (Wk 10).",
+              "WR_keys": [
+                "Renardo Green",
+                "Ji'Ayir Brown"
+              ],
+              "TE": 16,
+              "TE_ypg": 52,
+              "TE_why": "SF is an above-average defenses vs TEs: 12.8 PPR pts, 52 rec yds and 0.33 TDs allowed per game (#16 of 32, 1 = fewest) over 12 games. Last 4: 10.8 pts/gm (#13). Biggest game allowed: Brock Bowers 22.3 (Wk 9).",
+              "TE_keys": [
+                "Renardo Green",
+                "Ji'Ayir Brown"
+              ]
+            },
+            "oppDef": {
+              "QB": 7,
+              "QB_ypg": 208,
+              "QB_why": "LAR is one of the stingiest defenses vs QBs: 14.8 PPR pts, 208 pass yds and 1 TDs allowed per game (#7 of 32, 1 = fewest) over 12 games. Last 4: 10.7 pts/gm (#2). Biggest game allowed: Josh Allen 31.5 (Wk 5).",
+              "QB_keys": [
+                "Byron Young",
+                "Quentin Lake"
+              ],
+              "RB": 2,
+              "RB_ypg": 111,
+              "RB_why": "LAR is one of the stingiest defenses vs RBs: 17.8 PPR pts, 111 scrimmage yds and 0.33 TDs allowed per game (#2 of 32, 1 = fewest) over 12 games. Last 4: 13.5 pts/gm (#2). Biggest game allowed: James Cook III 22.8 (Wk 5).",
+              "RB_keys": [
+                "Byron Young",
+                "Nate Landman"
+              ],
+              "WR": 4,
+              "WR_ypg": 121,
+              "WR_why": "LAR is one of the stingiest defenses vs WRs: 27.1 PPR pts, 121 rec yds and 0.83 TDs allowed per game (#4 of 32, 1 = fewest) over 12 games. Last 4: 27.8 pts/gm (#7). Biggest game allowed: Tre Tucker 21.3 (Wk 7).",
+              "WR_keys": [
+                "Quentin Lake",
+                "Trent McDuffie"
+              ],
+              "TE": 4,
+              "TE_ypg": 44,
+              "TE_why": "LAR is one of the stingiest defenses vs TEs: 10.2 PPR pts, 44 rec yds and 0.08 TDs allowed per game (#4 of 32, 1 = fewest) over 12 games. Last 4: 9.4 pts/gm (#9). Biggest game allowed: Brock Bowers 13.3 (Wk 7).",
+              "TE_keys": [
+                "Quentin Lake",
+                "Trent McDuffie"
+              ]
+            }
+          },
+          "homeField": {
+            "pickSide": "home",
+            "roadRecord": null
+          },
+          "injuries": {
+            "pickInjuries": [],
+            "oppInjuries": []
+          },
+          "weather": {
+            "tempF": 56,
+            "windMph": 9,
+            "windDir": "NW",
+            "windOut": false,
+            "windIn": false,
+            "humidity": 55,
+            "precipInches": 0,
+            "cloudPct": 10,
+            "description": "Clear Sky",
+            "isDome": false,
+            "hitterImpact": 0.5,
+            "scoringImpact": 0.5,
+            "impactLabel": "⚖️ Weather neutral",
+            "impactTier": "neutral",
+            "source": "open-meteo"
+          },
+          "total": 46.5,
+          "simulation": {
+            "trials": 10000,
+            "winProbability": 69.3,
+            "predictedPickScore": 26,
+            "predictedOppScore": 20,
+            "marketAnchored": true
+          },
+          "pickStats": null,
+          "oppStats": null,
+          "pickInjuries": [],
+          "oppInjuries": []
+        }
+      },
+      {
+        "homeTeam": "Carolina Panthers",
+        "awayTeam": "New Orleans Saints",
+        "pickTeam": "Carolina Panthers",
+        "oppTeam": "New Orleans Saints",
+        "pickSide": "home",
+        "pickML": -247,
+        "spread": -5.5,
+        "total": 46,
+        "score": 61,
+        "grade": "C+",
+        "modelWinPct": 67,
+        "reasons": [
+          "Carolina Panthers won 67% of 10,000 market-anchored simulations",
+          "Heavy favorite: Carolina Panthers at 68% implied win probability",
+          "Line movement analysis: Market gives Carolina Panthers 68% implied win probability — market-backed favorite · Spread: Carolina Panthers favored at -5.5 — high public action expected · Sharp estimate: derived from market odds & ESPN line movement (live bet% unavailable)",
+          "Carolina Panthers RB faces porous run defense (Rank 28 vs RB) — Chuba Hubbard should have a big day",
+          "Home field advantage",
+          "Carolina Panthers favored by 5.5"
+        ],
+        "weatherNote": "44°F, 2 mph SE — 🥶 Cold 44°F",
+        "sharpScore": 8,
+        "sharpDirection": "home",
+        "publicBetPct": 75,
+        "commenceTime": "2026-12-13T18:00:00.000Z",
+        "injuryNote": null,
+        "analysis": {
+          "market": {
+            "impliedWinPct": 68,
+            "pickML": -247,
+            "oppML": 205,
+            "spread": -5.5,
+            "total": 46,
+            "lineType": "Main market",
+            "source": "Action Network",
+            "books": [
+              "DraftKings",
+              "FanDuel",
+              "BetMGM",
+              "Caesars"
+            ]
+          },
+          "sharp": {
+            "sharpScore": 8,
+            "sharpDirection": "home",
+            "sharpBooksAgree": false,
+            "publicBetPct": 75,
+            "publicMoneyPct": 75,
+            "rlmDetected": false,
+            "rlmSide": null,
+            "pinnacleML": -247,
+            "sharpSignals": [
+              "Market gives Carolina Panthers 68% implied win probability — market-backed favorite",
+              "Spread: Carolina Panthers favored at -5.5 — high public action expected",
+              "Sharp estimate: derived from market odds & ESPN line movement (live bet% unavailable)"
+            ],
+            "spreadDivergence": null,
+            "isFallback": true
+          },
+          "offenseDefense": {
+            "pickStats": null,
+            "oppStats": null
+          },
+          "keyPlayers": {
+            "pick": {
+              "qb": "Bryce Young",
+              "rb": "Chuba Hubbard",
+              "wr1": "Tetairoa McMillan",
+              "wr2": "Brycen Tremayne",
+              "te": "Tommy Tremble",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            },
+            "opp": {
+              "qb": "Tyler Shough",
+              "rb": "Travis Etienne Jr.",
+              "wr1": "Chris Olave",
+              "wr2": "Bryce Lance",
+              "te": "Juwan Johnson",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            }
+          },
+          "defMatchup": {
+            "pickDef": {
+              "QB": 12,
+              "QB_ypg": 245,
+              "QB_why": "CAR is an above-average defenses vs QBs: 17 PPR pts, 245 pass yds and 1.42 TDs allowed per game (#12 of 32, 1 = fewest) over 12 games. Last 4: 16.3 pts/gm (#14). Biggest game allowed: Caleb Williams 37.3 (Wk 1).",
+              "QB_keys": [
+                "Princely Umanmielen",
+                "Devin Lloyd"
+              ],
+              "RB": 32,
+              "RB_ypg": 143,
+              "RB_why": "CAR is one of the most generous defenses vs RBs: 29.2 PPR pts, 143 scrimmage yds and 1.67 TDs allowed per game (#32 of 32, 1 = fewest) over 12 games. Last 4: 32.4 pts/gm (#32). Biggest game allowed: D'Andre Swift 32.4 (Wk 1).",
+              "RB_keys": [
+                "Devin Lloyd",
+                "Bobby Okereke"
+              ],
+              "WR": 27,
+              "WR_ypg": 162,
+              "WR_why": "CAR is one of the most generous defenses vs WRs: 34.5 PPR pts, 162 rec yds and 0.75 TDs allowed per game (#27 of 32, 1 = fewest) over 12 games. Last 4: 40.9 pts/gm (#26). Biggest game allowed: Justin Jefferson 40.9 (Wk 13).",
+              "WR_keys": [
+                "Zakee Wheatley",
+                "Tre'von Moehrig"
+              ],
+              "TE": 14,
+              "TE_ypg": 50,
+              "TE_why": "CAR is an above-average defenses vs TEs: 12.6 PPR pts, 50 rec yds and 0.42 TDs allowed per game (#14 of 32, 1 = fewest) over 12 games. Last 4: 10.7 pts/gm (#12). Biggest game allowed: Harold Fannin Jr. 24.1 (Wk 3).",
+              "TE_keys": [
+                "Devin Lloyd",
+                "Tyrel Dodson"
+              ]
+            },
+            "oppDef": {
+              "QB": 20,
+              "QB_ypg": 243,
+              "QB_why": "NO is a below-average defenses vs QBs: 17.9 PPR pts, 243 pass yds and 1.58 TDs allowed per game (#20 of 32, 1 = fewest) over 12 games. Last 4: 16.8 pts/gm (#16). Biggest game allowed: Jordan Love 24.8 (Wk 13).",
+              "QB_keys": [
+                "Chase Young",
+                "Carl Granderson"
+              ],
+              "RB": 28,
+              "RB_ypg": 143,
+              "RB_why": "NO is one of the most generous defenses vs RBs: 25.3 PPR pts, 143 scrimmage yds and 1.25 TDs allowed per game (#28 of 32, 1 = fewest) over 12 games. Last 4: 20.3 pts/gm (#13). Biggest game allowed: Chuba Hubbard 34.2 (Wk 10).",
+              "RB_keys": [
+                "Kaden Elliss",
+                "Pete Werner"
+              ],
+              "WR": 12,
+              "WR_ypg": 147,
+              "WR_why": "NO is an above-average defenses vs WRs: 30.2 PPR pts, 147 rec yds and 0.92 TDs allowed per game (#12 of 32, 1 = fewest) over 12 games. Last 4: 28.1 pts/gm (#8). Biggest game allowed: Amon-Ra St. Brown 28.7 (Wk 1).",
+              "WR_keys": [
+                "Kool-Aid McKinstry",
+                "Julian Blackmon"
+              ],
+              "TE": 25,
+              "TE_ypg": 60,
+              "TE_why": "NO is one of the most generous defenses vs TEs: 14.5 PPR pts, 60 rec yds and 0.5 TDs allowed per game (#25 of 32, 1 = fewest) over 12 games. Last 4: 10.6 pts/gm (#11). Biggest game allowed: Brock Bowers 27.6 (Wk 3).",
+              "TE_keys": [
+                "Kool-Aid McKinstry",
+                "Julian Blackmon"
+              ]
+            }
+          },
+          "homeField": {
+            "pickSide": "home",
+            "roadRecord": null
+          },
+          "injuries": {
+            "pickInjuries": [],
+            "oppInjuries": []
+          },
+          "weather": {
+            "tempF": 44,
+            "windMph": 2,
+            "windDir": "SE",
+            "windOut": true,
+            "windIn": false,
+            "humidity": 66,
+            "precipInches": 0,
+            "cloudPct": 78,
+            "description": "Partly Cloudy",
+            "isDome": false,
+            "hitterImpact": 0.38,
+            "scoringImpact": 0.38,
+            "impactLabel": "🥶 Cold 44°F",
+            "impactTier": "moderate",
+            "source": "open-meteo"
+          },
+          "total": 46,
+          "simulation": {
+            "trials": 10000,
+            "winProbability": 67,
+            "predictedPickScore": 26,
+            "predictedOppScore": 20,
+            "marketAnchored": true
+          },
+          "pickStats": null,
+          "oppStats": null,
+          "pickInjuries": [],
+          "oppInjuries": []
+        }
+      },
+      {
+        "homeTeam": "New England Patriots",
+        "awayTeam": "Minnesota Vikings",
+        "pickTeam": "Minnesota Vikings",
+        "oppTeam": "New England Patriots",
+        "pickSide": "away",
+        "pickML": -235,
+        "spread": 4.5,
+        "total": 39.5,
+        "score": 58,
+        "grade": "C+",
+        "modelWinPct": 63.8,
+        "reasons": [
+          "Minnesota Vikings won 63.8% of 10,000 market-anchored simulations",
+          "Heavy favorite: Minnesota Vikings at 67% implied win probability",
+          "Line movement analysis: Market gives Minnesota Vikings 67% implied win probability — market-backed favorite · Spread: Minnesota Vikings favored at 4.5 — high public action expected · Sharp estimate: derived from market odds & ESPN line movement (live bet% unavailable)",
+          "Minnesota Vikings WRs face weak secondary (Rank 29 vs WR, 168 YPG allowed) — favorable receiving matchup",
+          "Minnesota Vikings favored by 4.5",
+          "Low total (39.5) — defensive game expected"
+        ],
+        "weatherNote": "34°F, 4 mph WSW — 🥶 Cold 34°F",
+        "sharpScore": 8,
+        "sharpDirection": "away",
+        "publicBetPct": 64,
+        "commenceTime": "2026-12-11T01:15:00.000Z",
+        "injuryNote": null,
+        "analysis": {
+          "market": {
+            "impliedWinPct": 67,
+            "pickML": -235,
+            "oppML": 194,
+            "spread": 4.5,
+            "total": 39.5,
+            "lineType": "Main market",
+            "source": "Action Network",
+            "books": [
+              "DraftKings",
+              "FanDuel",
+              "BetMGM",
+              "Caesars"
+            ]
+          },
+          "sharp": {
+            "sharpScore": 8,
+            "sharpDirection": "away",
+            "sharpBooksAgree": false,
+            "publicBetPct": 64,
+            "publicMoneyPct": 64,
+            "rlmDetected": false,
+            "rlmSide": null,
+            "pinnacleML": -235,
+            "sharpSignals": [
+              "Market gives Minnesota Vikings 67% implied win probability — market-backed favorite",
+              "Spread: Minnesota Vikings favored at 4.5 — high public action expected",
+              "Sharp estimate: derived from market odds & ESPN line movement (live bet% unavailable)"
+            ],
+            "spreadDivergence": null,
+            "isFallback": true
+          },
+          "offenseDefense": {
+            "pickStats": null,
+            "oppStats": null
+          },
+          "keyPlayers": {
+            "pick": {
+              "qb": "Kirk Cousins",
+              "rb": "Jordan Mason",
+              "wr1": "Justin Jefferson",
+              "wr2": "Myles Price",
+              "te": "T.J. Hockenson",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            },
+            "opp": {
+              "qb": "Tommy DeVito",
+              "rb": "Rhamondre Stevenson",
+              "wr1": "Romeo Doubs",
+              "wr2": "Kyle Williams",
+              "te": "Hunter Henry",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            }
+          },
+          "defMatchup": {
+            "pickDef": {
+              "QB": 1,
+              "QB_ypg": 201,
+              "QB_why": "MIN is one of the stingiest defenses vs QBs: 11.7 PPR pts, 201 pass yds and 0.92 TDs allowed per game (#1 of 32, 1 = fewest) over 12 games. Last 4: 16 pts/gm (#10). Biggest game allowed: Brock Purdy 22.2 (Wk 11).",
+              "QB_keys": [
+                "Andrew Van Ginkel",
+                "Dallas Turner"
+              ],
+              "RB": 6,
+              "RB_ypg": 122,
+              "RB_why": "MIN is one of the stingiest defenses vs RBs: 18.8 PPR pts, 122 scrimmage yds and 0.58 TDs allowed per game (#6 of 32, 1 = fewest) over 12 games. Last 4: 18.5 pts/gm (#10). Biggest game allowed: Bijan Robinson 26.3 (Wk 12).",
+              "RB_keys": [
+                "Eric Wilson",
+                "Blake Cashman"
+              ],
+              "WR": 3,
+              "WR_ypg": 129,
+              "WR_why": "MIN is one of the stingiest defenses vs WRs: 26.8 PPR pts, 129 rec yds and 0.58 TDs allowed per game (#3 of 32, 1 = fewest) over 12 games. Last 4: 29.8 pts/gm (#13). Biggest game allowed: Christian Watson 32.7 (Wk 1).",
+              "WR_keys": [
+                "Harrison Smith",
+                "Joshua Metellus"
+              ],
+              "TE": 7,
+              "TE_ypg": 47,
+              "TE_why": "MIN is one of the stingiest defenses vs TEs: 10.9 PPR pts, 47 rec yds and 0.33 TDs allowed per game (#7 of 32, 1 = fewest) over 12 games. Last 4: 14.1 pts/gm (#25). Biggest game allowed: George Kittle 18.4 (Wk 11).",
+              "TE_keys": [
+                "Blake Cashman",
+                "Joshua Metellus"
+              ]
+            },
+            "oppDef": {
+              "QB": 17,
+              "QB_ypg": 247,
+              "QB_why": "NE is a below-average defenses vs QBs: 17.6 PPR pts, 247 pass yds and 1.58 TDs allowed per game (#17 of 32, 1 = fewest) over 12 games. Last 4: 21.5 pts/gm (#28). Biggest game allowed: Jordan Love 36.2 (Wk 9).",
+              "QB_keys": [
+                "Elijah Ponder",
+                "Gabe Jacas"
+              ],
+              "RB": 19,
+              "RB_ypg": 130,
+              "RB_why": "NE is a below-average defenses vs RBs: 22.1 PPR pts, 130 scrimmage yds and 0.83 TDs allowed per game (#19 of 32, 1 = fewest) over 12 games. Last 4: 28.3 pts/gm (#24). Biggest game allowed: Jahmyr Gibbs 44.2 (Wk 10).",
+              "RB_keys": [
+                "Christian Elliss",
+                "Robert Spillane"
+              ],
+              "WR": 29,
+              "WR_ypg": 168,
+              "WR_why": "NE is one of the most generous defenses vs WRs: 37.1 PPR pts, 168 rec yds and 1.33 TDs allowed per game (#29 of 32, 1 = fewest) over 12 games. Last 4: 43.5 pts/gm (#30). Biggest game allowed: Matthew Golden 32.4 (Wk 9).",
+              "WR_keys": [
+                "Marcus Jones",
+                "Kevin Byard III"
+              ],
+              "TE": 2,
+              "TE_ypg": 42,
+              "TE_why": "NE is one of the stingiest defenses vs TEs: 10 PPR pts, 42 rec yds and 0.25 TDs allowed per game (#2 of 32, 1 = fewest) over 12 games. Last 4: 6.2 pts/gm (#1). Biggest game allowed: Brock Bowers 23.0 (Wk 5).",
+              "TE_keys": [
+                "Marcus Jones",
+                "Kevin Byard III"
+              ]
+            }
+          },
+          "homeField": {
+            "pickSide": "away",
+            "homeRecord": null
+          },
+          "injuries": {
+            "pickInjuries": [],
+            "oppInjuries": []
+          },
+          "weather": {
+            "tempF": 34,
+            "windMph": 4,
+            "windDir": "WSW",
+            "windOut": false,
+            "windIn": false,
+            "humidity": 63,
+            "precipInches": 0,
+            "cloudPct": 34,
+            "description": "Partly Cloudy",
+            "isDome": false,
+            "hitterImpact": 0.38,
+            "scoringImpact": 0.38,
+            "impactLabel": "🥶 Cold 34°F",
+            "impactTier": "moderate",
+            "source": "open-meteo"
+          },
+          "total": 39.5,
+          "simulation": {
+            "trials": 10000,
+            "winProbability": 63.8,
+            "predictedPickScore": 22,
+            "predictedOppScore": 18,
+            "marketAnchored": true
+          },
+          "pickStats": null,
+          "oppStats": null,
+          "pickInjuries": [],
+          "oppInjuries": []
+        }
+      },
+      {
+        "homeTeam": "Cleveland Browns",
+        "awayTeam": "Atlanta Falcons",
+        "pickTeam": "Cleveland Browns",
+        "oppTeam": "Atlanta Falcons",
+        "pickSide": "home",
+        "pickML": -209,
+        "spread": -4,
+        "total": 36.5,
+        "score": 51,
+        "grade": "C",
+        "modelWinPct": 63,
+        "reasons": [
+          "Cleveland Browns won 63% of 10,000 market-anchored simulations",
+          "Heavy favorite: Cleveland Browns at 65% implied win probability",
+          "Caution: sharp money (20/100) on opposite side from Cleveland Browns",
+          "Reverse line movement against Cleveland Browns",
+          "Sharp signals: 🚨 RLM: Sharp UNDER — Total moved DOWN 0.5 pts despite 81% public on OVER",
+          "Cleveland Browns WRs face weak secondary (Rank 26 vs WR, 155 YPG allowed) — favorable receiving matchup",
+          "Cleveland Browns RB faces porous run defense (Rank 29 vs RB) — Quinshon Judkins should have a big day",
+          "Home field advantage",
+          "Cleveland Browns favored by 4",
+          "Low total (36.5) — defensive game expected"
+        ],
+        "weatherNote": "38°F, 10 mph SW — 🥶 Cold 38°F · 🌬️ Wind 10mph out",
+        "sharpScore": 20,
+        "sharpDirection": "under",
+        "publicBetPct": 64,
+        "commenceTime": "2026-12-13T18:00:00.000Z",
+        "injuryNote": null,
+        "analysis": {
+          "market": {
+            "impliedWinPct": 65,
+            "pickML": -209,
+            "oppML": 175,
+            "spread": -4,
+            "total": 36.5,
+            "lineType": "Main market",
+            "source": "Action Network",
+            "books": [
+              "DraftKings",
+              "FanDuel",
+              "BetMGM",
+              "Caesars"
+            ]
+          },
+          "sharp": {
+            "sharpScore": 20,
+            "sharpDirection": "under",
+            "sharpBooksAgree": false,
+            "publicBetPct": 64,
+            "publicMoneyPct": 68,
+            "rlmDetected": true,
+            "rlmSide": "under",
+            "pinnacleML": null,
+            "sharpSignals": [
+              "🚨 RLM: Sharp UNDER — Total moved DOWN 0.5 pts despite 81% public on OVER"
+            ],
+            "spreadDivergence": null
+          },
+          "offenseDefense": {
+            "pickStats": null,
+            "oppStats": null
+          },
+          "keyPlayers": {
+            "pick": {
+              "qb": "Shedeur Sanders",
+              "rb": "Quinshon Judkins",
+              "wr1": "KC Concepcion Jr.",
+              "wr2": "Tylan Wallace",
+              "te": "Harold Fannin Jr.",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            },
+            "opp": {
+              "qb": "Michael Penix Jr.",
+              "rb": "Bijan Robinson",
+              "wr1": "Drake London",
+              "wr2": "Chris Blair",
+              "te": "Kyle Pitts Sr.",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            }
+          },
+          "defMatchup": {
+            "pickDef": {
+              "QB": 8,
+              "QB_ypg": 225,
+              "QB_why": "CLE is one of the stingiest defenses vs QBs: 14.9 PPR pts, 225 pass yds and 1.33 TDs allowed per game (#8 of 32, 1 = fewest) over 12 games. Last 4: 16.3 pts/gm (#13). Biggest game allowed: Trevor Lawrence 26.1 (Wk 1).",
+              "QB_keys": [
+                "Denzel Ward",
+                "Maliek Collins"
+              ],
+              "RB": 8,
+              "RB_ypg": 127,
+              "RB_why": "CLE is one of the stingiest defenses vs RBs: 20 PPR pts, 127 scrimmage yds and 0.67 TDs allowed per game (#8 of 32, 1 = fewest) over 12 games. Last 4: 17.8 pts/gm (#8). Biggest game allowed: Tony Pollard 36.5 (Wk 7).",
+              "RB_keys": [
+                "Carson Schwesinger",
+                "Quincy Williams"
+              ],
+              "WR": 8,
+              "WR_ypg": 146,
+              "WR_why": "CLE is one of the stingiest defenses vs WRs: 29.8 PPR pts, 146 rec yds and 0.75 TDs allowed per game (#8 of 32, 1 = fewest) over 12 games. Last 4: 30.8 pts/gm (#16). Biggest game allowed: Ja'Marr Chase 29.2 (Wk 13).",
+              "WR_keys": [
+                "Myles Harden",
+                "Ronnie Hickman"
+              ],
+              "TE": 21,
+              "TE_ypg": 54,
+              "TE_why": "CLE is a below-average defenses vs TEs: 13.9 PPR pts, 54 rec yds and 0.58 TDs allowed per game (#21 of 32, 1 = fewest) over 12 games. Last 4: 11.9 pts/gm (#16). Biggest game allowed: Michael Mayer 18.3 (Wk 12).",
+              "TE_keys": [
+                "Myles Harden",
+                "Quincy Williams"
+              ]
+            },
+            "oppDef": {
+              "QB": 22,
+              "QB_ypg": 247,
+              "QB_why": "ATL is a below-average defenses vs QBs: 18.2 PPR pts, 247 pass yds and 1.75 TDs allowed per game (#22 of 32, 1 = fewest) over 12 games. Last 4: 22.6 pts/gm (#30). Biggest game allowed: Patrick Mahomes 35.4 (Wk 10).",
+              "QB_keys": [
+                "Za'Darius Smith",
+                "Cameron Thomas"
+              ],
+              "RB": 29,
+              "RB_ypg": 144,
+              "RB_why": "ATL is one of the most generous defenses vs RBs: 26.3 PPR pts, 144 scrimmage yds and 1.25 TDs allowed per game (#29 of 32, 1 = fewest) over 12 games. Last 4: 27 pts/gm (#22). Biggest game allowed: Emmett Johnson 35.1 (Wk 10).",
+              "RB_keys": [
+                "Kendal Daniels",
+                "Harold Perkins Jr."
+              ],
+              "WR": 26,
+              "WR_ypg": 155,
+              "WR_why": "ATL is one of the most generous defenses vs WRs: 33.8 PPR pts, 155 rec yds and 0.92 TDs allowed per game (#26 of 32, 1 = fewest) over 12 games. Last 4: 41.1 pts/gm (#27). Biggest game allowed: Ja'Marr Chase 31.5 (Wk 9).",
+              "WR_keys": [
+                "Jessie Bates III",
+                "Xavier Watts"
+              ],
+              "TE": 17,
+              "TE_ypg": 53,
+              "TE_why": "ATL is a below-average defenses vs TEs: 12.8 PPR pts, 53 rec yds and 0.42 TDs allowed per game (#17 of 32, 1 = fewest) over 12 games. Last 4: 10.8 pts/gm (#14). Biggest game allowed: Colston Loveland 18.5 (Wk 6).",
+              "TE_keys": [
+                "Kendal Daniels",
+                "Xavier Watts"
+              ]
+            }
+          },
+          "homeField": {
+            "pickSide": "home",
+            "roadRecord": null
+          },
+          "injuries": {
+            "pickInjuries": [],
+            "oppInjuries": []
+          },
+          "weather": {
+            "tempF": 38,
+            "windMph": 10,
+            "windDir": "SW",
+            "windOut": true,
+            "windIn": false,
+            "humidity": 65,
+            "precipInches": 0,
+            "cloudPct": 1,
+            "description": "Clear Sky",
+            "isDome": false,
+            "hitterImpact": 0.47,
+            "scoringImpact": 0.47,
+            "impactLabel": "🥶 Cold 38°F · 🌬️ Wind 10mph out",
+            "impactTier": "minor",
+            "source": "open-meteo"
+          },
+          "total": 36.5,
+          "simulation": {
+            "trials": 10000,
+            "winProbability": 63,
+            "predictedPickScore": 20,
+            "predictedOppScore": 16,
+            "marketAnchored": true
+          },
+          "pickStats": null,
+          "oppStats": null,
+          "pickInjuries": [],
+          "oppInjuries": []
+        }
+      },
+      {
+        "homeTeam": "Las Vegas Raiders",
+        "awayTeam": "Los Angeles Chargers",
+        "pickTeam": "Las Vegas Raiders",
+        "oppTeam": "Los Angeles Chargers",
+        "pickSide": "home",
+        "pickML": -156,
+        "spread": -3,
+        "total": 44.5,
+        "score": 39,
+        "grade": "C",
+        "modelWinPct": 59.9,
+        "reasons": [
+          "Las Vegas Raiders won 59.9% of 10,000 market-anchored simulations",
+          "Solid favorite: Las Vegas Raiders at 59% implied win probability",
+          "Caution: sharp money (25/100) on opposite side from Las Vegas Raiders",
+          "Reverse line movement against Las Vegas Raiders",
+          "74% public on Las Vegas Raiders — sharp fade risk",
+          "Sharp signals: 🚨 RLM: Sharp on AWAY — Line moved 0.5 pts toward AWAY despite 74% public on HOME",
+          "Home field advantage",
+          "Dome game — neutral controlled environment"
+        ],
+        "weatherNote": "Dome — controlled conditions, no weather variables",
+        "sharpScore": 25,
+        "sharpDirection": "away",
+        "publicBetPct": 74,
+        "commenceTime": "2026-12-13T21:05:00.000Z",
+        "injuryNote": null,
+        "analysis": {
+          "market": {
+            "impliedWinPct": 59,
+            "pickML": -156,
+            "oppML": 132,
+            "spread": -3,
+            "total": 44.5,
+            "lineType": "Main market",
+            "source": "Action Network",
+            "books": [
+              "DraftKings",
+              "FanDuel",
+              "BetMGM",
+              "Caesars"
+            ]
+          },
+          "sharp": {
+            "sharpScore": 25,
+            "sharpDirection": "away",
+            "sharpBooksAgree": false,
+            "publicBetPct": 74,
+            "publicMoneyPct": 72,
+            "rlmDetected": true,
+            "rlmSide": "away",
+            "pinnacleML": -160,
+            "sharpSignals": [
+              "🚨 RLM: Sharp on AWAY — Line moved 0.5 pts toward AWAY despite 74% public on HOME"
+            ],
+            "spreadDivergence": null
+          },
+          "offenseDefense": {
+            "pickStats": null,
+            "oppStats": null
+          },
+          "keyPlayers": {
+            "pick": {
+              "qb": "Fernando Mendoza",
+              "rb": "Ashton Jeanty",
+              "wr1": "Tre Tucker",
+              "wr2": "Dareke Young",
+              "te": "Brock Bowers",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            },
+            "opp": {
+              "qb": "Justin Herbert",
+              "rb": "Omarion Hampton",
+              "wr1": "Ladd McConkey",
+              "wr2": "KeAndre Lambert-Smith",
+              "te": "David Njoku",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            }
+          },
+          "defMatchup": {
+            "pickDef": {
+              "QB": 27,
+              "QB_ypg": 248,
+              "QB_why": "LV is one of the most generous defenses vs QBs: 19.7 PPR pts, 248 pass yds and 2 TDs allowed per game (#27 of 32, 1 = fewest) over 12 games. Last 4: 17.9 pts/gm (#21). Biggest game allowed: Drake Maye 39.5 (Wk 5).",
+              "QB_keys": [
+                "Maxx Crosby",
+                "Kwity Paye"
+              ],
+              "RB": 27,
+              "RB_ypg": 153,
+              "RB_why": "LV is one of the most generous defenses vs RBs: 25.3 PPR pts, 153 scrimmage yds and 1.17 TDs allowed per game (#27 of 32, 1 = fewest) over 12 games. Last 4: 25.4 pts/gm (#21). Biggest game allowed: Jonah Coleman 34.9 (Wk 11).",
+              "RB_keys": [
+                "Nakobe Dean",
+                "Quay Walker"
+              ],
+              "WR": 23,
+              "WR_ypg": 164,
+              "WR_why": "LV is a below-average defenses vs WRs: 33.5 PPR pts, 164 rec yds and 1.17 TDs allowed per game (#23 of 32, 1 = fewest) over 12 games. Last 4: 32.8 pts/gm (#20). Biggest game allowed: Jaxon Smith-Njigba 31.1 (Wk 10).",
+              "WR_keys": [
+                "Treydan Stukes",
+                "Jeremy Chinn"
+              ],
+              "TE": 30,
+              "TE_ypg": 54,
+              "TE_why": "LV is one of the most generous defenses vs TEs: 16.1 PPR pts, 54 rec yds and 0.75 TDs allowed per game (#30 of 32, 1 = fewest) over 12 games. Last 4: 11.8 pts/gm (#15). Biggest game allowed: Juwan Johnson 23.3 (Wk 3).",
+              "TE_keys": [
+                "Nakobe Dean",
+                "Treydan Stukes"
+              ]
+            },
+            "oppDef": {
+              "QB": 14,
+              "QB_ypg": 232,
+              "QB_why": "LAC is an above-average defenses vs QBs: 17.1 PPR pts, 232 pass yds and 1.58 TDs allowed per game (#14 of 32, 1 = fewest) over 12 games. Last 4: 17 pts/gm (#18). Biggest game allowed: C.J. Stroud 36.4 (Wk 9).",
+              "QB_keys": [
+                "Tuli Tuipulotu",
+                "Cam Hart"
+              ],
+              "RB": 25,
+              "RB_ypg": 129,
+              "RB_why": "LAC is one of the most generous defenses vs RBs: 25.2 PPR pts, 129 scrimmage yds and 1.42 TDs allowed per game (#25 of 32, 1 = fewest) over 12 games. Last 4: 30.6 pts/gm (#31). Biggest game allowed: Rhamondre Stevenson 42.0 (Wk 12).",
+              "RB_keys": [
+                "Daiyan Henley",
+                "Khalil Mack"
+              ],
+              "WR": 17,
+              "WR_ypg": 143,
+              "WR_why": "LAC is a below-average defenses vs WRs: 32.3 PPR pts, 143 rec yds and 1.17 TDs allowed per game (#17 of 32, 1 = fewest) over 12 games. Last 4: 23.6 pts/gm (#4). Biggest game allowed: Kayshon Boutte 28.5 (Wk 9).",
+              "WR_keys": [
+                "Genesis Smith",
+                "Tarheeb Still"
+              ],
+              "TE": 11,
+              "TE_ypg": 64,
+              "TE_why": "LAC is an above-average defenses vs TEs: 11.9 PPR pts, 64 rec yds and 0.08 TDs allowed per game (#11 of 32, 1 = fewest) over 12 games. Last 4: 16.1 pts/gm (#30). Biggest game allowed: Trey McBride 24.5 (Wk 1).",
+              "TE_keys": [
+                "Genesis Smith",
+                "Daiyan Henley"
+              ]
+            }
+          },
+          "homeField": {
+            "pickSide": "home",
+            "roadRecord": null
+          },
+          "injuries": {
+            "pickInjuries": [],
+            "oppInjuries": []
+          },
+          "weather": {
+            "tempF": 72,
+            "windMph": 0,
+            "windDir": "N",
+            "windOut": false,
+            "windIn": false,
+            "humidity": 50,
+            "precipInches": 0,
+            "cloudPct": 0,
+            "description": "Dome / Indoor",
+            "isDome": true,
+            "source": "dome",
+            "hitterImpact": 0.5,
+            "scoringImpact": 0.5,
+            "impactLabel": "🏟️ Dome — weather neutral",
+            "impactTier": "neutral"
+          },
+          "total": 44.5,
+          "simulation": {
+            "trials": 10000,
+            "winProbability": 59.9,
+            "predictedPickScore": 24,
+            "predictedOppScore": 21,
+            "marketAnchored": true
+          },
+          "pickStats": null,
+          "oppStats": null,
+          "pickInjuries": [],
+          "oppInjuries": []
+        }
+      },
+      {
+        "homeTeam": "Philadelphia Eagles",
+        "awayTeam": "Indianapolis Colts",
+        "pickTeam": "Philadelphia Eagles",
+        "oppTeam": "Indianapolis Colts",
+        "pickSide": "home",
+        "pickML": -145,
+        "spread": -2.5,
+        "total": 41.5,
+        "score": 40,
+        "grade": "C",
+        "modelWinPct": 59.1,
+        "reasons": [
+          "Philadelphia Eagles won 59.1% of 10,000 market-anchored simulations",
+          "Solid favorite: Philadelphia Eagles at 57% implied win probability",
+          "Caution: sharp money (53/100) on opposite side from Philadelphia Eagles",
+          "Reverse line movement against Philadelphia Eagles",
+          "Sharp signals: 🚨 RLM: Sharp on AWAY — Line moved 1.0 pts toward AWAY despite 64% public on HOME · 🚨 RLM: Sharp UNDER — Total moved DOWN 1.5 pts despite 78% public on OVER · 15pt money/ticket gap — possible sharp action",
+          "Home field advantage"
+        ],
+        "weatherNote": "38°F, 6 mph SW — 🥶 Cold 38°F",
+        "sharpScore": 53,
+        "sharpDirection": "away",
+        "publicBetPct": 64,
+        "commenceTime": "2026-12-13T18:00:00.000Z",
+        "injuryNote": null,
+        "analysis": {
+          "market": {
+            "impliedWinPct": 57,
+            "pickML": -145,
+            "oppML": 124,
+            "spread": -2.5,
+            "total": 41.5,
+            "lineType": "Main market",
+            "source": "Action Network",
+            "books": [
+              "DraftKings",
+              "FanDuel",
+              "BetMGM",
+              "Caesars"
+            ]
+          },
+          "sharp": {
+            "sharpScore": 53,
+            "sharpDirection": "away",
+            "sharpBooksAgree": false,
+            "publicBetPct": 64,
+            "publicMoneyPct": 49,
+            "rlmDetected": true,
+            "rlmSide": "under",
+            "pinnacleML": -140,
+            "sharpSignals": [
+              "🚨 RLM: Sharp on AWAY — Line moved 1.0 pts toward AWAY despite 64% public on HOME",
+              "🚨 RLM: Sharp UNDER — Total moved DOWN 1.5 pts despite 78% public on OVER",
+              "15pt money/ticket gap — possible sharp action"
+            ],
+            "spreadDivergence": null
+          },
+          "offenseDefense": {
+            "pickStats": null,
+            "oppStats": null
+          },
+          "keyPlayers": {
+            "pick": {
+              "qb": "Joe Milton",
+              "rb": "Saquon Barkley",
+              "wr1": "DeVonta Smith",
+              "wr2": "Elijah Moore",
+              "te": "Dallas Goedert",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            },
+            "opp": {
+              "qb": "Anthony Richardson Sr.",
+              "rb": "Jonathan Taylor",
+              "wr1": "Laquon Treadwell",
+              "wr2": "Ashton Dulin",
+              "te": "Tyler Warren",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            }
+          },
+          "defMatchup": {
+            "pickDef": {
+              "QB": 26,
+              "QB_ypg": 249,
+              "QB_why": "PHI is one of the most generous defenses vs QBs: 19.6 PPR pts, 249 pass yds and 1.58 TDs allowed per game (#26 of 32, 1 = fewest) over 12 games. Last 4: 20.1 pts/gm (#25). Biggest game allowed: Dak Prescott 26.5 (Wk 12).",
+              "QB_keys": [
+                "Nolan Smith Jr.",
+                "Jalen Carter"
+              ],
+              "RB": 14,
+              "RB_ypg": 126,
+              "RB_why": "PHI is an above-average defenses vs RBs: 20.9 PPR pts, 126 scrimmage yds and 0.83 TDs allowed per game (#14 of 32, 1 = fewest) over 12 games. Last 4: 19.9 pts/gm (#11). Biggest game allowed: Kyren Williams 36.7 (Wk 4).",
+              "RB_keys": [
+                "Zack Baun",
+                "Jeremiah Trotter Jr."
+              ],
+              "WR": 31,
+              "WR_ypg": 186,
+              "WR_why": "PHI is one of the most generous defenses vs WRs: 39 PPR pts, 186 rec yds and 1.17 TDs allowed per game (#31 of 32, 1 = fewest) over 12 games. Last 4: 38.4 pts/gm (#25). Biggest game allowed: Parker Washington 30.4 (Wk 5).",
+              "WR_keys": [
+                "Cooper DeJean",
+                "Andrew Mukuba"
+              ],
+              "TE": 5,
+              "TE_ypg": 45,
+              "TE_why": "PHI is one of the stingiest defenses vs TEs: 10.4 PPR pts, 45 rec yds and 0.33 TDs allowed per game (#5 of 32, 1 = fewest) over 12 games. Last 4: 12.1 pts/gm (#17). Biggest game allowed: Tommy Tremble 20.6 (Wk 6).",
+              "TE_keys": [
+                "Cooper DeJean",
+                "Andrew Mukuba"
+              ]
+            },
+            "oppDef": {
+              "QB": 24,
+              "QB_ypg": 235,
+              "QB_why": "IND is a below-average defenses vs QBs: 18.3 PPR pts, 235 pass yds and 1.67 TDs allowed per game (#24 of 32, 1 = fewest) over 12 games. Last 4: 18.4 pts/gm (#23). Biggest game allowed: Patrick Mahomes 29.0 (Wk 2).",
+              "QB_keys": [
+                "Adetomiwa Adebawore",
+                "Laiatu Latu"
+              ],
+              "RB": 23,
+              "RB_ypg": 146,
+              "RB_why": "IND is a below-average defenses vs RBs: 23.3 PPR pts, 146 scrimmage yds and 0.83 TDs allowed per game (#23 of 32, 1 = fewest) over 12 games. Last 4: 20.6 pts/gm (#14). Biggest game allowed: Jaylen Warren 36.8 (Wk 5).",
+              "RB_keys": [
+                "CJ Allen",
+                "Akeem Davis-Gaither"
+              ],
+              "WR": 18,
+              "WR_ypg": 154,
+              "WR_why": "IND is a below-average defenses vs WRs: 32.6 PPR pts, 154 rec yds and 0.92 TDs allowed per game (#18 of 32, 1 = fewest) over 12 games. Last 4: 42.9 pts/gm (#28). Biggest game allowed: CeeDee Lamb 33.5 (Wk 9).",
+              "WR_keys": [
+                "A.J. Haulcy",
+                "Cam Bynum"
+              ],
+              "TE": 15,
+              "TE_ypg": 45,
+              "TE_why": "IND is an above-average defenses vs TEs: 12.7 PPR pts, 45 rec yds and 0.67 TDs allowed per game (#15 of 32, 1 = fewest) over 12 games. Last 4: 9.4 pts/gm (#10). Biggest game allowed: Travis Kelce 25.1 (Wk 2).",
+              "TE_keys": [
+                "A.J. Haulcy",
+                "Cam Bynum"
+              ]
+            }
+          },
+          "homeField": {
+            "pickSide": "home",
+            "roadRecord": null
+          },
+          "injuries": {
+            "pickInjuries": [],
+            "oppInjuries": []
+          },
+          "weather": {
+            "tempF": 38,
+            "windMph": 6,
+            "windDir": "SW",
+            "windOut": false,
+            "windIn": false,
+            "humidity": 75,
+            "precipInches": 0,
+            "cloudPct": 77,
+            "description": "Partly Cloudy",
+            "isDome": false,
+            "hitterImpact": 0.38,
+            "scoringImpact": 0.38,
+            "impactLabel": "🥶 Cold 38°F",
+            "impactTier": "moderate",
+            "source": "open-meteo"
+          },
+          "total": 41.5,
+          "simulation": {
+            "trials": 10000,
+            "winProbability": 59.1,
+            "predictedPickScore": 22,
+            "predictedOppScore": 20,
+            "marketAnchored": true
+          },
+          "pickStats": null,
+          "oppStats": null,
+          "pickInjuries": [],
+          "oppInjuries": []
+        }
+      },
+      {
+        "homeTeam": "Washington Commanders",
+        "awayTeam": "Houston Texans",
+        "pickTeam": "Houston Texans",
+        "oppTeam": "Washington Commanders",
+        "pickSide": "away",
+        "pickML": -145,
+        "spread": 2.5,
+        "total": 45,
+        "score": 51,
+        "grade": "C",
+        "modelWinPct": 58.1,
+        "reasons": [
+          "Houston Texans won 58.1% of 10,000 market-anchored simulations",
+          "Solid favorite: Houston Texans at 57% implied win probability",
+          "Line movement analysis: Houston Texans at 57% market implied probability · Spread: Houston Texans favored at 2.5 — high public action expected · Sharp estimate: derived from market odds & ESPN line movement (live bet% unavailable)",
+          "Houston Texans QB faces vulnerable pass defense (Rank 25 vs QB, 256 YPG allowed) — WAS is one of the most generous defenses vs QBs: 19.2 PPR pts, 256 pass yds and 1.92 TDs allowed per game (#25 of 32, 1 = fewest) over 12 games. Last 4: 18.5 pts/gm (#24). Biggest game allowed: Dak Prescott 29.8 (Wk 2)."
+        ],
+        "weatherNote": "40°F, 5 mph SW — 🥶 Cold 40°F",
+        "sharpScore": 5,
+        "sharpDirection": "away",
+        "publicBetPct": 53,
+        "commenceTime": "2026-12-13T18:00:00.000Z",
+        "injuryNote": null,
+        "analysis": {
+          "market": {
+            "impliedWinPct": 57,
+            "pickML": -145,
+            "oppML": 125,
+            "spread": 2.5,
+            "total": 45,
+            "lineType": "Main market",
+            "source": "Action Network",
+            "books": [
+              "DraftKings",
+              "FanDuel",
+              "BetMGM",
+              "Caesars"
+            ]
+          },
+          "sharp": {
+            "sharpScore": 5,
+            "sharpDirection": "away",
+            "sharpBooksAgree": false,
+            "publicBetPct": 53,
+            "publicMoneyPct": 53,
+            "rlmDetected": false,
+            "rlmSide": null,
+            "pinnacleML": -145,
+            "sharpSignals": [
+              "Houston Texans at 57% market implied probability",
+              "Spread: Houston Texans favored at 2.5 — high public action expected",
+              "Sharp estimate: derived from market odds & ESPN line movement (live bet% unavailable)"
+            ],
+            "spreadDivergence": null,
+            "isFallback": true
+          },
+          "offenseDefense": {
+            "pickStats": null,
+            "oppStats": null
+          },
+          "keyPlayers": {
+            "pick": {
+              "qb": "C.J. Stroud",
+              "rb": "Woody Marks",
+              "wr1": "Nico Collins",
+              "wr2": "Kayshon Boutte",
+              "te": "Dalton Schultz",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            },
+            "opp": {
+              "qb": "Jayden Daniels",
+              "rb": "Jacory Croskey-Merritt",
+              "wr1": "Stefon Diggs",
+              "wr2": "Dyami Brown",
+              "te": "Chig Okonkwo",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            }
+          },
+          "defMatchup": {
+            "pickDef": {
+              "QB": 11,
+              "QB_ypg": 254,
+              "QB_why": "HOU is an above-average defenses vs QBs: 16.9 PPR pts, 254 pass yds and 1.17 TDs allowed per game (#11 of 32, 1 = fewest) over 12 games. Last 4: 14.2 pts/gm (#7). Biggest game allowed: Josh Allen 35.7 (Wk 1).",
+              "QB_keys": [
+                "Will Anderson Jr.",
+                "Jadeveon Clowney"
+              ],
+              "RB": 10,
+              "RB_ypg": 111,
+              "RB_why": "HOU is an above-average defenses vs RBs: 20.5 PPR pts, 111 scrimmage yds and 0.83 TDs allowed per game (#10 of 32, 1 = fewest) over 12 games. Last 4: 17.8 pts/gm (#9). Biggest game allowed: Javonte Williams 31.3 (Wk 4).",
+              "RB_keys": [
+                "Will Anderson Jr.",
+                "Azeez Al-Shaair"
+              ],
+              "WR": 21,
+              "WR_ypg": 171,
+              "WR_why": "HOU is a below-average defenses vs WRs: 33.1 PPR pts, 171 rec yds and 0.75 TDs allowed per game (#21 of 32, 1 = fewest) over 12 games. Last 4: 26.3 pts/gm (#6). Biggest game allowed: CeeDee Lamb 41.3 (Wk 4).",
+              "WR_keys": [
+                "Kamari Lassiter",
+                "Calen Bullock"
+              ],
+              "TE": 6,
+              "TE_ypg": 52,
+              "TE_why": "HOU is one of the stingiest defenses vs TEs: 10.8 PPR pts, 52 rec yds and 0.17 TDs allowed per game (#6 of 32, 1 = fewest) over 12 games. Last 4: 12.4 pts/gm (#20). Biggest game allowed: Dalton Kincaid 18.0 (Wk 1).",
+              "TE_keys": [
+                "Kamari Lassiter",
+                "Calen Bullock"
+              ]
+            },
+            "oppDef": {
+              "QB": 25,
+              "QB_ypg": 256,
+              "QB_why": "WAS is one of the most generous defenses vs QBs: 19.2 PPR pts, 256 pass yds and 1.92 TDs allowed per game (#25 of 32, 1 = fewest) over 12 games. Last 4: 18.5 pts/gm (#24). Biggest game allowed: Dak Prescott 29.8 (Wk 2).",
+              "QB_keys": [
+                "Odafe Oweh",
+                "Rasul Douglas"
+              ],
+              "RB": 9,
+              "RB_ypg": 118,
+              "RB_why": "WAS is an above-average defenses vs RBs: 20.1 PPR pts, 118 scrimmage yds and 0.75 TDs allowed per game (#9 of 32, 1 = fewest) over 12 games. Last 4: 21 pts/gm (#16). Biggest game allowed: Christian McCaffrey 30.7 (Wk 6).",
+              "RB_keys": [
+                "Sonny Styles",
+                "Frankie Luvu"
+              ],
+              "WR": 20,
+              "WR_ypg": 147,
+              "WR_why": "WAS is a below-average defenses vs WRs: 32.8 PPR pts, 147 rec yds and 1 TDs allowed per game (#20 of 32, 1 = fewest) over 12 games. Last 4: 29 pts/gm (#12). Biggest game allowed: Jaxon Smith-Njigba 35.4 (Wk 3).",
+              "WR_keys": [
+                "Jeremy Reaves",
+                "Nick Cross"
+              ],
+              "TE": 31,
+              "TE_ypg": 75,
+              "TE_why": "WAS is one of the most generous defenses vs TEs: 19 PPR pts, 75 rec yds and 0.83 TDs allowed per game (#31 of 32, 1 = fewest) over 12 games. Last 4: 18.8 pts/gm (#32). Biggest game allowed: Isaiah Likely 32.4 (Wk 5).",
+              "TE_keys": [
+                "Sonny Styles",
+                "Jeremy Reaves"
+              ]
+            }
+          },
+          "homeField": {
+            "pickSide": "away",
+            "homeRecord": null
+          },
+          "injuries": {
+            "pickInjuries": [],
+            "oppInjuries": []
+          },
+          "weather": {
+            "tempF": 40,
+            "windMph": 5,
+            "windDir": "SW",
+            "windOut": true,
+            "windIn": false,
+            "humidity": 60,
+            "precipInches": 0,
+            "cloudPct": 79,
+            "description": "Partly Cloudy",
+            "isDome": false,
+            "hitterImpact": 0.38,
+            "scoringImpact": 0.38,
+            "impactLabel": "🥶 Cold 40°F",
+            "impactTier": "moderate",
+            "source": "open-meteo"
+          },
+          "total": 45,
+          "simulation": {
+            "trials": 10000,
+            "winProbability": 58.1,
+            "predictedPickScore": 24,
+            "predictedOppScore": 21,
+            "marketAnchored": true
+          },
+          "pickStats": null,
+          "oppStats": null,
+          "pickInjuries": [],
+          "oppInjuries": []
+        }
+      },
+      {
+        "homeTeam": "Cincinnati Bengals",
+        "awayTeam": "Kansas City Chiefs",
+        "pickTeam": "Kansas City Chiefs",
+        "oppTeam": "Cincinnati Bengals",
+        "pickSide": "away",
+        "pickML": -143,
+        "spread": 2.5,
+        "total": 47.5,
+        "score": 35,
+        "grade": "C",
+        "modelWinPct": 57.9,
+        "reasons": [
+          "Kansas City Chiefs won 57.9% of 10,000 market-anchored simulations",
+          "Solid favorite: Kansas City Chiefs at 57% implied win probability",
+          "Caution: sharp money (20/100) on opposite side from Kansas City Chiefs",
+          "Reverse line movement against Kansas City Chiefs",
+          "71% public on Kansas City Chiefs — sharp fade risk",
+          "Sharp signals: 🚨 RLM: Sharp UNDER — Total moved DOWN 1.0 pts despite 61% public on OVER"
+        ],
+        "weatherNote": "38°F, 5 mph SSW — 🥶 Cold 38°F",
+        "sharpScore": 20,
+        "sharpDirection": "under",
+        "publicBetPct": 71,
+        "commenceTime": "2026-12-13T18:00:00.000Z",
+        "injuryNote": null,
+        "analysis": {
+          "market": {
+            "impliedWinPct": 57,
+            "pickML": -143,
+            "oppML": 122,
+            "spread": 2.5,
+            "total": 47.5,
+            "lineType": "Main market",
+            "source": "Action Network",
+            "books": [
+              "DraftKings",
+              "FanDuel",
+              "BetMGM",
+              "Caesars"
+            ]
+          },
+          "sharp": {
+            "sharpScore": 20,
+            "sharpDirection": "under",
+            "sharpBooksAgree": false,
+            "publicBetPct": 71,
+            "publicMoneyPct": 79,
+            "rlmDetected": true,
+            "rlmSide": "under",
+            "pinnacleML": -146,
+            "sharpSignals": [
+              "🚨 RLM: Sharp UNDER — Total moved DOWN 1.0 pts despite 61% public on OVER"
+            ],
+            "spreadDivergence": null
+          },
+          "offenseDefense": {
+            "pickStats": null,
+            "oppStats": null
+          },
+          "keyPlayers": {
+            "pick": {
+              "qb": "Patrick Mahomes",
+              "rb": "Kenneth Walker III",
+              "wr1": "Rashee Rice",
+              "wr2": "Cyrus Allen",
+              "te": "Travis Kelce",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            },
+            "opp": {
+              "qb": "Joe Burrow",
+              "rb": "Chase Brown",
+              "wr1": "Ja'Marr Chase",
+              "wr2": "Colbie Young",
+              "te": "Mike Gesicki",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            }
+          },
+          "defMatchup": {
+            "pickDef": {
+              "QB": 3,
+              "QB_ypg": 201,
+              "QB_why": "KC is one of the stingiest defenses vs QBs: 12.1 PPR pts, 201 pass yds and 0.75 TDs allowed per game (#3 of 32, 1 = fewest) over 12 games. Last 4: 10 pts/gm (#1). Biggest game allowed: Kirk Cousins 23.6 (Wk 4).",
+              "QB_keys": [
+                "George Karlaftis",
+                "Chris Jones"
+              ],
+              "RB": 4,
+              "RB_ypg": 111,
+              "RB_why": "KC is one of the stingiest defenses vs RBs: 18.6 PPR pts, 111 scrimmage yds and 0.58 TDs allowed per game (#4 of 32, 1 = fewest) over 12 games. Last 4: 16.8 pts/gm (#5). Biggest game allowed: Jonathan Taylor 29.2 (Wk 2).",
+              "RB_keys": [
+                "Nick Bolton",
+                "Drue Tranquill"
+              ],
+              "WR": 1,
+              "WR_ypg": 107,
+              "WR_why": "KC is one of the stingiest defenses vs WRs: 21.8 PPR pts, 107 rec yds and 0.25 TDs allowed per game (#1 of 32, 1 = fewest) over 12 games. Last 4: 18.1 pts/gm (#1). Biggest game allowed: Jaxon Smith-Njigba 31.3 (Wk 7).",
+              "WR_keys": [
+                "Mansoor Delane",
+                "Alohi Gilman"
+              ],
+              "TE": 27,
+              "TE_ypg": 61,
+              "TE_why": "KC is one of the most generous defenses vs TEs: 15.6 PPR pts, 61 rec yds and 0.5 TDs allowed per game (#27 of 32, 1 = fewest) over 12 games. Last 4: 12.8 pts/gm (#22). Biggest game allowed: Brock Bowers 20.6 (Wk 4).",
+              "TE_keys": [
+                "Nick Bolton",
+                "Mansoor Delane"
+              ]
+            },
+            "oppDef": {
+              "QB": 18,
+              "QB_ypg": 239,
+              "QB_why": "CIN is a below-average defenses vs QBs: 17.7 PPR pts, 239 pass yds and 1.17 TDs allowed per game (#18 of 32, 1 = fewest) over 12 games. Last 4: 17.4 pts/gm (#19). Biggest game allowed: Cam Ward 26.3 (Wk 8).",
+              "QB_keys": [
+                "Boye Mafe",
+                "Dexter Lawrence II"
+              ],
+              "RB": 11,
+              "RB_ypg": 120,
+              "RB_why": "CIN is an above-average defenses vs RBs: 20.5 PPR pts, 120 scrimmage yds and 0.67 TDs allowed per game (#11 of 32, 1 = fewest) over 12 games. Last 4: 20.1 pts/gm (#12). Biggest game allowed: Tony Pollard 28.7 (Wk 8).",
+              "RB_keys": [
+                "Barrett Carter",
+                "Demetrius Knight Jr."
+              ],
+              "WR": 13,
+              "WR_ypg": 138,
+              "WR_why": "CIN is an above-average defenses vs WRs: 30.9 PPR pts, 138 rec yds and 1 TDs allowed per game (#13 of 32, 1 = fewest) over 12 games. Last 4: 30.9 pts/gm (#17). Biggest game allowed: Zay Flowers 27.7 (Wk 7).",
+              "WR_keys": [
+                "Jordan Battle",
+                "Dax Hill"
+              ],
+              "TE": 20,
+              "TE_ypg": 68,
+              "TE_why": "CIN is a below-average defenses vs TEs: 13.7 PPR pts, 68 rec yds and 0.17 TDs allowed per game (#20 of 32, 1 = fewest) over 12 games. Last 4: 9.2 pts/gm (#7). Biggest game allowed: Dalton Schultz 26.0 (Wk 2).",
+              "TE_keys": [
+                "Jordan Battle",
+                "Barrett Carter"
+              ]
+            }
+          },
+          "homeField": {
+            "pickSide": "away",
+            "homeRecord": null
+          },
+          "injuries": {
+            "pickInjuries": [],
+            "oppInjuries": []
+          },
+          "weather": {
+            "tempF": 38,
+            "windMph": 5,
+            "windDir": "SSW",
+            "windOut": true,
+            "windIn": false,
+            "humidity": 64,
+            "precipInches": 0,
+            "cloudPct": 0,
+            "description": "Clear Sky",
+            "isDome": false,
+            "hitterImpact": 0.38,
+            "scoringImpact": 0.38,
+            "impactLabel": "🥶 Cold 38°F",
+            "impactTier": "moderate",
+            "source": "open-meteo"
+          },
+          "total": 47.5,
+          "simulation": {
+            "trials": 10000,
+            "winProbability": 57.9,
+            "predictedPickScore": 25,
+            "predictedOppScore": 23,
+            "marketAnchored": true
+          },
+          "pickStats": null,
+          "oppStats": null,
+          "pickInjuries": [],
+          "oppInjuries": []
+        }
+      },
+      {
+        "homeTeam": "New York Jets",
+        "awayTeam": "Denver Broncos",
+        "pickTeam": "Denver Broncos",
+        "oppTeam": "New York Jets",
+        "pickSide": "away",
+        "pickML": -145,
+        "spread": 2.5,
+        "total": 42.5,
+        "score": 33,
+        "grade": "C",
+        "modelWinPct": 57.8,
+        "reasons": [
+          "Denver Broncos won 57.8% of 10,000 market-anchored simulations",
+          "Solid favorite: Denver Broncos at 57% implied win probability",
+          "Caution: sharp money (25/100) on opposite side from Denver Broncos",
+          "Reverse line movement against Denver Broncos",
+          "80% public on Denver Broncos — sharp fade risk",
+          "Sharp signals: 🚨 RLM: Sharp on HOME — Line moved 1.0 pts toward HOME despite 80% public on AWAY",
+          "New York Jets elite CB coverage (Rank 5 vs WR) — Jaylen Waddle will be tested"
+        ],
+        "weatherNote": "38°F, 5 mph SW — 🥶 Cold 38°F",
+        "sharpScore": 25,
+        "sharpDirection": "home",
+        "publicBetPct": 80,
+        "commenceTime": "2026-12-13T18:00:00.000Z",
+        "injuryNote": null,
+        "analysis": {
+          "market": {
+            "impliedWinPct": 57,
+            "pickML": -145,
+            "oppML": 125,
+            "spread": 2.5,
+            "total": 42.5,
+            "lineType": "Main market",
+            "source": "Action Network",
+            "books": [
+              "DraftKings",
+              "FanDuel",
+              "BetMGM",
+              "Caesars"
+            ]
+          },
+          "sharp": {
+            "sharpScore": 25,
+            "sharpDirection": "home",
+            "sharpBooksAgree": false,
+            "publicBetPct": 80,
+            "publicMoneyPct": 80,
+            "rlmDetected": true,
+            "rlmSide": "home",
+            "pinnacleML": -140,
+            "sharpSignals": [
+              "🚨 RLM: Sharp on HOME — Line moved 1.0 pts toward HOME despite 80% public on AWAY"
+            ],
+            "spreadDivergence": null
+          },
+          "offenseDefense": {
+            "pickStats": null,
+            "oppStats": null
+          },
+          "keyPlayers": {
+            "pick": {
+              "qb": "Bo Nix",
+              "rb": "Jonah Coleman",
+              "wr1": "Jaylen Waddle",
+              "wr2": "Troy Franklin",
+              "te": "Evan Engram",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            },
+            "opp": {
+              "qb": "Geno Smith",
+              "rb": "Breece Hall",
+              "wr1": "Garrett Wilson",
+              "wr2": "Isaiah Williams",
+              "te": "Mason Taylor",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            }
+          },
+          "defMatchup": {
+            "pickDef": {
+              "QB": 13,
+              "QB_ypg": 235,
+              "QB_why": "DEN is an above-average defenses vs QBs: 17 PPR pts, 235 pass yds and 1.58 TDs allowed per game (#13 of 32, 1 = fewest) over 12 games. Last 4: 16.4 pts/gm (#15). Biggest game allowed: Patrick Mahomes 25.4 (Wk 8).",
+              "QB_keys": [
+                "Zach Allen",
+                "Nik Bonitto"
+              ],
+              "RB": 18,
+              "RB_ypg": 136,
+              "RB_why": "DEN is a below-average defenses vs RBs: 22 PPR pts, 136 scrimmage yds and 0.67 TDs allowed per game (#18 of 32, 1 = fewest) over 12 games. Last 4: 17.4 pts/gm (#7). Biggest game allowed: Kenneth Walker III 34.1 (Wk 1).",
+              "RB_keys": [
+                "Alex Singleton",
+                "Justin Strnad"
+              ],
+              "WR": 6,
+              "WR_ypg": 133,
+              "WR_why": "DEN is one of the stingiest defenses vs WRs: 28 PPR pts, 133 rec yds and 0.67 TDs allowed per game (#6 of 32, 1 = fewest) over 12 games. Last 4: 28.3 pts/gm (#9). Biggest game allowed: Jaxon Smith-Njigba 25.4 (Wk 6).",
+              "WR_keys": [
+                "Riley Moss",
+                "Brandon Jones"
+              ],
+              "TE": 28,
+              "TE_ypg": 60,
+              "TE_why": "DEN is one of the most generous defenses vs TEs: 15.8 PPR pts, 60 rec yds and 0.67 TDs allowed per game (#28 of 32, 1 = fewest) over 12 games. Last 4: 13.7 pts/gm (#24). Biggest game allowed: Trey McBride 27.1 (Wk 7).",
+              "TE_keys": [
+                "Riley Moss",
+                "Brandon Jones"
+              ]
+            },
+            "oppDef": {
+              "QB": 21,
+              "QB_ypg": 205,
+              "QB_why": "NYJ is a below-average defenses vs QBs: 18.1 PPR pts, 205 pass yds and 1.67 TDs allowed per game (#21 of 32, 1 = fewest) over 12 games. Last 4: 17.9 pts/gm (#22). Biggest game allowed: Kirk Cousins 28.2 (Wk 8).",
+              "QB_keys": [
+                "David Bailey",
+                "Will McDonald IV"
+              ],
+              "RB": 24,
+              "RB_ypg": 142,
+              "RB_why": "NYJ is a below-average defenses vs RBs: 24 PPR pts, 142 scrimmage yds and 1 TDs allowed per game (#24 of 32, 1 = fewest) over 12 games. Last 4: 28.5 pts/gm (#26). Biggest game allowed: Jahmyr Gibbs 41.4 (Wk 3).",
+              "RB_keys": [
+                "Jamien Sherwood",
+                "David Bailey"
+              ],
+              "WR": 5,
+              "WR_ypg": 114,
+              "WR_why": "NYJ is one of the stingiest defenses vs WRs: 27.2 PPR pts, 114 rec yds and 1 TDs allowed per game (#5 of 32, 1 = fewest) over 12 games. Last 4: 24.7 pts/gm (#5). Biggest game allowed: Caleb Douglas 21.0 (Wk 7).",
+              "WR_keys": [
+                "Azareye'h Thomas",
+                "Minkah Fitzpatrick"
+              ],
+              "TE": 22,
+              "TE_ypg": 61,
+              "TE_why": "NYJ is a below-average defenses vs TEs: 14 PPR pts, 61 rec yds and 0.33 TDs allowed per game (#22 of 32, 1 = fewest) over 12 games. Last 4: 14.2 pts/gm (#26). Biggest game allowed: Brock Bowers 28.2 (Wk 8).",
+              "TE_keys": [
+                "Azareye'h Thomas",
+                "Minkah Fitzpatrick"
+              ]
+            }
+          },
+          "homeField": {
+            "pickSide": "away",
+            "homeRecord": null
+          },
+          "injuries": {
+            "pickInjuries": [],
+            "oppInjuries": []
+          },
+          "weather": {
+            "tempF": 38,
+            "windMph": 5,
+            "windDir": "SW",
+            "windOut": true,
+            "windIn": false,
+            "humidity": 72,
+            "precipInches": 0,
+            "cloudPct": 0,
+            "description": "Clear Sky",
+            "isDome": false,
+            "hitterImpact": 0.38,
+            "scoringImpact": 0.38,
+            "impactLabel": "🥶 Cold 38°F",
+            "impactTier": "moderate",
+            "source": "open-meteo"
+          },
+          "total": 42.5,
+          "simulation": {
+            "trials": 10000,
+            "winProbability": 57.8,
+            "predictedPickScore": 23,
+            "predictedOppScore": 20,
+            "marketAnchored": true
+          },
+          "pickStats": null,
+          "oppStats": null,
+          "pickInjuries": [],
+          "oppInjuries": []
+        }
+      },
+      {
+        "homeTeam": "Green Bay Packers",
+        "awayTeam": "Buffalo Bills",
+        "pickTeam": "Buffalo Bills",
+        "oppTeam": "Green Bay Packers",
+        "pickSide": "away",
+        "pickML": -143,
+        "spread": 2.5,
+        "total": 49.5,
+        "score": 47,
+        "grade": "C",
+        "modelWinPct": 57.7,
+        "reasons": [
+          "Buffalo Bills won 57.7% of 10,000 market-anchored simulations",
+          "Solid favorite: Buffalo Bills at 57% implied win probability",
+          "Line movement analysis: Buffalo Bills at 57% market implied probability · Spread: Buffalo Bills favored at 2.5 — high public action expected · Sharp estimate: derived from market odds & ESPN line movement (live bet% unavailable)",
+          "Buffalo Bills QB faces elite pass defense (Rank 5 vs QB, 212 YPG allowed) — GB is one of the stingiest defenses vs QBs: 14 PPR pts, 212 pass yds and 1.42 TDs allowed per game (#5 of 32, 1 = fewest) over 12 games. Last 4: 14.3 pts/gm (#8). Biggest game allowed: Drake Maye 21.3 (Wk 9).",
+          "Buffalo Bills RB faces porous run defense (Rank 30 vs RB) — James Cook III should have a big day"
+        ],
+        "weatherNote": "32°F, 4 mph SSW — 🥶 Cold 32°F",
+        "sharpScore": 5,
+        "sharpDirection": "away",
+        "publicBetPct": 52,
+        "commenceTime": "2026-12-14T01:20:00.000Z",
+        "injuryNote": null,
+        "analysis": {
+          "market": {
+            "impliedWinPct": 57,
+            "pickML": -143,
+            "oppML": 121,
+            "spread": 2.5,
+            "total": 49.5,
+            "lineType": "Main market",
+            "source": "Action Network",
+            "books": [
+              "DraftKings",
+              "FanDuel",
+              "BetMGM",
+              "Caesars"
+            ]
+          },
+          "sharp": {
+            "sharpScore": 5,
+            "sharpDirection": "away",
+            "sharpBooksAgree": false,
+            "publicBetPct": 52,
+            "publicMoneyPct": 52,
+            "rlmDetected": false,
+            "rlmSide": null,
+            "pinnacleML": -143,
+            "sharpSignals": [
+              "Buffalo Bills at 57% market implied probability",
+              "Spread: Buffalo Bills favored at 2.5 — high public action expected",
+              "Sharp estimate: derived from market odds & ESPN line movement (live bet% unavailable)"
+            ],
+            "spreadDivergence": null,
+            "isFallback": true
+          },
+          "offenseDefense": {
+            "pickStats": null,
+            "oppStats": null
+          },
+          "keyPlayers": {
+            "pick": {
+              "qb": "Josh Allen",
+              "rb": "James Cook III",
+              "wr1": "DJ Moore",
+              "wr2": "Tyrell Shavers",
+              "te": "Dalton Kincaid",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            },
+            "opp": {
+              "qb": "Jordan Love",
+              "rb": "Josh Jacobs",
+              "wr1": "Christian Watson",
+              "wr2": "Bo Melton",
+              "te": "Tucker Kraft",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            }
+          },
+          "defMatchup": {
+            "pickDef": {
+              "QB": 9,
+              "QB_ypg": 237,
+              "QB_why": "BUF is an above-average defenses vs QBs: 15 PPR pts, 237 pass yds and 1.42 TDs allowed per game (#9 of 32, 1 = fewest) over 12 games. Last 4: 11.5 pts/gm (#3). Biggest game allowed: Jared Goff 29.8 (Wk 2).",
+              "QB_keys": [
+                "Greg Rousseau",
+                "TJ Parker"
+              ],
+              "RB": 20,
+              "RB_ypg": 115,
+              "RB_why": "BUF is a below-average defenses vs RBs: 22.1 PPR pts, 115 scrimmage yds and 0.92 TDs allowed per game (#20 of 32, 1 = fewest) over 12 games. Last 4: 17.2 pts/gm (#6). Biggest game allowed: David Montgomery 28.9 (Wk 1).",
+              "RB_keys": [
+                "Greg Rousseau",
+                "Terrel Bernard"
+              ],
+              "WR": 10,
+              "WR_ypg": 137,
+              "WR_why": "BUF is an above-average defenses vs WRs: 29.9 PPR pts, 137 rec yds and 0.92 TDs allowed per game (#10 of 32, 1 = fewest) over 12 games. Last 4: 20.9 pts/gm (#2). Biggest game allowed: Puka Nacua 37.7 (Wk 5).",
+              "WR_keys": [
+                "Christian Benford",
+                "Dee Alford"
+              ],
+              "TE": 18,
+              "TE_ypg": 63,
+              "TE_why": "BUF is a below-average defenses vs TEs: 13.2 PPR pts, 63 rec yds and 0.25 TDs allowed per game (#18 of 32, 1 = fewest) over 12 games. Last 4: 13.1 pts/gm (#23). Biggest game allowed: Sam LaPorta 17.2 (Wk 2).",
+              "TE_keys": [
+                "Dorian Williams",
+                "Christian Benford"
+              ]
+            },
+            "oppDef": {
+              "QB": 5,
+              "QB_ypg": 212,
+              "QB_why": "GB is one of the stingiest defenses vs QBs: 14 PPR pts, 212 pass yds and 1.42 TDs allowed per game (#5 of 32, 1 = fewest) over 12 games. Last 4: 14.3 pts/gm (#8). Biggest game allowed: Drake Maye 21.3 (Wk 9).",
+              "QB_keys": [
+                "Xavier McKinney",
+                "Lukas Van Ness"
+              ],
+              "RB": 30,
+              "RB_ypg": 147,
+              "RB_why": "GB is one of the most generous defenses vs RBs: 26.3 PPR pts, 147 scrimmage yds and 1.33 TDs allowed per game (#30 of 32, 1 = fewest) over 12 games. Last 4: 28.9 pts/gm (#28). Biggest game allowed: Bijan Robinson 35.3 (Wk 3).",
+              "RB_keys": [
+                "Keisean Nixon",
+                "Lukas Van Ness"
+              ],
+              "WR": 19,
+              "WR_ypg": 142,
+              "WR_why": "GB is a below-average defenses vs WRs: 32.6 PPR pts, 142 rec yds and 0.92 TDs allowed per game (#19 of 32, 1 = fewest) over 12 games. Last 4: 28.4 pts/gm (#11). Biggest game allowed: Justin Jefferson 31.2 (Wk 1).",
+              "WR_keys": [
+                "Xavier McKinney",
+                "Evan Williams"
+              ],
+              "TE": 3,
+              "TE_ypg": 39,
+              "TE_why": "GB is one of the stingiest defenses vs TEs: 10.1 PPR pts, 39 rec yds and 0.33 TDs allowed per game (#3 of 32, 1 = fewest) over 12 games. Last 4: 12.3 pts/gm (#18). Biggest game allowed: T.J. Hockenson 13.6 (Wk 1).",
+              "TE_keys": [
+                "Xavier McKinney",
+                "Ty'Ron Hopper"
+              ]
+            }
+          },
+          "homeField": {
+            "pickSide": "away",
+            "homeRecord": null
+          },
+          "injuries": {
+            "pickInjuries": [],
+            "oppInjuries": []
+          },
+          "weather": {
+            "tempF": 32,
+            "windMph": 4,
+            "windDir": "SSW",
+            "windOut": true,
+            "windIn": false,
+            "humidity": 82,
+            "precipInches": 0,
+            "cloudPct": 1,
+            "description": "Clear Sky",
+            "isDome": false,
+            "hitterImpact": 0.38,
+            "scoringImpact": 0.38,
+            "impactLabel": "🥶 Cold 32°F",
+            "impactTier": "moderate",
+            "source": "open-meteo"
+          },
+          "total": 49.5,
+          "simulation": {
+            "trials": 10000,
+            "winProbability": 57.7,
+            "predictedPickScore": 26,
+            "predictedOppScore": 24,
+            "marketAnchored": true
+          },
+          "pickStats": null,
+          "oppStats": null,
+          "pickInjuries": [],
+          "oppInjuries": []
+        }
+      },
+      {
+        "homeTeam": "Baltimore Ravens",
+        "awayTeam": "Tampa Bay Buccaneers",
+        "pickTeam": "Baltimore Ravens",
+        "oppTeam": "Tampa Bay Buccaneers",
+        "pickSide": "home",
+        "pickML": -130,
+        "spread": -2.5,
+        "total": 43.5,
+        "score": 44,
+        "grade": "C",
+        "modelWinPct": 57.3,
+        "reasons": [
+          "Baltimore Ravens won 57.3% of 10,000 market-anchored simulations",
+          "Slight favorite: Baltimore Ravens at 55% implied win probability",
+          "Line movement analysis: Baltimore Ravens at 55% market implied probability · Spread: Baltimore Ravens favored at -2.5 — high public action expected · Sharp estimate: derived from market odds & ESPN line movement (live bet% unavailable)",
+          "Baltimore Ravens QB faces elite pass defense (Rank 6 vs QB, 234 YPG allowed) — TB is one of the stingiest defenses vs QBs: 14.1 PPR pts, 234 pass yds and 1.33 TDs allowed per game (#6 of 32, 1 = fewest) over 12 games. Last 4: 16.1 pts/gm (#11). Biggest game allowed: Jared Goff 20.4 (Wk 11).",
+          "Tampa Bay Buccaneers stout run defense (Rank 3 vs RB) — Derrick Henry faces a tough matchup",
+          "Home field advantage"
+        ],
+        "weatherNote": "39°F, 4 mph WSW — 🥶 Cold 39°F",
+        "sharpScore": 5,
+        "sharpDirection": "home",
+        "publicBetPct": 60,
+        "commenceTime": "2026-12-13T18:00:00.000Z",
+        "injuryNote": null,
+        "analysis": {
+          "market": {
+            "impliedWinPct": 55,
+            "pickML": -130,
+            "oppML": 113,
+            "spread": -2.5,
+            "total": 43.5,
+            "lineType": "Main market",
+            "source": "Action Network",
+            "books": [
+              "DraftKings",
+              "FanDuel",
+              "BetMGM",
+              "Caesars"
+            ]
+          },
+          "sharp": {
+            "sharpScore": 5,
+            "sharpDirection": "home",
+            "sharpBooksAgree": false,
+            "publicBetPct": 60,
+            "publicMoneyPct": 60,
+            "rlmDetected": false,
+            "rlmSide": null,
+            "pinnacleML": -130,
+            "sharpSignals": [
+              "Baltimore Ravens at 55% market implied probability",
+              "Spread: Baltimore Ravens favored at -2.5 — high public action expected",
+              "Sharp estimate: derived from market odds & ESPN line movement (live bet% unavailable)"
+            ],
+            "spreadDivergence": null,
+            "isFallback": true
+          },
+          "offenseDefense": {
+            "pickStats": null,
+            "oppStats": null
+          },
+          "keyPlayers": {
+            "pick": {
+              "qb": "Jacoby Brissett",
+              "rb": "Derrick Henry",
+              "wr1": "Zay Flowers",
+              "wr2": "Devontez Walker",
+              "te": "Mark Andrews",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            },
+            "opp": {
+              "qb": "Baker Mayfield",
+              "rb": "Bucky Irving",
+              "wr1": "Emeka Egbuka",
+              "wr2": "Jalen McMillan",
+              "te": "Cade Otton",
+              "rosterSources": [
+                "Sleeper",
+                "ESPN"
+              ],
+              "crossVerified": true,
+              "rosterCheckedAt": "2026-12-09T01:59:53.038Z"
+            }
+          },
+          "defMatchup": {
+            "pickDef": {
+              "QB": 23,
+              "QB_ypg": 242,
+              "QB_why": "BAL is a below-average defenses vs QBs: 18.3 PPR pts, 242 pass yds and 1.33 TDs allowed per game (#23 of 32, 1 = fewest) over 12 games. Last 4: 17.8 pts/gm (#20). Biggest game allowed: Joe Burrow 28.9 (Wk 7).",
+              "QB_keys": [
+                "Mike Green",
+                "Roquan Smith"
+              ],
+              "RB": 12,
+              "RB_ypg": 105,
+              "RB_why": "BAL is an above-average defenses vs RBs: 20.5 PPR pts, 105 scrimmage yds and 1 TDs allowed per game (#12 of 32, 1 = fewest) over 12 games. Last 4: 22.7 pts/gm (#18). Biggest game allowed: Chuba Hubbard 26.0 (Wk 11).",
+              "RB_keys": [
+                "Trenton Simpson",
+                "Roquan Smith"
+              ],
+              "WR": 22,
+              "WR_ypg": 169,
+              "WR_why": "BAL is a below-average defenses vs WRs: 33.4 PPR pts, 169 rec yds and 0.67 TDs allowed per game (#22 of 32, 1 = fewest) over 12 games. Last 4: 30.2 pts/gm (#15). Biggest game allowed: Tee Higgins 26.8 (Wk 7).",
+              "WR_keys": [
+                "Kyle Hamilton",
+                "T.J. Tampa Jr."
+              ],
+              "TE": 23,
+              "TE_ypg": 54,
+              "TE_why": "BAL is a below-average defenses vs TEs: 14.2 PPR pts, 54 rec yds and 0.67 TDs allowed per game (#23 of 32, 1 = fewest) over 12 games. Last 4: 15.5 pts/gm (#28). Biggest game allowed: Dalton Kincaid 18.6 (Wk 8).",
+              "TE_keys": [
+                "Roquan Smith",
+                "Kyle Hamilton"
+              ]
+            },
+            "oppDef": {
+              "QB": 6,
+              "QB_ypg": 234,
+              "QB_why": "TB is one of the stingiest defenses vs QBs: 14.1 PPR pts, 234 pass yds and 1.33 TDs allowed per game (#6 of 32, 1 = fewest) over 12 games. Last 4: 16.1 pts/gm (#11). Biggest game allowed: Jared Goff 20.4 (Wk 11).",
+              "QB_keys": [
+                "Yaya Diaby",
+                "Alex Anzalone"
+              ],
+              "RB": 3,
+              "RB_ypg": 104,
+              "RB_why": "TB is one of the stingiest defenses vs RBs: 18.2 PPR pts, 104 scrimmage yds and 0.67 TDs allowed per game (#3 of 32, 1 = fewest) over 12 games. Last 4: 20.9 pts/gm (#15). Biggest game allowed: Chuba Hubbard 44.0 (Wk 12).",
+              "RB_keys": [
+                "Josiah Trotter",
+                "Alex Anzalone"
+              ],
+              "WR": 14,
+              "WR_ypg": 147,
+              "WR_why": "TB is an above-average defenses vs WRs: 31 PPR pts, 147 rec yds and 0.83 TDs allowed per game (#14 of 32, 1 = fewest) over 12 games. Last 4: 36.9 pts/gm (#23). Biggest game allowed: Jalen Coker 28.2 (Wk 12).",
+              "WR_keys": [
+                "Jacob Parrish",
+                "Zyon McCollum"
+              ],
+              "TE": 26,
+              "TE_ypg": 61,
+              "TE_why": "TB is one of the most generous defenses vs TEs: 14.6 PPR pts, 61 rec yds and 0.5 TDs allowed per game (#26 of 32, 1 = fewest) over 12 games. Last 4: 14.3 pts/gm (#27). Biggest game allowed: Mike Gesicki 18.8 (Wk 1).",
+              "TE_keys": [
+                "Alex Anzalone",
+                "Jacob Parrish"
+              ]
+            }
+          },
+          "homeField": {
+            "pickSide": "home",
+            "roadRecord": null
+          },
+          "injuries": {
+            "pickInjuries": [],
+            "oppInjuries": []
+          },
+          "weather": {
+            "tempF": 39,
+            "windMph": 4,
+            "windDir": "WSW",
+            "windOut": false,
+            "windIn": false,
+            "humidity": 62,
+            "precipInches": 0,
+            "cloudPct": 96,
+            "description": "Overcast",
+            "isDome": false,
+            "hitterImpact": 0.38,
+            "scoringImpact": 0.38,
+            "impactLabel": "🥶 Cold 39°F",
+            "impactTier": "moderate",
+            "source": "open-meteo"
+          },
+          "total": 43.5,
+          "simulation": {
+            "trials": 10000,
+            "winProbability": 57.3,
+            "predictedPickScore": 23,
+            "predictedOppScore": 21,
+            "marketAnchored": true
+          },
+          "pickStats": null,
+          "oppStats": null,
+          "pickInjuries": [],
+          "oppInjuries": []
+        }
+      }
+    ],
+    "gamesAnalyzed": 15,
+    "fetchedAt": "2026-12-09T01:59:55.527Z"
+  }
+}
