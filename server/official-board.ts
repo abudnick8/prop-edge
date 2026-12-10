@@ -12,15 +12,34 @@ const ctDay=(ms:number)=>new Date(ms).toLocaleDateString("en-CA",{timeZone:"Amer
 /** Card as first shown, kept with the original so a held card renders after it leaves the ranked list or after a restart. */
 const snapshot=(b:BestBet):BestBet=>{const {status:_s,permanentId:_p,...rest}=b;return rest;};
 const defaultStates=new Map<string,Exclude<LockState,"started">>();
+/** PR #80 (the lock) merged at this time. Originals saved before it have no card snapshot. */
+export const LOCK_LIVE_AT="2026-12-09T21:51:23Z";
+/** Best Bets log entry for a permanent ID (pick, tier, grade, lastSeenAt), used to rebuild older cards. */
+export type LegacyLookup=(id:string)=>Record<string,any>|undefined;
 
-export async function publishBoard(data:Record<string,any>, store:EvidenceStore, lastStates=defaultStates, now=Date.now()) {
+/**
+ * An original saved before the lock has no card. If it was still on the board when the lock went live,
+ * rebuild its card from the Best Bets log so it is held (and turns red) like newer cards.
+ * Cards that had already left the board before then stay off.
+ */
+export function legacyCard(o:{id:string}, legacy?:LegacyLookup):BestBet|undefined {
+  const e=legacy?.(o.id);
+  if(!e || !e.grade?.kind || !e.tier || String(e.lastSeenAt??"")<LOCK_LIVE_AT) return undefined;
+  return {id:String(e.id??`held-${o.id}`), tier:e.tier, rawTier:e.rawTier??e.tier, sport:e.sport, source:e.source,
+    pick:e.pick, odds:e.odds, matchup:e.matchup, gameTime:e.gameTime, grade:e.grade, reasons:[], link:"/best-bets", score:0};
+}
+
+export async function publishBoard(data:Record<string,any>, store:EvidenceStore, lastStates=defaultStates, now=Date.now(), legacy?:LegacyLookup) {
   const built = buildBestBets(data);
   const current:CurrentCard[]=built.map(bet=>{
     const r=originalPick(bet,data,now,{allowStarted:true});
     return {bet,id:r?.id??null,key:r?switchKey(r):null};
   });
-  // Held: originals saved with a card snapshot (the lock), from yesterday through 8 days ahead (weekly picks).
-  const held=(await store.range(ctDay(now-DAY),ctDay(now+8*DAY))).filter(o=>o.card) as HeldOriginal[];
+  // Held: originals saved with a card snapshot (the lock), from yesterday through 8 days ahead (weekly picks),
+  // plus older originals that were still on the board when the lock went live (card rebuilt from the log).
+  const held=(await store.range(ctDay(now-DAY),ctDay(now+8*DAY)))
+    .map(o=>o.card?o:{...o,card:legacyCard(o,legacy)})
+    .filter(o=>o.card) as HeldOriginal[];
   const lock=lockBoard(current,held,data,now,lastStates);
   const saved=new Map<CurrentCard,HeldOriginal|null>();
   for(const c of lock.allowed){
@@ -33,7 +52,7 @@ export async function publishBoard(data:Record<string,any>, store:EvidenceStore,
   return {bets,logged};
 }
 
-export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()=>unknown, log:(bets:BestBet[])=>void|Promise<void>) {
+export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()=>unknown, log:(bets:BestBet[])=>void|Promise<void>, legacy?:LegacyLookup) {
   let latest:{bets:BestBet[];asOf:string}|undefined;
   const lastStates=new Map<string,Exclude<LockState,"started">>();
   const cached=new Map<string,{data:unknown;until:number}>();
@@ -52,7 +71,7 @@ export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()
         return [key,data];
       }));
       const data={...Object.fromEntries(entries),track:track()};
-      const {bets,logged}=await publishBoard(data,store,lastStates);
+      const {bets,logged}=await publishBoard(data,store,lastStates,Date.now(),legacy);
       await log(logged);
       latest={bets,asOf:new Date().toISOString()};
     })().finally(()=>{flight=undefined;});
