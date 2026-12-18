@@ -1,4 +1,5 @@
 import { finalGame, finalProp, settleSide, uniqueWeeklyRows } from "./final-settlement";
+import { buildTierRecords, tierRecord } from "../shared/best-bets-track";
 import { registerOfficialBoard } from "./official-board";
 import { EvidenceStore } from "./pick-evidence";
 import type { Express, Request, Response } from "express";
@@ -23635,24 +23636,17 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     const all = uniqueWeeklyRows(Object.values(bbLog)).filter(e=>!e.dropped);
     const graded = all.filter(e => e.result === "won" || e.result === "lost" || e.result === "push");
     const todayMs = Date.now();
-    const within = (e: any, days: number) => todayMs - new Date(`${e.date}T12:00:00-06:00`).getTime() <= days * 86400_000;
-    const rec = (list: any[]) => {
-      const w = list.filter(e => e.result === "won").length, l = list.filter(e => e.result === "lost").length;
-      const units = Math.round(list.reduce((s, e) => s + bbUnits(e.odds, e.result), 0) * 100) / 100;
-      return { w, l, p: list.filter(e => e.result === "push").length, pct: w + l ? Math.round((w / (w + l)) * 100) : null, units };
-    };
-    const byTier: Record<string, any> = {};
+    const { byTier, shownByTier, shownFromOtherTier, within } = buildTierRecords(graded, BB_TIERS, todayMs, bbUnits);
+    const rec = (list: any[]) => tierRecord(list, bbUnits);
     const demote: Record<string, boolean> = {};
     for (const t of BB_TIERS) {
-      const list = graded.filter(e => (e.rawTier ?? e.tier) === t);
-      const d30 = rec(list.filter(e => within(e, 30)));
-      byTier[t] = { d7: rec(list.filter(e => within(e, 7))), d30, season: rec(list) };
-      // Auto-demote: 20+ decisions in 30 days, under the 70% target AND losing money.
+      const d30 = byTier[t].d30;
+      // Auto-demote: 20+ decisions in 30 days, under the 70% target AND losing money (original tier).
       demote[t] = (t === "Verified" || t === "Strong") && d30.w + d30.l >= 20 && (d30.pct ?? 100) < BB_TARGET && d30.units < 0;
     }
     const sources = Array.from(new Set(graded.map(e => e.source)));
     const bySource = sources.map(s => ({ label: s, ...rec(graded.filter(e => e.source === s && within(e, 30))) }));
-    return { target: BB_TARGET, byTier, demote, bySource, pending: all.filter(e => e.result === "pending").length, total: rec(graded), updatedAt: new Date().toISOString() };
+    return { target: BB_TARGET, byTier, shownByTier, shownFromOtherTier, demote, bySource, pending: all.filter(e => e.result === "pending").length, total: rec(graded), updatedAt: new Date().toISOString() };
   }
   app.get("/api/best-bets/track-record", (_req: Request, res: Response) => res.json(bbTrackRecord()));
   app.get("/api/best-bets/log", (req: Request, res: Response) => {

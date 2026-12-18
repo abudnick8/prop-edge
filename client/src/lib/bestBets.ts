@@ -236,6 +236,10 @@ export interface TierRec { w: number; l: number; p: number; pct: number | null; 
 export interface TrackRecord {
   target: number;
   byTier: Record<BetTier, { d7: TierRec; d30: TierRec; season: TierRec }>;
+  /** Record by the tier each card was shown under on the board (what the table displays). */
+  shownByTier?: Record<BetTier, { d7: TierRec; d30: TierRec; season: TierRec }>;
+  /** Graded cards shown under this tier that started in another tier (auto-demotion). */
+  shownFromOtherTier?: Partial<Record<BetTier, number>>;
   demote: Partial<Record<BetTier, boolean>>;
   bySource: Array<TierRec & { label: string }>;
   pending: number;
