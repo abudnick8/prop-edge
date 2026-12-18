@@ -269,7 +269,7 @@ function TrackRecordSection() {
         <span style={{ fontSize: 10, color: "#64748b", fontWeight: 800 }}>TIER</span>
         {["7 DAYS", "30 DAYS", "SEASON"].map(h => <span key={h} style={{ fontSize: 10, color: "#64748b", fontWeight: 800, textAlign: "center" }}>{h}</span>)}
         {tiers.map(t => {
-          const r = data.byTier[t];
+          const r = (data.shownByTier ?? data.byTier)[t];
           return (
             <div key={t} data-testid={`track-tier-${t.toLowerCase()}`} style={{ display: "contents" }}>
               <span style={{ fontSize: 12, fontWeight: 900, color: TIER_STYLE[t].color, display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
@@ -285,6 +285,18 @@ function TrackRecordSection() {
           );
         })}
       </div>
+      {(() => {
+        const moved = tiers.map(t => ({ t, n: data.shownFromOtherTier?.[t] ?? 0 })).filter(x => x.n > 0);
+        if (!moved.length) return null;
+        const raw = data.byTier.Verified?.d30;
+        return (
+          <p data-testid="track-shown-tier-note" style={{ fontSize: 10.5, color: "#64748b", margin: 0, lineHeight: 1.45 }}>
+            Each row counts picks under the tier they were shown as on the board.{" "}
+            {moved.map(x => `${TIER_STYLE[x.t].label} includes ${x.n} pick${x.n === 1 ? "" : "s"} moved down from a higher tier`).join("; ")}.{" "}
+            Demotion is checked on each pick's original tier{raw && raw.w + raw.l > 0 ? ` (${TIER_STYLE.Verified.label} 30 days: ${raw.w}-${raw.l}, ${raw.pct}%, ${raw.units >= 0 ? "+" : ""}${raw.units}u)` : ""}.
+          </p>
+        );
+      })()}
       {data.bySource?.length > 0 && (
         <>
           <button onClick={() => setOpen(o => !o)} style={{ alignSelf: "flex-start", fontSize: 11, fontWeight: 700, color: "#3b82f6", background: "none", border: "none", cursor: "pointer", padding: 0 }}>
