@@ -12,6 +12,7 @@ import axios from "axios";
 import { db } from "./db";
 import baseData from "./data/fade-public.json";
 import { settleFrozen } from "./pregame-close";
+import { fadeCaptureStatus } from "../shared/fade-capture";
 import { pregameGate, isPregameVerified, PREGAME_MIN_BETS, TRACKING_LABEL, VERIFIED_LABEL } from "../shared/strategy-evidence";
 
 type SportKey = "nfl" | "nba" | "nhl" | "mlb";
@@ -632,6 +633,7 @@ export function buildFadePublicPayload(sportParam: string = "all") {
     sportLabel: SPORT_LABELS[sport],
     sports: ["all", ...SPORTS],
     sportCounts,
+    capture: fadeCaptureStatus(all.map(gameDate), process.env.AN_PREGAME_CAPTURE_AUTHORIZED === "true"),
     closeEvidence: { frozen: filtered.filter(g => !!g.closeSource).length,
       legacyUnverified: filtered.filter(g => !g.closeSource).length },
     latestSeason: sport === "all" ? Math.max(...Object.values(latestBySport)) : latestBySport[sport],

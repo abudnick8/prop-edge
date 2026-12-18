@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { ShieldAlert, TrendingDown, ChevronDown, ChevronUp, Users } from "lucide-react";
 import { ARCHIVE_BANNER, TRACKING_LABEL, isPregameVerified, pregameProgress, strategyStatusLabel, topTierLabel, type PregameEvidence } from "@shared/strategy-evidence";
+import { formatFadeDay } from "@shared/fade-capture";
 
 type WindowKey = "season" | "last30" | "all";
 type ChartWindow = "season" | "all";
@@ -47,6 +48,7 @@ interface SportBreakdownRow {
 
 export interface FadePublicData {
   closeEvidence?: { frozen: number; legacyUnverified: number };
+  capture?: { enabled: boolean; lastGameDate: string | null; note: string | null };
   sport: SportFilter;
   sportLabel: string;
   sports: SportFilter[];
@@ -360,7 +362,7 @@ export function PublicFadeTracker({ currentSport, defaultOpen = false }: { curre
             </div>
             <div style={{ fontSize: 11.5, color: MUTED, marginTop: 2 }}>
               {data
-                ? `${data.totalGames.toLocaleString()} graded games (${data.sport === "all" ? "NFL · NBA · NHL · MLB combined" : `${data.sportLabel} only`}) · Auto-updates every 6h from Action Network`
+                ? `${data.totalGames.toLocaleString()} graded games (${data.sport === "all" ? "NFL · NBA · NHL · MLB combined" : `${data.sportLabel} only`}) · ${data.capture && !data.capture.enabled ? `Frozen${data.capture.lastGameDate ? ` since ${formatFadeDay(data.capture.lastGameDate)}` : ""}` : "Auto-updates every 6h from Action Network"}`
                 : "Loading multi-sport public betting fade history..."}
             </div>
           </div>
@@ -375,6 +377,11 @@ export function PublicFadeTracker({ currentSport, defaultOpen = false }: { curre
           ) : (
             <>
               {/* Mode Switcher: Verified Positive-ROI Strategies vs Raw Blind Public Fade */}
+              {data.capture && !data.capture.enabled && data.capture.note && (
+                <div data-testid="fade-frozen-note" role="status" style={{ margin: 0, padding: "10px 12px", borderRadius: 8, background: "rgba(180,83,9,0.10)", border: "1px solid rgba(180,83,9,0.35)", color: "#7C2D12", fontSize: 12.5, fontWeight: 600, lineHeight: 1.45 }}>
+                  {data.capture.note}
+                </div>
+              )}
               <p data-testid="fade-close-evidence" style={{margin:0,fontSize:12,color:MUTED}}>
                 Pregame evidence: {data.closeEvidence?.frozen ?? 0} games with frozen lines.
                 {" "}{data.closeEvidence?.legacyUnverified ?? data.totalGames} legacy games have unverified closing lines.
