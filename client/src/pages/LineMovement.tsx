@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SteamIntelBanner } from "@/components/SteamIntelBanner";
 import { SharpMoneyPanel } from "@/components/SharpMoneyPanel";
 import { LeadTrackerCard } from "@/components/LeadTrackerCard";
+import { MoneylineTrial } from "@/components/MoneylineTrial";
 import { useAuth } from "@/context/AuthContext";
 import { LineMovementAnalytics } from "@/components/LineMovementAnalytics";
 import { PublicFadeTracker, useFadePublicData, VerifiedStrategyBadge, matchVerifiedStrategies } from "@/components/PublicFadeTracker";
@@ -3125,6 +3126,7 @@ export default function LineMovement() {
 
       {/* Owner-only tracker for the two unproven leads (not Best Bets). */}
       {isOwner && <LeadTrackerCard />}
+      {isOwner && <MoneylineTrial />}
 
       {/* ── Sharp Money Panel ── live book comparison; filtered to the selected day.
           Previous Day has no data source (once a game starts, sharp/soft book
