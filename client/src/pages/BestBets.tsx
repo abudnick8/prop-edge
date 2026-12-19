@@ -9,7 +9,7 @@ import { ARCHIVE_BANNER } from "@shared/strategy-evidence";
 const SPORTS = ["All", "NFL", "NBA", "NHL", "MLB"] as const;
 
 export default function BestBets() {
-  const { bets, counts, portfolio, isLoading, btsInfo, captureError } = useBestBets();
+  const { bets, counts, portfolio, isLoading, btsInfo, captureError, strictMoneylines } = useBestBets();
   const [sport, setSport] = useState<(typeof SPORTS)[number]>("All");
   const [showUnverified, setShowUnverified] = useState(false);
   const [showAllLeans, setShowAllLeans] = useState(false);
@@ -42,7 +42,9 @@ export default function BestBets() {
       <header style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <h1 style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 22, fontWeight: 900, margin: 0 }}><Target size={20} /> Best Bets</h1>
         <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>
+          {strictMoneylines ? "Moneylines must qualify at a current price under a reviewed rule. No moneyline fillers or spread conversions. If none qualifies, pass. Original tickets are graded at their saved price." : <>
           Only the highest-confidence moneyline, total and plus-spread picks: every line-movement strategy hit, shown as Tracking – not verified until it passes the pregame evidence check (minus spreads become moneylines), the top 2 NFL game picks, the top 1–2 NFL props and the top 1–2 Beat the Streak picks. On light days the board tops up to at least 2 plays with Daily Minimum picks (shown as Lean). Filtered by a one-year backtest (65% → 72% win rate). Every card is logged before start time and graded automatically.
+          </>}
         </p>
         {portfolio && (
           <p style={{ fontSize: 12, margin: 0 }}>

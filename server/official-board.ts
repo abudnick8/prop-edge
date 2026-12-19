@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { buildBestBets, type BestBet } from "../shared/best-bets-board";
 import { lockBoard, switchKey, type CurrentCard, type HeldOriginal, type LockState } from "../shared/board-lock";
 import { originalPick, EvidenceStore } from "./pick-evidence";
+import { labelLocked, publicPolicy, qualify, type Policy } from "./ml-promotion";
 const feeds = {fade:"/api/line-movement/fade-public?sport=all", lm:"/api/line-movement?day=today", pow:"/api/nfl/pick-of-week", props:"/api/nfl/props", bts:"/api/bts-picks", btsStreak:"/api/bts/ciq-streak", btsAnalytics:"/api/bts-analytics", propsGraded:"/api/nfl/props/graded"};
 // Published evidence refreshes every minute. Slow-moving historical summaries
 // need not be rebuilt on every tick; never substitute an empty failed feed.
@@ -29,8 +30,9 @@ export function legacyCard(o:{id:string}, legacy?:LegacyLookup):BestBet|undefine
     pick:e.pick, odds:e.odds, matchup:e.matchup, gameTime:e.gameTime, grade:e.grade, reasons:[], link:"/best-bets", score:0};
 }
 
-export async function publishBoard(data:Record<string,any>, store:EvidenceStore, lastStates=defaultStates, now=Date.now(), legacy?:LegacyLookup) {
-  const built = buildBestBets(data);
+export async function publishBoard(data:Record<string,any>, store:EvidenceStore, lastStates=defaultStates, now=Date.now(), legacy?:LegacyLookup, policy:Policy|null=null) {
+  const candidates = buildBestBets(data,!!policy);
+  const built = policy?qualify(candidates,policy,now):candidates;
   const current:CurrentCard[]=built.map(bet=>{
     const r=originalPick(bet,data,now,{allowStarted:true});
     return {bet,id:r?.id??null,key:r?switchKey(r):null};
@@ -47,13 +49,14 @@ export async function publishBoard(data:Record<string,any>, store:EvidenceStore,
     const s=r?await store.put({...r,card:snapshot(c.bet)}):null;
     saved.set(c,(s as HeldOriginal|null)??null);
   }
-  const bets=lock.finish(saved);
+  const locked=lock.finish(saved);
+  const bets=policy?labelLocked(locked.filter(b=>b.grade?.market!=="ml"||b.permanentId),now):locked;
   const logged=bets.filter(b=>b.permanentId);
   return {bets,logged};
 }
 
 export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()=>unknown, log:(bets:BestBet[])=>void|Promise<void>, legacy?:LegacyLookup) {
-  let latest:{bets:BestBet[];asOf:string}|undefined;
+  let latest:{bets:BestBet[];asOf:string;strictMoneylines?:boolean}|undefined;
   const lastStates=new Map<string,Exclude<LockState,"started">>();
   const cached=new Map<string,{data:unknown;until:number}>();
   let flight:Promise<void>|undefined;
@@ -71,9 +74,10 @@ export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()
         return [key,data];
       }));
       const data={...Object.fromEntries(entries),track:track()};
-      const {bets,logged}=await publishBoard(data,store,lastStates,Date.now(),legacy);
+      const policy=await publicPolicy(Date.now());
+      const {bets,logged}=await publishBoard(data,store,lastStates,Date.now(),legacy,policy);
       await log(logged);
-      latest={bets,asOf:new Date().toISOString()};
+      latest={bets,asOf:new Date().toISOString(),...(policy?{strictMoneylines:true}:{})};
     })().finally(()=>{flight=undefined;});
     return flight;
   }
