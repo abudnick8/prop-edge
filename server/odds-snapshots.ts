@@ -397,14 +397,22 @@ export async function tick(query: Query = db.query, now = Date.now()) {
     if(due)await callOddsApi(query,due,now,async()=>!!earlyNBA(eventsCache.get("nba")?.events??[],now,taken,await usedThisMonth(query,now),lastRemaining));
   }
 }
-export function trialSchedule(now:number){
-  return (["nba","nfl"] as const).flatMap(sport=>{
+// Read the existing free schedule cache only. MLB is capture-only; the
+// pregame-v1 prediction and grading jobs must not see baseball fixtures.
+function cachedSchedule<T extends SnapSport>(now:number,leagues:readonly T[]){
+  return leagues.flatMap(sport=>{
     const source=eventsCache.get(sport);
     if(!source||now-source.ts>HOUR)return [];
     return source.events.filter(e=>e.away_team&&e.home_team&&Date.parse(e.commence_time)>now).map(e=>({
       sport,away:e.away_team,home:e.home_team,start:e.commence_time,event:e.id
     }));
   });
+}
+export function splitSchedule(now:number){
+  return cachedSchedule(now,["nba","nfl","mlb"] as const);
+}
+export function trialSchedule(now:number){
+  return cachedSchedule(now,["nba","nfl"] as const);
 }
 
 export function startOddsSnapshots() {
