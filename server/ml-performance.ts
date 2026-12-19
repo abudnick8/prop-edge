@@ -6,11 +6,12 @@ import {edgeVersion,type Edge} from "./ml-favorite-edge";
 import {baseballEvents,record,outcome} from "./ml-scorecard";
 import {mlbVersion} from "./mlb-trial-model";
 import {auditVersion} from "./ml-split-audit";
-import {quotes,retailMarket,version} from "./ml-model";
+import {quotes,retailMarket,modelVersion} from "./ml-model";
+import archive from "./data/ml-history.json";
 
 type Entry=Parameters<typeof record>[0][number];
 type Event=Entry["event"];
-export type Options={sport:"nba"|"nfl"|"mlb";feed:"prop"|"play";window:"early"|"late";terms:"action"|"listed";paired:boolean};
+export type Options={sport:"nba"|"nfl"|"mlb"|"nhl";feed:"prop"|"play";window:"early"|"late";terms:"action"|"listed";paired:boolean};
 const rules=["market","gap","reverse","news","sharp","combined"] as const;
 const ms=(t:Date|string)=>+new Date(t);
 
@@ -40,7 +41,7 @@ export async function strategyEvents(q:MLQuery,f:Options):Promise<Event[]>{
         AND s.captured_at=r.close_at AND s.is_close ORDER BY s.id DESC LIMIT 1) c ON true
     WHERE a.sport=$1 AND a.version=$2 AND a.observed<a.cutoff AND a.stored<a.cutoff
       AND a.evidence#>>'{edge,version}'=$4 AND a.evidence->>'window'=$5
-    ORDER BY a.observed,a.stored,a.id`,[f.sport,auditVersion,version,edgeVersion,f.window]);
+    ORDER BY a.observed,a.stored,a.id`,[f.sport,auditVersion,modelVersion(f.sport),edgeVersion,f.window]);
   return rows.map(r=>({id:r.id,fixture:r.fixture,kind:"decision",observed:r.observed,
     evidence:{game:r.evidence.game,data:r.evidence},home:r.home,away:r.away,
     providerId:r.provider_id,cutoff:r.cutoff,close_at:r.close_at,close_home:closing(r)}));
@@ -102,16 +103,18 @@ export function performance(events:Source[],f:Options,now=Date.now()){
     });
     return {key,stats:{...stats,passes:stats.passes-stats.missing},recent};
   });
-  return {version:edgeVersion,filter:f,games:latest.size-excluded,comparable,excluded,rows};
+  const {form,baseline,training}=archive.hockey;
+  const history={...archive.leagues[f.sport],hockey:f.sport==="nhl"?{form,baseline,training}:null};
+  return {version:edgeVersion,filter:f,games:latest.size-excluded,comparable,excluded,rows,history};
 }
 export type Performance=ReturnType<typeof performance>;
 export function registerPerformance(app:Express,q:MLQuery=db.query,active=enabled){
   app.get("/api/owner/moneyline/performance",requireOwner,async(req,res)=>{
     res.set("Cache-Control","private, no-store");
-    const {sport,feed="prop",window="late",terms="action",paired="false"}=req.query;
-    if((sport!=="nba"&&sport!=="nfl"&&sport!=="mlb")||(feed!=="prop"&&feed!=="play")||
+    const {sport,feed=sport==="nhl"?"play":"prop",window="late",terms="action",paired="false"}=req.query;
+    if((sport!=="nba"&&sport!=="nfl"&&sport!=="nhl"&&sport!=="mlb")||(feed!=="prop"&&feed!=="play")||
       (window!=="early"&&window!=="late")||(terms!=="action"&&terms!=="listed")||
-      (paired!=="true"&&paired!=="false")||(sport==="mlb"&&feed!=="prop")||
+      (paired!=="true"&&paired!=="false")||(sport==="mlb"&&feed!=="prop")||(sport==="nhl"&&feed!=="play")||
       (sport!=="mlb"&&terms!=="action")||(window==="early"&&paired==="true"))return res.sendStatus(400);
     if(!active())return res.sendStatus(503);
     const f:Options={sport,feed,window,terms,paired:paired==="true"};

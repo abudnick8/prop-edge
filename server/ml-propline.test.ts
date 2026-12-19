@@ -173,6 +173,42 @@ const noSchedule=async()=>assert.fail("unexpected MLB lookup");
 const {captureComparisons,auditDDL,reportFrames,propPoint,playbookPoint,paperTest,registerAudit}=await import("./ml-split-audit");
 const {runWindows}=await import("./ml-runner");
 const {append,fixtureKey}=await import("./ml-evidence");
+postgres("NHL upgrades the old constraint, preserves one audit and grades once by official game ID",async q=>{
+  const {resultDDL,gradeTrials}=await import("./ml-runner");
+  const {performance,strategyEvents}=await import("./ml-performance");
+  const {captureSplits}=await import("./ml-evidence");
+  await q(auditDDL[0].replace(",'nhl'",""));
+  for(const ddl of [...auditDDL,...auditDDL,resultDDL])await q(ddl);
+  const g={sport:"nhl",away:"Boston Bruins",home:"New Jersey Devils",start,event:"nhl-1"} as const;
+  const books=["draftkings","fanduel","betmgm","pinnacle","circasports"].map(key=>({key,
+    markets:[{key:"h2h",lastUpdate:iso(now-minute),outcomes:[{name:g.home,price:145},{name:g.away,price:-160}]}]}));
+  await q("INSERT INTO odds_api_calls(plan_key,sport,kind,month,status) VALUES('h','nhl','early','2026-12','ok')");
+  await q(`INSERT INTO odds_api_snapshots(plan_key,sport,event_id,commence_time,home_team,away_team,
+    captured_at,minutes_to_start,is_close,bookmakers) VALUES('h','nhl',$1,$2,$3,$4,$5,115,false,$6)`,
+    [g.event,g.start,g.home,g.away,iso(now),JSON.stringify(books)]);
+  const load=async()=>[{gameId:1,league:"NHL",awayTeamName:g.away,homeTeamName:g.home,startTime:start,updatedAt:iso(now-minute),
+    splits:{moneyline:{bets:{homePercent:55,awayPercent:45},money:{homePercent:40,awayPercent:60}}}}];
+  await captureSplits(q,"nhl",now,load);
+  await captureSplits(q,"nhl",now,async()=>assert.fail("duplicate call"));
+  const report={at:iso(now),players:[],out:0,uncertain:0};
+  await runWindows(q,Date.now(),async()=>({margin:0,rest:1,checked:iso(now),stop:"Starting goalies not confirmed",
+    home:report,away:report,hockey:{id:111,away:null,home:null}}),[]);
+  await captureComparisons(q,Date.now()+200);await captureComparisons(q,Date.now()+300);
+  const f={sport:"nhl",feed:"play",window:"early",terms:"action",paired:false} as const;
+  const at=Date.parse(start)+180*minute;
+  let calls=0;
+  const grade=()=>gradeTrials(q,at,async()=>assert.fail("wrong league"),async(_,id)=>{
+    calls++;assert.equal(id,111);return {id:String(id),away:4,home:3};
+  });
+  await grade();await grade();assert.equal(calls,1);
+  const rows=await strategyEvents(q,f);assert.equal(rows.length,1);
+  const dash=performance(rows,f,at);
+  assert.equal(dash.games,1);assert.equal(dash.rows[0].stats.w,1);
+  assert.equal(dash.rows[1].stats.w,1);assert.equal(dash.rows[3].stats.missing,1);
+  assert.equal(dash.rows[5].stats.missing,1);
+  assert.equal(dash.history.gap.w,195);
+  await assert.rejects(q("DELETE FROM ml_split_audits"),/insert-only/);
+});
 test("independent clocks, prices, identity and cutoff gate the favorite",()=>{
   const v=validate(nfl);
   assert.equal(v.reason,"captured");

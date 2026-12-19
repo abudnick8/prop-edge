@@ -412,7 +412,7 @@ export function splitSchedule(now:number){
   return cachedSchedule(now,["nba","nfl","mlb"] as const);
 }
 export function trialSchedule(now:number){
-  return cachedSchedule(now,["nba","nfl"] as const);
+  return cachedSchedule(now,["nba","nfl","nhl"] as const);
 }
 
 export function startOddsSnapshots() {

@@ -46,10 +46,38 @@ function Strategy({row,early}:{row:Row;early:boolean}){
     </div>
   </details>;
 }
+function History({history:h,sport}:{history:Performance["history"];sport:string}){
+  const source=sport==="nba"||sport==="nfl"?"BetMGM":"Action Network";
+  const cells=(name:string,s:typeof h.market)=>{
+    const n=s.w+s.l;
+    return <div className="border-t border-border py-2 space-y-1">
+      <div className="flex flex-wrap justify-between gap-x-2"><b>{name}</b><span>{n.toLocaleString("en-US")} games</span></div>
+      <div className="flex flex-wrap justify-between gap-x-2">
+        <span>{s.w}-{s.l} · {pct(s.w/n)} wins</span>
+        <span className={tone(s.units)}>{signed(s.units)}u · {pct(s.units/n)} ROI</span>
+      </div>
+      <p className="text-muted-foreground">{s.from} to {s.to}</p>
+    </div>;
+  };
+  return <section aria-label="Historical backtests" className="rounded-md bg-muted/40 p-3 leading-relaxed">
+    <h4 className="font-semibold text-sm">Historical backtests · {sport.toUpperCase()}</h4>
+    <p className="text-muted-foreground mb-2">{source} archive · One unit per game. Separate from live filters and the 300-decision review.</p>
+    {cells("All priced favorites",h.market)}
+    {cells("Positive money gap",h.gap)}
+    <p>Same archived sample, with the gap row limited to favorites whose money share exceeded ticket share. Entry times are unverified. No test of live feeds, news or reverse moves.</p>
+    {h.hockey&&<details className="mt-2">
+      <summary className="cursor-pointer font-semibold">NHL form and rest · Only {h.hockey.form.w+h.hockey.form.l} qualifiers</summary>
+      <p>Too few to judge. Separate closing prices, without injury or goalie filters. Fit on {h.hockey.training.toLocaleString("en-US")} earlier games.</p>
+      {cells("Later seasons · All favorites",h.hockey.baseline)}
+      {cells("Form estimate · 2% hurdle",h.hockey.form)}
+    </details>}
+  </section>;
+}
 export function StrategyPerformance({sport,terms}:{sport:string;terms:string}){
   const [feed,setFeed]=useState("prop"),[window,setWindow]=useState("late"),[paired,setPaired]=useState(false);
-  const mlb=sport==="mlb",early=window==="early";
-  const args=new URLSearchParams({sport,feed:mlb?"prop":feed,window,terms:mlb?terms:"action",paired:String(!early&&paired)});
+  const mlb=sport==="mlb",nhl=sport==="nhl",early=window==="early";
+  const source=nhl?"play":mlb?"prop":feed;
+  const args=new URLSearchParams({sport,feed:source,window,terms:mlb?terms:"action",paired:String(!early&&paired)});
   const path="/api/owner/moneyline/performance?"+args;
   const {data,isLoading,isError,refetch,isFetching}=useQuery<Performance>({queryKey:[path],
     queryFn:()=>apiRequest("GET",path).then(r=>r.json()),retry:false,refetchInterval:60000,gcTime:0});
@@ -59,8 +87,8 @@ export function StrategyPerformance({sport,terms}:{sport:string;terms:string}){
       <button type="button" className="underline" disabled={isFetching} onClick={()=>refetch()}>Refresh results</button>
     </div>
     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 items-end">
-      <label>Split source<select className={field} value={mlb?"prop":feed} disabled={mlb} onChange={e=>setFeed(e.target.value)}>
-        <option value="prop">PropLine</option>{!mlb&&<option value="play">Playbook</option>}</select></label>
+      <label>Split source<select className={field} value={source} disabled={mlb||nhl} onChange={e=>setFeed(e.target.value)}>
+        {!nhl&&<option value="prop">PropLine</option>}{!mlb&&<option value="play">Playbook</option>}</select></label>
       <label>Window<select className={field} value={window} onChange={e=>setWindow(e.target.value)}>
         <option value="late">Closing</option><option value="early">Early</option></select></label>
       <label className="col-span-2 sm:col-span-1 flex items-center gap-2 py-1.5">
@@ -69,7 +97,7 @@ export function StrategyPerformance({sport,terms}:{sport:string;terms:string}){
     </div>
     <p className="text-muted-foreground">All saved v1 games · All books and prices{mlb?" · "+(terms==="listed"?"Listed pitchers":"Action"):""}. Last check per game in this window. Strategies overlap. One unit risked per qualifier.</p>
     {isLoading?<p>Loading results…</p>:isError||!data?<p role="alert">Results unavailable. No records inferred.</p>:<>
-      <p>{data.games} games in window{!early?" · "+data.comparable+" with all signals":""}{data.excluded?" · "+data.excluded+" identity conflicts excluded":""}</p>
+      <p>Live trial · {data.games} games in window{!early?" · "+data.comparable+" with all signals":""}{data.excluded?" · "+data.excluded+" identity conflicts excluded":""}</p>
       {!data.games?<p className="bg-muted/50 rounded-md p-3">No saved checks for this window yet. Records start with new pregame observations.</p>:
         data.filter.paired&&!data.comparable?<p>No games have all six signals available. Clear the checkbox to see separate samples.</p>:
         <div>
@@ -77,6 +105,7 @@ export function StrategyPerformance({sport,terms}:{sport:string;terms:string}){
             <span>W-L</span><span>Win</span><span>Units</span><span>ROI</span><span>CLV</span></div>
           {data.rows.map(r=><Strategy key={path+r.key} row={r} early={early}/>)}
         </div>}
+      {data.history&&<History history={data.history} sport={sport}/>}
     </>}
     <p className="text-muted-foreground leading-relaxed">CLV compares the saved payout with a later fair closing probability. N/A means no qualifying sample. Expand a strategy for coverage and entries.</p>
     <p><b>Research only.</b> 70% minimum · 80% goal. Reaching 300 decisions does not approve a strategy.</p>

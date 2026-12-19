@@ -33,6 +33,10 @@ test("server rejects unsigned and member access, authenticates owner and validat
     const response=await fetch(url+"scorecard",{headers:headers(true)});
     assert.equal(response.status,200);assert.match(response.headers.get("cache-control")!,/no-store/);
     assert.equal((await fetch(url+"scorecard?strategy=bad",{headers:headers(true)})).status,400);
+    const nhl=await fetch(url+"scorecard?sport=nhl",{headers:headers(true)});
+    assert.equal(nhl.status,200);
+    assert.equal((await nhl.json()).filter.version,"nhl-form-v1");
+    assert.equal((await fetch(url+"scorecard?sport=nhl&version=pregame-v1",{headers:headers(true)})).status,400);
     const send=(owner:boolean,confirmed:boolean)=>fetch(url+"exit",{method:"POST",headers:headers(owner),body:JSON.stringify({id:card.id,net:.92,confirmed})});
     assert.equal((await send(false,true)).status,403);
     assert.equal((await send(true,false)).status,400);assert.equal(writes,0);

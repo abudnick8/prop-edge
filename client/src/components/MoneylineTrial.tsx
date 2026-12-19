@@ -21,6 +21,7 @@ const field="rounded-md border border-border bg-background text-foreground px-2 
 function Ticket({g,reload}:{g:Game;reload:()=>void}){
   const [amount,setAmount]=useState(""),[note,setNote]=useState(""),[saving,setSaving]=useState(false);
   if(!g.original)return null;
+  if(g.game.sport==="nhl")return <p>Original: {g.game[g.original.side]} ML {odds(g.original.price)}. Research only. No sale or switch.</p>;
   const original=g.original;
   const maximum=original.price==null?0:original.price<0?1-100/original.price:1+original.price/100;
   const valid=amount.trim()!==""&&Number.isFinite(+amount)&&+amount>=0&&+amount<=maximum;
@@ -80,7 +81,8 @@ function Decision({g,reload}:{g:Game;reload:()=>void}){
     <div className="text-sm font-bold mt-1">{g.active?(g.action==="BET"&&opposing?"SWITCH only after exit":g.action):"Final advice: "+g.finalAction}
       {g.research&&g.side?" · Paper price":""}
       {g.side?" · "+g.game[g.side]+" ML "+odds(g.price):""}{shop?" at "+shop:""}{!g.active&&g.result?" · "+(g.research?"Paper ":"")+g.result:""}</div>
-    <div>{g.why}. {!g.research&&g.check.limit!=null?"Price limit "+g.check.limit+" or better after recheck.":""}</div>
+    <div>{g.why}. {!g.research&&g.game.sport!=="nhl"&&g.check.limit!=null?"Price limit "+g.check.limit+" or better after recheck.":""}</div>
+    {g.game.sport==="nhl"&&<p>Goalies (away / home): {g.hockey?.away??"Unconfirmed"} / {g.hockey?.home??"Unconfirmed"}. Paper research only.</p>}
     {g.research&&<p className="text-muted-foreground">Research only. No verified betting edge or ticket terms.</p>}
     <div className="grid grid-cols-2 gap-1 my-2 tabular-nums">
       <span>Win estimate <b>{pct(g.p)}</b></span><span>Break-even <b>{pct(g.check.required)}</b></span>
@@ -93,7 +95,7 @@ function Decision({g,reload}:{g:Game;reload:()=>void}){
       <div>{g.split&&g.split.at?(g.research?"PropLine · DraftKings: ":"Playbook: ")+g.split.tickets+"% tickets, "+g.split.money+"% dollars at "+clock(g.split.at):"Timestamped splits unavailable"}</div>
       {g.research?<BaseballContext g={g}/>:<div>{g.reports?"ESPN updates: away "+clock(g.reports[0])+", home "+clock(g.reports[1]):"Player reports incomplete"}</div>}
       {g.range&&<div>In/out estimates: {pct(g.range[0])} to {pct(g.range[1])}</div>}
-      {g.prior&&<div>First check: {g.prior.bet?g.research?"Paper qualifier":"BET":"PASS"} {g.prior.side?g.game[g.prior.side]:""} {odds(g.prior.price)} · {pct(g.prior.p)}</div>}
+      {g.prior&&<div>First check: {g.prior.bet?g.research||g.game.sport==="nhl"?"Paper qualifier":"BET":"PASS"} {g.prior.side?g.game[g.prior.side]:""} {odds(g.prior.price)} · {pct(g.prior.p)}</div>}
     </details>
     <Ticket g={g} reload={reload}/>
   </article>;
@@ -173,7 +175,7 @@ function SplitCapture(){
 }
 type AuditRows=ReturnType<typeof reportFrames>;
 const points=(n:number)=>(n>0?"+":"")+format(n)+" pp";
-function FavoriteEdge({edge,baseball=false}:{edge:AuditRows[number]["edge"];baseball?:boolean}){
+function FavoriteEdge({edge,baseball=false,hockey=false}:{edge:AuditRows[number]["edge"];baseball?:boolean;hockey?:boolean}){
   if(!edge)return null;
   const r=edge.read;
   const change=(v:number|null)=>v==null?"N/A":points(v*100);
@@ -192,7 +194,7 @@ function FavoriteEdge({edge,baseball=false}:{edge:AuditRows[number]["edge"];base
       <p>{r.move?"Market change: "+change(r.move.move)+" across "+r.move.books.length+" books":"No comparable early and closing prices"}</p>
       {r.relativeMove!=null&&<p>Forecast change minus market change: {change(r.relativeMove)}</p>}
       {(["prop","play"] as const).map(k=>{
-        if(baseball&&k==="play")return null;
+        if(baseball&&k==="play"||hockey&&k==="prop")return null;
         const s=r[k];
         return <div className="pt-1 border-t border-border" key={k}>
           <strong>{k==="prop"?"PropLine":"Playbook"} combined: {s.combined?"Paper qualifier":"PASS"}</strong>
@@ -212,12 +214,13 @@ export function AuditList({rows}:{rows:AuditRows}){
     {rows.map(r=><article className="border-t border-border pt-2 space-y-1" key={r.game.event+r.game.start}>
       <strong>{r.game.away} at {r.game.home} · {clock(r.game.start)}</strong>
       {r.cards.map(c=><p key={c.id}>Original pick: {r.game[c.side]} ML {odds(c.price)} · {pct(c.forecast)} · {clock(c.at)}</p>)}
-      <p>First combined test: {r.first.action} · {r.first.side?r.game[r.first.side]:"No favorite"} {odds(r.first.price)} · {pct(r.first.p)} · {clock(r.first.at)}</p>
+      <p>{r.game.sport==="nhl"?"First form + split screen":"First combined test"}: {r.game.sport==="nhl"&&r.first.action==="BET"?"Paper qualifier":r.first.action} · {r.first.side?r.game[r.first.side]:"No favorite"} {odds(r.first.price)} · {pct(r.first.p)} · {clock(r.first.at)}</p>
       <p>Latest {r.window==="late"?"closing":"early"} check: {r.side?r.game[r.side]+" ML":"No favorite"} {odds(r.price)} {r.book&&shops[r.book]} · {clock(r.at)} · {r.checks} saved</p>
       <p>Team + news: {pct(r.p)} · {r.baseline.why}</p>
-      <FavoriteEdge edge={r.edge}/>
+      <FavoriteEdge edge={r.edge} hockey={r.game.sport==="nhl"}/>
       <div className="grid gap-2 sm:grid-cols-2">
         {(["prop","play"] as const).map(k=>{
+          if(r.game.sport==="nhl"&&k==="prop")return null;
           const {current:c,delta:d,screen,why,missing}=r[k];
           return <div key={k} className="rounded-md bg-muted/50 p-2 min-w-0">
             <strong>{k==="prop"?"PropLine · DraftKings":"Playbook"} gap test: {missing?"Unavailable":screen?"Qualifies on paper":"PASS"}</strong>
@@ -247,15 +250,15 @@ function SplitAudit({sport}:{sport:string}){
 }
 export function MoneylineTrial(){
   const [f,set]=useState({sport:"nba",strategy:"combined",book:"all",band:"all",version:"pregame-v1",terms:"action"});
-  const mlb=f.sport==="mlb";
+  const mlb=f.sport==="mlb",nhl=f.sport==="nhl";
   const path="/api/owner/moneyline/scorecard?"+new URLSearchParams(f);
   const query=useQuery<Scorecard>({queryKey:[path],queryFn:()=>apiRequest("GET",path).then(r=>r.json()),retry:false,refetchInterval:60000,gcTime:0});
   function filter(key:keyof typeof f,label:string,items:Record<string,string>){
     return <label className="text-xs text-muted-foreground min-w-0">{label}
       <select aria-label={label} className={field+" mt-1"} value={f[key]} onChange={e=>{
         const value=e.target.value;
-        if(key==="sport")set({...f,sport:value,version:value==="mlb"?"mlb-research-v1":"pregame-v1",
-          strategy:value==="mlb"?"market":"combined",terms:"action",band:"all",book:"all"});
+        if(key==="sport")set({...f,sport:value,version:value==="mlb"?"mlb-research-v1":value==="nhl"?"nhl-form-v1":"pregame-v1",
+          strategy:value==="mlb"?"market":value==="nhl"?"news":"combined",terms:"action",band:"all",book:"all"});
         else set({...f,[key]:value});
       }}>
         {Object.entries(items).map(([v,s])=><option key={v} value={v}>{s}</option>)}
@@ -273,13 +276,13 @@ export function MoneylineTrial(){
       <p>Only full-game favorites qualify. Action ignores a starter change for settlement. Listed pitchers must both start. Unclear results stay in review.</p>
       <p>PropLine tests require a higher share of money than tickets. Recent also requires both selections to have changed in 30 minutes.</p>
     </div>:<p className="text-xs text-muted-foreground">Private test, not Best Bets. Each forecast needs a 2% expected return to qualify. A projected winner can still be a pass.</p>}
-    <SplitCapture/>
+    {nhl?<p className="text-xs rounded-lg bg-muted/50 p-3 leading-relaxed"><strong>PASS · NHL research only.</strong> Full game including overtime and shootouts. Last 10 games and rest adjust the market estimate. Unconfirmed goalies or incomplete injury checks block the team test. Playbook only, when timestamped.</p>:<SplitCapture/>}
     {!mlb&&<SplitAudit sport={f.sport}/>}
     <div className={"grid grid-cols-2 gap-2 "+(mlb?"md:grid-cols-3":"md:grid-cols-5")}>
-      {filter("sport","League",{nba:"NBA",nfl:"NFL",mlb:"MLB"})}{filter("strategy",mlb?"Source and signal":"Signal",mlb?baseballSignals:signals)}
+      {filter("sport","League",{nba:"NBA",nfl:"NFL",nhl:"NHL",mlb:"MLB"})}{filter("strategy",mlb?"Source and signal":"Signal",mlb?baseballSignals:nhl?{news:"NHL form + news",market:signals.market,sharp:signals.sharp}:signals)}
       {filter("book","Book",{all:"All books",original:"Board only",...shops})}
       {filter("band","Price",{all:"All prices",light:"-150 or better",middle:"-151 to -250",heavy:"-251 or worse"})}
-      {filter("version","Model",mlb?{"mlb-research-v1":"MLB research v1"}:{"pregame-v1":"Pregame v1"})}
+      {filter("version","Model",mlb?{"mlb-research-v1":"MLB research v1"}:nhl?{"nhl-form-v1":"NHL form v1"}:{"pregame-v1":"Pregame v1"})}
       {mlb&&filter("terms","Paper terms",{action:"Action",listed:"Listed pitchers"})}
     </div>
     <StrategyPerformance sport={f.sport} terms={f.terms}/>
