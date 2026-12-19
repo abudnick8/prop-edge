@@ -3,6 +3,7 @@ import { ShieldCheck, Zap, TrendingUp, AlertTriangle, ChevronRight, Hourglass } 
 import { TRACKING_LABEL, VERIFIED_LABEL } from "@shared/strategy-evidence";
 import type { BestBet, BetTier } from "@/lib/bestBets";
 import { isRed } from "@shared/board-lock";
+import { PickReasoning } from "@/components/PickCharts";
 
 export const RED = { color: "#B91C1C", bg: "rgba(185,28,28,0.08)", border: "rgba(185,28,28,0.45)" };
 
@@ -70,8 +71,8 @@ export function EdgeCard({ bet, compact = false }: { bet: BestBet; compact?: boo
     : bet.tier === "Lean" ? "LEAN" : "BET";
 
   return (
-    <Link href={bet.link}>
-      <div data-testid="edge-card" data-tier={bet.tier} data-status={bet.status?.state} style={{ cursor: "pointer", background: red ? "#FEF6F6" : "#fff", border: `1px solid ${t.border}`, borderLeft: `4px solid ${t.color}`, borderRadius: 12, padding: compact ? "8px 10px" : "10px 12px", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+    <div data-testid="edge-card" data-tier={bet.tier} data-status={bet.status?.state} style={{ background: red ? "#FEF6F6" : "#fff", border: `1px solid ${t.border}`, borderLeft: `4px solid ${t.color}`, borderRadius: 12, padding: compact ? "8px 10px" : "10px 12px", display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+      <Link href={bet.link} style={{ cursor: "pointer", display: "flex", flexDirection: "column", gap: 4, minWidth: 0, color: "inherit", textDecoration: "none" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <TierChip tier={bet.tier} bet={bet} />
           <span style={{ fontSize: 10, fontWeight: 700, color: "#64748b" }}>{bet.sport} · {bet.source === "Verified Strategy" && !bet.pregameVerified ? TRACKING_LABEL : bet.source}</span>
@@ -99,7 +100,8 @@ export function EdgeCard({ bet, compact = false }: { bet: BestBet; compact?: boo
         {!compact && (
           <span style={{ display: "inline-flex", alignItems: "center", fontSize: 10.5, fontWeight: 700, color: "#3b82f6" }}>Details <ChevronRight size={12} /></span>
         )}
-      </div>
-    </Link>
+      </Link>
+      <PickReasoning bet={bet} includeReasons={compact} />
+    </div>
   );
 }

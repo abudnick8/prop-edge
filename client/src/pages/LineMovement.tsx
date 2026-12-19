@@ -24,6 +24,7 @@ import { LineMovementAnalytics } from "@/components/LineMovementAnalytics";
 import { PublicFadeTracker, useFadePublicData, VerifiedStrategyBadge, matchVerifiedStrategies } from "@/components/PublicFadeTracker";
 import { ARCHIVE_BANNER, signedPct, topTierLabel } from "@shared/strategy-evidence";
 import { NflGameEdgeChips } from "@/components/EdgeChips";
+import { GameSplitsChart } from "@/components/PickCharts";
 import { mlFavorite, useFavBandRecords, FAV_BAND_META, fmtRec, type FavPick, type FavBandRecords } from "@/lib/favoriteTier";
 import { VerifyBadge, SharpHeadlineChip, SharpReadPanel, SourceCheckPanel, LineHistoryChart, type SharpReadData, type VerifyData, type EndZoneCheck } from "@/components/LineSourceCheck";
 
@@ -2292,6 +2293,9 @@ function GameCard({ game }: { game: GameLine }) {
 
           {/* Public vs sharp read (shared rules with End Zone) */}
           {!game.linesPending && <SharpReadPanel sharp={game.sharp} awayTeam={game.awayTeam} homeTeam={game.homeTeam} />}
+
+          {/* Interactive tickets vs money, with a market switch */}
+          {!game.linesPending && <GameSplitsChart game={game} />}
 
           {/* Full line history — opening number to now, by book */}
           {!game.linesPending && <LineHistoryChart gameId={game.id} awayTeam={game.awayTeam} homeTeam={game.homeTeam} />}
