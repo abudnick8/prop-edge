@@ -55,6 +55,7 @@ function BaseballContext({g}:{g:Game}){
   return <div className="space-y-1 mt-2">
     <p className="font-medium">Game {r.gamePk} · {r.disposition==="review"?"Needs review":r.disposition==="void"?"Void":
       r.screen?"Met the paper threshold":"Did not qualify"}</p>
+    <FavoriteEdge edge={r.edge} baseball/>
     {c?.reason&&c.reason!==g.why&&<p>{c.reason}</p>}
     {c?.teams&&(["away","home"] as const).map(s=>{
       const t=c.teams![s];
@@ -171,6 +172,38 @@ function SplitCapture(){
 }
 type AuditRows=ReturnType<typeof reportFrames>;
 const points=(n:number)=>(n>0?"+":"")+format(n)+" pp";
+function FavoriteEdge({edge,baseball=false}:{edge:AuditRows[number]["edge"];baseball?:boolean}){
+  if(!edge)return null;
+  const r=edge.read;
+  const change=(v:number|null)=>v==null?"N/A":points(v*100);
+  return <section className="rounded-md border border-border p-2 my-2 space-y-1 tabular-nums">
+    <strong>Favorite value · {r?.value?"Meets paper threshold":"PASS"}</strong>
+    {edge.notices.map(n=><p key={n}>{n}</p>)}
+    {!r?<p>{edge.why}</p>:<>
+      <div className="grid grid-cols-2 gap-1">
+        <span>Model <b>{pct(r.p)}</b></span><span>Break-even <b>{pct(r.required)}</b></span>
+        <span>Edge {change(r.edge)}</span><span>Est. return {pct(r.ev)}</span>
+      </div>
+      <p>Fair market {pct(r.market)} · 2% price limit {odds(r.limit)}{r.limit!=null?" or better":""}</p>
+      {!r.value&&<p>{edge.why}</p>}
+      <p>Player check {edge.checked?clock(edge.checked):"unavailable"} · Forecast change {change(r.forecastMove)}</p>
+      <p>Pinnacle {pct(r.pinnacle)} · Circa {pct(r.circa)} · {r.confirms==null?"Incomplete":r.confirms?"Both confirm":"Not confirmed"}</p>
+      <p>{r.move?"Market change: "+change(r.move.move)+" across "+r.move.books.length+" books":"No comparable early and closing prices"}</p>
+      {r.relativeMove!=null&&<p>Forecast change minus market change: {change(r.relativeMove)}</p>}
+      {(["prop","play"] as const).map(k=>{
+        if(baseball&&k==="play")return null;
+        const s=r[k];
+        return <div className="pt-1 border-t border-border" key={k}>
+          <strong>{k==="prop"?"PropLine":"Playbook"} combined: {s.combined?"Paper qualifier":"PASS"}</strong>
+          <p>{s.current?"Money minus tickets "+points(s.current.gap):"Split unavailable"} · {s.reverse===null?"Reverse move unknown":
+            !s.reverse?"No reverse move":s.toward?"Reverse move favors favorite":"Reverse move opposes favorite"}</p>
+          {s.why&&<p className="text-muted-foreground">{s.why}</p>}
+        </div>;
+      })}
+    </>}
+    <p className="text-muted-foreground">Saved research only. A money gap does not identify professional bettors. No sale or switch.</p>
+  </section>;
+}
 export function AuditList({rows}:{rows:AuditRows}){
   return <div className="space-y-3 mt-2 leading-relaxed">
     <p>PASS · Research only. No sale or switch. Each feed must show more money than tickets on a favorite that clears the team and news test. Neither feed changes the forecast.</p>
@@ -181,11 +214,12 @@ export function AuditList({rows}:{rows:AuditRows}){
       <p>First combined test: {r.first.action} · {r.first.side?r.game[r.first.side]:"No favorite"} {odds(r.first.price)} · {pct(r.first.p)} · {clock(r.first.at)}</p>
       <p>Latest {r.window==="late"?"closing":"early"} check: {r.side?r.game[r.side]+" ML":"No favorite"} {odds(r.price)} {r.book&&shops[r.book]} · {clock(r.at)} · {r.checks} saved</p>
       <p>Team + news: {pct(r.p)} · {r.baseline.why}</p>
+      <FavoriteEdge edge={r.edge}/>
       <div className="grid gap-2 sm:grid-cols-2">
         {(["prop","play"] as const).map(k=>{
           const {current:c,delta:d,screen,why,missing}=r[k];
           return <div key={k} className="rounded-md bg-muted/50 p-2 min-w-0">
-            <strong>{k==="prop"?"PropLine · DraftKings":"Playbook"}: {missing?"Unavailable":screen?"Qualifies on paper":"PASS"}</strong>
+            <strong>{k==="prop"?"PropLine · DraftKings":"Playbook"} gap test: {missing?"Unavailable":screen?"Qualifies on paper":"PASS"}</strong>
             {!missing&&<p>{!screen?(r.first.action==="BET"?"Changes to PASS":"Still PASS"):
               r.first.action==="PASS"?"New paper qualifier":r.side!==r.first.side?"Favorite changed":"Still qualifies"}</p>}
             {c&&<>

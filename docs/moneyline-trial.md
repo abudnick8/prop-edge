@@ -21,6 +21,7 @@ With training restricted to earlier seasons in each walk-forward fold from 2023,
 Data provenance: [NBA BetMGM](https://www.kaggle.com/datasets/caseydurfee/mgm-grand-nba-betting-data), [NFL BetMGM](https://www.kaggle.com/datasets/caseydurfee/mgm-grand-nfl-betting-data), [NBA reports](https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/nba_stats_injury_report), [NBA logs](https://github.com/llimllib/nba_data), [NFL schedules](https://nflreadr.nflverse.com/articles/dictionary_schedules.html), [ESPN NBA](https://www.espn.com/nba/injuries), [ESPN NFL](https://www.espn.com/nfl/injuries), [Sleeper](https://docs.sleeper.com/), [Playbook](https://api.playbook-api.com/betting-splits-api), [Odds API](https://the-odds-api.com/liveapi/guides/v4/).
 
 Do not promote on sample size alone. Review by league, strategy and version after 300 distinct qualifying decisions and a later untouched confirmation period. Require paired forecast and calibration checks, positive flat and worse-price returns, a positive lower uncertainty bound, price-matched controls and favorable independent closing value. Check 70% and 80% win-rate targets separately. No setting may promote an unreviewed model.
+
 ## NFL and NBA provider comparison (split-audit-v1)
 
 The owner-only split comparison shows seven days by league, independent of scorecard strategy filters. PASS for real bets. No sale, switch, grading or promotion. The first combined prediction is the first matched decision, not necessarily a public pick. Saved cards retain their original permanent IDs, forecasts and prices.
@@ -28,3 +29,22 @@ The owner-only split comparison shows seven days by league, independent of score
 The minute job reads only stored records. Each fresh funded early or closing decision can receive a new immutable observation when its board or provider evidence arrives. The unique key includes the decision and source record IDs. No historical reconstruction, provider requests or overwriting a decision. The exact odds snapshot must still be within ten minutes and pregame. For an NBA board ten minutes earlier, require verified PropLine alignment and stop at the earlier time.
 
 Both tests use the saved team and news inputs and the same best retail favorite quote. Require a qualifying forecast at 2% expected return and a strictly positive money-minus-ticket gap from that provider alone. This is a research filter, not a trained probability adjustment or proof of sharp action. PropLine must match both DraftKings prices; the displayed retail offer may be at another book. Playbook is aggregate sentiment, not a DraftKings quote. Each source needs its own update within 30 minutes. A side's last change is not the board update. Movement compares the closing favorite with that same team at the first valid early sample, only for matching event IDs and strictly advancing source time.
+
+## Favorite value and public betting (favorite-edge-v1)
+
+Only new, immutable NBA/NFL split observations and MLB research frames carry this versioned evidence. Older records remain unchanged. No external calls, public advice, sales, switches, promotion or new grades. The owner view shows the most recent saved test, not an executable quote. A missing measurement is unknown, never a win.
+
+- Use the existing favorite, full-game retail price, team estimate and availability checks. Compare estimated win probability with break-even and report expected return, not just win likelihood. Keep the existing 2% hurdle and scenario veto. NFL starter news is a gate, not a probability bonus. Record reported player status changes, MLB batting order and probable starter changes. MLB keeps its existing game identity, starter reprice and settlement checks.
+- For a closing frame, use the most recent comparable early frame. Measure the same team's change in median no-vig probability across at least three common retail books whose timestamps advanced. Subtract it from that team's model change over the same period. This is not causal attribution to news. Do not compare raw American price differences or two different favorites.
+- Reverse movement requires a stable ticket majority, the same provider and event identities, a later source clock and a move against the majority. Only a move toward the current favorite supports it. Positive money minus tickets is a separate bet-size proxy. A combined paper qualifier requires both signals from one feed, a qualifying model and Pinnacle and Circa each independently clearing 2% at the retail price. Never blend feeds or treat the gap as proof of a professional bettor.
+
+### Historical check of the gap only
+
+Run `node --import tsx script/favorite-gap-replay.ts nba_archive.csv nfl_archive.csv` on [NBA BetMGM](https://www.kaggle.com/datasets/caseydurfee/mgm-grand-nba-betting-data) and [NFL BetMGM](https://www.kaggle.com/datasets/caseydurfee/mgm-grand-nfl-betting-data) archives. Use unique IDs, valid two-sided shares and odds, one winner and a clear favorite. Risk one unit per game at the recorded American price. These are descriptive, single-book records without synchronized entry times, sharp quotes or news. They do not validate PropLine, Playbook, reverse movement or the combined test.
+
+| League and sample dates | All favorites | Positive gap W-L | Win rate | Units | ROI |
+|---|---:|---:|---:|---:|---:|
+| NBA 2021-10-19 to 2026-02-12 | 5,562 | 1,158-674 | 63.21% | -85.02 | -4.64% |
+| NFL 2021-09-09 to 2026-01-04 | 1,203 | 294-133 | 68.85% | +7.67 | +1.80% |
+
+Neither cleared 70%. The target remains 80%, with profitability, worse-price, independent closing value and untouched confirmation requirements unchanged. MLB and the synchronized rules require prospective evidence.
