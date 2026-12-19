@@ -38,7 +38,7 @@ for (const [code, id] of Object.entries(nflIds)) {
 for (const [id,name] of Object.entries(nbaNames)) directory.set("nba:"+club(name), "nba:"+id);
 
 const nameOf = (s: unknown) => typeof s === "string" ? club(s) : "";
-const team = (sport: League, name: unknown) => directory.get(sport+":"+nameOf(name));
+export const team = (sport: League, name: unknown) => directory.get(sport+":"+nameOf(name));
 const positive = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
 const timestamp = (v: unknown) => {
   if (typeof v !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/.test(v)) return NaN;
