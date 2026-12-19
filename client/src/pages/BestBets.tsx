@@ -9,7 +9,8 @@ import { ARCHIVE_BANNER } from "@shared/strategy-evidence";
 const SPORTS = ["All", "NFL", "NBA", "NHL", "MLB"] as const;
 
 export default function BestBets() {
-  const { bets, counts, portfolio, isLoading, btsInfo, captureError, strictMoneylines } = useBestBets();
+  const { bets, portfolio, isLoading, btsInfo, captureError, strictMoneylines } = useBestBets();
+  const [view, setView] = useState<"Today" | "Results">("Today");
   const [sport, setSport] = useState<(typeof SPORTS)[number]>("All");
   const [showUnverified, setShowUnverified] = useState(false);
   const [showAllLeans, setShowAllLeans] = useState(false);
@@ -41,75 +42,93 @@ export default function BestBets() {
     <div data-testid="best-bets-page" style={{ background: "#F6F1E7", minHeight: "100vh", paddingBottom: 90, maxWidth: 720, margin: "0 auto", padding: "20px 16px 90px", color: "#131A24", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif", display: "flex", flexDirection: "column", gap: 14 }}>
       <header style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <h1 style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 22, fontWeight: 900, margin: 0 }}><Target size={20} /> Best Bets</h1>
-        <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>
-          {strictMoneylines ? "Moneylines must qualify at a current price under a reviewed rule. No moneyline fillers or spread conversions. If none qualifies, pass. Original tickets are graded at their saved price." : <>
-          Only the highest-confidence moneyline, total and plus-spread picks: every line-movement strategy hit, shown as Tracking – not verified until it passes the pregame evidence check (minus spreads become moneylines), the top 2 NFL game picks, the top 1–2 NFL props and the top 1–2 Beat the Streak picks. On light days the board tops up to at least 2 plays with Daily Minimum picks (shown as Lean). Filtered by a one-year backtest (65% → 72% win rate). Every card is logged before start time and graded automatically.
-          </>}
-        </p>
-        {portfolio && (
-          <p style={{ fontSize: 12, margin: 0 }}>
-            Strategy archive record (unverified closes): <b>{portfolio.w}-{portfolio.l}</b> · <b style={{ color: portfolio.units >= 0 ? "#15803D" : "#dc2626" }}>{portfolio.units >= 0 ? "+" : ""}{portfolio.units.toFixed(1)}u</b>
-            {portfolio.roi != null && <> · {portfolio.roi >= 0 ? "+" : ""}{portfolio.roi.toFixed(1)}% ROI</>}
-          </p>
-        )}
-        <p data-testid="best-bets-archive-banner" style={{ fontSize: 11, color: "#475569", margin: 0 }}>{ARCHIVE_BANNER}</p>
       </header>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
-        {(["Verified", "Strong", "Lean"] as BetTier[]).map(t => (
-          <div key={t} style={{ background: "#fff", borderRadius: 12, padding: "8px 10px", border: `1px solid ${TIER_STYLE[t].border}` }}>
-            <div style={{ fontSize: 20, fontWeight: 900, color: TIER_STYLE[t].color }}>{isLoading ? "—" : counts[t]}</div>
-            <div style={{ fontSize: 10.5, color: "#64748b", fontWeight: 700 }}>{TIER_STYLE[t].label}</div>
-          </div>
+      <div className="grid grid-cols-2 rounded-xl border bg-white p-1" role="group" aria-label="Best Bets view">
+        {(["Today", "Results"] as const).map(name => (
+          <button key={name} aria-pressed={view === name} onClick={() => setView(name)}
+            className={`min-h-11 rounded-lg text-sm font-bold ${view === name ? "bg-[#131A24] text-white" : "text-slate-600"}`}>
+            {name}
+          </button>
         ))}
       </div>
 
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {SPORTS.map(s => (
-          <button key={s} data-testid={`best-bets-sport-${s}`} onClick={() => setSport(s)} style={pill(sport === s)}>
+          <button key={s} data-testid={`best-bets-sport-${s}`} aria-pressed={sport === s} onClick={() => setSport(s)} style={pill(sport === s)}>
             {s} {s !== "All" && <span style={{ opacity: 0.6 }}>{bets.filter(b => b.sport === s && b.tier !== "Unverified").length}</span>}
           </button>
         ))}
       </div>
 
-      {isLoading && <p style={{ fontSize: 12, color: "#64748b" }}>Loading today's bets…</p>}
-      {captureError && <p role="status">Pregame capture is delayed. No new board has been confirmed.</p>}
+      {view === "Results" ? (
+        <>
+          <ResultsSection sport={sport} />
+          <TrackRecordSection />
+          <section className="space-y-2 rounded-xl border bg-white p-3">
+            <h2 className="text-sm font-bold">Strategy archive</h2>
+            {portfolio && (
+              <p style={{ fontSize: 12, margin: 0 }}>
+                Strategy archive record (unverified closes): <b>{portfolio.w}-{portfolio.l}</b> · <b style={{ color: portfolio.units >= 0 ? "#15803D" : "#dc2626" }}>{portfolio.units >= 0 ? "+" : ""}{portfolio.units.toFixed(1)}u</b>
+                {portfolio.roi != null && <> · {portfolio.roi >= 0 ? "+" : ""}{portfolio.roi.toFixed(1)}% ROI</>}
+              </p>
+            )}
+            <p data-testid="best-bets-archive-banner" style={{ fontSize: 11, color: "#475569", margin: 0 }}>{ARCHIVE_BANNER}</p>
+          </section>
+        </>
+      ) : (
+        <>
+          <details className="text-xs text-slate-600">
+            <summary className="cursor-pointer font-semibold">How picks qualify</summary>
+            <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>
+              {strictMoneylines ? "Moneylines must qualify at a current price under a reviewed rule. No moneyline fillers or spread conversions. If none qualifies, pass. Original tickets are graded at their saved price." : <>
+              Only the highest-confidence moneyline, total and plus-spread picks: every line-movement strategy hit, shown as Tracking – not verified until it passes the pregame evidence check (minus spreads become moneylines), the top 2 NFL game picks, the top 1–2 NFL props and the top 1–2 Beat the Streak picks. On light days the board tops up to at least 2 plays with Daily Minimum picks (shown as Lean). Filtered by a one-year backtest (65% → 72% win rate). Every card is logged before start time and graded automatically.
+              </>}
+            </p>
+          </details>
+          {isLoading && <p style={{ fontSize: 12, color: "#64748b" }}>Loading today's bets…</p>}
+          {captureError && <p role="status">Pregame capture is delayed. No new board has been confirmed.</p>}
+          {!isLoading && !captureError && byTier("Strong").length === 0 && (
+            <p role="status" className="text-sm text-slate-600">No Strong picks for this filter.</p>
+          )}
+          {byTier("Strong").length > 0 && (
+            <Section tier="Strong">
+              {byTier("Strong").map(b => <EdgeCard key={b.id} bet={b} />)}
+            </Section>
+          )}
 
-      <TrackRecordSection />
+          {byTier("Verified").length > 0 && (
+            <Section tier="Verified">
+              {byTier("Verified").map(b => <EdgeCard key={b.id} bet={b} />)}
+            </Section>
+          )}
 
-      <ResultsSection sport={sport} />
+          {leans.length > 0 && (
+            <Section tier="Lean" extra={leans.length > 5 && (
+              <button data-testid="best-bets-leans-toggle" onClick={() => setShowAllLeans(v => !v)} style={{ fontSize: 11, fontWeight: 700, color: "#3b82f6", background: "none", border: "none", cursor: "pointer" }}>
+                {showAllLeans ? "Show fewer" : `Show all ${leans.length}`}
+              </button>
+            )}>
+              {(showAllLeans ? leans : leans.slice(0, 5)).map(b => <EdgeCard key={b.id} bet={b} compact />)}
+            </Section>
+          )}
 
-      <Section tier="Verified">
-        {byTier("Verified").length ? byTier("Verified").map(b => <EdgeCard key={b.id} bet={b} />) : <p style={{ fontSize: 12, color: "#94a3b8", margin: 0 }}>No strategy bets active for this filter.</p>}
-      </Section>
+          {(sport === "All" || sport === "MLB") && <BtsSection info={{ ...btsInfo, picks: bets.filter(b => b.grade?.kind === "bts") }} />}
+          {byTier("Unverified").length > 0 && (
+            <section data-testid="best-bets-unverified" style={{ background: "rgba(185,28,28,0.04)", border: "1px solid rgba(185,28,28,0.18)", borderRadius: 12, padding: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+              <button data-testid="best-bets-unverified-toggle" onClick={() => setShowUnverified(v => !v)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "none", border: "none", cursor: "pointer", padding: 0, textAlign: "left" }}>
+                <span style={{ fontSize: 13, fontWeight: 900, color: "#b91c1c" }}>Unverified edges ({byTier("Unverified").length})</span>
+                {showUnverified ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              </button>
+              <p style={{ fontSize: 11, color: "#7f1d1d", margin: 0 }}>
+                The model shows edges above 10% here (for example 98% vs. the book's 50%). Edges that big are usually a model calibration issue, not a real bet — pass until it's recalibrated.
+              </p>
+              {showUnverified && byTier("Unverified").map(b => <EdgeCard key={b.id} bet={b} compact />)}
+            </section>
+          )}
 
-      <Section tier="Strong">
-        {byTier("Strong").length ? byTier("Strong").map(b => <EdgeCard key={b.id} bet={b} />) : <p style={{ fontSize: 12, color: "#94a3b8", margin: 0 }}>No Strong bets for this filter.</p>}
-      </Section>
-
-      {(sport === "All" || sport === "MLB") && <BtsSection info={{ ...btsInfo, picks: bets.filter(b => b.grade?.kind === "bts") }} />}
-
-      <Section tier="Lean" extra={leans.length > 5 && (
-        <button data-testid="best-bets-leans-toggle" onClick={() => setShowAllLeans(v => !v)} style={{ fontSize: 11, fontWeight: 700, color: "#3b82f6", background: "none", border: "none", cursor: "pointer" }}>
-          {showAllLeans ? "Show fewer" : `Show all ${leans.length}`}
-        </button>
-      )}>
-        {leans.length ? (showAllLeans ? leans : leans.slice(0, 5)).map(b => <EdgeCard key={b.id} bet={b} compact />) : <p style={{ fontSize: 12, color: "#94a3b8", margin: 0 }}>No Leans for this filter.</p>}
-      </Section>
-
-      {byTier("Unverified").length > 0 && (
-        <section data-testid="best-bets-unverified" style={{ background: "rgba(185,28,28,0.04)", border: "1px solid rgba(185,28,28,0.18)", borderRadius: 12, padding: 10, display: "flex", flexDirection: "column", gap: 8 }}>
-          <button data-testid="best-bets-unverified-toggle" onClick={() => setShowUnverified(v => !v)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: "none", border: "none", cursor: "pointer", padding: 0, textAlign: "left" }}>
-            <span style={{ fontSize: 13, fontWeight: 900, color: "#b91c1c" }}>Unverified edges ({byTier("Unverified").length})</span>
-            {showUnverified ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-          </button>
-          <p style={{ fontSize: 11, color: "#7f1d1d", margin: 0 }}>
-            The model shows edges above 10% here (for example 98% vs. the book's 50%). Edges that big are usually a model calibration issue, not a real bet — pass until it's recalibrated.
-          </p>
-          {showUnverified && byTier("Unverified").map(b => <EdgeCard key={b.id} bet={b} compact />)}
-        </section>
+        </>
       )}
-
       <p style={{ fontSize: 10.5, color: "#94a3b8", margin: 0 }}>Not financial advice. Records are from backtests and graded history; past results don't guarantee future wins.</p>
     </div>
   );

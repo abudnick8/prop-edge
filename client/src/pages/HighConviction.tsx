@@ -1,3 +1,4 @@
+import { linemateQuery, selectLinematePicks } from "@/lib/linemateQuery";
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -1371,41 +1372,8 @@ export default function HighConviction() {
 
   const isLoading = betsLoading || mktLoading || linesLoading;
 
-  // Fetch Linemate picks for all MLB + NBA props to cross-reference
-  const { data: lmMlb = [] } = useQuery<any[]>({
-    queryKey: ["/api/linemate-props", "mlb"],
-    queryFn: async () => {
-      try {
-        const d = await fetch("/api/linemate-props?sport=mlb").then(r => r.json());
-        if (!d || typeof d !== "object") return [];
-        const picks = d.picks ?? {};
-        return [
-          ...(Array.isArray(picks.SAFE)        ? picks.SAFE        : []),
-          ...(Array.isArray(picks.RISKY)       ? picks.RISKY       : []),
-          ...(Array.isArray(picks["100_CLUB"]) ? picks["100_CLUB"] : []),
-          ...(Array.isArray(d.markets)         ? d.markets         : []),
-        ];
-      } catch { return []; }
-    },
-    staleTime: 5 * 60 * 1000,
-  });
-  const { data: lmNba = [] } = useQuery<any[]>({
-    queryKey: ["/api/linemate-props", "nba"],
-    queryFn: async () => {
-      try {
-        const d = await fetch("/api/linemate-props?sport=nba").then(r => r.json());
-        if (!d || typeof d !== "object") return [];
-        const picks = d.picks ?? {};
-        return [
-          ...(Array.isArray(picks.SAFE)        ? picks.SAFE        : []),
-          ...(Array.isArray(picks.RISKY)       ? picks.RISKY       : []),
-          ...(Array.isArray(picks["100_CLUB"]) ? picks["100_CLUB"] : []),
-          ...(Array.isArray(d.markets)         ? d.markets         : []),
-        ];
-      } catch { return []; }
-    },
-    staleTime: 5 * 60 * 1000,
-  });
+  const { data: lmMlb } = useQuery({ ...linemateQuery("mlb"), select: selectLinematePicks });
+  const { data: lmNba } = useQuery({ ...linemateQuery("nba"), select: selectLinematePicks });
   const linematePicks = useMemo(() => [...(lmMlb ?? []), ...(lmNba ?? [])], [lmMlb, lmNba]);
 
   const allPlays = useMemo(
