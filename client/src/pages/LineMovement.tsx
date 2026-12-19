@@ -200,7 +200,7 @@ function TriggerList({ activeSport, alerts, toggleAlert, clearAlerts }: {
         </div>
         <div className="flex items-center gap-2">
           {!open && (
-            <div className="flex gap-1 mr-2">
+            <div className="hidden min-[440px]:flex gap-1 mr-2">
               {["NBA","MLB","NHL","NFL"].map(s => (
                 <span key={s} className="text-[10px] px-1.5 py-0.5 rounded border border-border/50 text-foreground/70 font-semibold">
                   {SPORT_EMOJI[s]}{ALL_TRIGGERS.filter(t=>t.sport===s).length}
@@ -2803,23 +2803,14 @@ export default function LineMovement() {
   return (
     <div className="max-w-5xl mx-auto space-y-5">
       {/* Header */}
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <Activity size={20} className="text-primary flex-shrink-0" />
-            <h1 className="text-xl font-bold text-foreground">Line Movement</h1>
+            <h1 className="text-lg min-[360px]:text-xl font-bold text-foreground whitespace-nowrap">Line Movement</h1>
             {isFetching && <RefreshCw size={13} className="text-muted-foreground animate-spin" />}
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5 leading-snug">
-            {day === "week"
-              ? `NFL Week ${weekInfo?.week ?? ""} · every game, opening → current lines · public % vs sharp money · finals graded`
-              : day === "previous"
-              ? "Yesterday's final scores · graded against the closing lines & sharp money"
-              : day === "next"
-              ? "Opening lines for tomorrow's games · spread, total & moneyline · public % + sharp money"
-              : "Opening → current lines for today's games · spread, total & moneyline · public % + sharp money"}
-            {lastUpdated && <span className="ml-1 text-foreground/70">· updated {lastUpdated}</span>}
-          </p>
         </div>
         <div className="flex items-center gap-1.5 flex-shrink-0">
           <CheatSheetButton initialSection="spread" label="How to Read" mobileIconOnly />
@@ -2827,7 +2818,7 @@ export default function LineMovement() {
           <button
             onClick={scrollToTriggers}
             title={triggerAlerts.size > 0 ? `${triggerAlerts.size} trigger alert${triggerAlerts.size !== 1 ? "s" : ""} active` : "Sharp trigger alerts"}
-            className="relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border"
+            className="relative flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border"
             style={{
               background: triggerAlerts.size > 0 ? "rgba(250,204,21,0.12)" : "rgba(19,35,58,0.06)",
               border: triggerAlerts.size > 0 ? "1px solid rgba(250,204,21,0.45)" : "1px solid rgba(19,35,58,0.17)",
@@ -2859,6 +2850,18 @@ export default function LineMovement() {
             <span className="hidden sm:inline">Refresh</span>
           </Button>
         </div>
+      </div>
+
+      <p className="text-xs text-muted-foreground leading-snug">
+        {day === "week"
+          ? `NFL Week ${weekInfo?.week ?? ""} · every game, opening → current lines · public % vs sharp money · finals graded`
+          : day === "previous"
+          ? "Yesterday's final scores · graded against the closing lines & sharp money"
+          : day === "next"
+          ? "Tomorrow's opening lines, public % and sharp money"
+          : "Today's opening to current lines, public % and sharp money"}
+        {lastUpdated && <span className="ml-1 text-foreground/70">· updated {lastUpdated}</span>}
+      </p>
       </div>
 
       {/* Top-of-page Verified Strategy Bet Notification Banner */}
@@ -3033,7 +3036,8 @@ export default function LineMovement() {
       )}
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-2" data-testid="lines-filters">
+        <div className="grid grid-cols-5 sm:flex sm:flex-wrap gap-1.5">
         {/* Sport filter */}
         {SPORTS.map(s => (
           <button
@@ -3046,19 +3050,19 @@ export default function LineMovement() {
                 setDay("today");
               }
             }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border ${
+            className={`px-1 sm:px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors border ${
               sport === s
                 ? "bg-primary/10 text-primary border-primary/30"
                 : "border-border text-muted-foreground hover:text-foreground hover:bg-accent"
             }`}
             data-testid={`filter-sport-${s.toLowerCase()}`}
           >
-            {s === "All" ? "All Sports" : `${SPORT_EMOJI[s]} ${s}`}
+            {s === "All" ? <><span className="sm:hidden">All</span><span className="hidden sm:inline">All Sports</span></> : <><span className="hidden min-[400px]:inline">{SPORT_EMOJI[s]} </span>{s}</>}
           </button>
         ))}
-        <div className="w-px h-5 bg-border mx-1" />
+        </div>
         {/* Status split filter: All / Upcoming & Live / Completed */}
-        <div className="flex items-center gap-1 bg-card border border-border rounded-lg p-0.5" data-testid="game-status-filter">
+        <div className="grid grid-cols-3 sm:w-fit gap-1 bg-card border border-border rounded-lg p-0.5" data-testid="game-status-filter">
           {([
             { key: "all", label: `All (${baseFiltered.length})` },
             { key: "upcoming", label: `Upcoming (${upcomingGames.length})` },
@@ -3068,7 +3072,7 @@ export default function LineMovement() {
               key={opt.key}
               onClick={() => setStatusFilter(opt.key)}
               data-testid={`status-filter-${opt.key}`}
-              className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+              className={`px-1.5 sm:px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
                 statusFilter === opt.key
                   ? opt.key === "completed"
                     ? "bg-emerald-500/15 text-emerald-400"
@@ -3080,31 +3084,31 @@ export default function LineMovement() {
             </button>
           ))}
         </div>
-        <div className="w-px h-5 bg-border mx-1" />
+        <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-1.5">
         {/* Steam filter */}
         <button
           onClick={() => { setShowSteamOnly(!showSteamOnly); if (!showSteamOnly) { setShowMovedOnly(false); setShowVerifiedOnly(false); } }}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border ${
+          className={`flex items-center justify-center gap-1 px-1.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors border ${
             showSteamOnly
               ? "bg-red-500/10 text-red-400 border-red-500/30"
               : "border-border text-muted-foreground hover:text-foreground hover:bg-accent"
           }`}
           data-testid="filter-steam"
         >
-          🔥 Steam Only
+          🔥 Steam
           {steamCount > 0 && <span className="bg-red-500/20 text-red-400 rounded-full px-1.5 py-0.5 text-[10px]">{steamCount}</span>}
         </button>
         {/* Moved filter */}
         <button
           onClick={() => { setShowMovedOnly(!showMovedOnly); if (!showMovedOnly) { setShowSteamOnly(false); setShowErrorsOnly(false); setShowVerifiedOnly(false); } }}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border ${
+          className={`flex items-center justify-center gap-1 px-1.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors border ${
             showMovedOnly
               ? "bg-amber-500/10 text-amber-400 border-amber-500/30"
               : "border-border text-muted-foreground hover:text-foreground hover:bg-accent"
           }`}
           data-testid="filter-moved"
         >
-          ⚡ Moved Only
+          ⚡ Moved
         </button>
         {/* Book Errors filter */}
         <BookErrorsFilterButton
@@ -3112,6 +3116,7 @@ export default function LineMovement() {
           count={(bookErrors as BookError[]).length}
           onClick={() => { setShowErrorsOnly(!showErrorsOnly); if (!showErrorsOnly) { setShowSteamOnly(false); setShowMovedOnly(false); setShowVerifiedOnly(false); } }}
         />
+      </div>
       </div>
 
       {/* Sharp Trigger List */}

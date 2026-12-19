@@ -2177,8 +2177,8 @@ function nflResultBadge(result: string) {
   return <span style={{ fontSize: 9, fontWeight: 800, background: "rgba(19,35,58,0.06)", color: "#6b7280", borderRadius: 10, padding: "2px 7px" }}>PENDING</span>;
 }
 
-function NflPickCard({ pick, label, isRunnerUp = false, isOwner = false, sport = "NFL", onGrade }: {
-  pick: any; label: string; isRunnerUp?: boolean; isOwner?: boolean; sport?: string;
+function NflPickCard({ pick, label, isRunnerUp = false, isOwner = false, sport = "NFL", onGrade, hidePending = false }: {
+  pick: any; label: string; isRunnerUp?: boolean; isOwner?: boolean; sport?: string; hidePending?: boolean;
   onGrade?: (which: "primary" | "runnerUp", result: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -2293,16 +2293,18 @@ function NflPickCard({ pick, label, isRunnerUp = false, isOwner = false, sport =
 
       {/* Header */}
       <div style={{ padding: "12px 14px", display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }} onClick={() => setOpen(o => !o)}>
-        <div style={{ width: 36, height: 36, borderRadius: 10, background: isRunnerUp ? "rgba(19,35,58,0.06)" : "rgba(212,168,67,0.12)",
-          display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+        <div className="hidden min-[420px]:flex" style={{ width: 36, height: 36, borderRadius: 10, background: isRunnerUp ? "rgba(19,35,58,0.06)" : "rgba(212,168,67,0.12)",
+          alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
           {isRunnerUp ? <Star size={16} style={{ color: "#6b7280" }} /> : <Trophy size={16} style={{ color: GOLD_COLOR }} />}
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 9, fontWeight: 800, color: MUTED, textTransform: "uppercase", letterSpacing: 1, marginBottom: 1 }}>{label}</div>
           <div style={{ fontSize: 15, fontWeight: 900, color: NAVY, lineHeight: 1.2 }}>{pick.pickTeam}</div>
-          <div style={{ fontSize: 10, color: MUTED, marginTop: 1 }}>
+          <div style={{ fontSize: 10.5, color: MUTED, marginTop: 1 }}>
             {pick.awayTeam} @ {pick.homeTeam}
-            {pick.pickML != null ? ` · ML ${mlFmt(pick.pickML)}` : ""}
+          </div>
+          <div style={{ fontSize: 10.5, color: "#475569", marginTop: 1, fontWeight: 600 }}>
+            {pick.pickML != null ? `ML ${mlFmt(pick.pickML)}` : ""}
             {pick.spread != null ? ` · Spread ${spreadFmt(pick.spread)}` : ""}
             {pick.total != null ? ` · O/U ${pick.total}` : ""}
           </div>
@@ -2314,7 +2316,7 @@ function NflPickCard({ pick, label, isRunnerUp = false, isOwner = false, sport =
               <div style={{ fontSize: 10, fontWeight: 700, color: MUTED }}>
                 {pick.modelWinPct != null ? `${pick.modelWinPct}% win` : `${pick.score}/100`}
               </div>
-              {nflResultBadge("pending")}
+              {!hidePending && nflResultBadge("pending")}
             </>
           )}
           {pick.result && pick.result !== "pending" && (
@@ -2986,14 +2988,14 @@ function NflTeamProjectionsPanel() {
   const projectionAccuracy = gradedPicks > 0 ? Math.round((correctPicks / gradedPicks) * 100) : null;
 
   return (
-    <div style={{ marginTop: 20, marginBottom: 18 }}>
+    <div style={{ marginTop: 4, marginBottom: 8 }}>
       <div style={{ background: NAVY, borderRadius: "14px 14px 0 0", padding: "12px 16px", color: BG_COLOR }}>
         <div style={{ fontSize: 14, fontWeight: 900 }}>Team Win Projections</div>
         <div style={{ fontSize: 10, opacity: 0.68, marginTop: 2 }}>
           Every weekly game ranked by 10,000 simulations using sportsbook main lines
         </div>
       </div>
-      <div style={{ border: "1px solid rgba(19,35,58,0.10)", borderTop: "none", borderRadius: "0 0 14px 14px", padding: 12, background: "#fff" }}>
+      <div style={{ border: "1px solid rgba(19,35,58,0.10)", borderTop: "none", borderRadius: "0 0 14px 14px", padding: 8, background: "#fff" }}>
         {isLoading && <div style={{ padding: 18, textAlign: "center", fontSize: 12, color: MUTED }}>Running weekly simulations…</div>}
         {error && <div style={{ padding: 18, textAlign: "center", fontSize: 12, color: "#dc2626" }}>Team projections are temporarily unavailable.</div>}
         {!isLoading && !error && games.length === 0 && (
@@ -3004,8 +3006,9 @@ function NflTeamProjectionsPanel() {
             <NflPickCard
               key={`${game.awayTeam}-${game.homeTeam}`}
               pick={{ ...game, result: "pending" }}
-              label={index === 0 ? "#1 Most Likely Winner" : index === 1 ? "#2 Most Likely Winner" : `Game Projection #${index + 1}`}
+              label={index === 0 ? "#1 Most likely" : index === 1 ? "#2 Most likely" : `Game #${index + 1}`}
               isRunnerUp={index > 0}
+              hidePending
             />
           ))}
         </div>
@@ -3440,15 +3443,15 @@ export default function EndZone() {
           </div>
 
           {/* Tabs */}
-          <div style={{ display: "flex", flexWrap: "wrap", columnGap: 2 }}>
-            {([["projections", "🏈 Projections"], ["news", "📰 Fantasy News"], ["radar", "🎯 Radar"], ["draftlab", "🧪 Draft Lab"]] as const).map(([tab, label]) => (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", maxWidth: 520 }}>
+            {([["projections", "Projections"], ["news", "News"], ["radar", "Radar"], ["draftlab", "Draft Lab"]] as const).map(([tab, label]) => (
               <button
                 key={tab}
                 data-testid={`endzone-tab-${tab}`}
                 onClick={() => setActiveTab(tab)}
                 style={{
-                  padding: "10px 12px", background: "transparent", border: "none", cursor: "pointer", whiteSpace: "nowrap",
-                  fontWeight: 800, fontSize: 13, color: activeTab === tab ? GOLD_COLOR : "rgba(246,241,231,0.55)",
+                  padding: "10px 2px", background: "transparent", border: "none", cursor: "pointer", whiteSpace: "nowrap",
+                  fontWeight: 800, fontSize: 12, color: activeTab === tab ? GOLD_COLOR : "rgba(246,241,231,0.55)",
                   borderBottom: activeTab === tab ? `2px solid ${GOLD_COLOR}` : "2px solid transparent",
                   transition: "all 0.15s",
                 }}
@@ -3475,7 +3478,7 @@ export default function EndZone() {
                 <span>🏈 This Week's NFL Games</span>
                 <span style={{ fontSize: 12, color: MUTED }}>{showTeamProjections ? "Hide ▴" : "Show ▾"}</span>
               </button>
-              {showTeamProjections && <div style={{ padding: "0 4px 4px" }}><NflTeamProjectionsPanel /></div>}
+              {showTeamProjections && <div style={{ padding: "0 6px 6px" }}><NflTeamProjectionsPanel /></div>}
             </div>
             <ThisWeeksNflBets />
             <div style={{ marginTop: 16 }}><TodaysEdges limit={16} /></div>

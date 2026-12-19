@@ -30,21 +30,21 @@ function BtsInningEdgeBanner() {
 
   return (
     <div className="rounded-xl border border-border bg-card overflow-hidden" data-testid="bts-inning-edge-banner">
-      <div className="flex items-center justify-between px-4 py-2.5">
-        <button type="button" onClick={() => setOpen(o => !o)} className="text-left flex items-center gap-2">
+      <div className="flex items-start justify-between gap-2 px-4 py-2.5">
+        <button type="button" onClick={() => setOpen(o => !o)} className="text-left flex flex-col gap-0.5 min-w-0">
           <span className="text-xs font-black text-foreground">
             MLB Inning &amp; PA Edge ({data.meta?.season})
           </span>
-          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary">
-            Road 9th PA · High-Traffic Lineups
+          <span className="text-[11px] font-semibold text-primary">
+            Road 9th PA · High-traffic lineups
           </span>
         </button>
         <a
           href="/#/data-breakdown"
-          className="text-xs font-bold text-primary hover:underline"
+          className="text-xs font-bold text-primary hover:underline whitespace-nowrap flex-shrink-0"
           data-testid="bts-open-data-breakdown"
         >
-          Open Data Breakdown →
+          Data Breakdown →
         </a>
       </div>
       {open && (
@@ -5026,17 +5026,13 @@ export default function BTS() {
   return (
     <div className="flex flex-col gap-4 p-4 pb-28 max-w-2xl mx-auto w-full">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <Trophy size={20} style={{ color: "#facc15" }} />
-            <h1 className="text-xl font-black text-foreground">Beat the Streak</h1>
+      <div className="flex flex-col gap-0.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Trophy size={20} style={{ color: "#facc15" }} className="flex-shrink-0" />
+            <h1 className="text-xl font-black text-foreground whitespace-nowrap">Beat the Streak</h1>
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Top MLB hitters most likely to get a hit today
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 flex-shrink-0">
           {/* Reanalyze — owner only */}
           {isOwner && (
             <button
@@ -5056,7 +5052,7 @@ export default function BTS() {
               }}
             >
               <RotateCcw size={12} className={reanalyzeMutation.isPending ? "animate-spin" : ""} />
-              {reanalyzeMutation.isPending ? "Running…" : "Reanalyze"}
+              <span className="hidden min-[400px]:inline">{reanalyzeMutation.isPending ? "Running…" : "Reanalyze"}</span>
             </button>
           )}
           <button
@@ -5068,9 +5064,13 @@ export default function BTS() {
             style={{ background: "rgba(19,35,58,0.04)", borderColor: "rgba(19,35,58,0.12)" }}
           >
             <RefreshCw size={12} className={isLoading ? "animate-spin" : ""} />
-            {isLoading ? "Loading…" : "Refresh"}
+            <span className="hidden min-[400px]:inline">{isLoading ? "Loading…" : "Refresh"}</span>
           </button>
         </div>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Top MLB hitters most likely to get a hit today
+        </p>
       </div>
 
       {/* MLB Inning & PA Edge summary linked to Data Breakdown */}
@@ -5124,8 +5124,8 @@ export default function BTS() {
         ))}
       </div>
 
-      {/* Deadline / lineup status banner */}
-      {!isLoading && data && (
+      {/* Deadline / lineup status banner (hidden on days with no games) */}
+      {!isLoading && data && !data.error && (
         data.pastDeadline ? (
           <div className="rounded-xl px-3 py-2.5 flex items-start gap-2" style={{ background: "rgba(34,197,94,0.08)", border: "1px solid rgba(34,197,94,0.25)" }}>
             <CheckCircle size={14} style={{ color: "#22c55e", flexShrink: 0, marginTop: 2 }} />
@@ -5157,15 +5157,15 @@ export default function BTS() {
 
       {/* Error / no games */}
       {!isLoading && data?.error && (
-        <div className="rounded-2xl p-6 text-center" style={{ background: "rgba(248,113,113,0.06)", border: "1px solid rgba(248,113,113,0.20)" }}>
-          <AlertCircle size={28} className="mx-auto mb-2" style={{ color: "#f87171" }} />
+        <div className="rounded-2xl p-5 text-center" style={{ background: "rgba(19,35,58,0.04)", border: "1px solid rgba(19,35,58,0.10)" }}>
+          <AlertCircle size={24} className="mx-auto mb-2" style={{ color: "#64748b" }} />
           <p className="font-bold text-foreground">{data.error}</p>
-          <p className="text-xs text-muted-foreground mt-1">Check back closer to first pitch.</p>
+          <p className="text-xs text-muted-foreground mt-1">Picks post here once lineups are out. The record below stays up to date.</p>
         </div>
       )}
 
-      {/* KPI strip — always visible when data loaded */}
-      {!isLoading && data && (
+      {/* KPI strip — shown when there are games today */}
+      {!isLoading && data && !data.error && (
         <div className="grid grid-cols-2 gap-2">
           {[
             { icon: <Trophy size={14} style={{ color: "#facc15" }} />, label: "Best Pick", value: bestPick ? `${bestPick.hitProbability}%` : "—" },
@@ -5566,8 +5566,8 @@ export default function BTS() {
         </div>
       )}
 
-      {/* Top Picks */}
-      {!isLoading && (picks.length > 0 || data) && (
+      {/* Top Picks (hidden on no-game days; the empty state above covers it) */}
+      {!isLoading && (picks.length > 0 || (data && !data.error)) && (
         <div>
           <div className="flex items-center gap-2 mb-3">
             <Flame size={15} style={{ color: "#f87171" }} />
@@ -5595,8 +5595,8 @@ export default function BTS() {
               />
             ))}
 
-            {/* Empty slots for remaining spots up to the visible limit */}
-            {Array.from({ length: Math.max(0, (showAllPicks ? 10 : Math.min(5, picks.length + (10 - picks.length))) - visiblePicks.length) }).map((_, i) => (
+            {/* Empty slots for remaining spots up to the visible limit (not on no-game days) */}
+            {!data?.error && Array.from({ length: Math.max(0, (showAllPicks ? 10 : Math.min(5, picks.length + (10 - picks.length))) - visiblePicks.length) }).map((_, i) => (
               <div key={`empty-${i}`} className="rounded-2xl p-4 flex items-center gap-3"
                 style={{ background: "rgba(19,35,58,0.02)", border: "1px dashed rgba(19,35,58,0.12)" }}>
                 <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
