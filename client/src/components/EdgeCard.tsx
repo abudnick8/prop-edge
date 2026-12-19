@@ -52,7 +52,7 @@ function fmtTime(iso?: string | null) {
   return d.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
 }
 
-export function EdgeCard({ bet, compact = false }: { bet: BestBet; compact?: boolean }) {
+export function EdgeCard({ bet, compact = false, expandable = false }: { bet: BestBet; compact?: boolean; expandable?: boolean }) {
   const base = tierStyle(bet.tier, bet);
   const red = isRed(bet.status);
   const t = red ? { ...base, ...RED } : base;
@@ -87,21 +87,42 @@ export function EdgeCard({ bet, compact = false }: { bet: BestBet; compact?: boo
         {bet.matchup && <span style={{ fontSize: 11, color: "#64748b", ...ellip }}>{bet.matchup}</span>}
         <BoardStatusLine bet={bet} compact={compact} />
         {edgeText && <span style={{ fontSize: 11, fontWeight: 700, color: bet.tier === "Unverified" ? "#b91c1c" : "#131A24" }}>{edgeText}</span>}
-        {bet.howTo && (
+        {bet.howTo && (!expandable || !red) && (
           <div data-testid="edge-card-howto" style={{ fontSize: compact ? 11 : 12, fontWeight: 700, color: "#131A24", background: t.bg, border: `1px solid ${t.border}`, borderRadius: 8, padding: "6px 8px", lineHeight: 1.35 }}>
             <span style={{ fontSize: 9.5, fontWeight: 900, color: t.color, letterSpacing: 0.4, marginRight: 5 }}>HOW TO BET</span>{bet.howTo}
           </div>
         )}
-        {bet.record && <span style={{ fontSize: 11, fontWeight: 700, color: "#15803D" }}>Record: {bet.record}</span>}
-        {!compact && bet.reasons.length > 0 && <span style={{ fontSize: 10, fontWeight: 800, color: "#64748b", letterSpacing: 0.3 }}>WHY</span>}
-        {!compact && bet.reasons.slice(0, 3).map((r, i) => (
+        {!expandable && bet.record && <span style={{ fontSize: 11, fontWeight: 700, color: "#15803D" }}>Record: {bet.record}</span>}
+        {!expandable && !compact && bet.reasons.length > 0 && <span style={{ fontSize: 10, fontWeight: 800, color: "#64748b", letterSpacing: 0.3 }}>WHY</span>}
+        {!expandable && !compact && bet.reasons.slice(0, 3).map((r, i) => (
           <span key={i} style={{ fontSize: 11, color: "#475569", lineHeight: 1.35 }}>• {r}</span>
         ))}
-        {!compact && (
+        {!expandable && !compact && (
           <span style={{ display: "inline-flex", alignItems: "center", fontSize: 10.5, fontWeight: 700, color: "#3b82f6" }}>Details <ChevronRight size={12} /></span>
         )}
       </Link>
-      <PickReasoning bet={bet} includeReasons={compact} />
+      {expandable ? (
+        <details data-testid="edge-card-details" className="group">
+          <summary className="cursor-pointer list-none py-0.5 text-xs font-bold text-blue-800 inline-flex items-center gap-1">
+            <ChevronRight size={13} className="transition-transform group-open:rotate-90" /> Analysis &amp; details
+          </summary>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 6 }}>
+            {bet.record && <span style={{ fontSize: 11, fontWeight: 700, color: "#15803D" }}>Record: {bet.record}</span>}
+            {bet.reasons.length > 0 && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                <span style={{ fontSize: 10, fontWeight: 800, color: "#64748b", letterSpacing: 0.3 }}>WHY</span>
+                {bet.reasons.slice(0, 4).map((r, i) => (
+                  <span key={i} style={{ fontSize: 11, color: "#475569", lineHeight: 1.35 }}>• {r}</span>
+                ))}
+              </div>
+            )}
+            <PickReasoning bet={bet} includeReasons={false} bare />
+            <Link href={bet.link} className="inline-flex items-center text-xs font-bold text-blue-800">Open source view <ChevronRight size={13} /></Link>
+          </div>
+        </details>
+      ) : (
+        <PickReasoning bet={bet} includeReasons={compact} />
+      )}
     </div>
   );
 }

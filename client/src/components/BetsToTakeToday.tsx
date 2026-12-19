@@ -1,45 +1,66 @@
 import { Link } from "wouter";
 import { Target, ChevronRight } from "lucide-react";
-import { useBestBets, type BetTier } from "@/lib/bestBets";
-import { EdgeCard, TIER_STYLE } from "@/components/EdgeCard";
+import { useBestBets } from "@/lib/bestBets";
+import { boardPreview } from "@/lib/boardPreview";
+import { BoardStatusLine, EdgeCard } from "@/components/EdgeCard";
 
-/** Dashboard hero: counts by tier + top 3 Edge Cards + verified record. */
+/** Home hero: one count line, up to 3 active Strong picks, then any pick changes. */
 export function BetsToTakeToday() {
-  const { bets, counts, portfolio, isLoading } = useBestBets();
-  const top = bets.filter(b => b.tier !== "Unverified").slice(0, 3);
-  // Hide an empty Verified box so Strong and Lean sit side by side.
-  const tiers = (["Verified", "Strong", "Lean"] as BetTier[]).filter(t => isLoading || t !== "Verified" || counts[t] > 0);
+  const { bets, counts, portfolio, isLoading, captureError } = useBestBets();
+  const { active, changes } = boardPreview(bets, Date.now());
 
   return (
-    <section data-testid="bets-to-take-today" style={{ background: "#fff", border: "1px solid rgba(19,35,58,0.08)", borderRadius: 16, padding: "12px 13px", display: "flex", flexDirection: "column", gap: 9 }}>
+    <section data-testid="bets-to-take-today" style={{ background: "#fff", border: "1px solid rgba(19,35,58,0.08)", borderRadius: 16, padding: "12px 13px", display: "flex", flexDirection: "column", gap: 9, minWidth: 0 }}>
       <Link href="/best-bets">
         <div data-testid="bets-to-take-link" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "pointer" }}>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 15, fontWeight: 900, color: "#131A24" }}>
-            <Target size={16} style={{ color: "#15803D" }} /> Bets to Take Today
+            <Target size={16} style={{ color: "#15803D" }} /> Strong picks
           </span>
-          <span style={{ display: "inline-flex", alignItems: "center", fontSize: 11.5, fontWeight: 700, color: "#3b82f6" }}>All Best Bets <ChevronRight size={13} /></span>
+          <span style={{ display: "inline-flex", alignItems: "center", fontSize: 11.5, fontWeight: 700, color: "#1d4ed8" }}>All Best Bets <ChevronRight size={13} /></span>
         </div>
       </Link>
 
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${tiers.length}, 1fr)`, gap: 6 }}>
-        {tiers.map(t => (
-          <div key={t} style={{ background: TIER_STYLE[t].bg, border: `1px solid ${TIER_STYLE[t].border}`, borderRadius: 10, padding: "6px 8px" }}>
-            <div style={{ fontSize: 18, fontWeight: 900, color: TIER_STYLE[t].color, lineHeight: 1.1 }}>{isLoading ? "—" : counts[t]}</div>
-            <div style={{ fontSize: 10, fontWeight: 700, color: "#64748b" }}>{TIER_STYLE[t].label}</div>
-          </div>
-        ))}
-      </div>
+      {isLoading ? <p role="status" style={{ fontSize: 12, color: "#64748b", margin: 0 }}>Loading today's board…</p>
+        : captureError ? <p role="status" style={{ fontSize: 12.5, color: "#991b1b", margin: 0 }}>Board update delayed. Check Best Bets before placing a bet.</p>
+        : (
+          <>
+            <div data-testid="bets-to-take-counts" style={{ display: "flex", flexWrap: "wrap", columnGap: 10, rowGap: 2, fontSize: 12 }}>
+              <span style={{ fontWeight: 800, color: "#1d4ed8" }}>{active.length} active Strong</span>
+              <span style={{ color: "#475569" }}>{counts.Lean} Lean</span>
+              {counts.Verified > 0 && <span style={{ color: "#475569" }}>{counts.Verified} strategy cards</span>}
+              {changes.length > 0 && <span style={{ fontWeight: 800, color: "#991b1b" }}>{changes.length} changed</span>}
+            </div>
+            {portfolio && (
+              <p style={{ fontSize: 11, color: "#64748b", margin: 0 }}>
+                Archive record (unverified closes): <b style={{ color: "#131A24" }}>{portfolio.w}-{portfolio.l}</b> · <b style={{ color: portfolio.units >= 0 ? "#15803D" : "#dc2626" }}>{portfolio.units >= 0 ? "+" : ""}{portfolio.units.toFixed(1)}u</b>
+                {portfolio.roi != null && <> · {portfolio.roi >= 0 ? "+" : ""}{portfolio.roi.toFixed(1)}% ROI</>}
+              </p>
+            )}
+            {active.length === 0 && (
+              <p style={{ fontSize: 12.5, color: "#475569", margin: 0, padding: "8px 10px", borderRadius: 10, background: "rgba(19,35,58,0.04)" }}>Pass for now. No active Strong picks before game time.</p>
+            )}
+            {active.slice(0, 3).map(b => <EdgeCard expandable key={b.id} bet={b} compact />)}
+            {active.length > 3 && (
+              <Link href="/best-bets" className="text-xs font-bold text-blue-800">See {active.length - 3} more Strong picks</Link>
+            )}
+          </>
+        )}
 
-      {portfolio && (
-        <p style={{ fontSize: 11, color: "#64748b", margin: 0 }}>
-          Strategy archive record (unverified closes): <b style={{ color: "#131A24" }}>{portfolio.w}-{portfolio.l}</b> · <b style={{ color: portfolio.units >= 0 ? "#15803D" : "#dc2626" }}>{portfolio.units >= 0 ? "+" : ""}{portfolio.units.toFixed(1)}u</b>
-          {portfolio.roi != null && <> · {portfolio.roi >= 0 ? "+" : ""}{portfolio.roi.toFixed(1)}% ROI</>}
-        </p>
+      {changes.length > 0 && (
+        <section data-testid="pick-changes" aria-label="Pick changes" style={{ borderRadius: 12, border: "1px solid rgba(185,28,28,0.22)", background: "#FEF6F6", padding: "6px 10px" }}>
+          <h3 style={{ fontSize: 13, fontWeight: 900, color: "#7f1d1d", margin: "2px 0" }}>Pick changes</h3>
+          {changes.map(b => (
+            <details key={b.id} style={{ borderTop: "1px solid rgba(185,28,28,0.12)" }}>
+              <summary style={{ cursor: "pointer", padding: "7px 0", fontSize: 12.5, fontWeight: 700, color: "#7f1d1d" }}>
+                {b.status?.state === "switched" ? "Switch" : "Pass"} · {b.pick} {b.odds}
+                {b.matchup && <span style={{ display: "block", fontWeight: 500, color: "#475569" }}>{b.matchup}</span>}
+                {b.status?.switchTo && <span style={{ display: "block" }}>Switch to {b.status.switchTo}</span>}
+              </summary>
+              <div style={{ paddingBottom: 7 }}><BoardStatusLine bet={b} compact /></div>
+            </details>
+          ))}
+        </section>
       )}
-
-      {isLoading ? <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>Loading today's bets…</p>
-        : top.length ? top.map(b => <EdgeCard key={b.id} bet={b} compact />)
-        : <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>No bets meet the bar right now — passing is a position too.</p>}
     </section>
   );
 }

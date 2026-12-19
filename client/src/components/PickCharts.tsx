@@ -185,8 +185,9 @@ function useTodayGames() {
 }
 
 /** "Why this pick" panel on a pick card: charts built from data the app already has, plus the written reasons. */
-export function PickReasoning({ bet, includeReasons = true }: { bet: BestBet; includeReasons?: boolean }) {
-  const [open, setOpen] = useState(false);
+export function PickReasoning({ bet, includeReasons = true, bare = false }: { bet: BestBet; includeReasons?: boolean; bare?: boolean }) {
+  const [toggled, setOpen] = useState(false);
+  const open = bare || toggled;
   const target = pickTarget(bet.grade);
   const { data: games } = useTodayGames();
   const game = target && Array.isArray(games) ? games.find(g => g.id === target.gameId) : undefined;
@@ -203,11 +204,11 @@ export function PickReasoning({ bet, includeReasons = true }: { bet: BestBet; in
 
   return (
     <div data-testid="pick-reasoning" onClick={e => e.stopPropagation()} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <button type="button" aria-expanded={open} onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(v => !v); }}
+      {!bare && <button type="button" aria-expanded={open} onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(v => !v); }}
         data-testid="pick-reasoning-toggle"
         style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, fontWeight: 800, color: "#1d4ed8", background: "rgba(29,78,216,0.06)", border: "1px solid rgba(29,78,216,0.22)", borderRadius: 8, padding: "4px 9px", cursor: "pointer" }}>
         <BarChart3 size={13} /> Why this pick {open ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-      </button>
+      </button>}
       {open && (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {rows && target && (

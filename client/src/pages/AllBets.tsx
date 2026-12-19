@@ -13,7 +13,7 @@ function byConfThenSport(a: Bet, b: Bet): number {
   const bp = b.betType === "player_prop" ? (SPORT_PRIORITY[b.sport] ?? 0) : 0;
   return bp - ap;
 }
-import BetCard from "@/components/BetCard";
+import { MarketList } from "@/components/MarketList";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Search, Filter, SlidersHorizontal, Calendar, Trophy, TrendingUp, TrendingDown, Zap, RefreshCw, ExternalLink } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -398,10 +398,7 @@ function PredictionMarketsPanel() {
 }
 
 // ─── Main AllBets page ────────────────────────────────────────────────────────
-const PICKS_PAGE = 25; // show the top 25 by confidence first; "Show all" expands
-
 export default function AllBets() {
-  const [showAllPicks, setShowAllPicks] = useState(false);
   const [search, setSearch] = useState("");
   const [sport, setSport] = useState("All");
   const [betType, setBetType] = useState("All");
@@ -738,24 +735,8 @@ export default function AllBets() {
               <p className="text-xs text-muted-foreground mt-1">Try clearing the search or adjusting filters</p>
             </div>
           ) : (
-            <>
-            <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
-              {(mainTab === "daily" ? filteredDaily : filteredSeason).slice(0, showAllPicks ? undefined : PICKS_PAGE).map((bet, i, arr) => (
-                <BetCard key={bet.id} bet={bet} showTip={arr.findIndex(b => b.betType === bet.betType && b.sport === bet.sport) === i} />
-              ))}
-            </div>
-            {(mainTab === "daily" ? filteredDaily : filteredSeason).length > PICKS_PAGE && (
-              <div className="flex justify-center mt-4">
-                <button
-                  data-testid="all-picks-show-all"
-                  onClick={() => setShowAllPicks(v => !v)}
-                  className="px-4 py-2 rounded-lg border border-border bg-card text-sm font-bold text-foreground hover:bg-accent"
-                >
-                  {showAllPicks ? `Show top ${PICKS_PAGE} only` : `Show all ${(mainTab === "daily" ? filteredDaily : filteredSeason).length}`}
-                </button>
-              </div>
-            )}
-            </>
+            <MarketList key={JSON.stringify([mainTab, dayFilter, search, sport, betType, source, minScore])}
+              bets={mainTab === "daily" ? filteredDaily : filteredSeason} />
           )}
         </>
       )}
