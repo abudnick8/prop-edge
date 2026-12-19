@@ -93,13 +93,13 @@ export default function BestBets() {
           )}
           {byTier("Strong").length > 0 && (
             <Section tier="Strong">
-              {byTier("Strong").map(b => <EdgeCard key={b.id} bet={b} />)}
+              {byTier("Strong").map(b => <EdgeCard expandable key={b.id} bet={b} />)}
             </Section>
           )}
 
           {byTier("Verified").length > 0 && (
             <Section tier="Verified">
-              {byTier("Verified").map(b => <EdgeCard key={b.id} bet={b} />)}
+              {byTier("Verified").map(b => <EdgeCard expandable key={b.id} bet={b} />)}
             </Section>
           )}
 
@@ -109,7 +109,7 @@ export default function BestBets() {
                 {showAllLeans ? "Show fewer" : `Show all ${leans.length}`}
               </button>
             )}>
-              {(showAllLeans ? leans : leans.slice(0, 5)).map(b => <EdgeCard key={b.id} bet={b} compact />)}
+              {(showAllLeans ? leans : leans.slice(0, 5)).map(b => <EdgeCard expandable key={b.id} bet={b} compact />)}
             </Section>
           )}
 
@@ -123,7 +123,7 @@ export default function BestBets() {
               <p style={{ fontSize: 11, color: "#7f1d1d", margin: 0 }}>
                 The model shows edges above 10% here (for example 98% vs. the book's 50%). Edges that big are usually a model calibration issue, not a real bet — pass until it's recalibrated.
               </p>
-              {showUnverified && byTier("Unverified").map(b => <EdgeCard key={b.id} bet={b} compact />)}
+              {showUnverified && byTier("Unverified").map(b => <EdgeCard expandable key={b.id} bet={b} compact />)}
             </section>
           )}
 

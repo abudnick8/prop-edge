@@ -382,12 +382,12 @@ function AppInner() {
         <main className="flex-1 overflow-y-auto" style={{ background: "#F6F1E7" }}>
           {/* Top bar */}
           <div className="sticky top-0 z-30" style={{ background: "#13233A", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-            <div className="flex items-center justify-between px-4 md:px-6 py-3">
+            <div className="flex items-center justify-between px-2 min-[360px]:px-4 md:px-6 py-3">
               <div className="flex md:hidden items-center">
                 <CiqLogo size="sm" />
               </div>
               <div className="hidden md:block" />
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1 min-[360px]:gap-3">
                 <div className="flex items-center gap-1.5">
                   <span className="relative flex h-2 w-2" title={isConnected ? "Live feed connected" : "Live feed reconnecting..."}>
                     {isConnected && <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-60" style={{ background: "#3F6B4B" }} />}
