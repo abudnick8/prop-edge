@@ -1091,6 +1091,7 @@ function BtsOverridePanel() {
 // ══════════════════════════════════════════════════════════════════════════════
 export default function AppInsights() {
   const { user } = useAuth();
+  const [section, setSection] = useState("Usage");
   const token = localStorage.getItem("ciq_token");
 
   const { data, isLoading, isError, refetch, isFetching, dataUpdatedAt } = useQuery<InsightsData>({
@@ -1194,11 +1195,11 @@ export default function AppInsights() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="bg-card border border-border rounded-xl p-4">
               <div className="flex items-center gap-2 mb-1"><UserPlus size={13} style={{color:"#2563eb"}}/><p className="text-xs font-bold text-foreground">Signups (30 Days)</p></div>
-              <SparkBar data={data.signupTrend} color="#2563eb" days={30} emptyText="No signups in the last 30 days." />
+              <SparkBar data={data.signupTrend} color="#2563eb" />
             </div>
             <div className="bg-card border border-border rounded-xl p-4">
               <div className="flex items-center gap-2 mb-1"><Activity size={13} style={{color:"#22c55e"}}/><p className="text-xs font-bold text-foreground">Daily Active (14 Days)</p></div>
-              <SparkBar data={data.dauTrend} color="#16a34a" days={14} emptyText="No daily active data yet. Logins will appear here as they are recorded." />
+              <SparkBar data={data.dauTrend} color="#22c55e" />
             </div>
           </div>
 
