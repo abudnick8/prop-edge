@@ -4,6 +4,7 @@ import { registerOfficialBoard } from "./official-board";
 import { startTrial } from "./ml-evidence";
 import { newsLoader } from "./ml-inputs";
 import { comparisonJob } from "./ml-runner";
+import { registerScorecard } from "./ml-scorecard";
 import { EvidenceStore } from "./pick-evidence";
 import type { Express, Request, Response } from "express";
 import { Server } from "http";
@@ -23584,6 +23585,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       }
       if (added || cards.length) saveBbLog();
   }
+  registerScorecard(app);
   const auditMoneylines=startTrial(app,comparisonJob(newsLoader(async()=>{
     const players=await getSleeperRoster();
     return {players,at:_sleeperRosterCache?.ts??0};
