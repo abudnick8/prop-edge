@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import type { Scorecard } from "../../../server/ml-scorecard";
+import type { PropLineReport } from "../../../server/ml-propline";
 
 type Game=Scorecard["live"][number];
 const signals={market:"Retail consensus",calibrated:"Recalibrated",form:"Team form",news:"Team + news",sharp:"Pinnacle + Circa",
@@ -104,6 +105,30 @@ function Results({data:d,reload}:{data:Scorecard;reload:()=>void}){
     </details>}
   </>;
 }
+type FeedStatus={active:boolean;ready:boolean;delayed:boolean;lastRun:string|null;report:PropLineReport|null};
+function SplitCapture(){
+  const path="/api/owner/moneyline/propline";
+  const {data,error,isLoading}=useQuery<FeedStatus>({queryKey:[path],queryFn:()=>apiRequest("GET",path).then(r=>r.json()),
+    retry:false,refetchInterval:60000,gcTime:0});
+  const r=data?.report;
+  const status=isLoading?"Checking…":error||!data?"Unavailable":!data.active?"Off":data.delayed?"Delayed":
+    !data.ready||!r?"Starting":r.stopped?"Paused for today":r.used+" of "+r.cap+" requests today (UTC)";
+  return <details className="rounded-lg border border-border p-3 text-xs">
+    <summary className="cursor-pointer font-semibold">PropLine capture · {status}</summary>
+    <p className="mt-2 text-muted-foreground">{data&&!data.active?"Capture is off. ":""}DraftKings moneyline splits are for research only. They do not change forecasts or Best Bets.</p>
+    {r&&!error&&<>
+      <p className="mt-2 font-medium">Last 30 days · Early and closing checks</p>
+      {r.leagues.map(row=><div className="border-t border-border mt-2 pt-2" key={row.sport}>
+        <div className="flex flex-wrap justify-between gap-1 tabular-nums">
+          <strong>{row.sport.toUpperCase()}</strong>
+          <span>{row.captured} saved · {row.recent} recent · {row.gaps} {row.gaps===1?"gap":"gaps"}</span>
+        </div>
+        <div className="mt-1 text-muted-foreground">{row.last?clock(row.last)+" · "+row.reason:"No checks recorded"}</div>
+      </div>)}
+      <p className="mt-2 text-muted-foreground">Recent means each side changed within 30 minutes of the check. A price change alone can count. These are observations, not wins or bets.</p>
+    </>}
+  </details>;
+}
 export function MoneylineTrial(){
   const [f,set]=useState({sport:"nba",strategy:"combined",book:"all",band:"all",version:"pregame-v1"});
   const path="/api/owner/moneyline/scorecard?"+new URLSearchParams(f);
@@ -121,6 +146,7 @@ export function MoneylineTrial(){
       <button className="text-xs font-semibold underline" disabled={query.isFetching} onClick={()=>query.refetch()}>Refresh</button>
     </div>
     <p className="text-xs text-muted-foreground">Private test, not Best Bets. Each forecast needs a 2% expected return to qualify. A projected winner can still be a pass.</p>
+    <SplitCapture/>
     <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
       {filter("sport","League",{nba:"NBA",nfl:"NFL"})}{filter("strategy","Signal",signals)}
       {filter("book","Book",{all:"All books",original:"Board only",...shops})}
