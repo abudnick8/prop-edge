@@ -1,3 +1,4 @@
+import { linemateQuery } from "@/lib/linemateQuery";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useState } from "react";
@@ -476,9 +477,7 @@ export default function LinemateProps() {
   const [pickGroup, setPickGroup] = useState<"ALL" | "100_CLUB" | "SAFE" | "RISKY">("ALL");
 
   const { data, isLoading, refetch, dataUpdatedAt } = useQuery<LinemateData>({
-    queryKey:        ["/api/linemate-props", sport],
-    queryFn:         () => apiRequest("GET", `/api/linemate-props?sport=${sport}`).then(r => r.json()),
-    staleTime:       5 * 60_000,
+    ...linemateQuery(sport),
     refetchInterval: 5 * 60_000,
   });
 
