@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { scoreboardGroups } from "@/lib/researchNavigation";
 import { apiRequest } from "@/lib/queryClient";
 import React, { useState, useEffect, useRef } from "react";
 import { Wifi, WifiOff, RefreshCw, Clock, Tv2, MapPin, ChevronRight, TrendingUp, Loader2, DollarSign, Users } from "lucide-react";
@@ -679,7 +678,6 @@ export default function LiveScores() {
 
   const sports = data?.sports ?? {};
   const sportKeys = Object.keys(sports) as (keyof typeof sports)[];
-  const groups = scoreboardGroups<LiveGame>(sports, activeSport);
   const hasLive = sportKeys.some(k => (sports[k] ?? []).some((g: LiveGame) => g.status.state === "in"));
   const totalGames = sportKeys.reduce((sum, k) => sum + (sports[k]?.length ?? 0), 0);
 
@@ -761,16 +759,20 @@ export default function LiveScores() {
           </div>
         )}
 
-        {!isLoading && !error && totalGames > 0 && (
+        {!isLoading && !error && (
           <>
-            <a className="inline-flex items-center min-h-11 font-bold text-sm" href="#/line-movement">Compare lines ›</a>
-            {!groups.length && <p className="text-sm">No games for this league today.</p>}
-            {groups.map(({state, label, leagues}) => (
-                <section key={state} className="space-y-4">
-                  <h2 className="text-lg font-black border-b pb-2">{label}</h2>
-                  {leagues.map(group => <SportSection key={group.sport} {...group} expandedId={expandedId} onToggle={toggleExpand} />)}
-                </section>
-            ))}
+            {(activeSport === "all" || activeSport === "nba") && sports.nba && (
+              <SportSection sport="NBA" games={sports.nba} expandedId={expandedId} onToggle={toggleExpand} />
+            )}
+            {(activeSport === "all" || activeSport === "mlb") && sports.mlb && (
+              <SportSection sport="MLB" games={sports.mlb} expandedId={expandedId} onToggle={toggleExpand} />
+            )}
+            {(activeSport === "all" || activeSport === "nhl") && sports.nhl && (
+              <SportSection sport="NHL" games={sports.nhl} expandedId={expandedId} onToggle={toggleExpand} />
+            )}
+            {(activeSport === "all" || activeSport === "nfl") && sports.nfl && (
+              <SportSection sport="NFL" games={sports.nfl} expandedId={expandedId} onToggle={toggleExpand} />
+            )}
           </>
         )}
 

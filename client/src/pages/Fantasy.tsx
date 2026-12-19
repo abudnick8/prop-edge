@@ -682,7 +682,7 @@ export default function Fantasy() {
         <div>
           <div className="flex items-center gap-2">
             <Users size={18} style={{ color: "#60a5fa" }} />
-            <h1 className="text-xl font-black text-foreground">Fantasy</h1>
+            <h1 className="text-xl font-black text-foreground">Fantasy Intel</h1>
             <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full" style={{ background: "rgba(96,165,250,0.15)", color: "#60a5fa" }}>LIVE</span>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">Real rosters · injuries · transactions · rookies</p>
@@ -701,7 +701,7 @@ export default function Fantasy() {
       {/* Last updated */}
       {dataUpdatedAt > 0 && (
         <p className="text-[10px] text-muted-foreground -mt-2">
-          Updated {new Date(dataUpdatedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" })} CT · {sport === "NFL" || sport === "ALL" ? "ESPN + Sleeper" : "ESPN"} · auto-refresh every 15 min
+          Updated {new Date(dataUpdatedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" })} CT · ESPN + Sleeper · auto-refresh every 15 min
         </p>
       )}
 
@@ -722,11 +722,7 @@ export default function Fantasy() {
         ))}
       </div>
 
-      {(sport === "NFL" || sport === "ALL") && (
-        <a href="#/endzone/draftlab" className="flex items-center justify-between gap-2 rounded-xl border bg-card px-3 py-3 text-sm font-bold">
-          NFL Draft Lab <span className="text-xs text-muted-foreground">PPR default ›</span>
-        </a>
-      )}
+      {/* Loading skeleton */}
       {isLoading && (
         <div className="space-y-3 animate-pulse">
           {[1,2,3,4].map(i => <div key={i} className="h-16 rounded-2xl" style={{ background: "rgba(19,35,58,0.06)" }} />)}

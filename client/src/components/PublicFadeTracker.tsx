@@ -246,9 +246,11 @@ export function VerifiedStrategyBadge({
         background: ok ? "rgba(21,128,61,0.10)" : "rgba(71,85,105,0.08)",
         color: ok ? "#15803D" : "#475569",
         border: ok ? "1px solid rgba(21,128,61,0.32)" : "1px solid rgba(71,85,105,0.30)",
-        whiteSpace: "nowrap",
-        display: "inline-flex",
-        alignItems: "center",
+        whiteSpace: "normal",
+        overflowWrap: "anywhere",
+        lineHeight: 1.35,
+        maxWidth: "100%",
+        display: "inline-block",
       }}
       title={`${matches.map(m => `${m.label} · ${m.detail}`).join(" | ")}${ok ? "" : ` | ${ARCHIVE_BANNER}`}`}
     >
