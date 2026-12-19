@@ -38,14 +38,14 @@ export default function BestBets() {
     );
   };
 
+  const shownTiers = (["Verified", "Strong", "Lean"] as BetTier[]).filter(t => isLoading || t !== "Verified" || counts[t] > 0);
+
   return (
     <div data-testid="best-bets-page" style={{ background: "#F6F1E7", minHeight: "100vh", paddingBottom: 90, maxWidth: 720, margin: "0 auto", padding: "20px 16px 90px", color: "#131A24", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif", display: "flex", flexDirection: "column", gap: 14 }}>
       <header style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <h1 style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 22, fontWeight: 900, margin: 0 }}><Target size={20} /> Best Bets</h1>
-        <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>
-          {strictMoneylines ? "Moneylines must qualify at a current price under a reviewed rule. No moneyline fillers or spread conversions. If none qualifies, pass. Original tickets are graded at their saved price." : <>
-          Only the highest-confidence moneyline, total and plus-spread picks: every line-movement strategy hit, shown as Tracking – not verified until it passes the pregame evidence check (minus spreads become moneylines), the top 2 NFL game picks, the top 1–2 NFL props and the top 1–2 Beat the Streak picks. On light days the board tops up to at least 2 plays with Daily Minimum picks (shown as Lean). Filtered by a one-year backtest (65% → 72% win rate). Every card is logged before start time and graded automatically.
-          </>}
+        <p style={{ fontSize: 12.5, color: "#64748b", margin: 0 }}>
+          {strictMoneylines ? "Moneylines that qualify at the current price under a reviewed rule. If none qualifies, pass." : "Today's highest-confidence picks, logged before start and graded automatically."}
         </p>
         {portfolio && (
           <p style={{ fontSize: 12, margin: 0 }}>
@@ -53,11 +53,19 @@ export default function BestBets() {
             {portfolio.roi != null && <> · {portfolio.roi >= 0 ? "+" : ""}{portfolio.roi.toFixed(1)}% ROI</>}
           </p>
         )}
-        <p data-testid="best-bets-archive-banner" style={{ fontSize: 11, color: "#475569", margin: 0 }}>{ARCHIVE_BANNER}</p>
+        <details data-testid="best-bets-how-chosen" style={{ fontSize: 11.5, color: "#475569" }}>
+          <summary style={{ cursor: "pointer", fontWeight: 700, color: "#3b82f6", fontSize: 12 }}>How picks are chosen</summary>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6, lineHeight: 1.45 }}>
+            <p style={{ margin: 0 }}>
+              {strictMoneylines ? "Moneylines must qualify at a current price under a reviewed rule. No moneyline fillers or spread conversions. If none qualifies, pass. Original tickets are graded at their saved price." : "Only the highest-confidence moneyline, total and plus-spread picks: every line-movement strategy hit, shown as Tracking – not verified until it passes the pregame evidence check (minus spreads become moneylines), the top 2 NFL game picks, the top 1–2 NFL props and the top 1–2 Beat the Streak picks. On light days the board tops up to at least 2 plays with Daily Minimum picks (shown as Lean). Filtered by a one-year backtest (65% → 72% win rate). Every card is logged before start time and graded automatically."}
+            </p>
+            <p data-testid="best-bets-archive-banner" style={{ margin: 0 }}>{ARCHIVE_BANNER}</p>
+          </div>
+        </details>
       </header>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
-        {(["Verified", "Strong", "Lean"] as BetTier[]).map(t => (
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(${shownTiers.length}, 1fr)`, gap: 8 }}>
+        {shownTiers.map(t => (
           <div key={t} style={{ background: "#fff", borderRadius: 12, padding: "8px 10px", border: `1px solid ${TIER_STYLE[t].border}` }}>
             <div style={{ fontSize: 20, fontWeight: 900, color: TIER_STYLE[t].color }}>{isLoading ? "—" : counts[t]}</div>
             <div style={{ fontSize: 10.5, color: "#64748b", fontWeight: 700 }}>{TIER_STYLE[t].label}</div>

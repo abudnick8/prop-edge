@@ -493,7 +493,7 @@ export default function MLInsights() {
   return (
     <div className="min-h-screen" style={{ background: BG }}>
       {/* ── Header ── */}
-      <div className="sticky top-0 z-10" style={{ background: NAV }}>
+      <div className="sticky z-10" style={{ background: NAV, top: "var(--ciq-topbar, 0px)" }}>
         <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Brain size={18} style={{ color: "#F6F1E7" }} />
@@ -535,7 +535,7 @@ export default function MLInsights() {
 
       {/* Snapshot stats bar */}
       {snapStats && (
-        <div className="sticky top-[52px] z-10 border-b" style={{ background: "#fff", borderColor: "rgba(19,35,58,0.08)" }}>
+        <div className="sticky z-10 border-b" style={{ background: "#fff", borderColor: "rgba(19,35,58,0.08)", top: "calc(var(--ciq-topbar, 0px) + 52px)" }}>
           <div className="max-w-2xl mx-auto px-4 py-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
             <div className="flex items-center gap-1.5 flex-shrink-0">
               <Activity size={12} style={{ color: MUTED }} />

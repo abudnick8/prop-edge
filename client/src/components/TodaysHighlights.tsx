@@ -81,13 +81,7 @@ function LineMovementCard() {
       <CardHead testId="highlight-line-movement" to="/line-movement" title="Line Movement"
         icon={<TrendingUp size={15} style={{ color: "#3b82f6" }} />}
         badge={isLoading ? undefined : `${alerts.length} active`} />
-      {portfolio && (
-        <p style={muted}>
-          Strategies, archive record (unverified closes): <b style={{ color: "#131A24" }}>{portfolio.w}-{portfolio.l}</b> ·{" "}
-          <b style={{ color: portfolio.units >= 0 ? "#15803D" : "#dc2626" }}>{portfolio.units >= 0 ? "+" : ""}{portfolio.units.toFixed(1)}u</b>
-          {portfolio.roi != null && <> · {portfolio.roi >= 0 ? "+" : ""}{portfolio.roi.toFixed(1)}% ROI</>}
-        </p>
-      )}
+      {/* Archive record is shown once, in Bets to Take Today above. */}
       {isLoading ? <Loading /> : alerts.length === 0 ? (
         <p style={muted}>No strategy alerts active right now.</p>
       ) : alerts.slice(0, 3).map(a => (

@@ -447,7 +447,7 @@ export default function Lotto() {
                           ? "ring-1 ring-amber-500/30"
                           : ""
                       }`}>
-                        <BetCard bet={bet} />
+                        <BetCard bet={bet} showTip={sportBets.findIndex(b => b.betType === bet.betType) === idx} />
                       </div>
                     </div>
                   ))}

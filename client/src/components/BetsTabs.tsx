@@ -12,7 +12,7 @@ const TABS = [
 export function BetsTabs() {
   const [loc] = useHashLocation();
   return (
-    <div data-testid="bets-tabs" style={{ position: "sticky", top: 0, zIndex: 20, background: "#F6F1E7", borderBottom: "1px solid rgba(19,35,58,0.08)" }}>
+    <div data-testid="bets-tabs" style={{ position: "sticky", top: "var(--ciq-topbar, 0px)", zIndex: 20, background: "#F6F1E7", borderBottom: "1px solid rgba(19,35,58,0.08)" }}>
       <div style={{ maxWidth: 1100, margin: "0 auto", display: "flex", flexWrap: "wrap", gap: 4, padding: "8px 12px" }}>
         {TABS.map(t => {
           const active = loc === t.href || loc.startsWith(t.href + "/");

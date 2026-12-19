@@ -3390,8 +3390,8 @@ export default function PlayerIntel() {
           borderBottom: "1px solid rgba(19,35,58,0.10)",
           padding: "1rem 1rem 0",
           position: "sticky",
-          top: 0,
-          zIndex: 30,
+          top: "var(--ciq-topbar, 0px)",
+          zIndex: 20,
         }}
       >
         {/* Title row */}

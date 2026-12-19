@@ -134,6 +134,11 @@ export function CiqLogo({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
 }
 
 // ── Desktop sidebar ─────────────────────────────────────────────────────────
+// Pages reached from the Bets tab row (Best Bets / All Picks / Props / Long Shots)
+// light up the Bets tab on the mobile bar instead of More.
+const BETS_GROUP = ["/bets", "/linemate", "/lotto"];
+const inBetsGroup = (loc: string) => BETS_GROUP.some(h => loc === h || loc.startsWith(h + "/"));
+
 const isMoreRoute = (loc: string, isOwner: boolean, includeExtras = false) =>
   [...(includeExtras ? sidebarExtraItems : []), ...moreNavItems, ...(isOwner ? ownerNavItems : [])].some(i => loc === i.href || loc.startsWith(i.href + "/"));
 
@@ -255,7 +260,7 @@ export function MobileTabBar() {
   const [location] = useHashLocation();
   const { isOwner } = useAuth();
   const [sheetOpen, setSheetOpen] = useState(false);
-  const moreActive = isMoreRoute(location, isOwner, true);
+  const moreActive = isMoreRoute(location, isOwner, true) && !inBetsGroup(location);
   useEffect(() => { setSheetOpen(false); }, [location]);
 
   const tab = (href: string, label: string, mobileLabel: string, Icon: any, isActive: boolean) => (
@@ -307,7 +312,7 @@ export function MobileTabBar() {
       >
         <div className="flex items-stretch">
           {navItems.map(({ href, label, mobileLabel, icon: Icon }) => {
-            const isActive = !sheetOpen && (location === href || (href !== "/" && location.startsWith(href)));
+            const isActive = !sheetOpen && (location === href || (href !== "/" && location.startsWith(href)) || (href === "/best-bets" && inBetsGroup(location)));
             return tab(href, label, mobileLabel, Icon, isActive);
           })}
           <button

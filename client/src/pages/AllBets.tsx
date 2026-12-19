@@ -512,12 +512,12 @@ export default function AllBets() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">All Picks</h1>
+          <h1 className="text-2xl font-bold text-foreground whitespace-nowrap">All Picks</h1>
           {mainTab !== "markets" && (
             <p className="text-sm text-muted-foreground mt-0.5">
-              {activeCount} of {totalCount} markets
+              <span className="whitespace-nowrap">{activeCount} of {totalCount} markets</span>
             </p>
           )}
         </div>
@@ -544,18 +544,18 @@ export default function AllBets() {
       </div>
 
       {/* ── Main Tab Bar: Daily | Season | Pred. Markets ── */}
-      <div className="flex items-center gap-1 p-1 bg-muted/40 rounded-xl border border-border w-fit flex-wrap">
+      <div className="grid grid-cols-3 sm:flex items-center gap-1 p-1 bg-muted/40 rounded-xl border border-border w-full sm:w-fit">
         <button
           onClick={() => setMainTab("daily")}
           data-testid="tab-main-daily"
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+          className={`flex items-center justify-center gap-1.5 px-1.5 sm:px-4 py-2 rounded-lg text-[13px] sm:text-sm font-semibold whitespace-nowrap transition-colors ${
             mainTab === "daily"
               ? "bg-card text-foreground shadow-sm border border-border"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          <Calendar size={13} />
-          Daily Picks
+          <Calendar size={13} className="hidden sm:block" />
+          <span className="sm:hidden">Daily</span><span className="hidden sm:inline">Daily Picks</span>
           {dailyBets.length > 0 && (
             <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
               mainTab === "daily" ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground"
@@ -567,14 +567,14 @@ export default function AllBets() {
         <button
           onClick={() => setMainTab("season")}
           data-testid="tab-main-season"
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+          className={`flex items-center justify-center gap-1.5 px-1.5 sm:px-4 py-2 rounded-lg text-[13px] sm:text-sm font-semibold whitespace-nowrap transition-colors ${
             mainTab === "season"
               ? "bg-card text-foreground shadow-sm border border-border"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          <Trophy size={13} />
-          Season Bets
+          <Trophy size={13} className="hidden sm:block" />
+          <span className="sm:hidden">Season</span><span className="hidden sm:inline">Season Bets</span>
           {seasonBets.length > 0 && (
             <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
               mainTab === "season" ? "bg-yellow-500/20 text-amber-400" : "bg-muted text-muted-foreground"
@@ -586,15 +586,15 @@ export default function AllBets() {
         <button
           onClick={() => setMainTab("markets")}
           data-testid="tab-main-markets"
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+          className={`flex items-center justify-center gap-1.5 px-1.5 sm:px-4 py-2 rounded-lg text-[13px] sm:text-sm font-semibold whitespace-nowrap transition-colors ${
             mainTab === "markets"
               ? "bg-card text-foreground shadow-sm border border-border"
               : "text-muted-foreground hover:text-foreground"
           }`}
         >
-          <Zap size={13} />
-          Pred. Markets
-          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
+          <Zap size={13} className="hidden sm:block" />
+          <span className="sm:hidden">Markets</span><span className="hidden sm:inline">Pred. Markets</span>
+          <span className={`hidden sm:inline text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
             mainTab === "markets"
               ? "bg-indigo-500/20 text-indigo-300"
               : "bg-indigo-500/15 text-indigo-400"
@@ -653,7 +653,7 @@ export default function AllBets() {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search player, team, or keyword (HR, TD, K, REB, AST...)"
+            placeholder="Search player, team or stat"
             className="pl-9 bg-card border-border"
             data-testid="input-search"
           />
@@ -740,8 +740,8 @@ export default function AllBets() {
           ) : (
             <>
             <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
-              {(mainTab === "daily" ? filteredDaily : filteredSeason).slice(0, showAllPicks ? undefined : PICKS_PAGE).map((bet) => (
-                <BetCard key={bet.id} bet={bet} />
+              {(mainTab === "daily" ? filteredDaily : filteredSeason).slice(0, showAllPicks ? undefined : PICKS_PAGE).map((bet, i, arr) => (
+                <BetCard key={bet.id} bet={bet} showTip={arr.findIndex(b => b.betType === bet.betType && b.sport === bet.sport) === i} />
               ))}
             </div>
             {(mainTab === "daily" ? filteredDaily : filteredSeason).length > PICKS_PAGE && (

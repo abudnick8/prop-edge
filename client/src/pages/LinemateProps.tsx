@@ -575,29 +575,29 @@ export default function LinemateProps() {
 
         {/* Summary chips */}
         {!isLoading && data && (
-          <div className="flex flex-wrap gap-2 mt-3">
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-yellow-500/10 border border-yellow-500/20 text-xs">
+          <div data-testid="props-summary" className="grid grid-cols-4 gap-1.5 mt-3">
+            <div className="flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg whitespace-nowrap bg-yellow-500/10 border border-yellow-500/20 text-xs">
               <Star size={11} className="text-amber-400" />
-              <span className="font-bold" style={{ color: "#92400e" }}>{club100Count} × 100% Club</span>
+              <span className="font-bold" style={{ color: "#92400e" }}>{club100Count} 100%</span>
             </div>
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-500/10 border border-green-500/20 text-xs">
+            <div className="flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg whitespace-nowrap bg-green-500/10 border border-green-500/20 text-xs">
               <Shield size={11} className="text-green-400" />
               <span className="font-bold" style={{ color: "#166534" }}>{safeCount} Safe</span>
             </div>
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-500/10 border border-orange-500/20 text-xs">
+            <div className="flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg whitespace-nowrap bg-orange-500/10 border border-orange-500/20 text-xs">
               <AlertTriangle size={11} className="text-orange-400" />
               <span className="font-bold" style={{ color: "#9a3412" }}>{riskyCount} Risky</span>
             </div>
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-xs">
+            <div className="flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg whitespace-nowrap bg-blue-500/10 border border-blue-500/20 text-xs">
               <BarChart2 size={11} className="text-blue-400" />
-              <span className="font-bold" style={{ color: "#1e40af" }}>{(data.markets ?? []).length} player markets</span>
+              <span className="font-bold" style={{ color: "#1e40af" }}>{(data.markets ?? []).length} markets</span>
             </div>
           </div>
         )}
       </div>
 
       {/* Sport tabs */}
-      <div className="flex gap-1.5 flex-wrap mb-4">
+      <div className="grid grid-cols-4 sm:flex gap-1.5 mb-4">
         {SPORTS.map(s => (
           <button key={s.id} onClick={() => setSport(s.id)}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
@@ -645,15 +645,15 @@ export default function LinemateProps() {
           {pageTab === "picks" && (
             <div>
               {/* Group filter */}
-              <div className="flex flex-wrap gap-1.5 mb-4">
+              {totalPicks > 0 && <div className="grid grid-cols-4 sm:flex gap-1.5 mb-4">
                 {([
                   { id: "ALL",      label: `All (${totalPicks})`,              color: "#374151" },
-                  { id: "100_CLUB", label: `⭐ 100% Club (${club100Count})`,   color: "#92400e" },
+                  { id: "100_CLUB", label: `⭐ 100% (${club100Count})`,   color: "#92400e" },
                   { id: "SAFE",     label: `🛡 Safe (${safeCount})`,           color: "#166534" },
                   { id: "RISKY",    label: `⚡ Risky (${riskyCount})`,         color: "#9a3412" },
                 ] as const).map(g => (
                   <button key={g.id} onClick={() => setPickGroup(g.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                    className={`px-1.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold border whitespace-nowrap transition-all ${
                       pickGroup === g.id
                         ? "bg-card border-primary/50 text-foreground shadow-sm"
                         : "border-border text-muted-foreground hover:text-foreground hover:bg-accent"
@@ -662,7 +662,7 @@ export default function LinemateProps() {
                     {g.label}
                   </button>
                 ))}
-              </div>
+              </div>}
 
               {/* Group descriptions */}
               {pickGroup !== "ALL" && GROUP_CONFIG[pickGroup as keyof typeof GROUP_CONFIG] && (

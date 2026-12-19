@@ -365,7 +365,7 @@ export default function StadiumIntel({ onBack }: { onBack: () => void }) {
       {/* Top bar */}
       <div style={{
         background: NAVY, padding: "0.85rem 1rem 0",
-        position: "sticky", top: 0, zIndex: 50,
+        position: "sticky", top: "var(--ciq-topbar, 0px)", zIndex: 20,
       }}>
         <div style={{ maxWidth: 640, margin: "0 auto" }}>
           {/* Back + title */}
