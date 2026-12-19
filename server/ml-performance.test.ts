@@ -62,6 +62,12 @@ test("owner-only endpoint validates cohorts and prevents caching",async()=>{
     const opts=(isOwner:boolean)=>({headers:{authorization:"Bearer "+signJWT({userId:1,email:"test@example.invalid",tier:"basic",isOwner})}});
     assert.equal((await fetch(url+"nba")).status,401);
     assert.equal((await fetch(url+"nba",opts(false))).status,403);
+    assert.equal((await fetch(url+"nhl",opts(false))).status,403);
+    assert.equal((await fetch(url+"nhl&feed=prop",opts(true))).status,400);
+    const nhl=await (await fetch(url+"nhl",opts(true))).json();
+    assert.equal(nhl.filter.feed,"play");assert.equal(nhl.games,0);
+    assert.equal(nhl.history.gap.w,195);
+    assert.ok(nhl.rows.every((r:{stats:{games:number;rate:number|null}})=>r.stats.games===0&&r.stats.rate===null));
     for(const q of ["nba&terms=listed","mlb&feed=play","nfl&window=early&paired=true","nba&feed=x"])
       assert.equal((await fetch(url+q,opts(true))).status,400);
     const r=await fetch(url+"nba",opts(true));

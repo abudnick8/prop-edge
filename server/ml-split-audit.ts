@@ -1,20 +1,28 @@
 import {createHash} from "node:crypto";
 import {enabled, fixtureKey, iso, minute, type MLQuery, type Side} from "./ml-evidence";
-import {compare, fresh, quotes, version, type Quote} from "./ml-model";
-import {quoteAt, sameTeams, team, type Game} from "./ml-propline-match";
+import {compare, fresh, quotes, version, modelVersion, type Quote} from "./ml-model";
+import {quoteAt, sameTeams, team, type Game as VendorGame} from "./ml-propline-match";
 import {etDay} from "./odds-snapshots";
 import {db} from "./db";
 import type {Express} from "express";
 import {requireOwner} from "./middleware";
 import {evaluate,edgeView,playerNews,savedInput,type Edge} from "./ml-favorite-edge";
+type Game=VendorGame|(Omit<VendorGame,"sport">&{sport:"nhl"});
 
 export const auditVersion="split-audit-v1";
 export const auditDDL=[
   `CREATE TABLE IF NOT EXISTS ml_split_audits (
-    id text PRIMARY KEY, version text NOT NULL, sport text NOT NULL CHECK(sport IN ('nba','nfl')),
+    id text PRIMARY KEY, version text NOT NULL, sport text NOT NULL CHECK(sport IN ('nba','nfl','nhl')),
     fixture text NOT NULL, decision text NOT NULL REFERENCES ml_trial_events(id),
     observed timestamptz NOT NULL, cutoff timestamptz NOT NULL, evidence jsonb NOT NULL,
     stored timestamptz NOT NULL DEFAULT clock_timestamp(), CHECK(observed<cutoff AND stored<cutoff))`,
+  `DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='ml_split_audits'::regclass
+      AND conname='ml_split_audits_sport_check' AND pg_get_constraintdef(oid) NOT LIKE '%nhl%') THEN
+      ALTER TABLE ml_split_audits DROP CONSTRAINT ml_split_audits_sport_check,
+        ADD CONSTRAINT ml_split_audits_sport_check CHECK(sport IN ('nba','nfl','nhl'));
+    END IF;
+  END $$`,
   "CREATE INDEX IF NOT EXISTS ml_split_league ON ml_split_audits(sport,version,cutoff,observed)",
   `CREATE OR REPLACE FUNCTION lock_split_audit() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN RAISE EXCEPTION 'Split comparison is insert-only'; END $$`,
@@ -43,7 +51,7 @@ export function playbookPoint(row:any,g:Game,now:number):Feed{
     homeTickets:s.tickets,homeMoney:s.money,awayTickets:s.awayTickets,awayMoney:s.awayMoney}};
 }
 
-export function propPoint(row:any,g:Game,snap:any,cutoff:number,now:number):Feed{
+export function propPoint(row:any,g:VendorGame,snap:any,cutoff:number,now:number):Feed{
   if(!row)return unavailable("No matching PropLine check");
   if(row.reason!=="captured")return unavailable(row.reason);
   const d=row.evidence,price=quoteAt(g,snap,now);
@@ -114,14 +122,15 @@ export async function captureComparisons(q:MLQuery,now:number){
     FROM ml_trial_events e LEFT JOIN odds_api_snapshots s ON s.id=(e.evidence#>>'{data,snapshot}')::bigint
       AND s.sport=e.sport AND s.commence_time=e.kickoff
     LEFT JOIN odds_api_calls a ON a.plan_key=s.plan_key AND a.sport=e.sport
-    WHERE e.sport IN ('nba','nfl') AND e.kind='decision' AND e.kickoff>$1 AND e.kickoff<=$2
+    WHERE e.sport IN ('nba','nfl','nhl') AND e.kind='decision' AND e.kickoff>$1 AND e.kickoff<=$2
       AND e.observed BETWEEN $1::timestamptz-interval '10 minutes' AND $1 AND e.stored<=$1
-      AND e.evidence#>>'{data,version}'=$3 ORDER BY e.observed,e.id`,[...args,version])).rows;
+      AND e.evidence#>>'{data,version}'=CASE WHEN e.sport='nhl' THEN $4 ELSE $3 END
+      ORDER BY e.observed,e.id`,[...args,version,modelVersion("nhl")])).rows;
   if(!decisions.length)return;
   const history=(await q(`SELECT DISTINCT sport,event_id,commence_time,home_team,away_team FROM odds_api_snapshots
-    WHERE sport IN ('nba','nfl') AND captured_at<=$1 AND commence_time BETWEEN
+    WHERE sport IN ('nba','nfl','nhl') AND captured_at<=$1 AND commence_time BETWEEN
     $1::timestamptz-interval '24 hours' AND $2::timestamptz+interval '24 hours'`,args)).rows;
-  const sources=(await q(`SELECT * FROM ml_trial_events WHERE sport IN ('nba','nfl') AND kind IN ('board','split')
+  const sources=(await q(`SELECT * FROM ml_trial_events WHERE sport IN ('nba','nfl','nhl') AND kind IN ('board','split')
     AND kickoff BETWEEN $1::timestamptz-interval '24 hours' AND $2::timestamptz+interval '24 hours'
     AND observed<=$1 AND stored<=$1 ORDER BY observed,id`,args)).rows;
   const available=(await q("SELECT to_regclass('ml_propline_checks') IS NOT NULL AS ready")).rows[0]?.ready;
@@ -129,6 +138,7 @@ export async function captureComparisons(q:MLQuery,now:number){
     AND cutoff BETWEEN $1::timestamptz-interval '10 minutes' AND $2 AND checked<=$1 AND stored<=$1`,args)).rows:[];
   for(const e of decisions){
     const d=e.evidence.data,s=e.snap,g:Game={...e.evidence.game,event:d.event};
+    if(g.sport==="nhl"&&!d.signals?.hockey?.id)continue;
     if(!g.event||!s||!d.captured||e.funding!=="ok"||!["early","close"].includes(d.slot)||
       g.sport!==e.sport||e.fixture!==fixtureKey(g)||s.event_id!==g.event||ms(s.captured_at)!==ms(d.captured)||
       ms(d.captured)>ms(e.observed)||!fresh(d.captured,now,10)||
@@ -146,7 +156,7 @@ export async function captureComparisons(q:MLQuery,now:number){
     if(now>=cutoff||starts.size>1||boards.some(b=>ms(b.kickoff)>ms(g.start))||
       (offset!==0&&!(g.sport==="nba"&&offset===10*minute)))continue;
     const row=checks.find(r=>r.sport===g.sport&&r.odds_event===g.event&&r.capture_window===d.slot);
-    let pl=propPoint(row,g,s,cutoff,now);
+    let pl=g.sport==="nhl"?unavailable("NHL uses Playbook only"):propPoint(row,g as VendorGame,s,cutoff,now);
     // An NBA board ten minutes earlier must be verified by a matching capture.
     if(offset&&!pl.point)continue;
     if(pl.point&&checks.some(r=>r!==row&&r.sport===g.sport&&r.odds_event===g.event&&r.reason==="captured"&&
@@ -209,7 +219,7 @@ export function registerAudit(app:Express,q:MLQuery,ready:()=>boolean){
   app.get("/api/owner/moneyline/split-audit",requireOwner,async(req,res)=>{
     res.set("Cache-Control","private, no-store");
     const sport=req.query.sport;
-    if(sport!=="nba"&&sport!=="nfl")return res.sendStatus(400);
+    if(sport!=="nba"&&sport!=="nfl"&&sport!=="nhl")return res.sendStatus(400);
     if(!ready())return res.sendStatus(503);
     try{
       const {rows}=await q(`SELECT evidence FROM ml_split_audits WHERE sport=$1 AND version=$2

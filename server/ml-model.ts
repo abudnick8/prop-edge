@@ -1,11 +1,13 @@
 import type { Fixture, Side } from "./ml-evidence";
+import archive from "./data/ml-history.json";
 import { club, decimal, iso, minute, priceCheck, validPrice } from "./ml-pricing";
 
 export const version="pregame-v1";
+export const modelVersion=(sport:string)=>sport==="nhl"?"nhl-form-v1":version;
 export type Quote={book:string;home:number;away:number;updated:string;fair:number};
 export type Reports={at:string;out:number|null;uncertain:number|null;players:{name:string;status:string;date:string;minutes:number|null}[]};
 export type Inputs={margin:number|null;rest:number|null;home:Reports|null;away:Reports|null;
-  checked:string;stop:string|null;sleeperAt?:string|null};
+  checked:string;stop:string|null;sleeperAt?:string|null;hockey?:{id:number;away:string|null;home:string|null}};
 export type Split={source:string;providerTime:string|null;received:string;tickets:number;money:number;awayTickets:number;awayMoney:number};
 export const strategies=["market","calibrated","form","news","sharp","split","combined","agreement"] as const;
 export type Strategy=typeof strategies[number];
@@ -59,7 +61,8 @@ export function adjust(market:number,weights:number[],features:number[]){
   return 1/(1+Math.exp(-weights.reduce((acc,w,i)=>acc+w*x[i],z)));
 }
 export function compare(game:Fixture,books:Quote[],signals:Inputs|null,split:Split|null,conflict:boolean,now:number){
-  if(game.sport!=="nba"&&game.sport!=="nfl")throw Error("No pregame-v1 model for this league");
+  const hockey=game.sport==="nhl";
+  if(!hockey&&game.sport!=="nba"&&game.sport!=="nfl")throw Error("No pregame-v1 model for this league");
   const offer=retailMarket(books),side=offer?.side??null,base=offer?.market??null,price=offer?.price??null;
   const nba=game.sport==="nba", w=nba?weights.nba:weights.nfl;
   const sharpPair=["pinnacle","circasports"].map(key=>books.find(b=>b.book===key));
@@ -78,6 +81,12 @@ export function compare(game:Fixture,books:Quote[],signals:Inputs|null,split:Spl
   const forecast=(name:Strategy,scenario?:number[])=>{
     if(base==null)return null;
     if(name==="market")return base;
+    if(hockey){
+      if(name==="sharp")return sharp;
+      if(!team||name==="calibrated")return null;
+      const [bias,margin,rest]=archive.hockey.weights;
+      return adjust(base,[bias,0,margin,rest],team);
+    }
     if(name==="calibrated")return adjust(base,w.calibrated,[]);
     if(name==="sharp")return sharp;
     if(!team)return null;
@@ -98,13 +107,16 @@ export function compare(game:Fixture,books:Quote[],signals:Inputs|null,split:Spl
       nba&&usesNews&&!news?"Rotation minutes unavailable":
       ["split","combined","agreement"].includes(strategy)&&!publicData?"No fresh timestamped moneyline split":
       strategy==="agreement"&&sharp==null?"Both sharp books required":null;
-    const blocker=reason||missing||(!p?"Forecast unavailable":null);
-    const objection=cases.some(n=>priceCheck(price,n).clears!==check.clears)?"Player status changes the decision":
+    const goalie=hockey&&(!signals?.hockey?.home||!signals.hockey.away)?"Starting goalies not confirmed":null;
+    const blocker=reason||goalie||missing||(!p?"Forecast unavailable":null);
+    const objection=hockey&&["combined","agreement","split"].includes(strategy)&&publicData&&
+      (side==="home"?publicData[1]<=0:split!.awayMoney<=split!.awayTickets)?"No positive money gap":
+      cases.some(n=>priceCheck(price,n).clears!==check.clears)?"Player status changes the decision":
       strategy==="agreement"&&!priceCheck(price,prob(sharp)).clears?"Sharp books do not confirm the price":
       p!=null&&p<=.5?"Forecast does not favor the market favorite":!check.clears?"Expected return below 2%":null;
     return {strategy,p,...check,eligible:!blocker,action:!blocker&&!objection?"BET" as const:"PASS" as const,
       reason:blocker||objection||"Favorite clears the 2% return test",range:cases.length?[Math.min(...cases),Math.max(...cases)]:null};
   });
-  return {version,market:prob(base),sharp:prob(sharp),side,price,book:offer?.best.book??null,books,signals,split,rows,at:iso(now)};
+  return {version:modelVersion(game.sport),market:prob(base),sharp:prob(sharp),side,price,book:offer?.best.book??null,books,signals,split,rows,at:iso(now)};
 }
 export type Comparison=ReturnType<typeof compare>;

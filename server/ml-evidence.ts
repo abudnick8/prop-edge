@@ -80,19 +80,25 @@ export function splitRows(payload:any,sport:string,now:number) {
     }}];
   });
 }
-export async function captureSplits(q:MLQuery,sport:string,now:number,load:()=>Promise<any>) {
+export async function captureSplits(q:MLQuery,sport:string,now:number,load:()=>Promise<any>,closing=false) {
   const month=iso(now).slice(0,7);
   const limit=Math.min(100,Math.max(0,Math.floor(Number(process.env.ML_SPLIT_CALL_CAP??85)||0)));
-  // One league slate per Eastern day. Unique ordinal caps parallel workers; a failed request counts.
+  // NHL may have two windows. Keep the shared monthly hard cap, including failures.
+  const suffix=sport==="nhl"&&closing?":closing":"";
+  // Reserve the remaining daily NBA and NFL slots first.
+  const date=new Date(now);
+  const days=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate()-date.getUTCDate()+1;
+  const allowance=sport==="nhl"?Math.max(0,limit-2*days):limit;
+  if(!allowance)return;
   const claim=await q(`INSERT INTO ml_trial_calls(slot,month,ordinal)
     SELECT $1,$2,COALESCE(MAX(ordinal),0)+1 FROM ml_trial_calls WHERE month=$2
-    HAVING COALESCE(MAX(ordinal),0)<$3 ON CONFLICT DO NOTHING RETURNING ordinal`,[sport+":"+etDay(now),month,limit]);
+    HAVING COALESCE(MAX(ordinal),0)<$3 ON CONFLICT DO NOTHING RETURNING ordinal`,[sport+":"+etDay(now)+suffix,month,allowance]);
   if(!claim.rows.length)return;
   const payload=await load();
   const received=Date.now();
   const rows=splitRows(payload,sport,received);
   if(!rows.length)throw Error("no valid pregame splits");
-  for(const {game,split} of rows)await append(q,game,"split",split.event,received,split);
+  for(const {game,split} of rows)await append(q,game,"split",split.event+suffix,received,split);
 }
 export type TrialJob=(q:MLQuery,now:number)=>Promise<void>;
 export function startTrial(app:Express,job?:TrialJob){
@@ -112,9 +118,11 @@ export function startTrial(app:Express,job?:TrialJob){
       if(!ready){for(const ddl of mlDDL)await db.query(ddl);ready=true;}
       error=null;
       if(process.env.PLAYBOOK_API_KEY){
-        const {rows}=await db.query(`SELECT DISTINCT sport FROM odds_api_snapshots WHERE sport IN ('nba','nfl')
-          AND commence_time BETWEEN now() AND now()+interval '4 hours' AND captured_at>now()-interval '10 minutes'`);
-        for(const {sport} of rows)try{
+        const {rows}=await db.query(`SELECT sport,bool_or(is_close) AS closing FROM odds_api_snapshots WHERE sport IN ('nba','nfl','nhl')
+          AND commence_time BETWEEN now() AND now()+interval '4 hours' AND captured_at>now()-interval '10 minutes'
+          AND (sport<>'nhl' OR is_close OR commence_time>=captured_at+interval '30 minutes')
+          GROUP BY sport ORDER BY (sport='nhl')`);
+        for(const {sport,closing} of rows)try{
           await captureSplits(db.query,sport,Date.now(),async()=>{
             const url=new URL("https://api.playbook-api.com/v1/splits");
             url.searchParams.set("league",sport.toUpperCase());
@@ -122,7 +130,7 @@ export function startTrial(app:Express,job?:TrialJob){
             const r=await fetch(url,{signal:AbortSignal.timeout(9000),redirect:"error"});
             if(!r.ok)throw Error("splits unavailable");
             return r.json();
-          });
+          },closing);
         }catch{error="Pregame splits unavailable";}
       }
       await job?.(db.query,Date.now());

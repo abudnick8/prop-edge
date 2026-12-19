@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { requireOwner } from "./middleware";
 import { db } from "./db";
 import { decimal, enabled, iso, minute, priceCheck, validPrice, type Fixture, type MLQuery, type Side } from "./ml-evidence";
-import { strategies, version, type Comparison, type Strategy } from "./ml-model";
+import { strategies, modelVersion, type Comparison, type Strategy } from "./ml-model";
 import { mlbSources, mlbVersion, termResult } from "./mlb-trial-model";
 import type { BaseballInputs } from "./mlb-trial-feeds";
 import {edgeView} from "./ml-favorite-edge";
@@ -126,7 +126,8 @@ export function summarize(rows:Event[],f:Filter,now:number){
     const d:Round|undefined=last?.event.evidence.data;
     const checked=iso(time(last?.event.observed??view.event.observed)),active=Date.parse(game.start)>now;
     const stale=!d?.captured||now-Date.parse(d.captured)>10*minute;
-    const actionable=!baseball&&active&&!stale&&!!last?.bet;
+    const nhl=game.sport==="nhl";
+    const actionable=!baseball&&!nhl&&active&&!stale&&!!last?.bet;
     const p=last?.p??null;
     const held=last&&orig?.side&&validPrice(orig.price)&&p!=null&&!last.missing?(orig.side===last.side?p:1-p)*decimal(orig.price):null;
     const publicSide=last?.side;
@@ -138,9 +139,9 @@ export function summarize(rows:Event[],f:Filter,now:number){
       disposition:last?.event.disposition}:null;
     return {key:view.event.fixture,game,active,checked,action:active?(actionable?"BET":"PASS"):"FROZEN",
       side:publicSide??null,p,price:last?.price??null,book:last?.book??null,market:last?.market??null,sharp:d?.sharp??null,
-      why,held:baseball||active&&stale?null:held,research,range:last?.range,original:orig?.side&&orig.bet?{id:orig.id,side:orig.side,price:orig.price,check:priceCheck(orig.price,orig.p)}:null,
+      why,hockey:signals?.hockey??null,held:baseball||nhl||active&&stale?null:held,research,range:last?.range,original:orig?.side&&orig.bet?{id:orig.id,side:orig.side,price:orig.price,check:priceCheck(orig.price,orig.p)}:null,
       exit:exit?.evidence.data.net??null,check:priceCheck(last?.price??null,p),prior:prior&&prior.id!==last?.id?{p:prior.p,price:prior.price,side:prior.side,bet:prior.bet}:null,
-      result:last?.bet?outcome(last):null,finalAction:!baseball&&last?.bet?"BET":"PASS",marketMove:d?.marketMove??null,sharpMove:d?.sharpMove??null,
+      result:last?.bet?outcome(last):null,finalAction:!baseball&&!nhl&&last?.bet?"BET":"PASS",marketMove:d?.marketMove??null,sharpMove:d?.sharpMove??null,
       reports:signals?.home&&signals.away?[signals.away.at,signals.home.at]:null,
       split:d?.split?{tickets:publicSide==="home"?d.split.tickets:d.split.awayTickets,money:publicSide==="home"?d.split.money:d.split.awayMoney,at:d.split.providerTime}:null};
   }).filter((x):x is NonNullable<typeof x>=>!!x);
@@ -203,11 +204,12 @@ export function registerScorecard(app:Express,q:MLQuery=db.query,available=enabl
   app.get(url+"/scorecard",requireOwner,async(req,res)=>{
     res.set("Cache-Control","private, no-store");
     const sport=String(req.query.sport??"nba"),mlb=sport==="mlb";
-    const f:Filter={sport,strategy:String(req.query.strategy??(mlb?"market":"combined")) as Strategy,
-      book:String(req.query.book??"all"),band:String(req.query.band??"all"),version:String(req.query.version??(mlb?mlbVersion:version))};
+    const f:Filter={sport,strategy:String(req.query.strategy??(mlb?"market":sport==="nhl"?"news":"combined")) as Strategy,
+      book:String(req.query.book??"all"),band:String(req.query.band??"all"),version:String(req.query.version??(mlb?mlbVersion:modelVersion(sport)))};
     if(mlb)f.terms=String(req.query.terms??"action") as Filter["terms"];
     const validModel=mlb?f.version===mlbVersion&&Object.hasOwn(mlbSources,f.strategy)&&["action","listed"].includes(f.terms!):
-      ["nba","nfl"].includes(f.sport)&&strategies.includes(f.strategy)&&f.version===version;
+      ["nba","nfl","nhl"].includes(f.sport)&&strategies.includes(f.strategy)&&f.version===modelVersion(f.sport)&&
+      (sport!=="nhl"||["news","market","sharp"].includes(f.strategy));
     if(!validModel||
        !["all","light","middle","heavy"].includes(f.band)||!["all","original","draftkings","fanduel","betmgm","williamhill_us","betrivers"].includes(f.book)){
       res.status(400).json({error:"Invalid filter"});return;
@@ -230,7 +232,7 @@ export function registerScorecard(app:Express,q:MLQuery=db.query,available=enabl
     try{
       const {rows}=await q(`WITH first_board AS (
         SELECT DISTINCT ON(fixture) fixture,sport,kickoff,evidence FROM ml_trial_events
-        WHERE kind='board' AND kickoff>clock_timestamp() AND sport IN ('nba','nfl','mlb') ORDER BY fixture,observed,id
+        WHERE kind='board' AND kickoff>clock_timestamp() AND sport IN ('nba','nfl','mlb','nhl') ORDER BY fixture,observed,id
       ) INSERT INTO ml_trial_events(id,fixture,sport,kind,observed,kickoff,evidence)
         SELECT fixture||'|exit|first',fixture,sport,'exit',clock_timestamp(),kickoff,
           jsonb_build_object('game', evidence->'game','data',jsonb_build_object('id',$1::text,'net',$2::numeric,'confirmed',true))

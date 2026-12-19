@@ -1,6 +1,11 @@
 import { club, iso, minute, type Fixture } from "./ml-evidence";
 import { etDay } from "./odds-snapshots";
 import { fresh, type Inputs, type Reports } from "./ml-model";
+import {hockeyInputs,hockeyFinal} from "./ml-hockey";
+
+export async function gradeHockey(g:Fixture,id:number){
+  return hockeyFinal(await load("https://api-web.nhle.com/v1/score/"+etDay(Date.parse(g.start)),1),g,id);
+}
 
 type Roster=()=>Promise<{at:number;players:Record<string,any>}>;
 type Load=(url:string,minutes:number)=>Promise<any>;
@@ -55,6 +60,7 @@ export function recentMinutes(log:any,games:string[]){
 const person=(s:string)=>s.toLowerCase().replace(/[^a-z]/g,"");
 export function newsLoader(roster:Roster,read:Load=load){
   return async(g:Fixture):Promise<Inputs>=>{
+    if(g.sport==="nhl")return hockeyInputs(g,read);
     const nba=g.sport==="nba",league=nba?"basketball/nba":"football/nfl";
     const root="https://site.api.espn.com/apis/site/v2/sports/"+league;
     const [clubs,injuries,sleeper]=await Promise.all([read(root+"/teams",720),read(root+"/injuries",3),nba?null:roster()]);

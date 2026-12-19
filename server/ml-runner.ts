@@ -2,6 +2,7 @@ import { append, fixtureKey, iso, minute, type Fixture, type MLQuery } from "./m
 import { compare, median, quotes, type Inputs } from "./ml-model";
 import { etDay, trialSchedule } from "./odds-snapshots";
 import { finalGame } from "./final-settlement";
+import {gradeHockey} from "./ml-inputs";
 
 export const resultDDL=`CREATE TABLE IF NOT EXISTS ml_trial_results(
   fixture text PRIMARY KEY, provider_id text NOT NULL, away int NOT NULL, home int NOT NULL,
@@ -24,9 +25,9 @@ export function windowAt(start:number,now:number,capture?:number){
 // explicit pass, never a replay of an hours-old price.
 export async function runWindows(q:MLQuery,now:number,read:(g:Fixture)=>Promise<Inputs>,schedule=trialSchedule(now)){
   const [snaps,events]=await Promise.all([
-    q(`SELECT * FROM odds_api_snapshots WHERE sport IN ('nba','nfl') AND commence_time>$1
+    q(`SELECT * FROM odds_api_snapshots WHERE sport IN ('nba','nfl','nhl') AND commence_time>$1
       AND commence_time<=$2 AND captured_at<=$1 ORDER BY captured_at DESC`,[iso(now),iso(now+245*minute)]),
-    q(`SELECT * FROM ml_trial_events WHERE sport IN ('nba','nfl') AND kickoff>$1
+    q(`SELECT * FROM ml_trial_events WHERE sport IN ('nba','nfl','nhl') AND kickoff>$1
       AND kickoff<=$2 AND observed<=$1 ORDER BY observed DESC`,[iso(now),iso(now+245*minute)])
   ]);
   const index=new Map<string,Row>();
@@ -65,14 +66,18 @@ export async function runWindows(q:MLQuery,now:number,read:(g:Fixture)=>Promise<
       marketMove:movement("market"),sharpMove:movement("sharp")});
   }));
 }
-export async function gradeTrials(q:MLQuery,now:number,lookup=finalGame){
-  const pending=await q(`SELECT DISTINCT ON (e.fixture) e.fixture,e.evidence,e.kickoff FROM ml_trial_events e
+export async function gradeTrials(q:MLQuery,now:number,lookup=finalGame,hockey=gradeHockey){
+  const pending=await q(`SELECT DISTINCT ON (e.fixture) e.fixture,e.evidence,e.kickoff,
+    CASE WHEN e.sport='nhl' THEN (SELECT array_agg(DISTINCT v.evidence#>>'{data,signals,hockey,id}')
+      FROM ml_trial_events v WHERE v.fixture=e.fixture AND v.kind='decision'
+      AND v.evidence#>>'{data,signals,hockey,id}' IS NOT NULL) END hockey_ids FROM ml_trial_events e
     LEFT JOIN ml_trial_results r ON e.fixture=r.fixture
-    WHERE r.fixture IS NULL AND e.kind IN ('decision','board') AND e.sport IN ('nba','nfl')
+    WHERE r.fixture IS NULL AND e.kind IN ('decision','board') AND e.sport IN ('nba','nfl','nhl')
     AND e.kickoff<=$1 AND e.kickoff>$2 ORDER BY e.fixture,e.observed`,[iso(now-90*minute),iso(now-30*1440*minute)]);
   for(const row of pending.rows){
     const g:Fixture=row.evidence.game;
-    const result=await lookup(g.sport.toUpperCase(),g.start,g.away,g.home,true,false);
+    const result=g.sport==="nhl"?(row.hockey_ids?.length===1?await hockey(g,Number(row.hockey_ids[0])):null):
+      await lookup(g.sport.toUpperCase(),g.start,g.away,g.home,true,false);
     if(!result)continue;
     const candidates=await q(`SELECT * FROM odds_api_snapshots WHERE sport=$1 AND commence_time=$2
       AND is_close AND captured_at<commence_time ORDER BY captured_at DESC`,[g.sport,g.start]);

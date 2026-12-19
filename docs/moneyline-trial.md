@@ -53,4 +53,28 @@ Run `node --import tsx script/favorite-gap-replay.ts nba_archive.csv nfl_archive
 | NBA 2021-10-19 to 2026-02-12 | 5,562 | 1,158-674 | 63.21% | -85.02 | -4.64% |
 | NFL 2021-09-09 to 2026-01-04 | 1,203 | 294-133 | 68.85% | +7.67 | +1.80% |
 
-Neither cleared 70%. The target remains 80%, with profitability, worse-price, independent closing value and untouched confirmation requirements unchanged. MLB and the synchronized rules require prospective evidence.
+Neither cleared 70%. The target remains 80%, with profitability, worse-price, independent closing value and untouched confirmation requirements unchanged. Synchronized rules require prospective evidence.
+
+## NHL private trial (nhl-form-v1)
+
+Choose NHL under Line Movement > Moneyline trial. The game card is PASS, even when a paper screen qualifies. It is not the separate opening-line Lead Tracker. Do not sell or switch from this experiment. No public board writes.
+
+- Reuse existing moneyline snapshots only. No extra Odds API request. The NHL schedule currently funds a main-start close, not a guaranteed pair of early and closing observations. If an existing snapshot also covers a later start, it can qualify as an early quote. No two-window movement without two independent clocks and matching identities.
+- Use the [NHL schedule and scores](https://api-web.nhle.com/v1/score/2026-12-19) to verify the regular-season fixture, both teams and exact start. Use the [team schedule](https://api-web.nhle.com/v1/club-schedule-season/BOS/20262027) for ten prior completed regular-season games in the same season, excluding the game day. Margin is the home team's mean goal differential minus the away team's. Rest is the difference in days since last game, capped at four days per team.
+- The form probability is the retail no-vig home logit plus a fitted intercept, margin and rest adjustment, converted back to probability. Use the complement for the away favorite. [Official starters](https://api-web.nhle.com/v1/gamecenter/2026020567/boxscore) must be explicitly marked before puck drop. [ESPN injuries](https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/injuries) and goalies are vetoes, not fitted player effects. Missing, stale, uncertain or conflicting reports block the team screen. Prices and independent split evidence can still be studied.
+- Only timestamped [Playbook](https://api.playbook-api.com/betting-splits-api) NHL moneylines may enter a split test. At most one slate per early/closing window per Eastern day, within the existing monthly limit after reserving daily NBA and NFL capacity. No substitution of historical data, PropLine, or a local receipt time. The audit migration expands the league check without rewriting any observations. Use the existing six favorite tests and 2% return hurdle. Only the matching official NHL game ID can grade once, including overtime or shootout. No regulation-only lines.
+
+## Historical backtests (offline)
+
+Run `node --import tsx script/moneyline-history.ts nba_archive.csv nfl_archive.csv nhl_splits.json mlb_splits.json nhl_lines.csv` and compare its JSON with `server/data/ml-history.json`. The five input fingerprints are in argument order. No credentials, requests or database writes. Only aggregate counts, parameters and fingerprints ship; the owner endpoint keeps the historical panel separate from live filters, paper records, closing values and the 300-decision review.
+
+The first two inputs are the BetMGM archives linked above. The other split inputs are archived [NHL](https://api.actionnetwork.com/web/v2/scoreboard/nhl?bookIds=15&date=20241008) and [MLB](https://api.actionnetwork.com/web/v2/scoreboard/mlb?bookIds=15&date=20240328) Action Network scoreboard records. The nine-field moneyline array contains away/home American prices at 2/3, ticket shares at 4/5 and handle at 7/8. Require named opponents, one event ID, unique matchup per day, a non-tied result, complete balanced shares and unequal payouts. Exclude overlapping preseason dates before October 8, 2024 for hockey, unnamed later records and ambiguous doubleheaders. These are single-source snapshots without verified entry times. Do not infer a live bet, pitcher terms or real-time sharp movement.
+
+| Archive | All favorites W-L | ROI | Money gap W-L | ROI |
+|---|---:|---:|---:|---:|
+| NBA | 3773-1789 | -4.01% | 1158-674 | -4.64% |
+| NFL | 800-403 | -4.06% | 294-133 | +1.80% |
+| NHL | 730-467 | -3.31% | 195-128 | -1.91% |
+| MLB | 2644-1987 | -5.47% | 1313-982 | -5.39% |
+
+The NHL lines file combines [historical prices](https://github.com/flancast90/sportsbookreview-scraper), [ESPN odds](https://sports.core.api.espn.com/v2/sports/hockey/leagues/nhl/events) and [Action Network](https://api.actionnetwork.com/web/v2/scoreboard/nhl?bookIds=15&date=20241008). Fit only 2018-19 through 2023-24 (6,023 games). The 2024-25 and 2025-26 later-season replay uses a single closing price pair rather than the live multibook panel. Among 2,201 priced games only four qualified, 4-0 for +2.77 units. Far too few to infer an edge. This is a separate test of form and rest without pregame goalie or injury archives, not validation of the full strategy.

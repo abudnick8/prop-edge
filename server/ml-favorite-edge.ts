@@ -13,7 +13,7 @@ type Input={fixture:string;event:string;snapshot:string|null;at:string;captured:
 export function playerNews(signals:Inputs|null):News{
   const status=(["away","home"] as const).flatMap(side=>
     (signals?.[side]?.players??[]).map(p=>side+":"+p.name+":"+p.status.toLowerCase())).sort();
-  return {checked:signals?.checked??null,status};
+  return {checked:signals?.checked??null,status,...(signals?.hockey?{starters:JSON.stringify([signals.hockey.away,signals.hockey.home])}:{})};
 }
 const retail=["draftkings","fanduel","betmgm","williamhill_us","betrivers"];
 const time=(s:string|null)=>s?Date.parse(s):NaN;
