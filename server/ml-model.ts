@@ -1,4 +1,5 @@
-import { club, decimal, iso, minute, priceCheck, validPrice, type Fixture, type Side } from "./ml-evidence";
+import type { Fixture, Side } from "./ml-evidence";
+import { club, decimal, iso, minute, priceCheck, validPrice } from "./ml-pricing";
 
 export const version="pregame-v1";
 export type Quote={book:string;home:number;away:number;updated:string;fair:number};
@@ -58,6 +59,7 @@ export function adjust(market:number,weights:number[],features:number[]){
   return 1/(1+Math.exp(-weights.reduce((acc,w,i)=>acc+w*x[i],z)));
 }
 export function compare(game:Fixture,books:Quote[],signals:Inputs|null,split:Split|null,conflict:boolean,now:number){
+  if(game.sport!=="nba"&&game.sport!=="nfl")throw Error("No pregame-v1 model for this league");
   const offer=retailMarket(books),side=offer?.side??null,base=offer?.market??null,price=offer?.price??null;
   const nba=game.sport==="nba", w=nba?weights.nba:weights.nfl;
   const sharpPair=["pinnacle","circasports"].map(key=>books.find(b=>b.book===key));
