@@ -793,7 +793,7 @@ export function SharpMoneyPanel({ day = "today" }: { day?: "today" | "next" }) {
       <HowToRead />
 
       {/* Sport filter pills */}
-      <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 4, marginBottom: 12 }}>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
         {["ALL", "NBA", "MLB", "NHL", "NFL"].map(s => {
           const count  = s === "ALL" ? allGames.length : sportCounts[s] ?? 0;
           const active = sportFilter === s;

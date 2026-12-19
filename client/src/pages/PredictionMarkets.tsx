@@ -1395,31 +1395,20 @@ export default function PredictionMarkets() {
   const sportCounts = { NFL: 0, NBA: 0, MLB: 0, NHL: 0, Other: 0 } as Record<string, number>;
   for (const m of markets) sportCounts[m.sport] = (sportCounts[m.sport] ?? 0) + 1;
 
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const selections = [
-    sourceFilter !== "all" && sourceFilter,
-    ratingFilter !== "all" && RATING_TABS.find(t => t.id === ratingFilter)?.label,
-    kronosFilter !== "all" && kronosFilter,
-    todayOnly && "Today",
-  ].filter(Boolean);
-  const reset = () => {
-    setSportFilter("all"); setSearch(""); setSourceFilter("all"); setRatingFilter("all");
-    setTodayOnly(false); setKronosFilter("all"); setKronosSort("default"); setFiltersOpen(false);
-  };
   return (
     <div className="max-w-5xl mx-auto">
       {/* Header */}
       <div className="mb-5">
-        <div className="flex items-center flex-wrap justify-between gap-2 mb-1">
+        <div className="flex items-center justify-between gap-2 mb-1">
           <h1 className="text-xl font-black text-foreground tracking-tight">Prediction Markets</h1>
           <div className="flex items-center gap-1.5 flex-shrink-0">
             <CheatSheetButton initialSection="howtoread" label="How to Read" mobileIconOnly />
             <Link
               href="/markets/top-traders"
-              className="flex items-center gap-1 text-xs font-bold border rounded-xl px-3 min-h-11"
+              className="flex items-center gap-1 text-xs font-bold border border-yellow-500/30 bg-yellow-500/10 text-yellow-300 hover:bg-yellow-500/20 transition-colors px-2 py-2 rounded-lg"
               title="Top Traders"
             >
-              <Trophy size={12} /> Top Traders
+              <Trophy size={12} /> <span className="hidden sm:inline">Top Traders</span>
             </Link>
             <button
               onClick={() => { refetch(); setLastRefresh(Date.now()); }}
@@ -1442,8 +1431,7 @@ export default function PredictionMarkets() {
         </p>
       </div>
 
-      <details className="mb-3">
-        <summary className="py-3 text-sm font-bold cursor-pointer">Market totals and terminology</summary>
+      {/* Summary chips */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
         {[
           { label: "Whale Alerts",   val: whaleCount,      color: "#f97316", bg: "rgba(249,115,22,0.10)" },
@@ -1612,40 +1600,158 @@ export default function PredictionMarkets() {
         )}
       </div>
 
-      </details>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3 text-sm [&_select]:min-w-0 [&_select]:min-h-11 [&_select]:rounded-lg [&_select]:border [&_select]:bg-card [&_select]:px-2">
-        <input className="col-span-2 border rounded-lg px-3 min-h-11 min-w-0" type="search" value={search}
-          aria-label="Search markets" placeholder="Search markets" onChange={e => setSearch(e.target.value)} />
-        <select aria-label="Sport" value={sportFilter} onChange={e => setSportFilter(e.target.value)}>
-          {SPORT_TABS.map(t => <option key={t.id} value={t.id}>{t.label} ({t.id === "all" ? markets.length : sportCounts[t.id] ?? 0})</option>)}
-        </select>
-        <select aria-label="Sort markets" value={kronosSort} onChange={e => setKronosSort(e.target.value as KronosSort)}>
-          <option value="default">Default sort</option>
-          <option value="kronos_strength">Highest confidence</option>
-          <option value="kronos_bullish">Strongest bullish</option>
-          <option value="kronos_bearish">Strongest bearish</option>
-        </select>
-        <div className="col-span-full flex gap-2 items-center flex-wrap">
-          <button className="min-h-11 bg-card border rounded-lg px-3 font-bold" aria-expanded={filtersOpen}
-            onClick={() => setFiltersOpen(v => !v)}>Filters{selections.length ? " (" + selections.length + ")" : ""}</button>
-          <span className="text-xs flex-1 capitalize">{selections.join(" · ") || (filtered.length + " markets")}</span>
-          <button className="min-h-11 px-2 font-semibold" onClick={reset}>Reset</button>
-        </div>
-        {filtersOpen && <>
-          <select aria-label="Source" value={sourceFilter} onChange={e => setSourceFilter(e.target.value as typeof sourceFilter)}>
-            <option value="all">All sources</option><option value="kalshi">Kalshi</option><option value="polymarket">Polymarket</option>
-          </select>
-          <select aria-label="Price rating" value={ratingFilter} onChange={e => setRatingFilter(e.target.value as RatingFilter)}>
-            {RATING_TABS.map(t => <option key={t.id} value={t.id}>{t.id === "all" ? "All ratings" : t.label}</option>)}
-          </select>
-          <select aria-label="Kronos signal" value={kronosFilter} onChange={e => setKronosFilter(e.target.value as KronosFilter)}>
-            <option value="all">All signals</option><option value="bullish">Bullish</option><option value="bearish">Bearish</option>
-            <option value="strong">Strong (50+)</option><option value="tossup">Toss-up</option>
-          </select>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={todayOnly} onChange={e => setTodayOnly(e.target.checked)} />Today ({todayCount})</label>
-        </>}
-        {kronosActive && <span className="col-span-full text-xs">Kronos AI · {kronosAllLoaded ? "Analysis complete" : "Analyzing"} · {kronosLoadedCount}/{kronosTotalCount}</span>}
+      {/* ── Sport filter tabs ── */}
+      <div className="flex gap-1.5 flex-wrap mb-4">
+        {SPORT_TABS.map(tab => (
+          <button
+            key={tab.id}
+            onClick={() => setSportFilter(tab.id)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+              sportFilter === tab.id
+                ? "bg-card text-foreground border-primary/50 shadow-sm"
+                : "text-muted-foreground border-border hover:text-foreground hover:bg-accent"
+            }`}
+          >
+            {tab.emoji} {tab.label}
+            {tab.id !== "all" && sportCounts[tab.id] > 0 && (
+              <span className={`ml-1.5 text-[10px] font-mono ${sportFilter === tab.id ? "text-primary" : "text-muted-foreground"}`}>
+                {sportCounts[tab.id]}
+              </span>
+            )}
+          </button>
+        ))}
       </div>
+
+      {/* Source + search row */}
+      <div className="flex flex-col sm:flex-row gap-3 mb-4">
+        <div className="flex gap-2 flex-wrap">
+          {(["all", "kalshi", "polymarket"] as const).map(s => (
+            <button
+              key={s}
+              onClick={() => setSourceFilter(s)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                sourceFilter === s ? "text-white" : "text-muted-foreground hover:text-foreground"
+              }`}
+              style={sourceFilter === s ? {
+                background: s === "kalshi" ? "rgba(245,158,11,0.25)" : s === "polymarket" ? "rgba(99,102,241,0.25)" : "rgba(19,35,58,0.14)",
+                borderColor: s === "kalshi" ? "#f59e0b" : s === "polymarket" ? "#6366f1" : "rgba(19,35,58,0.28)",
+                color:       s === "kalshi" ? "#f59e0b" : s === "polymarket" ? "#818cf8" : "#fff",
+              } : { borderColor: "rgba(19,35,58,0.14)", background: "transparent" }}
+            >
+              {s === "all" ? "All Sources" : s.charAt(0).toUpperCase() + s.slice(1)}
+            </button>
+          ))}
+          {/* Today filter — day-trade mode */}
+          <button
+            onClick={() => setTodayOnly(v => !v)}
+            className="px-3 py-1.5 rounded-lg text-xs font-bold border transition-all"
+            style={todayOnly ? {
+              background: "rgba(250,204,21,0.20)",
+              borderColor: "#facc15",
+              color: "#facc15",
+            } : { borderColor: "rgba(19,35,58,0.14)", background: "transparent", color: "" }}
+          >
+            ⚡ Today
+            {todayCount > 0 && (
+              <span className="ml-1.5 text-[10px] font-mono" style={{ color: todayOnly ? "#fde68a" : "#64748b" }}>
+                {todayCount}
+              </span>
+            )}
+          </button>
+        </div>
+        <input
+          type="text"
+          placeholder="Search markets…"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          className="flex-1 px-3 py-1.5 rounded-lg border border-border bg-muted/50 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+        />
+      </div>
+
+      {/* Rating filter tabs */}
+      <div className="flex gap-1.5 flex-wrap mb-3">
+        {RATING_TABS.map(tab => (
+          <button
+            key={tab.id}
+            onClick={() => setRatingFilter(tab.id)}
+            className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${
+              ratingFilter === tab.id
+                ? "text-foreground border-primary/50 bg-primary/15"
+                : "text-muted-foreground border-border hover:text-foreground hover:bg-accent"
+            }`}
+          >
+            {tab.emoji} {tab.label}
+            {tab.id === "whale"    && whaleCount > 0     && <span className="ml-1.5 text-orange-400">{whaleCount}</span>}
+            {tab.id === "great_buy" && greatBuyCount > 0 && <span className="ml-1.5 text-green-400">{greatBuyCount}</span>}
+          </button>
+        ))}
+      </div>
+
+      {/* ⚡ Kronos AI filter + sort row */}
+      <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/5 p-3 mb-5">
+        <div className="flex items-center gap-2 mb-2">
+          <span className="text-[10px] font-black uppercase tracking-widest text-cyan-400">⚡ Clubhouse IQ Filter</span>
+          {kronosActive && !kronosAllLoaded && (
+            <span className="text-[9px] text-cyan-400/70 animate-pulse">
+              Analyzing {kronosLoadedCount}/{kronosTotalCount}…
+            </span>
+          )}
+          {kronosActive && kronosAllLoaded && (
+            <span className="text-[9px] text-emerald-400">
+              ✓ {kronosTotalCount} markets analyzed
+            </span>
+          )}
+          {(kronosFilter !== "all" || kronosSort !== "default") && (
+            <button
+              onClick={() => { setKronosFilter("all"); setKronosSort("default"); }}
+              className="ml-auto text-[9px] text-muted-foreground hover:text-foreground border border-border rounded px-1.5 py-0.5"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+        {/* Signal filter */}
+        <div className="flex gap-1.5 flex-wrap mb-2">
+          {([
+            { id: "all",     label: "All Signals",    style: kronosFilter === "all"     ? "border-cyan-500/50 bg-cyan-500/15 text-cyan-300"    : "border-border text-muted-foreground hover:text-foreground" },
+            { id: "bullish", label: "▲ Bullish",      style: kronosFilter === "bullish" ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300" : "border-border text-muted-foreground hover:text-foreground" },
+            { id: "bearish", label: "▼ Bearish",      style: kronosFilter === "bearish" ? "border-rose-500/50 bg-rose-500/15 text-rose-300"       : "border-border text-muted-foreground hover:text-foreground" },
+            { id: "strong",  label: "💪 Strong (50+)",  style: kronosFilter === "strong"  ? "border-violet-500/50 bg-violet-500/15 text-violet-300"  : "border-border text-muted-foreground hover:text-foreground" },
+            { id: "tossup",  label: "⚖️ Toss-Up",      style: kronosFilter === "tossup"  ? "border-amber-500/50 bg-amber-500/15 text-amber-300"     : "border-border text-muted-foreground hover:text-foreground" },
+          ] as { id: KronosFilter; label: string; style: string }[]).map(f => (
+            <button
+              key={f.id}
+              onClick={() => setKronosFilter(f.id)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${f.style}`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        {/* Sort by Kronos */}
+        <div className="flex items-center gap-2">
+          <span className="text-[9px] text-muted-foreground uppercase tracking-wide">Sort:</span>
+          {([
+            { id: "default",         label: "Default" },
+            { id: "kronos_strength", label: "⚡ Highest Confidence" },
+            { id: "kronos_bullish",  label: "▲ Strongest Bullish" },
+            { id: "kronos_bearish",  label: "▼ Strongest Bearish" },
+          ] as { id: KronosSort; label: string }[]).map(s => (
+            <button
+              key={s.id}
+              onClick={() => setKronosSort(s.id)}
+              className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-all ${
+                kronosSort === s.id
+                  ? "border-cyan-500/50 bg-cyan-500/15 text-cyan-300"
+                  : "border-border text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Market grid */}
       {isLoading ? (
         <div className="grid md:grid-cols-2 gap-4">

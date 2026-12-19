@@ -80,25 +80,12 @@ export default function Settings() {
     <div className="max-w-2xl mx-auto space-y-6">
       <div>
         <h1 className="text-xl font-bold text-foreground">Settings</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">Manage your profile, alerts and scan preferences.</p>
+        <p className="text-sm text-muted-foreground mt-0.5">Configure your prediction bot</p>
       </div>
 
       {/* Preferences Drawer */}
       <PreferencesDrawer open={prefOpen} onClose={() => setPrefOpen(false)} />
 
-      {/* ── Account ── */}
-      <div className="bg-card border border-border rounded-xl p-4">
-        <div className="flex items-center gap-2 mb-3">
-          <User size={15} className="text-primary" />
-          <p className="font-bold text-sm text-foreground">Account</p>
-        </div>
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-0.5">Signed in as</p>
-            <p className="text-sm font-semibold text-foreground truncate">{user?.email ?? "—"}</p>
-          </div>
-        </div>
-      </div>
       {/* ── Favorites / Personalization ── */}
       <div className="bg-card border border-border rounded-xl p-4">
         <div className="flex items-center gap-2 mb-3">
@@ -118,8 +105,27 @@ export default function Settings() {
         </button>
       </div>
 
-      <details className="bg-card rounded-xl border">
-        <summary className="cursor-pointer p-4 text-sm font-bold">Plan and support</summary>
+      {/* ── Account ── */}
+      <div className="bg-card border border-border rounded-xl p-4">
+        <div className="flex items-center gap-2 mb-3">
+          <User size={15} className="text-primary" />
+          <p className="font-bold text-sm text-foreground">Account</p>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-0.5">Signed in as</p>
+            <p className="text-sm font-semibold text-foreground truncate">{user?.email ?? "—"}</p>
+          </div>
+          <button
+            onClick={logout}
+            className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black border transition-all active:scale-95"
+            style={{ borderColor: "rgba(239,68,68,0.25)", color: "#ef4444", background: "rgba(239,68,68,0.05)" }}
+          >
+            <LogOut size={13} /> Log out
+          </button>
+        </div>
+      </div>
+
       {/* ── Billing / Plan ── */}
       <div className="bg-card border border-border rounded-xl p-4">
         <div className="flex items-center gap-2 mb-3">
@@ -155,75 +161,6 @@ export default function Settings() {
         </a>
       </div>
 
-      </details>
-      {/* Notifications */}
-      <SettingsSection icon={<Bell size={16} />} title="Notifications" description="Control how you get alerted when a bet hits your confidence threshold">
-        <div className="space-y-4">
-
-          {/* In-App */}
-          <div className="flex items-center justify-between py-3 border-b border-border">
-            <div className="flex items-center gap-3">
-              <span className="p-2 rounded-lg bg-primary/10 text-primary"><Smartphone size={15} /></span>
-              <div>
-                <p className="text-sm font-semibold text-foreground">In-App Notifications</p>
-                <p className="text-xs text-muted-foreground">Bell icon + alert feed inside the app</p>
-              </div>
-            </div>
-            <Switch
-              checked={form.notificationsEnabled ?? true}
-              onCheckedChange={(v) => setForm({ ...form, notificationsEnabled: v })}
-              data-testid="switch-notifications-inapp"
-            />
-          </div>
-
-          {/* Email */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="p-2 rounded-lg bg-blue-500/10 text-blue-400"><Mail size={15} /></span>
-                <div>
-                  <p className="text-sm font-semibold text-foreground">Email Notifications</p>
-                  <p className="text-xs text-muted-foreground">Email alert every 3 hours when high-confidence picks are found</p>
-                </div>
-              </div>
-              <Switch
-                checked={(form as any).emailNotificationsEnabled ?? true}
-                onCheckedChange={(v) => setForm({ ...form, emailNotificationsEnabled: v } as any)}
-                data-testid="switch-notifications-email"
-              />
-            </div>
-
-            {/* Email address field — only shown when email is on */}
-            {((form as any).emailNotificationsEnabled ?? true) && (
-              <div className="ml-11">
-                <Label className="mb-1.5 block text-xs">Send alerts to</Label>
-                <Input
-                  type="email"
-                  value={(form as any).notificationEmail ?? "adam.budnick@gdrh.org"}
-                  onChange={(e) => setForm({ ...form, notificationEmail: e.target.value } as any)}
-                  placeholder="your@email.com"
-                  className="bg-muted border-border text-sm h-8"
-                  data-testid="input-notification-email"
-                />
-                <p className="text-xs text-muted-foreground mt-1">
-                  Alerts fire every 3 hours — only when picks hit your {form.confidenceThreshold ?? 80}+ threshold.
-                </p>
-              </div>
-            )}
-          </div>
-
-          {/* Both-off warning */}
-          {!(form.notificationsEnabled ?? true) && !((form as any).emailNotificationsEnabled ?? true) && (
-            <div className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-yellow-500/10 border border-yellow-500/20 text-amber-400 text-xs">
-              <Bell size={13} />
-              <span>All notifications are off. You won't be alerted when high-confidence picks appear.</span>
-            </div>
-          )}
-        </div>
-      </SettingsSection>
-
-      <details className="bg-card rounded-xl border space-y-3">
-        <summary className="cursor-pointer p-4 text-sm font-bold">Scan settings and alert thresholds</summary>
       {/* Alert Threshold */}
       <SettingsSection icon={<Bell size={16} />} title="Alert Threshold" description="Set the minimum confidence score to receive a notification">
         <div>
@@ -331,9 +268,72 @@ export default function Settings() {
         </div>
       </SettingsSection>
 
-      </details>
-      <details className="bg-card rounded-xl border">
-        <summary className="cursor-pointer p-4 text-sm font-bold">Data connections</summary>
+      {/* Notifications */}
+      <SettingsSection icon={<Bell size={16} />} title="Notifications" description="Control how you get alerted when a bet hits your confidence threshold">
+        <div className="space-y-4">
+
+          {/* In-App */}
+          <div className="flex items-center justify-between py-3 border-b border-border">
+            <div className="flex items-center gap-3">
+              <span className="p-2 rounded-lg bg-primary/10 text-primary"><Smartphone size={15} /></span>
+              <div>
+                <p className="text-sm font-semibold text-foreground">In-App Notifications</p>
+                <p className="text-xs text-muted-foreground">Bell icon + alert feed inside the app</p>
+              </div>
+            </div>
+            <Switch
+              checked={form.notificationsEnabled ?? true}
+              onCheckedChange={(v) => setForm({ ...form, notificationsEnabled: v })}
+              data-testid="switch-notifications-inapp"
+            />
+          </div>
+
+          {/* Email */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <span className="p-2 rounded-lg bg-blue-500/10 text-blue-400"><Mail size={15} /></span>
+                <div>
+                  <p className="text-sm font-semibold text-foreground">Email Notifications</p>
+                  <p className="text-xs text-muted-foreground">Email alert every 3 hours when high-confidence picks are found</p>
+                </div>
+              </div>
+              <Switch
+                checked={(form as any).emailNotificationsEnabled ?? true}
+                onCheckedChange={(v) => setForm({ ...form, emailNotificationsEnabled: v } as any)}
+                data-testid="switch-notifications-email"
+              />
+            </div>
+
+            {/* Email address field — only shown when email is on */}
+            {((form as any).emailNotificationsEnabled ?? true) && (
+              <div className="ml-11">
+                <Label className="mb-1.5 block text-xs">Send alerts to</Label>
+                <Input
+                  type="email"
+                  value={(form as any).notificationEmail ?? "adam.budnick@gdrh.org"}
+                  onChange={(e) => setForm({ ...form, notificationEmail: e.target.value } as any)}
+                  placeholder="your@email.com"
+                  className="bg-muted border-border text-sm h-8"
+                  data-testid="input-notification-email"
+                />
+                <p className="text-xs text-muted-foreground mt-1">
+                  Alerts fire every 3 hours — only when picks hit your {form.confidenceThreshold ?? 80}+ threshold.
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Both-off warning */}
+          {!(form.notificationsEnabled ?? true) && !((form as any).emailNotificationsEnabled ?? true) && (
+            <div className="flex items-center gap-2 px-3 py-2.5 rounded-lg bg-yellow-500/10 border border-yellow-500/20 text-amber-400 text-xs">
+              <Bell size={13} />
+              <span>All notifications are off. You won't be alerted when high-confidence picks appear.</span>
+            </div>
+          )}
+        </div>
+      </SettingsSection>
+
       {/* API Keys */}
       <SettingsSection icon={<Key size={16} />} title="API Keys" description="All odds sources are free — no keys required">
         <div className="space-y-4">
@@ -347,7 +347,7 @@ export default function Settings() {
         </div>
       </SettingsSection>
 
-      </details>
+      {/* Save */}
       <div className="flex justify-end">
         <button
           onClick={handleSave}
@@ -358,15 +358,6 @@ export default function Settings() {
           <Zap size={14} />
           {saveMutation.isPending ? "Saving..." : "Save Settings"}
         </button>
-      </div>
-      <div className="border-t pt-4">
-          <button
-            onClick={logout}
-            className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black border transition-all active:scale-95"
-            style={{ borderColor: "rgba(239,68,68,0.25)", color: "#ef4444", background: "rgba(239,68,68,0.05)" }}
-          >
-            <LogOut size={13} /> Log out
-          </button>
       </div>
     </div>
   );

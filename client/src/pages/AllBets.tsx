@@ -13,7 +13,7 @@ function byConfThenSport(a: Bet, b: Bet): number {
   const bp = b.betType === "player_prop" ? (SPORT_PRIORITY[b.sport] ?? 0) : 0;
   return bp - ap;
 }
-import { MarketList } from "@/components/MarketList";
+import BetCard from "@/components/BetCard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Search, Filter, SlidersHorizontal, Calendar, Trophy, TrendingUp, TrendingDown, Zap, RefreshCw, ExternalLink } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -398,8 +398,10 @@ function PredictionMarketsPanel() {
 }
 
 // ─── Main AllBets page ────────────────────────────────────────────────────────
+const PICKS_PAGE = 25; // show the top 25 by confidence first; "Show all" expands
 
 export default function AllBets() {
+  const [showAllPicks, setShowAllPicks] = useState(false);
   const [search, setSearch] = useState("");
   const [sport, setSport] = useState("All");
   const [betType, setBetType] = useState("All");
@@ -509,8 +511,8 @@ export default function AllBets() {
   const totalCount  = mainTab === "daily" ? dailyBets.length     : seasonBets.length;
 
   return (
-    <div className="max-w-6xl mx-auto space-y-3">
-      <div className="flex flex-wrap gap-y-2 items-center justify-between">
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">All Picks</h1>
           {mainTab !== "markets" && (
@@ -542,21 +544,64 @@ export default function AllBets() {
       </div>
 
       {/* ── Main Tab Bar: Daily | Season | Pred. Markets ── */}
-      <div role="group" aria-label="Market list" className="grid grid-cols-3 gap-1 p-1 bg-muted/40 rounded-xl border border-border sm:max-w-lg">
-        {([
-          ["daily", "Daily", dailyBets.length],
-          ["season", "Season", seasonBets.length],
-          ["markets", "Markets", null],
-        ] as const).map(([key, label, count]) => (
-          <button key={key} aria-pressed={mainTab === key} data-testid={`tab-main-${key}`}
-            onClick={() => setMainTab(key)}
-            className={`flex flex-wrap justify-center items-center gap-1 min-h-11 rounded-lg text-xs sm:text-sm font-semibold ${
-              mainTab === key ? "bg-card text-foreground shadow-sm border border-border" : "text-muted-foreground hover:text-foreground"
+      <div className="flex items-center gap-1 p-1 bg-muted/40 rounded-xl border border-border w-fit flex-wrap">
+        <button
+          onClick={() => setMainTab("daily")}
+          data-testid="tab-main-daily"
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+            mainTab === "daily"
+              ? "bg-card text-foreground shadow-sm border border-border"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Calendar size={13} />
+          Daily Picks
+          {dailyBets.length > 0 && (
+            <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
+              mainTab === "daily" ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground"
             }`}>
-            {label}
-            {count != null && <span className="text-[11px] tabular-nums font-medium">({count})</span>}
-          </button>
-        ))}
+              {dailyBets.length}
+            </span>
+          )}
+        </button>
+        <button
+          onClick={() => setMainTab("season")}
+          data-testid="tab-main-season"
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+            mainTab === "season"
+              ? "bg-card text-foreground shadow-sm border border-border"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Trophy size={13} />
+          Season Bets
+          {seasonBets.length > 0 && (
+            <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
+              mainTab === "season" ? "bg-yellow-500/20 text-amber-400" : "bg-muted text-muted-foreground"
+            }`}>
+              {seasonBets.length}
+            </span>
+          )}
+        </button>
+        <button
+          onClick={() => setMainTab("markets")}
+          data-testid="tab-main-markets"
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+            mainTab === "markets"
+              ? "bg-card text-foreground shadow-sm border border-border"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Zap size={13} />
+          Pred. Markets
+          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
+            mainTab === "markets"
+              ? "bg-indigo-500/20 text-indigo-300"
+              : "bg-indigo-500/15 text-indigo-400"
+          }`}>
+            LIVE
+          </span>
+        </button>
       </div>
 
       {/* Day Filter Sub-Tabs (Daily only) */}
@@ -693,8 +738,24 @@ export default function AllBets() {
               <p className="text-xs text-muted-foreground mt-1">Try clearing the search or adjusting filters</p>
             </div>
           ) : (
-            <MarketList key={JSON.stringify([mainTab, dayFilter, search, sport, betType, source, minScore])}
-              bets={mainTab === "daily" ? filteredDaily : filteredSeason} />
+            <>
+            <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
+              {(mainTab === "daily" ? filteredDaily : filteredSeason).slice(0, showAllPicks ? undefined : PICKS_PAGE).map((bet) => (
+                <BetCard key={bet.id} bet={bet} />
+              ))}
+            </div>
+            {(mainTab === "daily" ? filteredDaily : filteredSeason).length > PICKS_PAGE && (
+              <div className="flex justify-center mt-4">
+                <button
+                  data-testid="all-picks-show-all"
+                  onClick={() => setShowAllPicks(v => !v)}
+                  className="px-4 py-2 rounded-lg border border-border bg-card text-sm font-bold text-foreground hover:bg-accent"
+                >
+                  {showAllPicks ? `Show top ${PICKS_PAGE} only` : `Show all ${(mainTab === "daily" ? filteredDaily : filteredSeason).length}`}
+                </button>
+              </div>
+            )}
+            </>
           )}
         </>
       )}

@@ -289,129 +289,7 @@ function OpenBetsWidget() {
   );
 }
 
-
-// ── Normalize helpers ─────────────────────────────────────────────────────────
-function normGame(g: any) {
-  const home = Array.isArray(g.teams) ? g.teams.find((t: any) => t.homeAway === "home") : null;
-  const away = Array.isArray(g.teams) ? g.teams.find((t: any) => t.homeAway === "away") : null;
-  return {
-    sport: g.sport ?? "",
-    homeTeam: home?.shortName ?? g.homeTeam ?? "",
-    awayTeam: away?.shortName ?? g.awayTeam ?? "",
-    homeScore: Number(home?.score ?? g.homeScore ?? 0),
-    awayScore: Number(away?.score ?? g.awayScore ?? 0),
-    status: g.status?.state === "in" ? "in_progress" : g.status?.completed ? "final" : "scheduled",
-    period: (() => {
-      const p = g.status?.period ?? null;
-      const sp = (g.sport ?? "").toUpperCase();
-      if (!p) return g.period ?? "";
-      if (sp === "MLB") return `I${p}`;
-      if (sp === "NHL") return `P${p}`;
-      return `Q${p}`; // NBA, NFL
-    })(),
-    gameTime: g.date ?? g.gameTime,
-  };
-}
-
-function useScoreboard() {
-  const { data: liveData } = useQuery<any>({
-    queryKey: ["/api/live-scores"],
-    queryFn: () => apiRequest("GET", "/api/live-scores").then(r => r.json()),
-    refetchInterval: 20000,
-  });
-  // Live games
-  const liveGamesArr: Game[] = (() => {
-    const raw = liveData as any;
-    if (!raw) return [];
-    if (Array.isArray(raw.games)) return raw.games;
-    if (raw.sports && typeof raw.sports === "object") return Object.values(raw.sports).flat() as Game[];
-    return [];
-  })();
-  const liveGamesNorm = liveGamesArr.map(normGame);
-  return liveGamesNorm;
-}
-
 export default function Dashboard() {
-  const { isOwner } = useAuth();
-  const games = useScoreboard();
-  const [expanded, setExpanded] = useState(false);
-  const live = games.filter(g => g.status === "in_progress");
-  const upcoming = games.filter(g => g.status === "scheduled" && Date.parse(g.gameTime) > Date.now())
-    .sort((a, b) => Date.parse(a.gameTime) - Date.parse(b.gameTime));
-  const [favorite, setFavorite] = useState(() => {
-    try { return localStorage.getItem("ciq_home_tool") || "/endzone"; } catch { return "/endzone"; }
-  });
-  const tools = [
-    ["/endzone", "End Zone"], ["/bts", "Beat the Streak"], ["/fantasy", "Fantasy"],
-    ["/data-breakdown", "Data Breakdown"], ["/markets", "Markets"], ["/intel", "Player Intel"],
-  ];
-  const pinned = tools.find(([href]) => href === favorite) ?? tools[0];
-
-  return (
-    <div className="mx-auto max-w-5xl space-y-4 text-[#13233A] pb-10">
-      <header className="flex items-center justify-between gap-2">
-        <div>
-          <p className="text-xs font-medium text-slate-600">{fmtDate()}</p>
-          <h1 className="text-2xl font-extrabold">Today</h1>
-        </div>
-        <Link href="/scores" className="flex gap-1 items-center text-sm font-semibold">
-          {live.length ? `${live.length} live` : "Scores"} <ChevronRight size={16} />
-        </Link>
-      </header>
-      <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr] items-start">
-        <BetsToTakeToday />
-        <div className="space-y-4 min-w-0">
-          <section className="rounded-xl bg-white border p-3">
-            <Link href="/scores" className="flex justify-between items-center font-bold">
-              Live &amp; up next <ChevronRight size={16} />
-            </Link>
-            <div className="divide-y mt-1">
-              {[...live.slice(0, 3), ...upcoming.slice(0, 3)].map((g, i) => (
-                <Link key={i} href="/scores" className="flex items-center gap-2 py-3 text-[13px]">
-                  <span className="text-xs font-bold text-slate-500">{g.sport}</span>
-                  <span className="flex-1 font-semibold">{g.awayTeam} @ {g.homeTeam}</span>
-                  {g.status === "in_progress"
-                    ? <span className="font-semibold text-red-800">Live · {g.awayScore} : {g.homeScore}</span>
-                    : <span>{new Date(g.gameTime).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}</span>}
-                </Link>
-              ))}
-              {!live.length && !upcoming.length && <p className="pt-2 text-sm text-slate-600">Open Scores for the full schedule.</p>}
-            </div>
-          </section>
-          <section>
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <h2 className="text-sm font-bold">Shortcuts</h2>
-              <label className="text-xs text-slate-600">Pin
-                <select aria-label="Pinned shortcut" className="ml-2 p-2 border rounded-lg bg-white" value={pinned[0]}
-                  onChange={e => {
-                    setFavorite(e.target.value);
-                    try { localStorage.setItem("ciq_home_tool", e.target.value); } catch { /* Session only. */ }
-                  }}>
-                  {tools.map(([href, label]) => <option value={href} key={href}>{label}</option>)}
-                </select>
-              </label>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {[pinned, ["/conviction", "Top Plays"], ["/linemate", "Props"], ["/bets", "All Picks"]].map(([href, label]) => (
-                <Link key={href} href={href} className="flex justify-between items-center rounded-lg border bg-white px-3 min-h-11 text-[13px] font-semibold">
-                  {label}<ChevronRight size={14} />
-                </Link>
-              ))}
-            </div>
-          </section>
-          {isOwner && <OpenBetsWidget />}
-        </div>
-      </div>
-      <button className="flex w-full items-center justify-between border-t py-4 text-sm font-semibold"
-        aria-expanded={expanded} onClick={() => setExpanded(v => !v)}>
-        Sport highlights &amp; analysis <ChevronDown size={18} className={expanded ? "rotate-180" : ""} />
-      </button>
-      {expanded && <SportAnalysis />}
-    </div>
-  );
-}
-
-function SportAnalysis() {
   const { isPro, isOwner, isBasic } = useAuth();
   const canSeePro   = isPro || isOwner;
   const canSeeBasic = isBasic || isPro || isOwner;
@@ -470,6 +348,11 @@ function SportAnalysis() {
     queryFn: () => apiRequest("GET", "/api/sharp-money").then(r => r.json()),
     refetchInterval: 60000,
   });
+  const { data: liveData } = useQuery<any>({
+    queryKey: ["/api/live-scores"],
+    queryFn: () => apiRequest("GET", "/api/live-scores").then(r => r.json()),
+    refetchInterval: 20000,
+  });
   // ── Pick of Day (MLB) — always fetch when MLB season is active
   const { data: mlbPick, isLoading: mlbPickL } = useQuery<any>({
     queryKey: ["/api/mlb/pick-of-day"],
@@ -486,6 +369,30 @@ function SportAnalysis() {
     staleTime: 60 * 60 * 1000,
     refetchInterval: (q) => (q.state.data?.locked ? false : 60 * 60 * 1000),
   });
+
+  // ── Normalize helpers ─────────────────────────────────────────────────────────
+  function normGame(g: any) {
+    const home = Array.isArray(g.teams) ? g.teams.find((t: any) => t.homeAway === "home") : null;
+    const away = Array.isArray(g.teams) ? g.teams.find((t: any) => t.homeAway === "away") : null;
+    return {
+      sport: g.sport ?? "",
+      homeTeam: home?.shortName ?? g.homeTeam ?? "",
+      awayTeam: away?.shortName ?? g.awayTeam ?? "",
+      homeScore: Number(home?.score ?? g.homeScore ?? 0),
+      awayScore: Number(away?.score ?? g.awayScore ?? 0),
+      status: g.status?.state === "in" ? "in_progress" : g.status?.completed ? "final" : "scheduled",
+      period: (() => {
+        const p = g.status?.period ?? null;
+        const sp = (g.sport ?? "").toUpperCase();
+        if (!p) return g.period ?? "";
+        if (sp === "MLB") return `I${p}`;
+        if (sp === "NHL") return `P${p}`;
+        return `Q${p}`; // NBA, NFL
+      })(),
+      gameTime: g.date ?? g.gameTime,
+    };
+  }
+
   // Sport filter helper
   const matchSport = (s: string) => s?.toUpperCase() === activeSport;
 
@@ -552,7 +459,20 @@ function SportAnalysis() {
     volume: typeof m.volume === "number" ? m.volume : typeof m.vol24h === "number" ? m.vol24h : 0,
   }));
 
-  const todayGames = useScoreboard().filter(g => g.status !== "final");
+  // Live games
+  const liveGamesArr: Game[] = (() => {
+    const raw = liveData as any;
+    if (!raw) return [];
+    if (Array.isArray(raw.games)) return raw.games;
+    if (raw.sports && typeof raw.sports === "object") return Object.values(raw.sports).flat() as Game[];
+    return [];
+  })();
+  const liveGamesNorm = liveGamesArr.map(normGame);
+  const LIVE_SPORT_ORDER: Record<string, number> = { MLB: 0, NFL: 1, NBA: 2, NHL: 2 };
+  const liveGames  = liveGamesNorm
+    .filter(g => g.status === "in_progress")
+    .sort((a, b) => (LIVE_SPORT_ORDER[a.sport?.toUpperCase() ?? ""] ?? 9) - (LIVE_SPORT_ORDER[b.sport?.toUpperCase() ?? ""] ?? 9));
+  const todayGames = liveGamesNorm.filter(g => g.status !== "final");
 
   // ── Sport-filtered data ────────────────────────────────────────────────────────
   const teamBets      = allBetsSafe.filter(b => b.betType !== "player_prop" && b.betType !== "season_prop" && b.betType !== "futures");
@@ -590,6 +510,7 @@ function SportAnalysis() {
     .filter((m: any) => !m.sport || matchSport(m.sport) || m.sport === "Other")
     .slice(0, 4);
 
+  const filteredLiveSport   = liveGames.filter(g => matchSport(g.sport));
   const filteredTodaySport  = todayGames.filter(g => matchSport(g.sport));
 
   // BTS is MLB-only — always show regardless of sport tab
@@ -620,10 +541,78 @@ function SportAnalysis() {
   }));
 
   // Stat cards (global, no sport filter)
+  const statCards = [
+    { label: "Total Picks", value: statsL ? "—" : String(stats?.total ?? 0),           icon: <Layers size={15} style={{ color: "#3b82f6" }} />,   color: "#3b82f6", bg: "rgba(59,130,246,0.09)"  },
+    { label: "High Conf",   value: statsL ? "—" : String(stats?.highConf ?? 0),         icon: <Zap size={15} style={{ color: "#D4A843" }} />,      color: "#D4A843", bg: "rgba(212,168,67,0.10)" },
+    { label: "Avg Score",   value: statsL ? "—" : `${(stats?.avgScore ?? 0).toFixed(1)}`,icon: <BarChart2 size={15} style={{ color: "#22c55e" }} />, color: "#22c55e", bg: "rgba(34,197,94,0.09)" },
+    { label: "Sports",      value: statsL ? "—" : String(sportsActive.length),          icon: <Activity size={15} style={{ color: "#a855f7" }} />, color: "#a855f7", bg: "rgba(168,85,247,0.09)" },
+    { label: "Props",       value: statsL ? "—" : String(playerProps.length),           icon: <Target size={15} style={{ color: "#ef4444" }} />,   color: "#ef4444", bg: "rgba(239,68,68,0.09)"  },
+    { label: "Team Bets",   value: betsL ? "—" : String(teamBets.length),               icon: <Shield size={15} style={{ color: "#06b6d4" }} />,   color: "#06b6d4", bg: "rgba(6,182,212,0.09)"  },
+  ];
+
   return (
-    <div className="mx-auto max-w-xl flex flex-col gap-3">
-      <style>{`.dash-card:has([data-dash-empty]) { display: none; }`}</style>
-      <SportTabs active={activeSport} onChange={setActiveSport} />
+    <div style={{ background: "#F6F1E7", minHeight: "100vh", paddingBottom: 80, maxWidth: 520, margin: "0 auto", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif", color: "#131A24", overflowX: "hidden" }}>
+      <style>{`
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.45} }
+        @keyframes dot { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(.8)} }
+        ::-webkit-scrollbar { display: none; }
+        /* Hide dashboard sections with nothing to show (no dead-end empty cards) */
+        .dash-card:has([data-dash-empty]) { display: none; }
+      `}</style>
+
+      {/* ── Header ──────────────────────────────────────────────────────────── */}
+      <div style={{ padding: "22px 16px 0" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+          <div>
+            <p style={{ fontSize: 11, color: "#94a3b8", fontWeight: 500, marginBottom: 1 }}>{fmtDate()}</p>
+            <h1 style={{ fontSize: 23, fontWeight: 900, color: "#131A24", lineHeight: 1.15, margin: "0 0 3px" }}>Clubhouse IQ</h1>
+            <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>Your daily edge across all markets</p>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 5, background: "rgba(34,197,94,0.10)", border: "1px solid rgba(34,197,94,0.22)", borderRadius: 20, padding: "5px 10px" }}>
+              <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#22c55e", display: "inline-block", animation: "dot 1.4s ease-in-out infinite" }} />
+              <span style={{ fontSize: 11, fontWeight: 600, color: "#16a34a" }}>Live</span>
+            </div>
+            {liveGames.length > 0 && (
+              <span style={{ fontSize: 10, color: "#ef4444", fontWeight: 700 }}>{liveGames.length} live</span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ── Bets to Take Today (replaces the old count-only stats row) ─────── */}
+      <div style={{ padding: "14px 16px 0" }}>
+        <BetsToTakeToday />
+      </div>
+
+      {/* ── Live Games (active sport) ────────────────────────────────────────── */}
+      {filteredLiveSport.length > 0 && (
+        <div style={{ padding: "12px 16px 0" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 7 }}>
+            <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#ef4444", display: "inline-block", animation: "dot 1s ease-in-out infinite" }} />
+            <span style={{ fontSize: 11, fontWeight: 700, color: "#ef4444" }}>LIVE NOW</span>
+            <Radio size={11} style={{ color: "#ef4444" }} />
+          </div>
+          <div style={{ display: "flex", gap: 8, overflowX: "auto" }}>
+            {filteredLiveSport.map((g, i) => (
+              <Link href="/scores" key={i}>
+                <div style={{ flex: "0 0 auto", background: "#fff", border: "1px solid rgba(239,68,68,0.22)", borderRadius: 14, padding: "8px 12px", cursor: "pointer" }}>
+                  <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600, marginBottom: 3 }}>{se(g.sport)} {g.period ? `· ${g.period}` : ""}</div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: "#131A24", whiteSpace: "nowrap" }}>
+                    {g.awayTeam} <span style={{ color: "#ef4444" }}>{g.awayScore}</span>
+                    <span style={{ color: "#94a3b8", margin: "0 4px" }}>–</span>
+                    {g.homeTeam} <span style={{ color: "#ef4444" }}>{g.homeScore}</span>
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ── Main Sections ────────────────────────────────────────────────────── */}
+      <div style={{ padding: "12px 16px 0", display: "flex", flexDirection: "column", gap: 10 }}>
+
         {/* ── Today's Highlights (Line Movement · NFL · BTS · Data Breakdown) ── */}
         <TodaysHighlights />
 
@@ -733,6 +722,7 @@ function SportAnalysis() {
 
         <Card>
           <SectionHeader icon={<Flame size={14} style={{ color: "#ef4444" }} />} label="Top Plays Today" linkTo="/conviction" badge={filteredTopPlays.length} />
+          <SportTabs active={activeSport} onChange={setActiveSport} />
           {playsL ? (<><Skel /><Skel /><Skel /></>) : filteredTopPlays.length === 0 ? (
             <EmptyState text={`No high-confidence ${activeSport} plays right now`} />
           ) : (
@@ -763,6 +753,7 @@ function SportAnalysis() {
         {/* ── Team Bets ──────────────────────────────────────────────────────── */}
         <Card>
           <SectionHeader icon={<Shield size={14} style={{ color: "#06b6d4" }} />} label="Team Bets" linkTo="/bets" badge={filteredTeamBets.length} />
+          <SportTabs active={activeSport} onChange={setActiveSport} />
           {betsL ? (<><Skel /><Skel /></>) : filteredTeamBets.length === 0 ? (
             <EmptyState text={`No ${activeSport} team bets available`} />
           ) : (
@@ -786,6 +777,7 @@ function SportAnalysis() {
         {/* ── Player Props ───────────────────────────────────────────────────── */}
         <Card>
           <SectionHeader icon={<Target size={14} style={{ color: "#22c55e" }} />} label="Player Props" linkTo="/linemate" badge={filteredPlayerProps.length} />
+          <SportTabs active={activeSport} onChange={setActiveSport} />
           {betsL ? (<><Skel /><Skel /><Skel /></>) : filteredPlayerProps.length === 0 ? (
             <EmptyState text={`No ${activeSport} player props right now`} />
           ) : (
@@ -888,6 +880,7 @@ function SportAnalysis() {
         {/* ── Line Movement ──────────────────────────────────────────────────── */}
         <Card>
           <SectionHeader icon={<TrendingUp size={14} style={{ color: "#3b82f6" }} />} label="Line Movement" linkTo="/line-movement" badge={filteredLineMoves.length} />
+          <SportTabs active={activeSport} onChange={setActiveSport} />
           {lineL ? (<><Skel /><Skel /></>) : filteredLineMoves.length === 0 ? (
             <EmptyState text={`No ${activeSport} line moves detected`} />
           ) : (
@@ -913,6 +906,7 @@ function SportAnalysis() {
         {(filteredSharp.length > 0 || allSharpSignals.length > 0) && (
           <Card>
             <SectionHeader icon={<DollarSign size={14} style={{ color: "#22c55e" }} />} label="Sharp Money" linkTo="/line-movement" linkLabel="View →" />
+            <SportTabs active={activeSport} onChange={setActiveSport} />
             {filteredSharp.length === 0 ? (
               <EmptyState text={`No ${activeSport} sharp signals`} />
             ) : (
@@ -1062,6 +1056,36 @@ function SportAnalysis() {
           </Card>
         )}
 
+        {/* ── Open Bets Widget (owner only) ──────────────────────────────────── */}
+        {isOwner && <OpenBetsWidget />}
+
+        {/* ── Quick Nav Grid ─────────────────────────────────────────────────── */}
+        <div>
+          <p style={{ fontSize: 11, fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 10 }}>Quick Nav</p>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            {[
+              { href: "/linemate",    icon: <Target size={17} style={{ color: "#22c55e" }} />,     label: "Props Hub",       desc: "Player props & edges",    border: "rgba(34,197,94,0.18)",  bg: "rgba(34,197,94,0.10)" },
+              { href: "/bts",         icon: <Trophy size={17} style={{ color: "#D4A843" }} />,     label: "Beat the Streak", desc: "Daily BTS picks",         border: "rgba(212,168,67,0.22)", bg: "rgba(212,168,67,0.12)" },
+              { href: "/conviction",  icon: <Flame size={17} style={{ color: "#ef4444" }} />,      label: "Top Plays",       desc: "High-conviction picks",   border: "rgba(239,68,68,0.18)",  bg: "rgba(239,68,68,0.10)" },
+              { href: "/line-movement",         icon: <TrendingUp size={17} style={{ color: "#3b82f6" }} />, label: "Line Movement",   desc: "CLV & sharp action",      border: "rgba(59,130,246,0.18)", bg: "rgba(59,130,246,0.10)" },
+              { href: "/markets",     icon: <Activity size={17} style={{ color: "#06b6d4" }} />,   label: "Markets",         desc: "Prediction markets",      border: "rgba(6,182,212,0.18)",  bg: "rgba(6,182,212,0.10)" },
+              { href: "/ml-insights", icon: <Brain size={17} style={{ color: "#a855f7" }} />,      label: "ML Intel",        desc: "Model accuracy & trends", border: "rgba(168,85,247,0.18)", bg: "rgba(168,85,247,0.10)" },
+            ].map(nav => (
+              <Link href={nav.href} key={nav.href}>
+                <div style={{ background: "#fff", border: `1px solid ${nav.border}`, borderRadius: 18, padding: "15px 13px", display: "flex", flexDirection: "column", gap: 8, cursor: "pointer", position: "relative", overflow: "hidden" }}>
+                  <div style={{ width: 34, height: 34, background: nav.bg, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center" }}>{nav.icon}</div>
+                  <div>
+                    <p style={{ fontSize: 12, fontWeight: 800, color: "#131A24", margin: 0 }}>{nav.label}</p>
+                    <p style={{ fontSize: 10, color: "#64748b", margin: "2px 0 0" }}>{nav.desc}</p>
+                  </div>
+                  <ChevronRight size={13} style={{ color: "#94a3b8", position: "absolute", top: 15, right: 13 }} />
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+
+      </div>
     </div>
   );
 }

@@ -3829,7 +3829,7 @@ export default function PlayerIntel() {
               style={{
                 display: "flex",
                 gap: 0,
-                flexWrap: "wrap",
+                overflowX: "auto",
                 scrollbarWidth: "none",
                 background: "#fff",
                 border: "1px solid rgba(19,35,58,0.10)",
@@ -3837,13 +3837,13 @@ export default function PlayerIntel() {
                 padding: "0.25rem",
               }}
             >
-              {DETAIL_TABS.filter(tab => (tab.key !== "park" || selectedPlayer.sport === "MLB" || selectedPlayer.splits) && (tab.key !== "arsenal" || isMlbPitcher(selectedPlayer)) && (tab.key !== "statcast" || selectedPlayer.sport === "MLB") && (tab.key !== "nfladv" || selectedPlayer.sport === "NFL")).map((tab) => (
+              {DETAIL_TABS.filter(tab => (tab.key !== "arsenal" || isMlbPitcher(selectedPlayer)) && (tab.key !== "statcast" || selectedPlayer.sport === "MLB") && (tab.key !== "nfladv" || selectedPlayer.sport === "NFL")).map((tab) => (
                 <button
                   key={tab.key}
                   onClick={() => setActiveTab(tab.key)}
                   style={{
                     flex: "1 0 auto",
-                    minHeight: 44, padding: "0.5rem 0.5rem",
+                    padding: "0.5rem 0.5rem",
                     background: activeTab === tab.key ? "#13233A" : "none",
                     border: "none",
                     borderRadius: "0.75rem",
@@ -3861,11 +3861,11 @@ export default function PlayerIntel() {
             </div>
 
             {/* ── Tab Content ── */}
-            {(activeTab === "overview" || (activeTab === "park" && selectedPlayer.sport !== "MLB" && !selectedPlayer.splits) || (activeTab === "arsenal" && !isMlbPitcher(selectedPlayer)) || (activeTab === "statcast" && selectedPlayer.sport !== "MLB") || (activeTab === "nfladv" && selectedPlayer.sport !== "NFL")) && <OverviewTab player={selectedPlayer} />}
+            {(activeTab === "overview" || (activeTab === "arsenal" && !isMlbPitcher(selectedPlayer)) || (activeTab === "statcast" && selectedPlayer.sport !== "MLB") || (activeTab === "nfladv" && selectedPlayer.sport !== "NFL")) && <OverviewTab player={selectedPlayer} />}
             {activeTab === "matchups" && (isMlbPitcher(selectedPlayer)
               ? <PitcherMatchupsTab player={selectedPlayer} />
               : <MatchupsTab player={selectedPlayer} />)}
-            {activeTab === "park" && (selectedPlayer.sport === "MLB" || selectedPlayer.splits) && <ParkTab player={selectedPlayer} />}
+            {activeTab === "park" && <ParkTab player={selectedPlayer} />}
             {activeTab === "deepdive" && <DeepDiveTab player={selectedPlayer} />}
             {activeTab === "arsenal" && isMlbPitcher(selectedPlayer) && <PitchArsenalTab player={selectedPlayer} />}
             {activeTab === "statcast" && selectedPlayer.sport === "MLB" && <StatcastPlayerTab player={selectedPlayer} isPitcher={isMlbPitcher(selectedPlayer)} />}

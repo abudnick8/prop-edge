@@ -1,76 +1,82 @@
 import { Link } from "wouter";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useHashLocation } from "wouter/use-hash-location";
 import chLogoSrc from "@assets/ch-logo.jpg";
+import { LogOut } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 
-import {
-  LogOut, House, Target, TrendingUp, Radio, Menu, X, ListChecks, ChartColumn, Ticket, Zap,
-  Trophy, Crosshair, Users, Network, Search, ChartNoAxesCombined, Activity, Brain,
-  Settings, BookOpen, Gauge, type LucideIcon,
-} from "lucide-react";
-import { activeDestination, isCurrentPath } from "@/lib/navigation";
-
-type Item = { href: string; label: string; icon: LucideIcon };
-const primary: Item[] = [
-  { href: "/", label: "Home", icon: House },
-  { href: "/best-bets", label: "Bets", icon: Target },
-  { href: "/line-movement", label: "Lines", icon: TrendingUp },
-  { href: "/scores", label: "Scores", icon: Radio },
-];
-
-function groups(owner: boolean): { name: string; links: Item[] }[] {
-  return [
-    { name: "Betting", links: [
-      { href: "/bets", label: "All Picks", icon: ListChecks },
-      { href: "/linemate", label: "Props", icon: ChartColumn },
-      { href: "/lotto", label: "Long Shots", icon: Ticket },
-      { href: "/conviction", label: "Top Plays", icon: Zap },
-    ] },
-    { name: "Sports", links: [
-      { href: "/endzone", label: "End Zone", icon: Trophy },
-      { href: "/bts", label: "Beat the Streak", icon: Crosshair },
-      { href: "/fantasy", label: "Fantasy", icon: Users },
-      { href: "/bracket", label: "Bracket", icon: Network },
-    ] },
-    { name: "Research", links: [
-      { href: "/intel", label: "Player Intel", icon: Search },
-      { href: "/data-breakdown", label: "Data Breakdown", icon: ChartNoAxesCombined },
-      { href: "/markets", label: "Prediction Markets", icon: Activity },
-      { href: "/ml-insights", label: "Model Performance", icon: Brain },
-    ] },
-    { name: "Account", links: [{ href: "/settings", label: "Settings", icon: Settings }] },
-    ...(owner ? [{ name: "Owner", links: [
-      { href: "/book", label: "The Book", icon: BookOpen },
-      { href: "/insights", label: "App Insights", icon: Gauge },
-    ] }] : []),
-  ];
-}
-
-function NavGroup({ name, links, mobile = false, close }: {
-  name: string; links: Item[]; mobile?: boolean; close?: () => void;
-}) {
-  const [location] = useHashLocation();
+// ── Emoji icon component ─────────────────────────────────────────────────────
+// All nav icons are emoji for visual consistency across every tab.
+function EmojiIcon({ emoji, size = 20, ..._ }: { emoji: string; size?: number; [key: string]: any }) {
   return (
-    <section aria-label={name}>
-      <h2 className="px-2 mb-1 text-[11px] uppercase tracking-widest font-bold text-[#bcb8ac]">{name}</h2>
-      <div className={mobile ? "grid grid-cols-2 gap-1.5" : "space-y-0.5"}>
-        {links.map(({href, label, icon: Icon}) => {
-          const current = isCurrentPath(location, href);
-          return (
-            <Link key={href} href={href} onClick={close} aria-current={current ? "page" : undefined}
-              data-testid={`${mobile ? "mobile-more" : "nav"}-${label.toLowerCase().replace(/\s+/g, "-")}`}
-              className={`flex items-center gap-2 rounded-lg px-2.5 py-2 font-medium leading-tight hover:bg-white/10 focus-visible:outline-white ${
-                mobile ? "min-h-11 text-[13px]" : "text-sm"
-              } ${current ? "bg-white/15 text-white" : mobile ? "bg-white/5 text-slate-100" : "text-slate-300"}`}>
-              <Icon size={16} className="shrink-0" aria-hidden />{label}
-            </Link>
-          );
-        })}
-      </div>
-    </section>
+    <span
+      aria-hidden="true"
+      style={{
+        fontSize: size * 0.85,
+        lineHeight: 1,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: size,
+        height: size,
+        flexShrink: 0,
+      }}
+    >
+      {emoji}
+    </span>
   );
 }
+
+// Factory: returns a component bound to a specific emoji
+function makeEmoji(emoji: string) {
+  return function NavEmoji({ size = 20, ...rest }: { size?: number; [key: string]: any }) {
+    return <EmojiIcon emoji={emoji} size={size} {...rest} />;
+  };
+}
+
+// Primary destinations — kept short so the bets and edges are easy to find.
+const navItems = [
+  { href: "/",               label: "Dashboard",       mobileLabel: "Home",      icon: makeEmoji("🏠") },
+  { href: "/best-bets",      label: "Best Bets",       mobileLabel: "Bets",      icon: makeEmoji("🎯") },
+  { href: "/line-movement",  label: "Line Movement",   mobileLabel: "Lines",     icon: makeEmoji("📈") },
+  { href: "/endzone",        label: "End Zone",        mobileLabel: "NFL",       icon: makeEmoji("🏈") },
+  { href: "/bts",            label: "Beat the Streak", mobileLabel: "BTS",       icon: makeEmoji("⚾") },
+  { href: "/data-breakdown", label: "Data Breakdown",  mobileLabel: "Data",      icon: makeEmoji("🧭") },
+  { href: "/markets",        label: "Pred. Markets",   mobileLabel: "Markets",   icon: makeEmoji("💹") },
+];
+
+// Always visible in the desktop side menu (on mobile they live in the More sheet
+// so the bottom tab bar stays readable).
+const sidebarExtraItems = [
+  { href: "/scores",      label: "Live Scores",  mobileLabel: "Scores",   icon: makeEmoji("📡") },
+  { href: "/intel",       label: "Player Intel", mobileLabel: "Intel",    icon: makeEmoji("🔍") },
+];
+
+// Secondary pages — grouped under "More" (desktop section / mobile sheet).
+const moreNavItems = [
+  { href: "/bets",        label: "All Picks",    mobileLabel: "Picks",    icon: makeEmoji("📋") },
+  { href: "/linemate",    label: "Props Hub",    mobileLabel: "Props",    icon: makeEmoji("📊") },
+  { href: "/lotto",       label: "Long Shots",   mobileLabel: "Long Shots", icon: makeEmoji("🎰") },
+  { href: "/conviction",  label: "Top Plays",    mobileLabel: "Top",      icon: makeEmoji("⚡") },
+  { href: "/fantasy",     label: "Fantasy",      mobileLabel: "Fantasy",  icon: makeEmoji("🏆") },
+  { href: "/bracket",     label: "Bracket",      mobileLabel: "Bracket",  icon: makeEmoji("🗂️") },
+  { href: "/ml-insights", label: "ML Intel",     mobileLabel: "ML",       icon: makeEmoji("🤖") },
+  { href: "/settings",    label: "Settings",     mobileLabel: "Settings", icon: makeEmoji("⚙️") },
+];
+
+// Owner-only nav items
+const ownerNavItems = [
+  { href: "/book",     label: "The Book",     mobileLabel: "Book",     icon: makeEmoji("📖"), tier: undefined },
+  { href: "/insights", label: "App Insights", mobileLabel: "Insights", icon: makeEmoji("🔬"), tier: undefined },
+];
+
+// Nav item badge definitions — editorial, restrained
+const NAV_BADGES: Record<string, { label: string; style: string }> = {
+  "/best-bets":  { label: "NEW",  style: "badge-new" },
+  "/markets":    { label: "LIVE", style: "badge-live" },
+  "/scores":     { label: "LIVE", style: "badge-live" },
+};
+
 // ── Clubhouse IQ Logo — exact brand image + cursive wordmark ─────────────
 export function CiqLogo({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
   const imgSize  = size === "sm" ? 30 : size === "lg" ? 48 : 38;
@@ -128,8 +134,14 @@ export function CiqLogo({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
 }
 
 // ── Desktop sidebar ─────────────────────────────────────────────────────────
+const isMoreRoute = (loc: string, isOwner: boolean, includeExtras = false) =>
+  [...(includeExtras ? sidebarExtraItems : []), ...moreNavItems, ...(isOwner ? ownerNavItems : [])].some(i => loc === i.href || loc.startsWith(i.href + "/"));
+
 export function DesktopSidebar() {
+  const [location] = useHashLocation();
   const { user, isOwner, logout } = useAuth();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreActive = isMoreRoute(location, isOwner);
 
   return (
     <aside
@@ -160,11 +172,39 @@ export function DesktopSidebar() {
       )}
 
       {/* Nav */}
-      <nav aria-label="Sidebar" className="flex-1 py-4 px-3 space-y-5 overflow-y-auto">
-        <NavGroup name="Today" links={primary.map(item => ({
-          ...item, label: item.href === "/best-bets" ? "Best Bets" : item.href === "/line-movement" ? "Line Movement" : item.label,
-        }))} />
-        {groups(isOwner).map(group => <NavGroup key={group.name} {...group} />)}
+      <nav className="flex-1 py-4 px-3 space-y-0.5 overflow-y-auto">
+        {[...navItems, ...sidebarExtraItems, { href: "__more__", label: "More", icon: makeEmoji("☰") } as any, ...(moreOpen || moreActive ? [...moreNavItems, ...(isOwner ? ownerNavItems : [])] : [])].map(({ href, label, icon: Icon }) => {
+          if (href === "__more__") {
+            return (
+              <button key="more" data-testid="nav-more" onClick={() => setMoreOpen(v => !v)}
+                className="w-full flex items-center gap-2.5 px-3 py-2 mt-2 rounded-md text-[11px] font-bold uppercase tracking-wider"
+                style={{ color: "rgba(216,204,184,0.45)", borderTop: "1px solid rgba(255,255,255,0.07)", paddingTop: 12 }}>
+                <span style={{ flex: 1, textAlign: "left" }}>More</span>
+                <span>{moreOpen || moreActive ? "▾" : "▸"}</span>
+              </button>
+            );
+          }
+          const isActive = location === href || (href !== "/" && location.startsWith(href));
+          const badge    = NAV_BADGES[href];
+          return (
+            <Link
+              key={href} href={href}
+              className="flex items-center gap-2.5 px-3 py-2.5 rounded-md text-sm font-medium transition-all"
+              style={
+                isActive
+                  ? { background: "rgba(255,255,255,0.09)", color: "#F0EAD9", borderLeft: "2px solid #A23B32", paddingLeft: "10px" }
+                  : { color: "rgba(216,204,184,0.65)", borderLeft: "2px solid transparent" }
+              }
+              onMouseEnter={e => { if (!isActive) { (e.currentTarget as HTMLElement).style.color = "#F0EAD9"; (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.05)"; } }}
+              onMouseLeave={e => { if (!isActive) { (e.currentTarget as HTMLElement).style.color = "rgba(216,204,184,0.65)"; (e.currentTarget as HTMLElement).style.background = "transparent"; } }}
+              data-testid={`nav-${label.toLowerCase().replace(" ", "-")}`}
+            >
+              <Icon size={15} strokeWidth={isActive ? 2.2 : 1.8} style={{ flexShrink: 0, color: isActive ? "#C4B99A" : undefined }} />
+              <span style={{ flex: 1, fontWeight: isActive ? 600 : 400 }}>{label}</span>
+              {badge && !isActive && <span className={badge.style}>{badge.label}</span>}
+            </Link>
+          );
+        })}
       </nav>
 
       {/* Scanner status */}
@@ -214,45 +254,73 @@ export function DesktopSidebar() {
 export function MobileTabBar() {
   const [location] = useHashLocation();
   const { isOwner } = useAuth();
-  const sheet = useRef<HTMLDialogElement>(null);
-  const [open, setOpen] = useState(false);
-  const close = () => sheet.current?.close();
-  useEffect(() => { close(); }, [location]);
-  useEffect(() => {
-    const desktop = window.matchMedia("(min-width: 768px)");
-    desktop.addEventListener("change", close);
-    return () => desktop.removeEventListener("change", close);
-  }, []);
-  const active = activeDestination(location);
-  const style = (on: boolean) => `flex flex-1 min-h-14 flex-col items-center justify-center gap-1 text-xs font-semibold border-t-2 ${
-    on ? "text-white border-[#e7bd77] bg-white/10" : "text-slate-300 border-transparent"
-  }`;
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const moreActive = isMoreRoute(location, isOwner, true);
+  useEffect(() => { setSheetOpen(false); }, [location]);
+
+  const tab = (href: string, label: string, mobileLabel: string, Icon: any, isActive: boolean) => (
+    <Link
+      key={href}
+      href={href}
+      className="relative flex-1 flex flex-col items-center justify-center py-2 gap-0.5 transition-colors"
+      style={{ minWidth: 0, color: isActive ? "#F0EAD9" : "rgba(216,204,184,0.45)" }}
+      data-testid={`mobile-nav-${label.toLowerCase().replace(/\s+/g, "-")}`}
+    >
+      {isActive && (
+        <span className="absolute top-0 left-1/2 -translate-x-1/2" style={{ width: 20, height: 2, background: "#A23B32" }} />
+      )}
+      <Icon size={17} strokeWidth={isActive ? 2.2 : 1.6} />
+      <span style={{ fontSize: 9, fontWeight: isActive ? 600 : 400, lineHeight: 1, whiteSpace: "nowrap" }}>{mobileLabel}</span>
+    </Link>
+  );
 
   return (
     <>
-      <dialog ref={sheet} aria-labelledby="more-title" data-testid="mobile-more-sheet"
-        onClose={() => setOpen(false)} onClick={e => { if (e.target === e.currentTarget) close(); }}
-        className="fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none max-h-[90dvh] rounded-t-2xl bg-[#13233A] text-white backdrop:bg-black/50 overflow-y-auto overscroll-contain">
-        <div className="px-3 space-y-4" style={{ paddingBottom: "calc(20px + env(safe-area-inset-bottom, 0px))" }}>
-          <div className="sticky top-0 flex justify-between items-center bg-[#13233A] border-b border-white/15 pt-2">
-            <h2 id="more-title" className="font-bold pl-2">More</h2>
-            <button aria-label="Close menu" onClick={close} className="grid place-items-center h-11 w-11"><X size={20} /></button>
+      {sheetOpen && (
+        <div className="md:hidden fixed inset-0 z-50" onClick={() => setSheetOpen(false)} style={{ background: "rgba(0,0,0,0.35)" }}>
+          <div
+            data-testid="mobile-more-sheet"
+            onClick={e => e.stopPropagation()}
+            className="absolute left-0 right-0"
+            style={{ bottom: "calc(52px + env(safe-area-inset-bottom, 0px))", background: "#13233A", borderTop: "1px solid rgba(255,255,255,0.1)", borderRadius: "16px 16px 0 0", padding: "14px 12px 10px" }}
+          >
+            <p style={{ fontSize: 11, fontWeight: 700, color: "rgba(216,204,184,0.55)", letterSpacing: 1, textTransform: "uppercase", margin: "0 4px 8px" }}>More</p>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
+              {[...sidebarExtraItems, ...moreNavItems, ...(isOwner ? ownerNavItems : [])].map(({ href, label, mobileLabel, icon: Icon }) => {
+                const isActive = location === href || location.startsWith(href + "/");
+                return (
+                  <Link key={href} href={href} data-testid={`mobile-more-${label.toLowerCase().replace(/\s+/g, "-")}`}
+                    className="flex flex-col items-center justify-center gap-1 rounded-lg py-2.5"
+                    style={{ background: isActive ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.04)", color: isActive ? "#F0EAD9" : "rgba(216,204,184,0.75)" }}>
+                    <Icon size={18} />
+                    <span style={{ fontSize: 10, fontWeight: 600, whiteSpace: "nowrap" }}>{mobileLabel}</span>
+                  </Link>
+                );
+              })}
+            </div>
           </div>
-          {groups(isOwner).map(group => <NavGroup key={group.name} {...group} mobile close={close} />)}
         </div>
-      </dialog>
-      <nav aria-label="Primary" className="md:hidden fixed bottom-0 left-0 right-0 z-50 flex bg-[#13233A]"
-        style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
-        {primary.map(({ href, label, icon: Icon }) => (
-          <Link key={href} href={href} aria-current={active === href ? "page" : undefined}
-            data-testid={`mobile-nav-${label.toLowerCase()}`} className={style(active === href)}>
-            <Icon size={20} aria-hidden />{label}
-          </Link>
-        ))}
-        <button data-testid="mobile-nav-more" aria-haspopup="dialog" aria-expanded={open}
-          onClick={() => { sheet.current?.showModal(); setOpen(true); }} className={style(open || active === "more")}>
-          <Menu size={20} aria-hidden />More
-        </button>
+      )}
+      <nav
+        className="md:hidden fixed bottom-0 left-0 right-0 z-50"
+        style={{ background: "#13233A", borderTop: "1px solid rgba(255,255,255,0.08)", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+      >
+        <div className="flex items-stretch">
+          {navItems.map(({ href, label, mobileLabel, icon: Icon }) => {
+            const isActive = !sheetOpen && (location === href || (href !== "/" && location.startsWith(href)));
+            return tab(href, label, mobileLabel, Icon, isActive);
+          })}
+          <button
+            data-testid="mobile-nav-more"
+            onClick={() => setSheetOpen(v => !v)}
+            className="relative flex-1 flex flex-col items-center justify-center py-2 gap-0.5"
+            style={{ minWidth: 0, color: sheetOpen || moreActive ? "#F0EAD9" : "rgba(216,204,184,0.45)", background: "transparent", border: "none" }}
+          >
+            {(sheetOpen || moreActive) && <span className="absolute top-0 left-1/2 -translate-x-1/2" style={{ width: 20, height: 2, background: "#A23B32" }} />}
+            <span style={{ fontSize: 17, lineHeight: 1 }}>☰</span>
+            <span style={{ fontSize: 9, fontWeight: 600, lineHeight: 1 }}>More</span>
+          </button>
+        </div>
       </nav>
     </>
   );

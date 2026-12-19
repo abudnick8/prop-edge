@@ -343,7 +343,7 @@ export default function Book() {
 
   const { toasts, show: showToast } = useToast();
 
-  const [subTab, setSubTab] = useState<SubTab>("bets");
+  const [subTab, setSubTab] = useState<SubTab>("slip");
 
   // ── Accounts query ────────────────────────────────────────────────────────
   const { data: accountsData, isLoading: accountsLoading, refetch: refetchAccounts } = useQuery<{ accounts: Account[] }>({
@@ -400,8 +400,8 @@ export default function Book() {
           )}
         </div>
 
-        <p className="text-xs mt-1 text-white/80">Personal tickets only · Separate from public picks and model trials</p>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 mt-2">
+        {/* Sub-tabs */}
+        <div style={{ display: "flex", gap: 4, marginTop: 10 }}>
           {SUB_TABS.map(tab => (
             <button
               key={tab.id}
@@ -413,7 +413,7 @@ export default function Book() {
                 background: subTab === tab.id ? GOLD : "rgba(255,255,255,0.07)",
                 color: subTab === tab.id ? NAVY : "rgba(255,255,255,0.65)",
                 fontWeight: subTab === tab.id ? 700 : 500,
-                fontSize: 12,
+                fontSize: 10,
               }}
             >
               {tab.icon}
@@ -2152,7 +2152,7 @@ function MyBetsTab({
             key={key}
             onClick={() => setStatusFilter(key)}
             style={{
-              minHeight: 44, flex: 1, padding: "7px 4px", borderRadius: 8, border: "none", cursor: "pointer",
+              flex: 1, padding: "7px 4px", borderRadius: 8, border: "none", cursor: "pointer",
               background: statusFilter === key ? activeBg : "rgba(19,35,58,0.06)",
               color: statusFilter === key ? activeText : MUTED,
               fontWeight: 700, fontSize: 12,

@@ -492,17 +492,24 @@ export default function MLInsights() {
 
   return (
     <div className="min-h-screen" style={{ background: BG }}>
-      <div style={{ background: NAV }}>
-        <div className="max-w-2xl mx-auto px-4 py-3 text-white">
-          <h1 className="font-black text-lg">Model Performance</h1>
-          <p className="text-xs mt-1">
-            {hasData ? data.sample_size + " picks analyzed" : "Model results"}
-            {data?.by_week?.length ? " · Weeks: " + data.by_week[0].week + " to " + data.by_week[data.by_week.length - 1].week : ""}
-            {data?.last_run && " · Updated " + new Date(data.last_run).toLocaleDateString()}
-          </p>
-          <details>
-            <summary className="py-3 cursor-pointer font-bold text-xs">Grading and training tools</summary>
-            <div className="flex flex-wrap gap-2 items-center">
+      {/* ── Header ── */}
+      <div className="sticky top-0 z-10" style={{ background: NAV }}>
+        <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Brain size={18} style={{ color: "#F6F1E7" }} />
+            <span className="text-sm font-black" style={{ color: "#F6F1E7" }}>ML Intel</span>
+            {hasData && (
+              <span className="text-xs px-2 py-0.5 rounded-full font-bold" style={{ background: "rgba(246,241,231,0.15)", color: "#F6F1E7" }}>
+                {data!.sample_size} picks analyzed
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {data?.last_run && (
+              <span className="text-xs" style={{ color: "rgba(246,241,231,0.5)" }}>
+                {new Date(data.last_run).toLocaleDateString()}
+              </span>
+            )}
             <button
               onClick={() => gradeMutation.mutate()}
               disabled={gradeMutation.isPending || runMutation.isPending}
@@ -520,30 +527,15 @@ export default function MLInsights() {
               style={{ background: "rgba(246,241,231,0.15)", color: "#F6F1E7" }}
               title="Recompute weights from existing graded outcomes"
             >
-              <RefreshCw size={12} className={runMutation.isPending ? "animate-spin" : ""} /> Recompute
+              <RefreshCw size={12} className={runMutation.isPending ? "animate-spin" : ""} />
             </button>
-            </div>
-          </details>
+          </div>
         </div>
       </div>
-      {hasData && (
-        <div className="max-w-2xl mx-auto px-4 pt-4">
-            {/* ── Overall stats ── */}
-            <section>
-              <h2 className="text-xs font-bold uppercase tracking-wider mb-3" style={{ color: MUTED }}>Settled picks · {data.overall.won + data.overall.lost} decisions</h2>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <StatTile label="Win Rate" value={pct(data.overall.win_rate)} color={winRateColor(data.overall.win_rate)} sub={`${data.overall.total} graded picks`} />
-                <StatTile label="Won" value={String(data.overall.won)} color={GREEN} sub="picks" />
-                <StatTile label="Lost" value={String(data.overall.lost)} color={RED} sub="picks" />
-                <StatTile label="Est. ROI" value={(data.overall as any).roi_est != null ? `${(data.overall as any).roi_est}%` : "—"} color={(data.overall as any).roi_est > 0 ? GREEN : RED} sub="at -110 avg" />
-              </div>
-            </section>
-        </div>
-      )}
 
       {/* Snapshot stats bar */}
       {snapStats && (
-        <div className="border-b" style={{ background: "#fff", borderColor: "rgba(19,35,58,0.08)" }}>
+        <div className="sticky top-[52px] z-10 border-b" style={{ background: "#fff", borderColor: "rgba(19,35,58,0.08)" }}>
           <div className="max-w-2xl mx-auto px-4 py-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
             <div className="flex items-center gap-1.5 flex-shrink-0">
               <Activity size={12} style={{ color: MUTED }} />
@@ -636,6 +628,17 @@ export default function MLInsights() {
 
         {hasData && (
           <>
+
+            {/* ── Overall stats ── */}
+            <section>
+              <h2 className="text-xs font-bold uppercase tracking-wider mb-3" style={{ color: MUTED }}>Overall Performance</h2>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <StatTile label="Win Rate" value={pct(data.overall.win_rate)} color={winRateColor(data.overall.win_rate)} sub={`${data.overall.total} graded picks`} />
+                <StatTile label="Won" value={String(data.overall.won)} color={GREEN} sub="picks" />
+                <StatTile label="Lost" value={String(data.overall.lost)} color={RED} sub="picks" />
+                <StatTile label="Est. ROI" value={(data.overall as any).roi_est != null ? `${(data.overall as any).roi_est}%` : "—"} color={(data.overall as any).roi_est > 0 ? GREEN : RED} sub="at -110 avg" />
+              </div>
+            </section>
 
             {/* ── Weekly trend ── */}
             {weeklyData.length >= 2 && (
