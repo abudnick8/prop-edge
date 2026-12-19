@@ -17,6 +17,7 @@ export type BetTier = "Verified" | "Strong" | "Lean" | "Unverified";
 export const TIER_ORDER: Record<BetTier, number> = { Verified: 0, Strong: 1, Lean: 2, Unverified: 3 };
 
 export interface BestBet {
+  mlQuote?: {id:string;book:string;updated:string;checked:string;price:number;limit:number};
   permanentId?: string;
   id: string;
   tier: BetTier;
@@ -231,7 +232,7 @@ export function spreadToMl(g: any, side: string): { pick: string; odds?: string;
 }
 
 
-export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytics, track, propsGraded}: Record<string, any>): BestBet[] {
+export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytics, track, propsGraded}: Record<string, any>, strictMoneylines=false): BestBet[] {
     // Highest-confidence picks only:
     //   • every Verified Strategy hit (team bets)
     //   • NFL: Pick of the Week + Runner-Up (top 2)
@@ -269,6 +270,7 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
         if (!passesBestBetFilter(h.id, g, side)) continue;
         // Best Bets: moneylines, totals, and + spreads only — a minus spread / puck-line signal becomes a ML bet on the same team.
         const fromSpread = market === "spread" && !isPlusSpread(g, side);
+        if (fromSpread && strictMoneylines) continue;
         const cb = fromSpread ? spreadToMl(g, side) : cleanTeamBet(g, h.label);
         if (fromSpread) market = "ml";
         const why = strategyReason(h.id, g, side, fromSpread);
@@ -384,6 +386,7 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
         });
       }
       for (const c of dailyMinimumCands(open)) {
+        if(strictMoneylines && c.market==="ml")continue;
         if (out.length >= MIN_PLAYS) break;
         const g = c.g; const matchup = `${g.awayTeam} @ ${g.homeTeam}`;
         if (used.has(matchup)) continue;

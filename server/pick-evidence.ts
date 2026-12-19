@@ -28,12 +28,15 @@ export function originalPick(b: BestBet, data: Record<string, any>, now: number,
   if (!event || !market || !side) return null;
   const id = "bp_"+createHash("sha256").update(JSON.stringify([b.sport,q.kind,event,market,side,athlete])).digest("hex");
   const line = q.kind === "bts" ? 0.5 : finite(q.line);
-  const mk = game?.[market === "ml" ? "moneyline" : market];
+  // A reviewed trial quote references the private, timestamped split event by
+  // decision ID. Do not attribute a split from another source to this offer.
+  const mk = b.mlQuote ? null : game?.[market === "ml" ? "moneyline" : market];
   const keys = market === "total" ? ["over","under"] : ["away","home"];
   const ticketSplit = mk ? Object.fromEntries(keys.map(k => [k,pct(mk[k+"Public"])])) : null;
   const row = q.kind === "prop" ? data.props?.rows?.find((r:any) => "prop-"+r.id === b.id && r.pickSide === q.pickSide) : null;
   let american = price(b.odds);
   let priceSource:string|null = american === null ? null : q.kind==="team" ? "Line Movement board" : b.source;
+  if (b.mlQuote && american===b.mlQuote.price) priceSource=b.mlQuote.book;
   if (row && row.onDraftKings) { american = price(row.priceAmerican); priceSource = american === null ? null : "DraftKings"; }
   if (american === null && game && (market === "spread" || market === "total")) {
     for (const book of game.sourceCheck?.books ?? []) {
@@ -46,7 +49,7 @@ export function originalPick(b: BestBet, data: Record<string, any>, now: number,
   return { id, event, sport:b.sport, source:b.source, pick:b.pick, matchup:b.matchup, market, side, athlete,
     line, priceAmerican:american, priceSource, ticketSplit:ticketSplit && Object.values(ticketSplit).some(v=>v!==null) ? ticketSplit : null,
     splitSource:ticketSplit && Object.values(ticketSplit).some(v=>v!==null) ? "Action Network" : null,
-    spreadContext:game?.spread ? { open:finite(game.spread.open), current:finite(game.spread.current), awayTicketPct:pct(game.spread.awayPublic), homeTicketPct:pct(game.spread.homePublic) } : null,
+    spreadContext:!b.mlQuote && game?.spread ? { open:finite(game.spread.open), current:finite(game.spread.current), awayTicketPct:pct(game.spread.awayPublic), homeTicketPct:pct(game.spread.homePublic) } : null,
     capturedAt:new Date(now).toISOString(), gameTime, day };
 }
 export type OriginalPick = NonNullable<ReturnType<typeof originalPick>> & { card?: BestBet };

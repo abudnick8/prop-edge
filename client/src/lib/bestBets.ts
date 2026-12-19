@@ -23,7 +23,7 @@ export function useBestBets() {
   const btsStreak = useJson<any>(["/api/bts/ciq-streak"], "/api/bts/ciq-streak", 15 * 60 * 1000);
   const btsAnalytics = useJson<any>(["/api/bts-analytics"], "/api/bts-analytics", 30 * 60 * 1000);
 
-  const official = useJson<{bets: BestBet[]}>(["/api/best-bets/board"], "/api/best-bets/board", 60_000);
+  const official = useJson<{bets: BestBet[];strictMoneylines?:boolean}>(["/api/best-bets/board"], "/api/best-bets/board", 60_000);
   const bets = official.data?.bets ?? [];
 
   const portfolio = fade.data?.verifiedStrategies?.portfolio;
@@ -44,7 +44,7 @@ export function useBestBets() {
     lock: ((btsAnalytics.data?.byLock ?? []) as any[]).find((x: any) => String(x.label).startsWith("Lock")) as { wins: number; total: number; pct: number } | undefined,
     isLoading: bts.isLoading,
   };
-  return { bets, counts, portfolio, isLoading, captureError: official.isError, fmtLine, short, btsInfo };
+  return { bets, counts, portfolio, isLoading, captureError: official.isError, fmtLine, short, btsInfo, strictMoneylines:official.data?.strictMoneylines===true };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
