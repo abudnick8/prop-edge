@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Bet } from "@shared/schema";
-import BetCard from "@/components/BetCard";
+import { MarketList } from "@/components/MarketList";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Ticket, Search, SlidersHorizontal, RefreshCw, Home, Target, Crosshair, CircleDot } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -244,16 +244,16 @@ export default function Lotto() {
     : null;
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
+    <div className="max-w-6xl mx-auto space-y-3">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <div className="flex items-center gap-2">
             <Ticket size={20} className="text-amber-400" />
-            <h1 className="text-xl font-bold text-foreground">Lotto Picks</h1>
+            <h1 className="text-xl font-bold text-foreground">Long Shots</h1>
           </div>
           <p className="text-sm text-muted-foreground mt-0.5">
-            {totalLotto} picks across {activeSports.length} sport{activeSports.length !== 1 ? "s" : ""} · 5–20 per sport
+            {totalLotto} picks across {activeSports.length} sport{activeSports.length !== 1 ? "s" : ""}
             {lastUpdated && (
               <span className="ml-2 text-foreground/70">· updated {lastUpdated}</span>
             )}
@@ -263,7 +263,7 @@ export default function Lotto() {
           <button
             onClick={() => refetch()}
             className="p-2 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-            title="Refresh lotto picks"
+            title="Refresh long shots"
             data-testid="button-lotto-refresh"
           >
             <RefreshCw size={14} />
@@ -286,44 +286,10 @@ export default function Lotto() {
         </div>
       </div>
 
-      {/* Stat legend banner */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        {(["MLB", "NHL", "NFL", "NBA"] as const).map((sport) => {
-          const rule = LOTTO_STAT_RULES[sport];
-          const isActive = sportsWithGamesToday.has(sport);
-          return (
-            <div
-              key={sport}
-              className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-opacity ${
-                isActive
-                  ? "bg-amber-500/5 border-amber-500/20"
-                  : "bg-muted/30 border-border opacity-40"
-              }`}
-            >
-              <span className="text-base">{rule.icon}</span>
-              <div>
-                <p className="text-[10px] font-bold text-foreground leading-tight">{sport}</p>
-                <p className="text-[10px] text-amber-400 leading-tight font-semibold">{rule.label}</p>
-              </div>
-              {isActive && (
-                <span className="ml-auto w-1.5 h-1.5 rounded-full bg-primary animate-pulse flex-shrink-0" />
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Info banner */}
-      <div className="flex items-start gap-3 px-4 py-3 bg-amber-500/5 border border-amber-500/20 rounded-xl">
-        <Ticket size={15} className="text-amber-400 flex-shrink-0 mt-0.5" />
-        <div>
-          <p className="text-xs font-semibold text-amber-400 mb-0.5">High-Reward / High-Risk Props</p>
-          <p className="text-xs text-muted-foreground">
-            MLB: Home Runs · NHL: Goals · NFL: Touchdowns · NBA: Points — props priced at +150 or better.
-            5 to 20 picks per active sport, ranked by confidence. Refreshes automatically.
-          </p>
-        </div>
-      </div>
+      <details className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950">
+        <summary className="cursor-pointer font-bold">High risk · How these props are ranked</summary>
+        <p className="mt-2">MLB home runs, NHL goals, NFL touchdowns and NBA points. Each sport shows up to 20 props by confidence. When fewer than five long shots qualify, other matching props may appear. Check the price on each row.</p>
+      </details>
 
       {/* Search */}
       <div className="relative">
@@ -391,7 +357,7 @@ export default function Lotto() {
           <Ticket size={32} className="mx-auto text-amber-400/40 mb-3" />
           <p className="text-sm font-medium text-foreground">No lotto picks available right now</p>
           <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-            Lotto shows: MLB Home Runs, NHL Goals, NFL Touchdowns, and NBA Points — priced +150 or better.
+            Long Shots covers MLB home runs, NHL goals, NFL touchdowns and NBA points.
             {hasActiveFilters ? " Try clearing your filters." : " Check back as games approach."}
           </p>
           {hasActiveFilters && (
@@ -413,45 +379,11 @@ export default function Lotto() {
             return (
               <div key={sport} className="space-y-3">
                 {/* Sport section header */}
-                <div className="flex items-center gap-3">
-                  <div className="flex items-center gap-2">
-                    <span className="text-lg">{rule.icon}</span>
-                    <h2 className="text-base font-bold text-foreground">{sport}</h2>
-                    <span className="text-xs font-semibold text-amber-400">— {rule.label}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 font-semibold">
-                      LOTTO
-                    </span>
-                    <span className="text-xs text-muted-foreground font-mono">
-                      {sportBets.length} pick{sportBets.length !== 1 ? "s" : ""}
-                      {atMax ? " · max 20" : ""}
-                    </span>
-                  </div>
-                  <div className="flex-1 h-px bg-border" />
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="font-bold text-foreground">{sport} · {rule.label}</h2>
+                  <span className="text-xs text-slate-600">{sportBets.length} picks{atMax ? " (max)" : ""}</span>
                 </div>
-
-                {/* Ranked card grid */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
-                  {sportBets.map((bet, idx) => (
-                    <div key={bet.id} className="relative">
-                      {/* Rank badge */}
-                      <div className="absolute -top-2 -left-2 z-10 w-6 h-6 rounded-full bg-amber-500 text-[10px] font-bold text-black flex items-center justify-center shadow-md">
-                        {idx + 1}
-                      </div>
-                      {/* Glow ring for top picks */}
-                      <div className={`rounded-xl ${
-                        idx === 0
-                          ? "ring-2 ring-amber-400/50 shadow-[0_0_16px_rgba(245,158,11,0.15)]"
-                          : idx < 3
-                          ? "ring-1 ring-amber-500/30"
-                          : ""
-                      }`}>
-                        <BetCard bet={bet} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <MarketList key={JSON.stringify([sport, search, source, minScore])} bets={sportBets} ranked />
               </div>
             );
           })}

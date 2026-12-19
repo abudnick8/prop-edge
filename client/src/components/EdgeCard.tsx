@@ -51,7 +51,7 @@ function fmtTime(iso?: string | null) {
   return d.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
 }
 
-export function EdgeCard({ bet, compact = false }: { bet: BestBet; compact?: boolean }) {
+export function EdgeCard({ bet, compact = false, expandable = false }: { bet: BestBet; compact?: boolean; expandable?: boolean }) {
   const base = tierStyle(bet.tier, bet);
   const red = isRed(bet.status);
   const t = red ? { ...base, ...RED } : base;
@@ -62,38 +62,61 @@ export function EdgeCard({ bet, compact = false }: { bet: BestBet; compact?: boo
     e?.label ?? null,
   ].filter(Boolean).join(" · ");
   const time = fmtTime(bet.gameTime);
+  const action = bet.status?.state === "started" ? "LOCKED"
+    : bet.status?.state === "switched" ? "SWITCH"
+    : red || bet.tier === "Unverified" ? "PASS"
+    : bet.tier === "Verified" && bet.displayTier !== VERIFIED_LABEL ? "TRACKING"
+    : !bet.permanentId ? "NOT OPEN FOR CAPTURE"
+    : bet.tier === "Lean" ? "LEAN" : "BET";
+
+  const details = (
+    <>
+        {bet.howTo && (!expandable || !red) && (
+          <div data-testid="edge-card-howto" style={{ fontSize: compact ? 11 : 12, fontWeight: 700, color: "#131A24", background: t.bg, border: `1px solid ${t.border}`, borderRadius: 8, padding: "6px 8px", lineHeight: 1.35 }}>
+            <span style={{ fontSize: 9.5, fontWeight: 900, color: t.color, letterSpacing: 0.4, marginRight: 5 }}>HOW TO BET</span>{bet.howTo}
+          </div>
+        )}
+        {bet.record && <span style={{ fontSize: 11, fontWeight: 700, color: "#15803D" }}>Record: {bet.record}</span>}
+        {(!compact || expandable) && bet.reasons.length > 0 && <span style={{ fontSize: 10, fontWeight: 800, color: "#64748b", letterSpacing: 0.3 }}>WHY</span>}
+        {(!compact || expandable) && bet.reasons.slice(0, 3).map((r, i) => (
+          <span key={i} style={{ fontSize: 11, color: "#475569", lineHeight: 1.35 }}>• {r}</span>
+        ))}
+    </>
+  );
 
   return (
-    <Link href={bet.link}>
-      <div data-testid="edge-card" data-tier={bet.tier} data-status={bet.status?.state} style={{ cursor: "pointer", background: red ? "#FEF6F6" : "#fff", border: `1px solid ${t.border}`, borderLeft: `4px solid ${t.color}`, borderRadius: 12, padding: compact ? "8px 10px" : "10px 12px", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+    <div data-testid="edge-card" data-tier={bet.tier} data-status={bet.status?.state} style={{ background: red ? "#FEF6F6" : "#fff", border: `1px solid ${t.border}`, borderLeft: `4px solid ${t.color}`, borderRadius: 12, padding: compact ? "8px 10px" : "10px 12px", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+      <Link href={bet.link} className="flex flex-col gap-1 min-w-0">
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <TierChip tier={bet.tier} bet={bet} />
-          <span style={{ fontSize: 10, fontWeight: 700, color: "#64748b" }}>{bet.sport} · {bet.source}</span>
+          <span style={{ fontSize: 11, fontWeight: 700, color: "#475569" }}>
+            {bet.sport} · {bet.source === "Verified Strategy" && !bet.pregameVerified ? TRACKING_LABEL : bet.source}
+          </span>
           {time && <span style={{ fontSize: 10, color: "#94a3b8", marginLeft: "auto" }}>{time}</span>}
         </div>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, minWidth: 0 }}>
           <span style={{ fontSize: compact ? 13 : 14, fontWeight: 900, color: "#131A24", minWidth: 0, lineHeight: 1.25 }}>
-            <span style={{ fontSize: 9.5, fontWeight: 800, color: t.color, letterSpacing: 0.4, marginRight: 5, verticalAlign: 1 }}>{red ? "PASS" : bet.permanentId ? "BET" : "NOT OPEN FOR CAPTURE"}</span><span style={red ? { textDecoration: "line-through", textDecorationThickness: 1 } : undefined}>{bet.pick}</span>
+            <span style={{ fontSize: 9.5, fontWeight: 800, color: t.color, letterSpacing: 0.4, marginRight: 5, verticalAlign: 1 }}>{action}</span><span style={red ? { textDecoration: "line-through", textDecorationThickness: 1 } : undefined}>{bet.pick}</span>
           </span>
           {bet.odds && <span style={{ fontSize: 13, fontWeight: 900, color: t.color, whiteSpace: "nowrap" }}>{bet.odds}</span>}
         </div>
         {bet.matchup && <span style={{ fontSize: 11, color: "#64748b", ...ellip }}>{bet.matchup}</span>}
         <BoardStatusLine bet={bet} compact={compact} />
         {edgeText && <span style={{ fontSize: 11, fontWeight: 700, color: bet.tier === "Unverified" ? "#b91c1c" : "#131A24" }}>{edgeText}</span>}
-        {bet.howTo && (
-          <div data-testid="edge-card-howto" style={{ fontSize: compact ? 11 : 12, fontWeight: 700, color: "#131A24", background: t.bg, border: `1px solid ${t.border}`, borderRadius: 8, padding: "6px 8px", lineHeight: 1.35 }}>
-            <span style={{ fontSize: 9.5, fontWeight: 900, color: t.color, letterSpacing: 0.4, marginRight: 5 }}>HOW TO BET</span>{bet.howTo}
+        {!expandable && details}
+        {!compact && !expandable && (
+          <span className="inline-flex items-center text-xs font-semibold text-blue-800">Details <ChevronRight size={12} /></span>
+        )}
+      </Link>
+      {expandable && (
+        <details>
+          <summary className="cursor-pointer py-1 text-xs font-semibold text-blue-800">Analysis &amp; details</summary>
+          <div className="flex flex-col gap-1.5 py-1">
+            {details}
+            <Link href={bet.link} className="inline-flex items-center text-xs font-bold text-blue-800">Open source view <ChevronRight size={14} /></Link>
           </div>
-        )}
-        {bet.record && <span style={{ fontSize: 11, fontWeight: 700, color: "#15803D" }}>Record: {bet.record}</span>}
-        {!compact && bet.reasons.length > 0 && <span style={{ fontSize: 10, fontWeight: 800, color: "#64748b", letterSpacing: 0.3 }}>WHY</span>}
-        {!compact && bet.reasons.slice(0, 3).map((r, i) => (
-          <span key={i} style={{ fontSize: 11, color: "#475569", lineHeight: 1.35 }}>• {r}</span>
-        ))}
-        {!compact && (
-          <span style={{ display: "inline-flex", alignItems: "center", fontSize: 10.5, fontWeight: 700, color: "#3b82f6" }}>Details <ChevronRight size={12} /></span>
-        )}
-      </div>
-    </Link>
+        </details>
+      )}
+    </div>
   );
 }

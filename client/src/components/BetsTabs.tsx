@@ -12,20 +12,19 @@ const TABS = [
 export function BetsTabs() {
   const [loc] = useHashLocation();
   return (
-    <div data-testid="bets-tabs" style={{ position: "sticky", top: 0, zIndex: 20, background: "#F6F1E7", borderBottom: "1px solid rgba(19,35,58,0.08)" }}>
-      <div style={{ maxWidth: 1100, margin: "0 auto", display: "flex", gap: 4, padding: "8px 12px", overflowX: "auto" }}>
+    <nav aria-label="Bet lists" data-testid="bets-tabs" className="mb-3">
+      <div className="mx-auto grid max-w-xl grid-cols-[1fr_1fr_.8fr_1.15fr] gap-1 rounded-xl border bg-white p-1">
         {TABS.map(t => {
           const active = loc === t.href || loc.startsWith(t.href + "/");
           return (
-            <Link key={t.href} href={t.href}>
-              <span data-testid={`bets-tab-${t.href.slice(1)}`} style={{
-                display: "inline-block", padding: "6px 12px", borderRadius: 18, fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap",
-                background: active ? "#131A24" : "#fff", color: active ? "#fff" : "#334155", border: `1px solid ${active ? "#131A24" : "rgba(19,35,58,0.12)"}`,
-              }}>{t.label}</span>
+            <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined}
+              data-testid={`bets-tab-${t.href.slice(1)}`}
+              className={`grid place-items-center text-center min-h-11 rounded-lg text-xs font-bold ${active ? "bg-[#13233A] text-white" : "text-slate-700 hover:bg-slate-100"}`}>
+              {t.label}
             </Link>
           );
         })}
       </div>
-    </div>
+    </nav>
   );
 }
