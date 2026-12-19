@@ -225,6 +225,8 @@ postgres("permanent original, snapshot, recheck after starter change, no duplica
   assert.equal(rows.length,2);assert.equal(rows[0].evidence.data.originals[0].id,"frozen-1");
   assert.equal(rows[0].evidence.data.price,-150);
   assert.equal(rows[1].evidence.data.prior,rows[0].id);
+  assert.ok(rows[1].evidence.data.edge.notices.includes("Starter changed"));
+  assert.equal(rows[1].evidence.data.edge.read,null);
   assert.ok(rows[1].evidence.data.rows.every((r:any)=>!r.screen&&r.reason.includes("Starter changed")));
   assert.deepEqual((await q("SELECT * FROM ml_trial_events")).rows,before);
   const score=summarize(await baseballEvents(q,opts),opts,now);
@@ -272,7 +274,7 @@ postgres("PropLine is optional and a late matching observation appends without o
   await store(q);
   await baseballWindows(q,now,fake(),[g]);
   for(const ddl of propLineDDL)await q(ddl);
-  const split={game:g,official,providerStart:g.start,odds:{snapshot:"1"},provider:"PropLine",book:"draftkings",market:"moneyline",version:"propline-capture-v1",
+  const split={game:g,official,eventId:53197,bookEventId:"34118079",providerStart:g.start,odds:{snapshot:"1"},provider:"PropLine",book:"draftkings",market:"moneyline",version:"propline-capture-v1",
     sourceUpdated:iso(now-3*minute),fetched:iso(now-minute),received:iso(now),checked:iso(now),
     home:{teamId:"mlb:147",tickets:52,handle:69,lastChange:iso(now-2*minute),price:-150},
     away:{teamId:"mlb:139",tickets:48,handle:31,lastChange:iso(now-minute),price:130}};
@@ -282,6 +284,8 @@ postgres("PropLine is optional and a late matching observation appends without o
   const s={...opts,strategy:"combined" as const},score=summarize(await baseballEvents(q,s),s,now);
   assert.equal(score.first.missing,1);assert.equal(score.latest.missing,0);assert.equal(score.latest.games,1);
   assert.equal(score.live[0].split?.money,69);assert.equal(score.live[0].research?.splitRecent,true);
+  assert.equal(score.live[0].research?.edge?.read?.prop.gap,true);
+  assert.equal(score.live[0].research?.edge?.read?.play.gap,null);
   assert.equal(score.common?.length,6);
   assert.ok(score.common?.every(r=>r.stats.games===1&&r.stats.pending===1));
   assert.equal(score.priced?.missing,1);

@@ -6,6 +6,7 @@ import {etDay} from "./odds-snapshots";
 import {db} from "./db";
 import type {Express} from "express";
 import {requireOwner} from "./middleware";
+import {evaluate,edgeView,playerNews,savedInput,type Edge} from "./ml-favorite-edge";
 
 export const auditVersion="split-audit-v1";
 export const auditDDL=[
@@ -105,7 +106,7 @@ function frame(g:Game,d:any,books:Quote[],pl:Feed,pb:Feed,boards:any[],now:numbe
     original:{at:d.at as string,p:(original?.p??null) as number|null,action:original?.action==="BET"?"BET":"PASS"},
     cards:originalCards(boards),prop:{...pl,...test(pl)},play:{...pb,...test(pb)}};
 }
-export type SplitFrame=ReturnType<typeof frame>;
+export type SplitFrame=ReturnType<typeof frame>&{edge?:Edge};
 
 export async function captureComparisons(q:MLQuery,now:number){
   const args=[iso(now),iso(now+245*minute)];
@@ -157,10 +158,20 @@ export async function captureComparisons(q:MLQuery,now:number){
     const books=quotes(g,s.bookmakers,ms(d.captured),now);
     const conflict=boards.some(b=>b.evidence.data.conflict)||
       d.rows.some((r:any)=>r.reason==="Conflicting sides or game identities")&&(!offset||!pl.point);
-    const data=frame(g,d,books,pl,pb,boards,now,conflict);
+    const data:SplitFrame=frame(g,d,books,pl,pb,boards,now,conflict);
     if(data.side!==d.side||data.book!==d.book||data.price!==d.price)continue;
     const id=createHash("sha256").update(JSON.stringify([auditVersion,e.id,row?.id,playRows.at(-1)?.id,
       boards.at(-1)?.id])).digest("hex");
+    const past=(await q(`SELECT id,evidence FROM ml_split_audits WHERE sport=$1 AND version=$2
+      AND fixture=$3 AND observed<=$4 ORDER BY observed DESC,stored DESC,id`,
+      [g.sport,auditVersion,e.fixture,iso(now)])).rows;
+    if(past.some(r=>r.id===id))continue;
+    const early=past.find(r=>r.evidence.window==="early");
+    data.edge=evaluate({fixture:e.fixture,event:g.event,snapshot:data.snapshot,at:data.at,captured:data.captured,
+      cutoff:iso(cutoff),window:data.window,books,side:data.side,price:data.price,market:data.market,p:data.p,
+      eligible:!data.baseline.missing,screen:data.baseline.screen,why:data.baseline.why,
+      news:playerNews(d.signals),prop:pl.point,play:pb.point},
+      savedInput(early?.evidence.edge),savedInput(past[0]?.evidence.edge));
     await q(`INSERT INTO ml_split_audits(id,version,sport,fixture,decision,observed,cutoff,evidence)
       SELECT $1,$2,$3,$4,$5,$6,$7,$8::jsonb WHERE clock_timestamp()<$7::timestamptz
       AND clock_timestamp()<=$9::timestamptz+interval '10 minutes' ON CONFLICT DO NOTHING`,
@@ -191,7 +202,7 @@ export function reportFrames(rows:SplitFrame[]){
     }
     return {game:last.game,first:{side:first.side,price:first.price,...first.original},
       checks:frames.length,at:last.at,window:last.window,side:last.side,price:last.price,book:last.book,
-      cards:last.cards,p:last.p,baseline:last.baseline,prop:feed("prop"),play:feed("play")};
+      cards:last.cards,p:last.p,baseline:last.baseline,prop:feed("prop"),play:feed("play"),edge:edgeView(last.edge)};
   }).reverse();
 }
 export function registerAudit(app:Express,q:MLQuery,ready:()=>boolean){

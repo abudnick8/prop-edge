@@ -5,6 +5,7 @@ import { decimal, enabled, iso, minute, priceCheck, validPrice, type Fixture, ty
 import { strategies, version, type Comparison, type Strategy } from "./ml-model";
 import { mlbSources, mlbVersion, termResult } from "./mlb-trial-model";
 import type { BaseballInputs } from "./mlb-trial-feeds";
+import {edgeView} from "./ml-favorite-edge";
 
 export type Filter={sport:string;strategy:Strategy;book:string;band:string;version:string;terms?:"action"|"listed"};
 type Event={id:string;fixture:string;observed:Date|string;kind:string;evidence:{game:Fixture;data:any};
@@ -132,7 +133,7 @@ export function summarize(rows:Event[],f:Filter,now:number){
     const why=!last?"Waiting for a fresh trial quote":active&&stale&&last.bet?"Quote expired. Recheck required":last.why;
     const signals=d?.signals;
     const data=baseball?last?.event.evidence.data:null;
-    const research=data?{gamePk:last?.event.gamePk,context:data.inputs as BaseballInputs|null,
+    const research=data?{gamePk:last?.event.gamePk,context:data.inputs as BaseballInputs|null,edge:edgeView(data.edge),
       splitRecent:data.split?.recent===true,gap:data.gap as number|null,screen:last?.bet===true,
       disposition:last?.event.disposition}:null;
     return {key:view.event.fixture,game,active,checked,action:active?(actionable?"BET":"PASS"):"FROZEN",

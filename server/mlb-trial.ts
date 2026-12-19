@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import {evaluate,savedInput} from "./ml-favorite-edge";
 import { db } from "./db";
 import { enabled, fixtureKey, iso, minute, type MLQuery } from "./ml-evidence";
 import { quotes, retailMarket, type Quote } from "./ml-model";
@@ -97,7 +98,18 @@ export async function baseballWindows(q:MLQuery,now:number,read:Read=cached,sche
     const c=baseballComparison(books,info,source,at,block);
     const retryable=!!(!block&&retailMarket(books)&&(!info||info.reason)&&players.lineups.every(l=>l.length===9));
     const delta=(k:"market"|"sharp")=>last?.[k]!=null&&c[k]!=null?c[k]!-(last.side===c.side?last[k]:1-last[k]):null;
-    const data={...c,players,changedAt,token,retryable,retry:retry?last.retry+1:0,
+    const early=frames.find(r=>r.fixture===fixture&&r.game_pk===official.gamePk&&r.version===mlbVersion&&
+      r.evidence.data.window==="early"&&r.evidence.data.edge?.read);
+    const form=c.rows.find(r=>r.strategy==="form")!;
+    const prop=source&&split?.evidence.eventId&&split.evidence.bookEventId?{
+      event:String(split.evidence.eventId),bookEvent:split.evidence.bookEventId,at:source.providerTime,
+      homeTickets:source.tickets,homeMoney:source.money,awayTickets:source.awayTickets,awayMoney:source.awayMoney}:null;
+    const edge=evaluate({fixture,event:g.event,snapshot:live?String(snap.id):null,at:c.at,
+      captured:live?iso(captured!):null,cutoff:g.start,window:part,books,side:c.side,price:c.price,
+      market:c.market,p:form.p,eligible:form.eligible,screen:form.screen,why:form.reason,prop,play:null,
+      news:{checked:info?.checked??null,status:[],starters:JSON.stringify(players.starters),
+        lineups:JSON.stringify(players.lineups)}},savedInput(early?.evidence.data.edge),savedInput(last?.edge));
+    const data={...c,edge,players,changedAt,token,retryable,retry:retry?last.retry+1:0,
       window:part,slot,prior:prior?.id??null,captured:live?iso(captured!):null,
       snapshot:live?String(snap.id):null,boardId:board?.id??null,originals:board?.evidence.data.cards??[],
       marketMove:delta("market"),sharpMove:delta("sharp")};

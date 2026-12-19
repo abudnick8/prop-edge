@@ -224,6 +224,11 @@ for(const g of [nba,nfl])postgres(g.sport+" split audit handles either order, re
   const last=saved.at(-1),f=last.evidence;
   assert.equal(+last.cutoff,Date.parse(start)-offset);
   assert.equal(f.prop.point.awayTickets,64);
+  assert.equal(f.edge.version,"favorite-edge-v1");
+  assert.equal(f.edge.read.prop.gap,true);
+  assert.equal(f.edge.read.play.gap,false);
+  assert.equal(f.edge.read.prop.combined,false);
+  assert.equal(f.edge.read.move,null);
   assert.equal(f.play.point.awayMoney,58);
   assert.equal(f.side,"away");assert.equal(f.cards[0].price,-180);
   assert.equal(f.price,-160);assert.equal(f.cards[0].id,"locked");
