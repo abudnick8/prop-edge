@@ -560,23 +560,17 @@ export default function Dashboard() {
         .dash-card:has([data-dash-empty]) { display: none; }
       `}</style>
 
-      {/* ── Header ──────────────────────────────────────────────────────────── */}
-      <div style={{ padding: "22px 16px 0" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+      {/* ── Header: date, Today, live count ─────────────────────────────────── */}
+      <div style={{ padding: "20px 16px 0" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 8 }}>
           <div>
-            <p style={{ fontSize: 11, color: "#94a3b8", fontWeight: 500, marginBottom: 1 }}>{fmtDate()}</p>
-            <h1 style={{ fontSize: 23, fontWeight: 900, color: "#131A24", lineHeight: 1.15, margin: "0 0 3px" }}>Clubhouse IQ</h1>
-            <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>Your daily edge across all markets</p>
+            <p style={{ fontSize: 11.5, color: "#64748b", fontWeight: 600, margin: "0 0 1px" }}>{fmtDate()}</p>
+            <h1 style={{ fontSize: 24, fontWeight: 900, color: "#131A24", lineHeight: 1.1, margin: 0 }}>Today</h1>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 5, background: "rgba(34,197,94,0.10)", border: "1px solid rgba(34,197,94,0.22)", borderRadius: 20, padding: "5px 10px" }}>
-              <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#22c55e", display: "inline-block", animation: "dot 1.4s ease-in-out infinite" }} />
-              <span style={{ fontSize: 11, fontWeight: 600, color: "#16a34a" }}>Live</span>
-            </div>
-            {liveGames.length > 0 && (
-              <span style={{ fontSize: 10, color: "#ef4444", fontWeight: 700 }}>{liveGames.length} live</span>
-            )}
-          </div>
+          <Link href="/scores" data-testid="home-live-link" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 700, color: "#131A24", textDecoration: "none", paddingBottom: 2 }}>
+            {liveGames.length > 0 && <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#dc2626", display: "inline-block", animation: "dot 1.4s ease-in-out infinite" }} />}
+            {liveGames.length > 0 ? `${liveGames.length} live` : "Scores"} <ChevronRight size={15} />
+          </Link>
         </div>
       </div>
 
