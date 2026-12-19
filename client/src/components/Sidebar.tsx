@@ -37,7 +37,7 @@ function groups(owner: boolean): { name: string; links: Item[] }[] {
       { href: "/intel", label: "Player Intel", icon: Search },
       { href: "/data-breakdown", label: "Data Breakdown", icon: ChartNoAxesCombined },
       { href: "/markets", label: "Prediction Markets", icon: Activity },
-      { href: "/ml-insights", label: "ML Intel", icon: Brain },
+      { href: "/ml-insights", label: "Model Performance", icon: Brain },
     ] },
     { name: "Account", links: [{ href: "/settings", label: "Settings", icon: Settings }] },
     ...(owner ? [{ name: "Owner", links: [

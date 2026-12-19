@@ -996,7 +996,7 @@ export default function TopTraders() {
           <div>
             <h1 className="text-xl font-black text-foreground tracking-tight flex items-center gap-2">
               <Trophy size={20} className="text-amber-400" />
-              Top Profitable Traders
+              Top Traders
             </h1>
             <p className="text-xs text-muted-foreground mt-1">
               {viewMode === "profiles"
@@ -1050,34 +1050,14 @@ export default function TopTraders() {
         </button>
       </div>
 
-      {/* Category filter */}
-      <div className="flex gap-1.5 flex-wrap mb-3">
-        {CATEGORIES.map(cat => (
-          <button key={cat.id} onClick={() => setCategory(cat.id)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
-              category === cat.id
-                ? "text-foreground border-primary/50 bg-primary/15"
-                : "text-muted-foreground border-border hover:text-foreground hover:bg-accent"
-            }`}>
-            {cat.emoji} {cat.label}
-          </button>
-        ))}
+      <div className="grid grid-cols-2 gap-2 mb-4 text-xs font-bold">
+        <select className="min-w-0 p-2 min-h-11 border bg-card rounded-xl" aria-label="Market category" value={category} onChange={e => setCategory(e.target.value)}>
+          {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+        </select>
+        <select className="min-w-0 p-2 min-h-11 border bg-card rounded-xl" aria-label="Time period" value={period} onChange={e => setPeriod(e.target.value)}>
+          {PERIODS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+        </select>
       </div>
-
-      {/* Period filter */}
-      <div className="flex gap-1.5 flex-wrap mb-5">
-        {PERIODS.map(p => (
-          <button key={p.id} onClick={() => setPeriod(p.id)}
-            className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${
-              period === p.id
-                ? "bg-card text-foreground border-primary/50 shadow-sm"
-                : "text-muted-foreground border-border hover:text-foreground hover:bg-accent"
-            }`}>
-            {p.label}
-          </button>
-        ))}
-      </div>
-
       {/* Purchase type legend (profiles only) */}
       {viewMode === "profiles" && (
         <div className="flex flex-wrap gap-3 mb-5 text-[10px] text-muted-foreground">

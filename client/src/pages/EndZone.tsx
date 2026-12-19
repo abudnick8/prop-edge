@@ -516,12 +516,9 @@ function StreakTracker({ data }: { data: StreakData | null | undefined }) {
 // slate, or a transient fetch issue. Never shows placeholder/fabricated data.
 function OffSeasonCard() {
   return (
-    <div style={{ background: NAVY, borderRadius: 16, padding: "32px 24px", textAlign: "center", margin: "24px 0" }}>
-      <div style={{ fontSize: 48, marginBottom: 12 }}>🏈</div>
-      <p style={{ color: BG_COLOR, fontWeight: 900, fontSize: 18, marginBottom: 8 }}>No Live Props Right Now</p>
-      <p style={{ color: "rgba(246,241,231,0.65)", fontSize: 13, maxWidth: 340, margin: "0 auto 16px" }}>
-        We couldn't pull real scheduled games or player stats for this slate yet. This updates automatically as soon as ESPN posts the next set of games — no placeholder data is ever shown here.
-      </p>
+    <div className="rounded-xl border bg-white p-4">
+      <p className="text-sm font-bold">No props match this slate</p>
+      <p className="text-xs mt-1">Reset the filters or check again when lines are available.</p>
     </div>
   );
 }
@@ -3247,10 +3244,10 @@ function NflPickOfWeekPanel() {
 
 export default function EndZone() {
   const { user } = useAuth();
-  const [showTeamProjections, setShowTeamProjections] = useState(true);
+  const [showTeamProjections, setShowTeamProjections] = useState(false);
   const queryClient = useQueryClient();
 
-  const [activeTab, setActiveTab] = useState<"projections" | "news" | "radar" | "draftlab">("projections");
+  const [activeTab, setActiveTab] = useState<"projections" | "news" | "radar" | "draftlab">(window.location.hash === "#/endzone/draftlab" ? "draftlab" : "projections");
   const [slate, setSlate] = useState("week");
   const [market, setMarket] = useState("all");
   const [minEdge, setMinEdge] = useState(0);
@@ -3440,14 +3437,20 @@ export default function EndZone() {
           </div>
 
           {/* Tabs */}
-          <div style={{ display: "flex", gap: 2, overflowX: "auto" }}>
-            {([["projections", "🏈 Projections"], ["news", "📰 Fantasy News"], ["radar", "🎯 Radar"], ["draftlab", "🧪 Draft Lab"]] as const).map(([tab, label]) => (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
+            {([["projections", "Projections"], ["news", "News"], ["radar", "Radar"], ["draftlab", "Draft Lab"]] as const).map(([tab, label]) => (
               <button
                 key={tab}
                 data-testid={`endzone-tab-${tab}`}
-                onClick={() => setActiveTab(tab)}
+                aria-pressed={activeTab === tab}
+                onClick={() => {
+                  setActiveTab(tab);
+                  if (tab === "draftlab" || window.location.hash === "#/endzone/draftlab") {
+                    history.replaceState(history.state, "", tab === "draftlab" ? "#/endzone/draftlab" : "#/endzone");
+                  }
+                }}
                 style={{
-                  padding: "10px 16px", background: "transparent", border: "none", cursor: "pointer", whiteSpace: "nowrap",
+                  minHeight: 44, padding: "8px", background: "transparent", border: "none", cursor: "pointer", whiteSpace: "nowrap",
                   fontWeight: 800, fontSize: 13, color: activeTab === tab ? GOLD_COLOR : "rgba(246,241,231,0.55)",
                   borderBottom: activeTab === tab ? `2px solid ${GOLD_COLOR}` : "2px solid transparent",
                   transition: "all 0.15s",
@@ -3466,30 +3469,43 @@ export default function EndZone() {
         {/* ════ TAB 1: Projections ════ */}
         {activeTab === "projections" && (
           <div>
-            <div style={{ marginTop: 12, marginBottom: 12, background: "#fff", borderRadius: 12, border: "1px solid rgba(19,35,58,0.10)" }}>
-              <button
-                data-testid="endzone-team-projections-toggle"
-                onClick={() => setShowTeamProjections(v => !v)}
-                style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "11px 14px", background: "none", border: "none", cursor: "pointer", fontWeight: 800, fontSize: 13, color: NAVY }}
-              >
-                <span>🏈 This Week's NFL Games</span>
-                <span style={{ fontSize: 12, color: MUTED }}>{showTeamProjections ? "Hide ▴" : "Show ▾"}</span>
+            <div className="flex gap-2 py-2 text-sm font-bold">
+              <button className="flex-1 rounded-xl bg-white border min-h-11"
+                onClick={() => document.getElementById("nfl-props")?.scrollIntoView()}>Player props</button>
+              <button className="flex-1 rounded-xl bg-white border min-h-11"
+                aria-expanded={showTeamProjections} data-testid="endzone-team-projections-toggle"
+                onClick={() => setShowTeamProjections(v => !v)}>
+                {showTeamProjections ? "Hide games" : "Week’s games"}
               </button>
-              {showTeamProjections && <div style={{ padding: "0 4px 4px" }}><NflTeamProjectionsPanel /></div>}
             </div>
-            <ThisWeeksNflBets />
-            <div style={{ marginTop: 16 }}><TodaysEdges limit={16} /></div>
-            {/* Filter bar */}
-            <div style={{ overflowX: "auto", paddingBottom: 4, marginTop: 8, marginBottom: 16 }}>
-              <div style={{ display: "flex", gap: 10, alignItems: "center", minWidth: "max-content" }}>
-                {/* Slate */}
-                <div style={{ display: "flex", gap: 4, background: "#fff", borderRadius: 10, padding: 4, border: "1px solid rgba(19,35,58,0.10)" }}>
+            {hasData && <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Matchups with props">
+              {Array.from(new Set(rows.filter(r => r.team && r.opponent).map(r => [r.team, r.opponent].sort().join(" vs ")))).map(game =>
+                <span className="shrink-0 rounded-lg border bg-white p-2 text-xs font-semibold" key={game}>{game}</span>)}
+            </div>}
+            {showTeamProjections && <NflTeamProjectionsPanel />}
+            <details className="bg-white border rounded-xl mb-2">
+              <summary className="cursor-pointer p-3 text-sm font-bold">This week’s NFL bets</summary>
+              <ThisWeeksNflBets />
+            </details>
+            <details id="nfl-edges" className="bg-white border rounded-xl mb-3 scroll-mt-16">
+              <summary className="cursor-pointer p-3 text-sm font-bold">Matchup edges</summary>
+              <TodaysEdges limit={16} />
+            </details>
+            <div id="nfl-props" className="scroll-mt-16 mb-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-base font-bold">Player props</h2>
+                <button className="text-xs font-bold min-h-11 px-2" onClick={() => {
+                  setSlate("week"); setMarket("all"); setMinEdge(0); setTeamFilter("");
+                }}>Reset filters</button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 items-center">
+                <div className="col-span-full grid w-full grid-cols-5 gap-1 bg-white rounded-lg p-1">
                   {SLATES.map(s => (
                     <button
                       key={s}
                       onClick={() => setSlate(s.toLowerCase())}
                       style={{
-                        padding: "5px 12px", borderRadius: 7, border: "none", cursor: "pointer", fontSize: 12, fontWeight: 700,
+                        minHeight: 44, padding: "5px 0", borderRadius: 7, border: "none", cursor: "pointer", fontSize: 12, fontWeight: 700,
                         background: slate === s.toLowerCase() ? NAVY : "transparent",
                         color: slate === s.toLowerCase() ? BG_COLOR : MUTED,
                         transition: "all 0.12s",
@@ -3502,7 +3518,7 @@ export default function EndZone() {
 
                 {/* Market filter */}
                 <select
-                  value={market}
+                  aria-label="Prop market" className="min-h-11 min-w-0" value={market}
                   onChange={e => setMarket(e.target.value)}
                   style={{ padding: "7px 10px", borderRadius: 8, border: "1px solid rgba(19,35,58,0.15)", background: "#fff", fontSize: 12, fontWeight: 600, color: NAVY, cursor: "pointer" }}
                 >
@@ -3511,9 +3527,9 @@ export default function EndZone() {
 
                 {/* Min edge */}
                 <div style={{ display: "flex", alignItems: "center", gap: 6, background: "#fff", borderRadius: 8, padding: "5px 10px", border: "1px solid rgba(19,35,58,0.12)" }}>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: MUTED, whiteSpace: "nowrap" }}>Min Edge</span>
+                  <span className="text-xs font-bold">Min edge</span>
                   <input
-                    type="number"
+                    aria-label="Minimum edge" className="min-w-0 min-h-8" type="number"
                     min={0}
                     max={30}
                     step={1}
@@ -3529,7 +3545,7 @@ export default function EndZone() {
                   <Filter size={13} color={MUTED} />
                   <input
                     type="text"
-                    placeholder="Team..."
+                    className="min-h-8 min-w-0" placeholder="Team..."
                     value={teamFilter}
                     onChange={e => setTeamFilter(e.target.value)}
                     style={{ width: 70, border: "none", fontSize: 12, fontWeight: 600, color: NAVY, background: "transparent", outline: "none" }}
@@ -3543,7 +3559,6 @@ export default function EndZone() {
               </div>
             </div>
 
-            <PropsTrackRecord />
 
             {/* Loading */}
             {propsLoading && (
@@ -3579,13 +3594,16 @@ export default function EndZone() {
               </>
             )}
 
-            {/* Streak tracker */}
+            <details className="mt-4 bg-white border rounded-xl">
+              <summary className="cursor-pointer p-3 text-sm font-bold">Prop results and streak</summary>
+              <PropsTrackRecord />
             <div style={{ marginTop: 24 }}>
               <p style={{ fontWeight: 800, fontSize: 14, color: NAVY, marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
                 <Trophy size={16} color={GOLD_COLOR} /> Streak Tracker
               </p>
               <StreakTracker data={streakData} />
             </div>
+            </details>
           </div>
         )}
 
@@ -3733,28 +3751,22 @@ export default function EndZone() {
                 <b>Live Fantasy Analysis</b> — Panels below use real, currently-rostered players. Team assignments update live via Sleeper roster data. Betting Edge panels activate once real game lines are posted for that matchup.
               </span>
             </div>
-            {/* Sub-panel selector */}
-            <div style={{ display: "flex", gap: 6, marginBottom: 18, overflowX: "auto", paddingBottom: 4 }}>
-              {([
-                ["pickweek",  "🏆 Pick of Week"],
-                ["waiver",    "📡 Waiver Wire"],
-                ["snaps",     "📊 Snap Trends"],
-                ["handcuffs", "🔗 Handcuffs"],
-                ["matchup",   "🗺️ Matchup Map"],
-                ["betting",   "📉 Betting Edge"],
-                ["fantasy",   "🧩 Fantasy Tools"],
-              ] as const).map(([key, label]) => (
-                <button key={key} onClick={() => setRadarPanel(key)}
-                  style={{
-                    padding: "8px 14px", borderRadius: 20, fontSize: 12, fontWeight: 700,
-                    border: "none", cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0,
-                    background: radarPanel === key ? GOLD_COLOR : "rgba(19,35,58,0.07)",
-                    color: radarPanel === key ? "#1a1000" : MUTED,
-                  }}>
-                  {label}
-                </button>
-              ))}
-            </div>
+            <label className="block mb-4 text-xs font-bold">Radar tool
+              <select className="block mt-1 w-full bg-white border p-3 rounded-xl text-sm" value={radarPanel}
+                onChange={event => setRadarPanel(event.target.value as typeof radarPanel)}>
+                <optgroup label="Betting">
+                  <option value="pickweek">Pick of the Week</option>
+                  <option value="betting">Betting Edge</option>
+                  <option value="matchup">Matchup Map</option>
+                </optgroup>
+                <optgroup label="Fantasy">
+                  <option value="waiver">Waiver Wire</option>
+                  <option value="snaps">Snap Trends</option>
+                  <option value="handcuffs">Handcuffs</option>
+                  <option value="fantasy">Fantasy Tools</option>
+                </optgroup>
+              </select>
+            </label>
 
             {/* Waiver Wire */}
             {radarPanel === "waiver" && (

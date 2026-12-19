@@ -864,6 +864,7 @@ export default function Bracket() {
 
   const [activeView, setActiveView] = useState<BracketView>("bracket");
   const [selectedRegion, setSelectedRegion] = useState<Region>("East");
+  const [roundView, setRoundView] = useState("0");
   const [searchQuery, setSearchQuery] = useState("");
   const [compareTeamA, setCompareTeamA] = useState<NCAATeam | null>(null);
   const [compareTeamB, setCompareTeamB] = useState<NCAATeam | null>(null);
@@ -881,6 +882,7 @@ export default function Bracket() {
     setTeamPathTeam(null);
     setActiveView("bracket");
     setSelectedRegion("East");
+    setRoundView("0");
     setSeedOverrides(new Map()); // reset overrides on tournament switch
   };
 
@@ -1342,7 +1344,7 @@ export default function Bracket() {
                   return (
                     <button
                       key={r}
-                      onClick={() => setSelectedRegion(r)}
+                      onClick={() => { setSelectedRegion(r); setRoundView("0"); }}
                       className={`flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${selectedRegion === r ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}
                     >
                       {regionLabels[r] ?? r}
@@ -1354,18 +1356,25 @@ export default function Bracket() {
 
               {regionData && (
                 <div className="space-y-4">
-                  {/* Region winner callout */}
+                  <label className="block md:hidden text-xs font-bold">Projected round
+                    <select className="mt-1 block w-full p-3 bg-card rounded-lg border text-sm" value={roundView}
+                      onChange={event => setRoundView(event.target.value)}>
+                      {regionData.rounds.map((r,i) => <option key={r.round} value={i}>{r.name}</option>)}
+                      <option value="finals">Final rounds</option>
+                      <option value="all">Full bracket</option>
+                    </select>
+                  </label>
                   <div className="flex items-center gap-3 bg-muted/50 rounded-xl p-3 border border-border">
                     <Trophy size={16} className="text-primary shrink-0" />
                     <div className="flex-1 min-w-0">
-                      <p className="text-[10px] text-muted-foreground">{regionLabels[selectedRegion] ?? selectedRegion} Winner</p>
+                      <p className="text-[10px] text-muted-foreground">{regionLabels[selectedRegion] ?? selectedRegion} projected winner</p>
                       <p className="font-bold text-foreground text-sm truncate">{regionData.regionWinner.name}</p>
                     </div>
                     <span className="text-xs font-mono text-primary">+{regionData.regionWinner.championshipOdds.toLocaleString()}</span>
                   </div>
 
-                  {regionData.rounds.map(round => (
-                    <div key={round.round} className="space-y-2">
+                  {regionData.rounds.map((round, i) => (
+                    <div key={round.round} className={roundView === "all" || roundView === String(i) ? "space-y-2" : "hidden md:block space-y-2"}>
                       <div className="flex items-center gap-2">
                         <div className="h-px flex-1 bg-border" />
                         <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide px-2">{round.name}</span>
@@ -1381,7 +1390,7 @@ export default function Bracket() {
                 </div>
               )}
 
-              {/* ── Final Four + Championship ── */}
+              <div className={!regionData || roundView === "all" || roundView === "finals" ? "space-y-4" : "hidden md:block space-y-4"}>
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
                   <div className="h-px flex-1 bg-border" />
@@ -1432,6 +1441,7 @@ export default function Bracket() {
                   <p className="text-[10px] text-muted-foreground">{bracket.champion.seed}-seed · {bracket.champion.region} · +{bracket.champion.championshipOdds.toLocaleString()} odds</p>
                 </div>
                 <ConfidenceRing score={bracket.confidenceScore} size={48} />
+              </div>
               </div>
             </div>
           )}

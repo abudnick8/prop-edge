@@ -1,45 +1,11 @@
 import { useState, useRef, useEffect } from "react";
-import { apiRequest } from "@/lib/queryClient";
+import { useConversation, type RelatedBet } from "@/context/AskConversation";
 import {
   MessageCircleQuestion, Send, Sparkles, AlertCircle,
   Trash2, TrendingUp, ChevronRight, X,
 } from "lucide-react";
 import { Link } from "wouter";
 
-// ── Types (mirrored from Ask.tsx) ─────────────────────────────────────────────
-interface RelatedBet {
-  id: string;
-  title: string;
-  sport: string;
-  betType: string;
-  playerName: string | null;
-  homeTeam: string | null;
-  awayTeam: string | null;
-  confidenceScore: number | null;
-  riskLevel: string | null;
-  line: number | null;
-  overOdds: number | null;
-  underOdds: number | null;
-  recommendedAllocation: number | null;
-  keyFactors: string[];
-  gameTime: string | null;
-  similarityReason?: string;
-}
-
-interface HistoryItem {
-  q: string;
-  a: string;
-  relatedBets: RelatedBet[];
-}
-
-const EXAMPLE_QUESTIONS = [
-  "Best NBA player prop tonight?",
-  "Should I bet on LeBron over 25.5 pts?",
-  "Top 3 highest confidence bets?",
-  "Any high confidence MLB props today?",
-  "Good NHL goals props tonight?",
-  "Is Shohei Ohtani HR prop worth betting?",
-];
 
 function ConfBadge({ score }: { score: number | null }) {
   if (score == null) return null;
@@ -117,10 +83,7 @@ function RelatedBetCard({ bet, onClose }: { bet: RelatedBet; onClose: () => void
 // ── Main drawer ───────────────────────────────────────────────────────────────
 export default function AskDrawer() {
   const [open, setOpen] = useState(false);
-  const [question, setQuestion] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const { history, setHistory, question, setQuestion, error, setError, isLoading, submit, examples } = useConversation();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -138,22 +101,8 @@ export default function AskDrawer() {
   }, [open]);
 
   const handleSubmit = async (q: string) => {
-    const trimmed = q.trim();
-    if (!trimmed || isLoading) return;
-    setQuestion("");
-    setIsLoading(true);
-    setError(null);
-    try {
-      const res = await apiRequest("POST", "/api/ask", { question: trimmed });
-      const data = await res.json();
-      if (data.error) throw new Error(data.error);
-      setHistory((prev) => [...prev, { q: trimmed, a: data.answer, relatedBets: data.relatedBets ?? [] }]);
-    } catch (e: any) {
-      setError(e.message ?? "Failed to get analysis");
-    } finally {
-      setIsLoading(false);
-      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
-    }
+    await submit(q);
+    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -209,6 +158,7 @@ export default function AskDrawer() {
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-border">
           <div className="flex items-center gap-2">
+            <Link href="/ask" className="text-xs font-bold" onClick={() => setOpen(false)}>Full page</Link>
             <div
               className="w-7 h-7 rounded-lg flex items-center justify-center"
               style={{ background: "#13233A", border: "1px solid rgba(216,204,184,0.2)" }}
@@ -255,7 +205,7 @@ export default function AskDrawer() {
               <div>
                 <p className="text-xs text-muted-foreground font-medium mb-2">Try asking:</p>
                 <div className="flex flex-wrap gap-1.5">
-                  {EXAMPLE_QUESTIONS.map((q) => (
+                  {examples.map((q) => (
                     <button
                       key={q}
                       onClick={() => handleSubmit(q)}
