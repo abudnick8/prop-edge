@@ -1397,20 +1397,31 @@ export default function PredictionMarkets() {
   const sportCounts = { NFL: 0, NBA: 0, MLB: 0, NHL: 0, Other: 0 } as Record<string, number>;
   for (const m of markets) sportCounts[m.sport] = (sportCounts[m.sport] ?? 0) + 1;
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const selections = [
+    sourceFilter !== "all" && sourceFilter,
+    ratingFilter !== "all" && RATING_TABS.find(t => t.id === ratingFilter)?.label,
+    kronosFilter !== "all" && kronosFilter,
+    todayOnly && "Today",
+  ].filter(Boolean);
+  const reset = () => {
+    setSportFilter("all"); setSearch(""); setSourceFilter("all"); setRatingFilter("all");
+    setTodayOnly(false); setKronosFilter("all"); setKronosSort("default"); setFiltersOpen(false);
+  };
   return (
     <div className="max-w-5xl mx-auto">
       {/* Header */}
       <div className="mb-5">
-        <div className="flex items-center justify-between gap-2 mb-1">
+        <div className="flex items-center flex-wrap justify-between gap-2 mb-1">
           <h1 className="text-xl font-black text-foreground tracking-tight">Prediction Markets</h1>
           <div className="flex items-center gap-1.5 flex-shrink-0">
             <CheatSheetButton initialSection="howtoread" label="How to Read" mobileIconOnly />
             <Link
               href="/markets/top-traders"
-              className="flex items-center gap-1 text-xs font-bold border border-yellow-500/30 bg-yellow-500/10 text-yellow-300 hover:bg-yellow-500/20 transition-colors px-2 py-2 rounded-lg"
+              className="flex items-center gap-1 text-xs font-bold border rounded-xl px-3 min-h-11"
               title="Top Traders"
             >
-              <Trophy size={12} /> <span className="hidden sm:inline">Top Traders</span>
+              <Trophy size={12} /> Top Traders
             </Link>
             <button
               onClick={() => { refetch(); setLastRefresh(Date.now()); }}
@@ -1433,6 +1444,9 @@ export default function PredictionMarkets() {
         </p>
       </div>
 
+      <details className="mb-4 rounded-xl border border-border bg-card/60 px-3" data-testid="markets-totals">
+        <summary className="cursor-pointer min-h-11 flex items-center text-sm font-bold text-foreground">Market totals and terminology</summary>
+        <div className="pt-1 pb-3">
       {/* Summary chips */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
         {[
@@ -1601,6 +1615,9 @@ export default function PredictionMarkets() {
           </div>
         )}
       </div>
+
+        </div>
+      </details>
 
       {/* ── Sport filter tabs ── */}
       <div className="flex gap-1.5 overflow-x-auto mb-3 -mx-1 px-1 pb-0.5">

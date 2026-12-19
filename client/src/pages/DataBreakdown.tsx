@@ -783,29 +783,16 @@ export default function DataBreakdown() {
       {/* Header with Breakdown Title Dropdown */}
       <div className="flex flex-col md:flex-row md:items-start justify-between gap-3">
         <div className="space-y-1.5 min-w-0 w-full md:w-auto">
-          <div className="flex items-center gap-2 min-w-0">
-            <BarChart3 size={22} className="text-primary shrink-0" />
-            <div className="relative flex-1 sm:flex-none min-w-0 max-w-full inline-flex items-center">
-              <select
-                aria-label="Select Data Breakdown"
-                value={activeModuleId}
-                onChange={e => setActiveModuleId(e.target.value as BreakdownModuleId)}
-                className="w-full max-w-full truncate appearance-none bg-card border border-border hover:border-primary/50 rounded-xl pl-3 pr-8 py-1.5 text-base sm:text-lg md:text-xl font-black tracking-tight text-foreground cursor-pointer shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/30"
-                data-testid="select-breakdown-module"
-              >
-                {filteredModules.length > 0 ? (
-                  filteredModules.map(m => (
-                    <option key={m.id} value={m.id}>
-                      {m.title}
-                    </option>
-                  ))
-                ) : (
-                  <option value={activeModuleId}>No tabs match current filters</option>
-                )}
-              </select>
-              <ChevronDown size={18} className="pointer-events-none absolute right-2.5 text-muted-foreground" />
+          <div className="flex items-start gap-2 min-w-0">
+            <BarChart3 size={22} className="text-primary shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Data Breakdown · {activeModule.category}</p>
+              <h1 className="text-lg sm:text-xl font-black tracking-tight text-foreground leading-tight">{activeModule.title}</h1>
             </div>
           </div>
+          <details className="border border-border bg-card rounded-xl" data-testid="select-breakdown-module">
+            <summary className="cursor-pointer min-h-11 flex items-center px-3 text-sm font-bold text-foreground">Choose report ({BREAKDOWN_MODULES.length})</summary>
+            <div className="px-3 pb-3 space-y-2">
 
           {/* Sort, Sport, Category & Search filters for Data Breakdown tabs */}
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5" data-testid="breakdown-tab-filters">
@@ -919,6 +906,24 @@ export default function DataBreakdown() {
               </button>
             )}
           </div>
+              <div className="max-h-72 overflow-y-auto rounded-lg border border-border" data-testid="breakdown-report-list">
+                {!filteredModules.length && <p className="p-3 text-sm text-muted-foreground">No matching reports. Try another search.</p>}
+                {filteredModules.map(m => (
+                  <button key={m.id} type="button"
+                    aria-current={m.id === activeModuleId ? "page" : undefined}
+                    onClick={event => {
+                      setActiveModuleId(m.id);
+                      const picker = event.currentTarget.closest("details");
+                      if (picker) picker.open = false;
+                    }}
+                    className={`w-full text-left flex items-center justify-between gap-2 border-b border-border last:border-b-0 px-3 py-2.5 text-sm hover:bg-muted ${m.id === activeModuleId ? "font-bold text-primary bg-primary/5" : "text-foreground"}`}>
+                    <span className="min-w-0">{m.title.replace(/^(NFL|MLB)\s*—\s*/, "")}</span>
+                    <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">{m.sport} · {m.category}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </details>
 
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span>
