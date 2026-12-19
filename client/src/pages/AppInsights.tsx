@@ -90,14 +90,36 @@ function StatCard({ icon, label, value, sub, color = "#131A24" }: { icon: React.
 }
 
 // ─── SparkBar ─────────────────────────────────────────────────────────────────
-function SparkBar({ data, color = "#A23B32" }: { data: { day: string; count: number }[]; color?: string }) {
-  const max = Math.max(...data.map(d => d.count), 1);
+function SparkBar({ data, color = "#A23B32", days = 30, emptyText = "No activity recorded yet." }: { data: { day: string; count: number }[]; color?: string; days?: number; emptyText?: string }) {
+  // Pad to a full day-by-day window so a single data point cannot render as one solid block.
+  const byDay = new Map<string, number>();
+  for (const d of data ?? []) byDay.set(String(d.day).slice(0, 10), (byDay.get(String(d.day).slice(0, 10)) ?? 0) + (Number(d.count) || 0));
+  const lastKey = Array.from(byDay.keys()).sort().pop();
+  const end = lastKey ? new Date(lastKey + "T12:00:00Z") : new Date();
+  const series: { day: string; count: number }[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const dt = new Date(end.getTime() - i * 86400000);
+    const key = dt.toISOString().slice(0, 10);
+    series.push({ day: key, count: byDay.get(key) ?? 0 });
+  }
+  const total = series.reduce((sum, d) => sum + d.count, 0);
+  const max = Math.max(...series.map(d => d.count), 1);
+  const fmt = (k: string) => new Date(k + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  if (total === 0) {
+    return <p className="text-[11px] text-muted-foreground mt-2 py-3 text-center rounded-lg bg-muted/30" data-testid="sparkbar-empty">{emptyText}</p>;
+  }
   return (
-    <div className="flex items-end gap-0.5 h-12 mt-1">
-      {data.map((d, i) => (
-        <div key={i} className="flex-1 rounded-t-sm transition-all" title={`${d.day}: ${d.count}`}
-          style={{ height: `${Math.max(4, (d.count / max) * 100)}%`, background: color, opacity: 0.7 + (i / data.length) * 0.3 }} />
-      ))}
+    <div className="mt-1">
+      <p className="text-[11px] text-muted-foreground mb-1"><span className="font-bold text-foreground">{total}</span> total · peak {max}/day</p>
+      <div className="flex items-end gap-px h-12 border-b border-border">
+        {series.map((d, i) => (
+          <div key={i} className="flex-1 min-w-0 rounded-t-sm" title={`${fmt(d.day)}: ${d.count}`}
+            style={{ height: d.count > 0 ? `${Math.max(8, (d.count / max) * 100)}%` : "2px", background: d.count > 0 ? color : "rgba(19,35,58,0.10)" }} />
+        ))}
+      </div>
+      <div className="flex justify-between text-[10px] text-muted-foreground mt-0.5">
+        <span>{fmt(series[0].day)}</span><span>{fmt(series[series.length - 1].day)}</span>
+      </div>
     </div>
   );
 }
@@ -1172,11 +1194,11 @@ export default function AppInsights() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="bg-card border border-border rounded-xl p-4">
               <div className="flex items-center gap-2 mb-1"><UserPlus size={13} style={{color:"#2563eb"}}/><p className="text-xs font-bold text-foreground">Signups (30 Days)</p></div>
-              <SparkBar data={data.signupTrend} color="#2563eb" />
+              <SparkBar data={data.signupTrend} color="#2563eb" days={30} emptyText="No signups in the last 30 days." />
             </div>
             <div className="bg-card border border-border rounded-xl p-4">
               <div className="flex items-center gap-2 mb-1"><Activity size={13} style={{color:"#22c55e"}}/><p className="text-xs font-bold text-foreground">Daily Active (14 Days)</p></div>
-              <SparkBar data={data.dauTrend} color="#22c55e" />
+              <SparkBar data={data.dauTrend} color="#16a34a" days={14} emptyText="No daily active data yet. Logins will appear here as they are recorded." />
             </div>
           </div>
 

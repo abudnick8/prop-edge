@@ -105,41 +105,29 @@ export default function Settings() {
         </button>
       </div>
 
-      {/* ── Account ── */}
+      {/* ── Account (sign-in + plan) ── */}
       <div className="bg-card border border-border rounded-xl p-4">
         <div className="flex items-center gap-2 mb-3">
           <User size={15} className="text-primary" />
           <p className="font-bold text-sm text-foreground">Account</p>
+          <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-black px-2.5 py-0.5 rounded-full"
+            style={{ background: "rgba(162,59,50,0.1)", color: "#A23B32" }}>
+            <Crown size={11} /> {user?.isOwner ? "Owner" : "Member"}
+          </span>
         </div>
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-0.5">Signed in as</p>
             <p className="text-sm font-semibold text-foreground truncate">{user?.email ?? "—"}</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Full access to all features.</p>
           </div>
           <button
             onClick={logout}
             className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black border transition-all active:scale-95"
-            style={{ borderColor: "rgba(239,68,68,0.25)", color: "#ef4444", background: "rgba(239,68,68,0.05)" }}
+            style={{ borderColor: "rgba(239,68,68,0.25)", color: "#b91c1c", background: "rgba(239,68,68,0.05)" }}
           >
             <LogOut size={13} /> Log out
           </button>
-        </div>
-      </div>
-
-      {/* ── Billing / Plan ── */}
-      <div className="bg-card border border-border rounded-xl p-4">
-        <div className="flex items-center gap-2 mb-3">
-          <Crown size={15} className="text-primary" />
-          <p className="font-bold text-sm text-foreground">Account</p>
-        </div>
-        <div className="flex items-center justify-between">
-          <div>
-            <span className="text-xs font-black px-2.5 py-1 rounded-full"
-              style={{ background: "rgba(162,59,50,0.1)", color: "#A23B32" }}>
-              {user?.isOwner ? "Owner" : "Member"}
-            </span>
-            <p className="text-[11px] text-muted-foreground mt-1.5">Full access to all features.</p>
-          </div>
         </div>
       </div>
 

@@ -1703,17 +1703,17 @@ export function LiveDataSummaryCard({
       }`}
       data-testid={`live-data-summary-${moduleId}`}
     >
-      <div className={`px-4 py-2.5 border-b border-border/60 flex items-center justify-between flex-wrap gap-2 ${
+      <div className={`px-3 sm:px-4 py-2 border-b border-border/60 flex items-center justify-between flex-wrap gap-2 ${
         live.selectionLabel ? "bg-amber-500/10" : "bg-primary/5"
       }`}>
         <div className="flex items-center gap-2 text-primary flex-wrap">
           <Sparkles size={15} className={live.selectionLabel ? "text-amber-400" : "text-primary"} />
           <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wide">
-            {live.selectionLabel ? "Live Data Summary — Chart Selection" : "Live Data Summary — Current View Analysis"}
+            Live Data Summary<span className="hidden sm:inline font-semibold normal-case tracking-normal text-muted-foreground"> · {live.selectionLabel ? "Chart Selection" : "Current View"}</span>
           </h3>
           {live.selectionLabel && (
             <span
-              className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40"
+              className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-800 border border-amber-500/40"
               data-testid={`chart-selection-chip-${moduleId}`}
             >
               {live.selectionLabel}
@@ -1747,35 +1747,35 @@ export function LiveDataSummaryCard({
       </div>
 
       {expanded && (
-        <div className="p-4 space-y-3">
+        <div className="p-3 sm:p-4 space-y-2.5">
           <p className="text-xs sm:text-sm font-semibold text-foreground leading-relaxed">
             {live.headline}
           </p>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {live.keyStats.map(st => (
-              <div key={st.label} className="rounded-lg border border-border/70 bg-background/60 px-3 py-2">
+              <div key={st.label} className="rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5">
                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">{st.label}</p>
                 <p className="text-xs font-extrabold font-mono text-foreground mt-0.5 truncate">{st.value}</p>
               </div>
             ))}
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-            <div className="rounded-lg border border-sky-500/30 bg-sky-500/5 p-3 space-y-1">
-              <p className="text-[11px] font-extrabold uppercase tracking-wide text-sky-400 flex items-center gap-1.5">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
+            <div className="rounded-lg border border-sky-500/30 bg-sky-500/5 p-2.5 space-y-1">
+              <p className="text-[11px] font-extrabold uppercase tracking-wide text-sky-700 flex items-center gap-1.5">
                 <Tv size={13} /> For Fans
               </p>
               <p className="text-xs text-foreground/90 leading-relaxed">{live.fanTakeaway}</p>
             </div>
-            <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 space-y-1">
-              <p className="text-[11px] font-extrabold uppercase tracking-wide text-amber-400 flex items-center gap-1.5">
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5 space-y-1">
+              <p className="text-[11px] font-extrabold uppercase tracking-wide text-amber-700 flex items-center gap-1.5">
                 <Trophy size={13} /> For Fantasy / DFS
               </p>
               <p className="text-xs text-foreground/90 leading-relaxed">{live.fantasyTakeaway}</p>
             </div>
-            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-1">
-              <p className="text-[11px] font-extrabold uppercase tracking-wide text-emerald-400 flex items-center gap-1.5">
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-2.5 space-y-1">
+              <p className="text-[11px] font-extrabold uppercase tracking-wide text-emerald-700 flex items-center gap-1.5">
                 <TrendingUp size={13} /> For Betting
               </p>
               <p className="text-xs text-foreground/90 leading-relaxed">{live.bettingTakeaway}</p>

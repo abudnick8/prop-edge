@@ -846,11 +846,11 @@ export default function DataBreakdown() {
               })}
             </div>
 
-            <div className="inline-flex flex-wrap gap-1" data-testid="breakdown-category-filter">
+            <div className="order-last w-full flex gap-1 overflow-x-auto pb-0.5" data-testid="breakdown-category-filter">
               <button
                 type="button"
                 onClick={() => setModuleCategoryFilter("ALL")}
-                className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
                   moduleCategoryFilter === "ALL"
                     ? "bg-primary/15 text-primary border-primary/40"
                     : "bg-card text-muted-foreground border-border hover:text-foreground"
@@ -865,7 +865,7 @@ export default function DataBreakdown() {
                     key={cat}
                     type="button"
                     onClick={() => setModuleCategoryFilter(active ? "ALL" : cat)}
-                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                    className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
                       active
                         ? "bg-primary/15 text-primary border-primary/40"
                         : "bg-card text-muted-foreground border-border hover:text-foreground"
