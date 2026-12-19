@@ -1,6 +1,7 @@
 import { finalGame, finalProp, settleSide, uniqueWeeklyRows } from "./final-settlement";
 import { buildTierRecords, tierRecord } from "../shared/best-bets-track";
 import { registerOfficialBoard } from "./official-board";
+import { startTrial } from "./ml-evidence";
 import { EvidenceStore } from "./pick-evidence";
 import type { Express, Request, Response } from "express";
 import { Server } from "http";
@@ -23581,7 +23582,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       }
       if (added || cards.length) saveBbLog();
   }
-  registerOfficialBoard(app,new EvidenceStore(path.join(ML_DATA_DIR,"best-bets-originals"),process.env.DATABASE_URL ? db.query : undefined),bbTrackRecord,async cards=>{await bbHydrated;logPublishedBoard(cards);},id=>Object.values(bbLog).find((e:any)=>e.permanentId===id));
+  const auditMoneylines=startTrial(app);
+  registerOfficialBoard(app,new EvidenceStore(path.join(ML_DATA_DIR,"best-bets-originals"),process.env.DATABASE_URL ? db.query : undefined),bbTrackRecord,async cards=>{await bbHydrated;logPublishedBoard(cards);auditMoneylines(cards);},id=>Object.values(bbLog).find((e:any)=>e.permanentId===id));
 
   let _bbGrading = false;
   async function gradeBestBets() {

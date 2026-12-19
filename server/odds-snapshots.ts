@@ -12,7 +12,7 @@
  * Schedule (per sport, America/New_York days):
  *   NFL  – one "early" snapshot 30 min to 4 h before the first game of the day, plus a frozen
  *          close 5–10 min before every distinct kickoff time. Markets: h2h, spreads, totals.
- *   NBA  – one frozen close per day, before the start time with the most games. spreads, totals.
+ *   NBA  – main close: spreads, totals; optional h2h with confirmed quota headroom.
  *   NHL  – same as NBA. h2h, totals.
  *   MLB  – same as NBA. h2h, totals.
  *
@@ -285,8 +285,14 @@ export async function usedThisMonth(query: Query, now: number): Promise<number> 
   return Number(rows[0]?.used ?? 0);
 }
 
+export function nbaHeadroom(used:number,cap:number,remaining:number|null) {
+  return remaining!==null && budgetAllows(3,used,Math.min(450,cap),remaining);
+}
 export async function runSnapshot(query: Query, due: DueSnapshot, now: number): Promise<string> {
-  return callOddsApi(query, { ...due, markets: SPORT_PLANS[due.sport].markets }, now,
+  let markets=SPORT_PLANS[due.sport].markets;
+  if(due.sport==="nba" && process.env.ML_TRIAL_ENABLED!=="false" && lastRemaining!==null &&
+    nbaHeadroom(await usedThisMonth(query,now),monthlyCap(),lastRemaining))markets=[...markets,"h2h"];
+  return callOddsApi(query, { ...due, markets }, now,
     async cost => budgetAllows(cost, await usedThisMonth(query, now), monthlyCap(), lastRemaining));
 }
 
