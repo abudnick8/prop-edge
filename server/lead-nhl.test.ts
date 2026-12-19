@@ -184,28 +184,36 @@ test("Postgres: NHL capture saves once before puck drop, waits for a line, cutof
   const client = await pool.connect();
   const schema = `lead_nhl_${process.pid}`;
   const q = (sql: string, p?: any[]) => client.query(sql, p);
+  const realNow = Date.now;
   resetNhlCaptureState();
   try {
     await q(`CREATE SCHEMA ${schema}`);
     await q(`SET search_path TO ${schema}`);
-    // Freeze "now" at 7:05 pm Central on the evening before a game day after the seed.
-    const now = Date.parse("2026-12-11T01:05:00Z"); // Dec 10, 7:05 pm CST -> target Dec 11
-    const target = "2026-12-11";
-    const realNow = Date.now;
+    // PostgreSQL enforces its own wall clock. Keep the entire synthetic slate
+    // ahead of both clocks, without mocking or weakening the INSERT guard.
+    const dbNow = +(await q("SELECT clock_timestamp() AS t")).rows[0].t;
+    const target = addDays([addDays(SEED_THROUGH, 2),new Date(Math.max(dbNow,realNow())).toISOString().slice(0,10)].sort()[1],2);
+    const [day1,day2,prev] = [-3,-2,-1].map(n=>addDays(target,n));
+    const central = (hours: number[], phase: string) => {
+      const times = hours.map(h=>Date.parse(target+"T00:05:00Z")+h*HOUR);
+      return times.find(t=>capturePhase(t)?.kind===phase&&capturePhase(t)?.target===target)!;
+    };
+    const now = central([0,1],"main"),cutoff=central([14,15],"cutoff");
+    assert.ok(Number.isFinite(now)&&Number.isFinite(cutoff));
     Date.now = () => now;
     const start = (h: number) => new Date(Date.parse(`${target}T00:00:00Z`) + (24 + h) * HOUR).toISOString();
     const sched: Record<string, NhlApiGame[]> = {
-      // Synced history days after the seed (Dec 8 and 9): one final each, with closes.
-      "2026-12-08": [apiGame({ id: 1, date: "2026-12-08", home: "BOS", away: "TOR", hs: 4, as: 1 })],
-      "2026-12-09": [apiGame({ id: 2, date: "2026-12-09", home: "NYR", away: "PHI", hs: 2, as: 3 })],
-      "2026-12-10": [apiGame({ id: 3, date: "2026-12-10", state: "LIVE", home: "SJS", away: "LAK", hs: 0, as: 0 })],
+      // SJS needs a recent completed game even when the seed ages out.
+      [day1]: [apiGame({ id: 1, date: day1, home: "SJS", away: "TOR", hs: 4, as: 1 })],
+      [day2]: [apiGame({ id: 2, date: day2, home: "NYR", away: "PHI", hs: 2, as: 3 })],
+      [prev]: [apiGame({ id: 3, date: prev, state: "LIVE", home: "SJS", away: "LAK", hs: 0, as: 0 })],
       [target]: [
         apiGame({ id: 11, date: target, state: "FUT", hs: null, as: null, home: "PIT", away: "SJS", startAt: start(0) }),
         apiGame({ id: 12, date: target, state: "FUT", hs: null, as: null, home: "CHI", away: "EDM", startAt: start(1) }),
       ],
     };
     const espn: Record<string, any[]> = {
-      "2026-12-08": [{ espnId: "e1", home: "BOS", away: "TOR", start: "" }], "2026-12-09": [{ espnId: "e2", home: "NYR", away: "PHI", start: "" }],
+      [day1]: [{ espnId: "e1", home: "SJS", away: "TOR", start: "" }], [day2]: [{ espnId: "e2", home: "NYR", away: "PHI", start: "" }],
       [target]: [{ espnId: "e11", home: "PIT", away: "SJS", start: "" }, { espnId: "e12", home: "CHI", away: "EDM", start: "" }],
     };
     const lines: Record<string, DkLine | null> = {
@@ -220,8 +228,8 @@ test("Postgres: NHL capture saves once before puck drop, waits for a line, cutof
       espnEvents: async d => espn[d] ?? [],
       dk: async id => lines[id] ?? null,
     };
-    const sync = await syncNhlHistory(q, now, f);
-    assert.equal(sync.through, "2026-12-09"); assert.equal(sync.added, 2);
+    const sync = await syncNhlHistory(q, now, f, Infinity); // local fixtures only
+    assert.equal(sync.through, day2); assert.equal(sync.added, 2);
 
     const first = await captureNhlDay(q, now, target, "main", f);
     assert.deepEqual(first.saved.map(s => s.split(":")[0]), ["11"], "only the game with a line is saved");
@@ -231,8 +239,8 @@ test("Postgres: NHL capture saves once before puck drop, waits for a line, cutof
     assert.equal(rec.snapshot, "nhl_t24"); assert.equal(rec.label, "Tracking – not verified");
     assert.ok(rec.decision === "BET" || rec.decision === "NO_BET");
     assert.equal((rec.inputs as any).timing, "about 24 hours before (untested timing)");
-    assert.equal((rec.inputs as any).historyThrough, "2026-12-09");
-    assert.equal((rec.inputs as any).features.ab2b, 1, "SJS plays Dec 10, the night before");
+    assert.equal((rec.inputs as any).historyThrough, day2);
+    assert.equal((rec.inputs as any).features.ab2b, 1, "SJS plays the night before");
     assert.equal((rec.inputs as any).features.hb2b, 0);
 
     // Second run never rewrites; the price moving does not change the saved record.
@@ -242,32 +250,42 @@ test("Postgres: NHL capture saves once before puck drop, waits for a line, cutof
     assert.equal((await store.list(NHL_F5.id))[0].price, rec.price);
 
     // 9:00 am cutoff: game 12 still has no line -> NO_BET, saved once.
-    const cut = await captureNhlDay(q, Date.parse(`${target}T15:05:00Z`), target, "cutoff", f);
+    Date.now = () => cutoff;
+    const cut = await captureNhlDay(q, cutoff, target, "cutoff", f);
     assert.deepEqual(cut.saved, ["12:NO_BET"]);
     const all = await store.list(NHL_F5.id);
     assert.equal(all.find(r => r.eventKey === "nhl:12")!.reason, "no DraftKings line by 9:00 am Central");
+
+    // Even when the app clock lags, the database must refuse a late insert.
+    Date.now = () => dbNow - 2 * HOUR;
+    const late = nhlRec({},new Date(dbNow-HOUR).toISOString());
+    assert.equal((await store.put(late)).status,"too_late");
+    assert.equal((await store.list(NHL_F5.id)).length,2);
 
     // Grading: a BET whose game started 5 hours ago (real clock), final 2-3 in overtime, away side wins.
     Date.now = realNow;
     const gstore = new GradeStore(q);
     await gstore.all(NHL_F5.id);
     const past = new Date(realNow() - 5 * HOUR).toISOString();
-    const bet = nhlRec({}, past);
+    const gradeDay = new Date(past).toLocaleDateString("en-CA",{timeZone:"America/New_York"});
+    const bet = nhlRec({inputs:{noVigHome:0.67,season:2026,gameDay:gradeDay}}, past);
     await q(`INSERT INTO lead_tracking_records (id, lead, rule_version, sport, event_key, snapshot, decision, game_day, start_at, captured_at, record)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::date,$9::timestamptz,$9::timestamptz - interval '20 hours',$10::jsonb)`,
       [bet.id, bet.lead, bet.ruleVersion, bet.sport, bet.eventKey, bet.snapshot, bet.decision, bet.gameDay, bet.startAt, JSON.stringify(bet)]);
-    sched["2026-12-09"] = [apiGame()];
+    sched[gradeDay] = [apiGame({date:gradeDay,startAt:past})];
     lines["401892891"] = { home: null, away: null, openHome: -218, openAway: 180, closeHome: -200, closeAway: 170 };
     const out = await gradeTick(q, realNow(), { mlb: async () => [], nfl: async () => new Map(), nhl: f.score, nhlDk: f.dk });
     assert.deepEqual(out.graded, [`nhl_t24:nhl:2026020496:WIN`]);
     const g = (await gstore.all(NHL_F5.id)).get(bet.id)!;
     assert.deepEqual([g.outcome, g.units, g.final.closeHome, g.final.lastPeriodType], ["WIN", 1.8, -200, "OT"]);
     assert.deepEqual((await gradeTick(q, realNow(), { mlb: async () => [], nfl: async () => new Map(), nhl: f.score, nhlDk: f.dk })).graded, []);
-    const sum = leadSummary(NHL_F5.id, await store.list(NHL_F5.id), await gstore.all(NHL_F5.id), realNow(), "2026-12-09");
+    const sum = leadSummary(NHL_F5.id, await store.list(NHL_F5.id), await gstore.all(NHL_F5.id), realNow(), gradeDay);
     assert.deepEqual([sum.record.w, sum.record.l], [1, 0]);
     assert.ok(sum.clv.bets >= 1);
     assert.ok(scoreCalls > 0);
   } finally {
+    Date.now = realNow;
+    resetNhlCaptureState();
     await q(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).catch(() => {});
     client.release();
     await pool.end();
