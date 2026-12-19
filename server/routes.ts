@@ -3,6 +3,7 @@ import { buildTierRecords, tierRecord } from "../shared/best-bets-track";
 import { registerOfficialBoard } from "./official-board";
 import { startTrial } from "./ml-evidence";
 import { startPropLine } from "./ml-propline";
+import { startSplitAudit } from "./ml-split-audit";
 import { startBaseballTrial } from "./mlb-trial";
 import { newsLoader } from "./ml-inputs";
 import { comparisonJob } from "./ml-runner";
@@ -23589,6 +23590,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   }
   registerScorecard(app);
   startPropLine(app);
+  startSplitAudit(app);
   startBaseballTrial();
   const auditMoneylines=startTrial(app,comparisonJob(newsLoader(async()=>{
     const players=await getSleeperRoster();

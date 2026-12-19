@@ -170,6 +170,88 @@ async function store(q:MLQuery,g:Game,plan:string,at=now,market="h2h") {
     [plan,g.sport,g.event,g.start,g.home,g.away,s.captured_at,JSON.stringify(s.bookmakers)]);
 }
 const noSchedule=async()=>assert.fail("unexpected MLB lookup");
+const {captureComparisons,auditDDL,reportFrames,propPoint,playbookPoint,paperTest,registerAudit}=await import("./ml-split-audit");
+const {runWindows}=await import("./ml-runner");
+const {append,fixtureKey}=await import("./ml-evidence");
+test("independent clocks, prices, identity and cutoff gate the favorite",()=>{
+  const v=validate(nfl);
+  assert.equal(v.reason,"captured");
+  const row={id:"x",fixture:fixtureKey(nfl),sport:"nfl",capture_window:"early",odds_event:nfl.event,
+    checked:iso(now),cutoff:start,reason:"captured",evidence:{...v.evidence,game:nfl}};
+  const read=(r:any)=>propPoint(r,nfl,snap(nfl),Date.parse(start),now);
+  const feed=read(row);
+  assert.ok(feed.point);
+  assert.equal(paperTest(true,true,"ok",feed,"away").screen,true);
+  assert.equal(paperTest(true,true,"ok",feed,"home").screen,false);
+  assert.equal(paperTest(false,true,"injury",feed,"away").screen,false);
+  for(const patch of [{sourceUpdated:iso(now+minute)},{sourceUpdated:iso(now-31*minute)},
+    {received:iso(now-4*minute)},{eventId:null},{home:{...v.evidence.home,price:142}},
+    {odds:{...v.evidence.odds,snapshot:"99"}},{game:{...nfl,event:"changed"}}])
+    assert.equal(read({...row,evidence:{...row.evidence,...patch}}).point,null);
+  assert.equal(propPoint(row,nfl,snap(nfl),now,now).point,null);
+  assert.equal(playbookPoint({observed:iso(now),fixture:fixtureKey(nfl),evidence:{game:nfl,data:{
+    source:"Playbook",event:"pb",tickets:20,money:25,awayTickets:80,awayMoney:75}}},nfl,now).point,null);
+});
+for(const g of [nba,nfl])postgres(g.sport+" split audit handles either order, reruns, originals and independent movement",async q=>{
+  for(const ddl of auditDDL)await q(ddl);
+  await store(q,g,"test");
+  const book=snap(g).bookmakers[0];
+  await q("UPDATE odds_api_snapshots SET bookmakers=$1",[JSON.stringify(["fanduel","betmgm","draftkings"].map(key=>({...book,key})))]);
+  const offset=g.sport==="nba"?10*minute:0;
+  const card:any={sport:g.sport,permanentId:"locked",matchup:g.away+" @ "+g.home,grade:{side:"away",market:"ml"},
+    gameTime:iso(Date.parse(g.start)-offset),odds:"-180"};
+  await boardAudit(q,[card],now-90_000);
+  await boardAudit(q,[{...card,odds:"-200"}],now-60_000);
+  const capture=()=>capturePropLine(q,Date.now(),{schedule:noSchedule,slate:async()=>({status:200,data:payload(g)})},[]);
+  const audit=()=>captureComparisons(q,Date.now()+100);
+  const rows=async()=>(await q("SELECT * FROM ml_split_audits ORDER BY stored")).rows;
+  if(offset)await capture();
+  const report={at:iso(now),players:[],out:0,uncertain:0};
+  await runWindows(q,Date.now(),async()=>({margin:-8,rest:0,checked:iso(now),stop:null,home:report,away:report}),[]);
+  const before=(await q("SELECT * FROM ml_trial_events ORDER BY id")).rows;
+  await audit();
+  if(!offset){
+    assert.equal((await rows())[0].evidence.prop.point,null);
+    await capture();
+  }
+  await Promise.all([audit(),audit()]);
+  assert.deepEqual((await q("SELECT * FROM ml_trial_events ORDER BY id")).rows,before);
+  await append(q,g,"split","test",Date.now(),{source:"Playbook",event:"pb",providerTime:iso(now-minute),
+    tickets:40,money:42,awayTickets:60,awayMoney:58});
+  await audit();await audit();
+  const saved=await rows();
+  assert.equal(saved.length,offset?2:3);
+  const last=saved.at(-1),f=last.evidence;
+  assert.equal(+last.cutoff,Date.parse(start)-offset);
+  assert.equal(f.prop.point.awayTickets,64);
+  assert.equal(f.play.point.awayMoney,58);
+  assert.equal(f.side,"away");assert.equal(f.cards[0].price,-180);
+  assert.equal(f.price,-160);assert.equal(f.cards[0].id,"locked");
+  const late=structuredClone(f);late.window="late";late.prop.point.at=iso(now);
+  late.prop.point.awayTickets=66;late.prop.point.awayMoney=68;
+  const result=reportFrames([...saved.map(x=>x.evidence),late]);
+  assert.equal(result.length,1);assert.deepEqual(result[0].prop.delta,{tickets:2,money:-5});
+  assert.equal(result[0].play.delta,null);
+  late.prop.point.event="other";
+  assert.equal(reportFrames([f,late])[0].prop.delta,null);
+  await captureComparisons(q,now+11*minute);
+  assert.equal((await rows()).length,saved.length);
+  for(const op of ["DELETE FROM","TRUNCATE","UPDATE"])await assert.rejects(q(op+" ml_split_audits"+(op==="UPDATE"?" SET id='x'":"")),/insert-only/);
+});
+test("only owners can read league-specific split audits",async()=>{
+  const {signJWT}=await import("./auth");
+  const app=express();registerAudit(app,async()=>({rows:[]}),()=>true);
+  const server=app.listen(0,"127.0.0.1");await new Promise(resolve=>server.once("listening",resolve));
+  try{
+    const url="http://127.0.0.1:"+(server.address() as any).port+"/api/owner/moneyline/split-audit?sport=";
+    const opts=(isOwner:boolean)=>({headers:{authorization:"Bearer "+signJWT({userId:1,email:"test@example.invalid",tier:"basic",isOwner})}});
+    assert.equal((await fetch(url+"nba")).status,401);
+    assert.equal((await fetch(url+"nba",opts(false))).status,403);
+    assert.equal((await fetch(url+"mlb",opts(true))).status,400);
+    const r=await fetch(url+"nfl",opts(true));
+    assert.equal(r.status,200);assert.match(r.headers.get("cache-control")!,/no-store/);
+  }finally{server.close();}
+});
 postgres("one league call across windows, restart safe, originals immutable and no Playbook side effects",async q=>{
   const second={...nfl,home:"Buffalo Bills",away:"Miami Dolphins",event:"mia-buf",start:iso(now+7*minute)};
   await store(q,nfl,"slate");await store(q,second,"slate");

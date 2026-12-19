@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import type { Scorecard } from "../../../server/ml-scorecard";
 import type { PropLineReport } from "../../../server/ml-propline";
+import type { reportFrames } from "../../../server/ml-split-audit";
 
 type Game=Scorecard["live"][number];
 const signals={market:"Retail consensus",calibrated:"Recalibrated",form:"Team form",news:"Team + news",sharp:"Pinnacle + Circa",
@@ -168,6 +169,47 @@ function SplitCapture(){
     </>}
   </details>;
 }
+type AuditRows=ReturnType<typeof reportFrames>;
+const points=(n:number)=>(n>0?"+":"")+format(n)+" pp";
+export function AuditList({rows}:{rows:AuditRows}){
+  return <div className="space-y-3 mt-2 leading-relaxed">
+    <p>PASS · Research only. No sale or switch. Each feed must show more money than tickets on a favorite that clears the team and news test. Neither feed changes the forecast.</p>
+    {!rows.length&&<p>No saved comparisons in the last seven days.</p>}
+    {rows.map(r=><article className="border-t border-border pt-2 space-y-1" key={r.game.event+r.game.start}>
+      <strong>{r.game.away} at {r.game.home} · {clock(r.game.start)}</strong>
+      {r.cards.map(c=><p key={c.id}>Original pick: {r.game[c.side]} ML {odds(c.price)} · {pct(c.forecast)} · {clock(c.at)}</p>)}
+      <p>First combined test: {r.first.action} · {r.first.side?r.game[r.first.side]:"No favorite"} {odds(r.first.price)} · {pct(r.first.p)} · {clock(r.first.at)}</p>
+      <p>Latest {r.window==="late"?"closing":"early"} check: {r.side?r.game[r.side]+" ML":"No favorite"} {odds(r.price)} {r.book&&shops[r.book]} · {clock(r.at)} · {r.checks} saved</p>
+      <p>Team + news: {pct(r.p)} · {r.baseline.why}</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {(["prop","play"] as const).map(k=>{
+          const {current:c,delta:d,screen,why,missing}=r[k];
+          return <div key={k} className="rounded-md bg-muted/50 p-2 min-w-0">
+            <strong>{k==="prop"?"PropLine · DraftKings":"Playbook"}: {missing?"Unavailable":screen?"Qualifies on paper":"PASS"}</strong>
+            {!missing&&<p>{!screen?(r.first.action==="BET"?"Changes to PASS":"Still PASS"):
+              r.first.action==="PASS"?"New paper qualifier":r.side!==r.first.side?"Favorite changed":"Still qualifies"}</p>}
+            {c&&<>
+              <p>{format(c.tickets)}% tickets · {format(c.money)}% money · {points(c.gap)} gap</p>
+              <p>Updated {clock(c.at)}{c.dk!=null?" · DK "+odds(c.dk):""}</p>
+              {c.changed&&<p>Side last changed {clock(c.changed)}</p>}
+              {d&&<p>Since early: tickets {points(d.tickets)}, money {points(d.money)}</p>}
+            </>}
+            <p className="text-muted-foreground">{why}</p>
+          </div>;
+        })}
+      </div>
+    </article>)}
+  </div>;
+}
+function SplitAudit({sport}:{sport:string}){
+  const path="/api/owner/moneyline/split-audit?sport="+sport;
+  const {data,error,isLoading}=useQuery<AuditRows>({queryKey:[path],queryFn:()=>apiRequest("GET",path).then(r=>r.json()),
+    retry:false,refetchInterval:60000,gcTime:0});
+  return <details className="rounded-lg border border-border p-3 text-xs">
+    <summary className="cursor-pointer font-semibold">{sport.toUpperCase()} split comparison · {isLoading?"Checking…":error||!data?"Unavailable":data.length+(data.length===1?" game":" games")+" · 7 days"}</summary>
+    {data&&!error&&<AuditList rows={data}/>}
+  </details>;
+}
 export function MoneylineTrial(){
   const [f,set]=useState({sport:"nba",strategy:"combined",book:"all",band:"all",version:"pregame-v1",terms:"action"});
   const mlb=f.sport==="mlb";
@@ -197,6 +239,7 @@ export function MoneylineTrial(){
       <p>PropLine tests require a higher share of money than tickets. Recent also requires both selections to have changed in 30 minutes.</p>
     </div>:<p className="text-xs text-muted-foreground">Private test, not Best Bets. Each forecast needs a 2% expected return to qualify. A projected winner can still be a pass.</p>}
     <SplitCapture/>
+    {!mlb&&<SplitAudit sport={f.sport}/>}
     <div className={"grid grid-cols-2 gap-2 "+(mlb?"md:grid-cols-3":"md:grid-cols-5")}>
       {filter("sport","League",{nba:"NBA",nfl:"NFL",mlb:"MLB"})}{filter("strategy",mlb?"Source and signal":"Signal",mlb?baseballSignals:signals)}
       {filter("book","Book",{all:"All books",original:"Board only",...shops})}
