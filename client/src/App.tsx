@@ -35,6 +35,7 @@ import PlayerIntel from "@/pages/PlayerIntel";
 import { DesktopSidebar, MobileTabBar, CiqLogo } from "@/components/Sidebar";
 import NotificationCenter from "@/components/NotificationCenter";
 import AskDrawer from "@/components/AskDrawer";
+import { AskConversation } from "@/context/AskConversation";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { useVersionCheck } from "@/hooks/useVersionCheck";
 import React, { createContext, useContext, useEffect, useState, type ReactNode } from "react";
@@ -368,6 +369,7 @@ function RouteBetDetail(p: any)     { return <FeatureGuard flagKey="all_picks"><
 function AppInner() {
   const { isConnected } = useWebSocket();
   const [routeLocation] = useHashLocation();
+  const { user } = useAuth();
   useVersionCheck();
 
   return (
@@ -379,6 +381,7 @@ function AppInner() {
       >
         <DesktopSidebar />
 
+        <AskConversation key={user?.id ?? "guest"}>
         <main className="flex-1 overflow-y-auto" style={{ background: "#F6F1E7" }}>
           {/* Top bar */}
           <div className="sticky top-0 z-30" style={{ background: "#13233A", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
@@ -428,7 +431,8 @@ function AppInner() {
               <Route path="/conviction"    component={RouteConviction} />
               <Route path="/ml-insights"   component={RouteMLInsights} />
               <Route path="/bts"           component={RouteBTS} />
-              <Route path="/data-breakdown" component={DataBreakdown} />
+              <Route path={/^\/data-breakdown(?:\?.*)?$/} component={DataBreakdown} />
+              <Route path="/endzone/draftlab" component={RouteEndZone} />
               <Route path="/endzone"       component={RouteEndZone} />
               <Route path="/intel"         component={RouteIntel} />
               <Route path="/book"          component={RouteBook} />
@@ -440,6 +444,7 @@ function AppInner() {
             </ErrorBoundary>
           </div>
         </main>
+        </AskConversation>
       </div>
 
       <MobileTabBar />

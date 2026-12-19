@@ -1069,6 +1069,7 @@ function BtsOverridePanel() {
 // ══════════════════════════════════════════════════════════════════════════════
 export default function AppInsights() {
   const { user } = useAuth();
+  const [section, setSection] = useState("Usage");
   const token = localStorage.getItem("ciq_token");
 
   const { data, isLoading, isError, refetch, isFetching, dataUpdatedAt } = useQuery<InsightsData>({
@@ -1109,23 +1110,13 @@ export default function AppInsights() {
       {isLoading && <div className="flex items-center justify-center py-20"><RefreshCw size={24} className="animate-spin text-muted-foreground" /></div>}
       {isError && <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">Failed to load insights. Make sure you're logged in as owner.</div>}
 
-      {/* Dev Account */}
-      {data?.ownerAccount && (
-        <div className="bg-card border border-border rounded-xl overflow-hidden">
-          <div className="px-4 py-3 border-b border-border flex items-center gap-2" style={{ background: "rgba(162,59,50,0.06)" }}>
-            <Crown size={13} style={{ color: "#A23B32" }} />
-            <p className="text-xs font-bold text-foreground">Dev Account</p>
-            <span className="ml-auto text-[10px] px-2 py-0.5 rounded-full font-bold text-white" style={{ background: "#A23B32" }}>Owner</span>
-          </div>
-          <div className="px-4 py-3 grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div><p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Email</p><p className="text-sm font-semibold text-foreground truncate mt-0.5">{data.ownerAccount.email}</p></div>
-            <div><p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Total Logins</p><p className="text-2xl font-black text-foreground mt-0.5">{data.ownerAccount.loginCount}</p></div>
-            <div><p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Last Active</p><p className="text-sm font-semibold text-foreground mt-0.5">{fmtRelative(data.ownerAccount.lastActive)}</p></div>
-            <div><p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Last Login</p><p className="text-sm font-semibold text-foreground mt-0.5">{fmtRelative(data.ownerAccount.lastLogin)}</p></div>
-          </div>
-        </div>
-      )}
-
+      <nav aria-label="Owner tools" className="grid grid-cols-2 sm:grid-cols-4 gap-1 bg-card rounded-xl p-1 border">
+        {["Usage", "Feed Health", "Users & Access", "Messaging"].map(label => (
+          <button key={label} onClick={() => setSection(label)} aria-pressed={section === label}
+            className="rounded-lg min-h-11 text-xs font-bold aria-pressed:bg-[#13233A] aria-pressed:text-white">{label}</button>
+        ))}
+      </nav>
+      {section === "Usage" && <>
       {/* Key Stats */}
       {data && (
         <>
@@ -1214,36 +1205,46 @@ export default function AppInsights() {
         </>
       )}
 
-      {/* ── Owner Tools ── */}
-      <SectionDivider label="Owner Tools" />
+        <AnalyticsPanel />
+      </>}
+      {section === "Feed Health" && <>
+        <ApiHealthPanel />
+        <details><summary className="cursor-pointer py-3 font-bold text-sm">Deployment and system settings</summary>
+          <DeploymentPanel /><SystemSettingsPanel />
+        </details>
+        <details><summary className="cursor-pointer py-3 font-bold text-sm">Beat the Streak override</summary>
+          <BtsOverridePanel />
+        </details>
+      </>}
+      {section === "Users & Access" && <>
+      {/* Dev Account */}
+      {data?.ownerAccount && (
+        <div className="bg-card border border-border rounded-xl overflow-hidden">
+          <div className="px-4 py-3 border-b border-border flex items-center gap-2" style={{ background: "rgba(162,59,50,0.06)" }}>
+            <Crown size={13} style={{ color: "#A23B32" }} />
+            <p className="text-xs font-bold text-foreground">Dev Account</p>
+            <span className="ml-auto text-[10px] px-2 py-0.5 rounded-full font-bold text-white" style={{ background: "#A23B32" }}>Owner</span>
+          </div>
+          <div className="px-4 py-3 grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div><p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Email</p><p className="text-sm font-semibold text-foreground truncate mt-0.5">{data.ownerAccount.email}</p></div>
+            <div><p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Total Logins</p><p className="text-2xl font-black text-foreground mt-0.5">{data.ownerAccount.loginCount}</p></div>
+            <div><p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Last Active</p><p className="text-sm font-semibold text-foreground mt-0.5">{fmtRelative(data.ownerAccount.lastActive)}</p></div>
+            <div><p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Last Login</p><p className="text-sm font-semibold text-foreground mt-0.5">{fmtRelative(data.ownerAccount.lastLogin)}</p></div>
+          </div>
+        </div>
+      )}
 
-      <DevCodePanel />
-      <PromoCodesPanel />
-      <TrialCodesPanel />
-
-      <SectionDivider label="User & Subscription Control" />
-      <UserManagementPanel />
-
-      <SectionDivider label="Feature Access Control" />
-      <FeatureFlagsPanel />
-
-      <SectionDivider label="API & Data Feeds" />
-      <ApiHealthPanel />
-
-      <SectionDivider label="Analytics" />
-      <AnalyticsPanel />
-
-      <SectionDivider label="Notifications & Messaging" />
-      <MessagingPanel />
-
-      <SectionDivider label="Deployment" />
-      <DeploymentPanel />
-
-      <SectionDivider label="System Settings" />
-      <SystemSettingsPanel />
-
-      <SectionDivider label="BTS Override" />
-      <BtsOverridePanel />
+        <details><summary className="cursor-pointer py-3 font-bold text-sm">Manage users and subscriptions</summary>
+          <UserManagementPanel />
+        </details>
+        <details><summary className="cursor-pointer py-3 font-bold text-sm">Manage feature access</summary>
+          <FeatureFlagsPanel />
+        </details>
+        <details><summary className="cursor-pointer py-3 font-bold text-sm">Create or review access codes</summary>
+          <DevCodePanel /><PromoCodesPanel /><TrialCodesPanel />
+        </details>
+      </>}
+      {section === "Messaging" && <MessagingPanel />}
 
       {data && (
         <p className="text-[10px] text-center text-muted-foreground pb-4">
