@@ -5073,9 +5073,6 @@ export default function BTS() {
         </p>
       </div>
 
-      {/* MLB Inning & PA Edge summary linked to Data Breakdown */}
-      <BtsInningEdgeBanner />
-
       {/* Reanalyze result banner */}
       {reanalyzeMsg && (
         <div
@@ -5104,15 +5101,15 @@ export default function BTS() {
         padding: 4, border: "1px solid rgba(19,35,58,0.08)"
       }}>
         {([
-          { key: "hitters",    label: "⚾ Hitters" },
-          { key: "moneyball",  label: "💰 Moneyball" },
-          { key: "team",       label: "🏆 Team" },
+          { key: "hitters", label: "Hitters" },
+          { key: "moneyball", label: "Moneyball" },
+          { key: "team", label: "Team" },
         ] as const).map(({ key, label }) => (
           <button
             key={key}
             onClick={() => setBtsTab(key)}
             style={{
-              flex: 1, padding: "8px 0", borderRadius: 10, border: "none",
+              minHeight: 44, flex: 1, padding: "8px 0", borderRadius: 10, border: "none",
               fontSize: 11, fontWeight: 800, cursor: "pointer", transition: "all 0.15s",
               background: btsTab === key ? "#13233A" : "transparent",
               color: btsTab === key ? "#F6F1E7" : "#3D4B58",
@@ -5124,8 +5121,12 @@ export default function BTS() {
         ))}
       </div>
 
-      {/* Deadline / lineup status banner (hidden on days with no games) */}
-      {!isLoading && data && !data.error && (
+      {btsTab === "hitters" && !isLoading && data && !data.error && !picks.length && (
+        <div className="rounded-xl p-4 bg-card border text-center text-sm font-bold">
+          {slate.length ? "No eligible hitters today" : "No MLB games on today’s slate"}
+        </div>
+      )}
+      {!isLoading && data && (slate.length > 0 || picks.length > 0) && (
         data.pastDeadline ? (
           <div className="rounded-xl px-3 py-2.5 flex items-start gap-2" style={{ background: "rgba(34,197,94,0.08)", border: "1px solid rgba(34,197,94,0.25)" }}>
             <CheckCircle size={14} style={{ color: "#22c55e", flexShrink: 0, marginTop: 2 }} />
@@ -5160,7 +5161,7 @@ export default function BTS() {
         <div className="rounded-2xl p-5 text-center" style={{ background: "rgba(19,35,58,0.04)", border: "1px solid rgba(19,35,58,0.10)" }}>
           <AlertCircle size={24} className="mx-auto mb-2" style={{ color: "#64748b" }} />
           <p className="font-bold text-foreground">{data.error}</p>
-          <p className="text-xs text-muted-foreground mt-1">Picks post here once lineups are out. The record below stays up to date.</p>
+          <p className="text-xs text-muted-foreground mt-1">Picks post here once lineups are out. Past results are in the panel below.</p>
         </div>
       )}
 
@@ -5543,15 +5544,11 @@ export default function BTS() {
       {/* ── Hitter Picks Tab ────────────────────────────────────────── */}
       {btsTab === "hitters" && (<>
 
-      <BtsTrackRecord />
-      <BtsAnalyticsPanel />
-
+      <CiqStreakPanel />
       {/* Today's Slate */}
       {!isLoading && slate.length > 0 && (
-        <div>
-          <p className="text-xs font-black uppercase tracking-wider text-muted-foreground mb-2">
-            Today's Slate ({slate.length} games)
-          </p>
+        <details>
+          <summary className="cursor-pointer min-h-11 flex items-center text-sm font-bold text-foreground">Today’s slate ({slate.length} games)</summary>
           <div className="space-y-1.5">
             {visibleSlate.map((g, i) => <SlateCard key={i} game={g} />)}
           </div>
@@ -5563,11 +5560,11 @@ export default function BTS() {
               {showAllSlate ? "Show less" : `Show all ${slate.length} games`}
             </button>
           )}
-        </div>
+        </details>
       )}
 
-      {/* Top Picks (hidden on no-game days; the empty state above covers it) */}
-      {!isLoading && (picks.length > 0 || (data && !data.error)) && (
+      {/* Top Picks */}
+      {!isLoading && picks.length > 0 && (
         <div>
           <div className="flex items-center gap-2 mb-3">
             <Flame size={15} style={{ color: "#f87171" }} />
@@ -5595,29 +5592,14 @@ export default function BTS() {
               />
             ))}
 
-            {/* Empty slots for remaining spots up to the visible limit (not on no-game days) */}
-            {!data?.error && Array.from({ length: Math.max(0, (showAllPicks ? 10 : Math.min(5, picks.length + (10 - picks.length))) - visiblePicks.length) }).map((_, i) => (
-              <div key={`empty-${i}`} className="rounded-2xl p-4 flex items-center gap-3"
-                style={{ background: "rgba(19,35,58,0.02)", border: "1px dashed rgba(19,35,58,0.12)" }}>
-                <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
-                  style={{ background: "rgba(19,35,58,0.06)" }}>
-                  <span className="text-[10px] font-black" style={{ color: "rgba(19,35,58,0.2)" }}>—</span>
-                </div>
-                <div>
-                  <p className="text-xs font-bold" style={{ color: "rgba(19,35,58,0.25)" }}>No player met requirements</p>
-                  <p className="text-[10px]" style={{ color: "rgba(19,35,58,0.18)" }}>Slot unfilled — criteria not met by any available player</p>
-                </div>
-              </div>
-            ))}
           </div>
 
-          {/* Show all / collapse toggle — only if there are more than 5 picks OR empty slots beyond 5 */}
-          {(picks.length > 5 || (picks.length < 10)) && (
+          {picks.length > 5 && (
             <button
               onClick={() => setShowAllPicks(s => !s)}
               className="w-full mt-2 text-[11px] font-bold text-muted-foreground py-2"
             >
-              {showAllPicks ? "Show top 5 only" : `Show all slots (${picks.length} picks + ${10 - picks.length} empty)`}
+              {showAllPicks ? "Show top 5 only" : `Show all ${picks.length} picks`}
             </button>
           )}
         </div>
@@ -5669,30 +5651,14 @@ export default function BTS() {
         </div>
       )}
 
-
-
-      {/* ─── CLUBHOUSE IQ STREAK ─────────────────────────────────────────── */}
-      <CiqStreakPanel />
-
-      {/* Empty state */}
-      {!isLoading && !data?.error && picks.length === 0 && (
-        <div className="rounded-2xl p-8 text-center" style={{ background: "rgba(19,35,58,0.03)", border: "1px solid rgba(19,35,58,0.10)" }}>
-          <Trophy size={32} className="mx-auto mb-3" style={{ color: "#facc15", opacity: 0.5 }} />
-          <p className="font-bold text-foreground">No players met requirements today</p>
-          <p className="text-xs text-muted-foreground mt-1 max-w-xs mx-auto">
-            All available hitters were filtered out by the eligibility criteria — probability floor, platoon matchup, game total, or stat analysis. Lineups may not be confirmed yet (post 2–3 hrs before first pitch).
-          </p>
-          <div className="mt-4 space-y-2">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="rounded-xl p-3 flex items-center gap-3 mx-auto max-w-xs"
-                style={{ background: "rgba(19,35,58,0.02)", border: "1px dashed rgba(19,35,58,0.10)" }}>
-                <div className="w-6 h-6 rounded-full flex-shrink-0" style={{ background: "rgba(19,35,58,0.06)" }} />
-                <p className="text-[10px] font-bold text-left" style={{ color: "rgba(19,35,58,0.2)" }}>No player met requirements — slot empty</p>
-              </div>
-            ))}
-          </div>
+      <details className="rounded-xl bg-card border" data-testid="bts-results-details">
+        <summary className="cursor-pointer min-h-11 flex items-center px-3 text-sm font-bold text-foreground">Inning edges and past results</summary>
+        <div className="flex flex-col gap-3 p-3 pt-0">
+          <BtsInningEdgeBanner />
+          <BtsTrackRecord />
+          <BtsAnalyticsPanel />
         </div>
-      )}
+      </details>
 
       {/* Caveats */}
       <div
