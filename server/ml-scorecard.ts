@@ -3,10 +3,13 @@ import { requireOwner } from "./middleware";
 import { db } from "./db";
 import { decimal, enabled, iso, minute, priceCheck, validPrice, type Fixture, type MLQuery, type Side } from "./ml-evidence";
 import { strategies, version, type Comparison, type Strategy } from "./ml-model";
+import { mlbSources, mlbVersion, termResult } from "./mlb-trial-model";
+import type { BaseballInputs } from "./mlb-trial-feeds";
 
-export type Filter={sport:string;strategy:Strategy;book:string;band:string;version:string};
+export type Filter={sport:string;strategy:Strategy;book:string;band:string;version:string;terms?:"action"|"listed"};
 type Event={id:string;fixture:string;observed:Date|string;kind:string;evidence:{game:Fixture;data:any};
-  away:number|null;home:number|null;close_at:string|null;close_home:number|null};
+  away:number|null;home:number|null;close_at:string|null;close_home:number|null;
+  gamePk?:number;disposition?:"review"|"void"|"settle"};
 type Card={id:string;side:Side;price:number|null;forecast:number|null;state:string};
 type Round=Comparison&{originals:Card[];window:string;captured:string|null;sharpMove:number|null;marketMove:number|null};
 type Entry={event:Event;book:string|null;side:Side|null;price:number|null;p:number|null;market:number|null;
@@ -20,11 +23,13 @@ export function outcome(e:Entry){
 }
 function rounded(x:number){return Math.round(x*1e6)/1e6;}
 export function record(entries:Entry[]){
-  let w=0,l=0,push=0,pending=0,passes=0,missing=0;
+  let w=0,l=0,push=0,pending=0,passes=0,missing=0,voids=0,review=0;
   const profits:number[]=[],worse:number[]=[],close:number[]=[],brier:number[]=[],logs:number[]=[],bench:number[]=[],benchLog:number[]=[];
   const bins=Array.from({length:10},(_,i)=>({from:i/10,n:0,p:0,w:0}));
   const days=new Map<string,number[]>();
   for(const e of entries){
+    if(e.event.disposition==="void"){voids++;continue;}
+    if(e.event.disposition==="review"){review++;continue;}
     const result=outcome(e);
     if(e.missing)missing++;
     if(result&&result!=="push"&&!e.missing&&e.p!=null&&e.market!=null){
@@ -51,7 +56,7 @@ export function record(entries:Entry[]){
   const n=w+l,rate=n?w/n:null,roi=avg(profits),k=days.size;
   const se=k>1?Math.sqrt(k/(k-1)*Array.from(days.values()).reduce((s,group)=>s+group.reduce((d,x)=>d+x-roi!,0)**2,0))/n:null;
   const z=1.96,center=(w+z*z/2)/(n+z*z),width=z*Math.sqrt((rate??0)*(1-(rate??0))*n+z*z/4)/(n+z*z);
-  return {w,l,push,pending,passes,missing,games:entries.length,rate,roi,units:rounded(profits.reduce((a,b)=>a+b,0)),
+  return {w,l,push,pending,passes,missing,voids,review,games:entries.length,rate,roi,units:rounded(profits.reduce((a,b)=>a+b,0)),
     winInterval:n?[center-width,center+width]:null,roiLow:se!=null?roi!-1.96*se:null,worse:avg(worse),clv:avg(close),closes:close.length,
     forecasts:brier.length,brier:avg(brier),marketBrier:avg(bench),logLoss:avg(logs),marketLog:avg(benchLog),
     calibration:bins.filter(b=>b.n).map(b=>({from:b.from,n:b.n,p:b.p/b.n,actual:b.w/b.n}))};
@@ -62,9 +67,11 @@ function board(event:Event,card:Card|null):Entry{
     bet:!bad&&card?.state==="recommended",missing:bad,market:null,why:bad?"No unique priced original":card!.state};
 }
 function trial(event:Event,strategy:Strategy):Entry{
-  const data:Round=event.evidence.data,r=data.rows.find(x=>x.strategy===strategy);
+  const data:Round=event.evidence.data,r=data.rows.find(x=>x.strategy===strategy) as
+    (Round["rows"][number]&{screen?:boolean})|undefined;
   return {event,id:event.id,book:data.book,side:data.side,price:data.price,p:r?.p??null,market:data.market,
-    bet:r?.action==="BET",missing:!r?.eligible,why:r?.reason??"Signal not captured",range:r?.range};
+    bet:event.evidence.game.sport==="mlb"?r?.screen===true:r?.action==="BET",
+    missing:!r?.eligible,why:r?.reason??"Signal not captured",range:r?.range};
 }
 function selected(e:Entry,f:Filter){
   if(f.book!=="all"&&e.book!==f.book)return false;
@@ -73,6 +80,7 @@ function selected(e:Entry,f:Filter){
   return f.band==="light"?e.price>=-150:f.band==="middle"?e.price< -150&&e.price>=-250:e.price< -250;
 }
 export function summarize(rows:Event[],f:Filter,now:number){
+  const baseball=f.sport==="mlb";
   const byGame=new Map<string,Event[]>();
   for(const r of rows){
     if(r.kind==="decision"&&r.evidence.data.version!==f.version)continue;
@@ -80,6 +88,8 @@ export function summarize(rows:Event[],f:Filter,now:number){
     const g=byGame.get(r.fixture)??[];g.push(r);byGame.set(r.fixture,g);
   }
   const original:Entry[]=[],current:Entry[]=[],first:Entry[]=[],latest:Entry[]=[],market:Entry[]=[];
+  const priced:Entry[]=[],common:Event[]=[];
+  const arms=Object.keys(mlbSources) as (keyof typeof mlbSources)[];
   const exits:number[]=[],tickets:Entry[]=[];
   const games=Array.from(byGame.values()).map(history=>{
     history.sort((a,b)=>time(a.observed)-time(b.observed)||a.id.localeCompare(b.id));
@@ -96,28 +106,40 @@ export function summarize(rows:Event[],f:Filter,now:number){
     const last=decisions.length?trial(decisions[decisions.length-1],f.strategy):null;
     if(prior&&last){
       first.push(prior);latest.push(last);
-      const m=trial(decisions[0],"market");
-      market.push({...m,bet:m.market!=null&&validPrice(m.price),missing:m.market==null});
+      // A missed early window remains the first decision. Show the first
+      // priced round separately, never the first round to clear the hurdle.
+      const quoted=baseball?decisions.find(e=>!trial(e,"market").missing):undefined;
+      if(quoted)priced.push(trial(quoted,f.strategy));
+      const m=trial(quoted??decisions[0],"market");
+      market.push({...m,bet:m.market!=null&&validPrice(m.price)&&(!baseball||!m.missing),missing:m.market==null||(baseball&&m.missing)});
+      if(baseball){
+        const together=decisions.find(e=>arms.every(k=>k==="agreement"||!trial(e,k).missing));
+        if(together)common.push(together);
+      }
     }
     const exit=history.find(r=>r.kind==="exit");
     if(exit&&orig&&selected(orig,f))exits.push(exit.evidence.data.net-1);
     if(!last&&!orig)return null;
-    const view=last??orig!;
+    const view=baseball&&f.book==="original"&&orig?orig:last??orig!;
     if(!selected(view,f))return null;
     const d:Round|undefined=last?.event.evidence.data;
-    const checked=iso(time(view.event.observed)),active=Date.parse(game.start)>now;
+    const checked=iso(time(last?.event.observed??view.event.observed)),active=Date.parse(game.start)>now;
     const stale=!d?.captured||now-Date.parse(d.captured)>10*minute;
-    const actionable=active&&!stale&&!!last?.bet;
+    const actionable=!baseball&&active&&!stale&&!!last?.bet;
     const p=last?.p??null;
     const held=last&&orig?.side&&validPrice(orig.price)&&p!=null&&!last.missing?(orig.side===last.side?p:1-p)*decimal(orig.price):null;
     const publicSide=last?.side;
     const why=!last?"Waiting for a fresh trial quote":active&&stale&&last.bet?"Quote expired. Recheck required":last.why;
     const signals=d?.signals;
+    const data=baseball?last?.event.evidence.data:null;
+    const research=data?{gamePk:last?.event.gamePk,context:data.inputs as BaseballInputs|null,
+      splitRecent:data.split?.recent===true,gap:data.gap as number|null,screen:last?.bet===true,
+      disposition:last?.event.disposition}:null;
     return {key:view.event.fixture,game,active,checked,action:active?(actionable?"BET":"PASS"):"FROZEN",
       side:publicSide??null,p,price:last?.price??null,book:last?.book??null,market:last?.market??null,sharp:d?.sharp??null,
-      why,held:active&&stale?null:held,range:last?.range,original:orig?.side&&orig.bet?{id:orig.id,side:orig.side,price:orig.price,check:priceCheck(orig.price,orig.p)}:null,
+      why,held:baseball||active&&stale?null:held,research,range:last?.range,original:orig?.side&&orig.bet?{id:orig.id,side:orig.side,price:orig.price,check:priceCheck(orig.price,orig.p)}:null,
       exit:exit?.evidence.data.net??null,check:priceCheck(last?.price??null,p),prior:prior&&prior.id!==last?.id?{p:prior.p,price:prior.price,side:prior.side,bet:prior.bet}:null,
-      result:last?.bet?outcome(last):null,finalAction:last?.bet?"BET":"PASS",marketMove:d?.marketMove??null,sharpMove:d?.sharpMove??null,
+      result:last?.bet?outcome(last):null,finalAction:!baseball&&last?.bet?"BET":"PASS",marketMove:d?.marketMove??null,sharpMove:d?.sharpMove??null,
       reports:signals?.home&&signals.away?[signals.away.at,signals.home.at]:null,
       split:d?.split?{tickets:publicSide==="home"?d.split.tickets:d.split.awayTickets,money:publicSide==="home"?d.split.money:d.split.awayMoney,at:d.split.providerTime}:null};
   }).filter((x):x is NonNullable<typeof x>=>!!x);
@@ -133,22 +155,65 @@ export function summarize(rows:Event[],f:Filter,now:number){
   const recent=games.filter(g=>!g.active).sort((a,b)=>Date.parse(b.game.start)-Date.parse(a.game.start)).slice(0,10);
   return {filter:f,original:record(filtered(original)),current:record(filtered(current)),tickets:record(filtered(tickets)),
     first:record(cohort),latest:record(filtered(latest)),market:record(filtered(market)),
+    ...(baseball?{priced:record(filtered(priced)),common:arms.map(k=>({name:mlbSources[k],
+      stats:record(filtered(common.map(e=>trial(e,k))))}))}:{}),
     exits:{count:exits.length,units:rounded(exits.reduce((a,b)=>a+b,0))},matched:{n:matched.length,control:avg(matched),trial:avg(treated)},live,recent};
 }
 export type Scorecard=ReturnType<typeof summarize>;
+
+// Original ticket terms are not supplied by the odds feed. Keep originals
+// visible but never settle one using a hypothetical action/listed filter.
+export async function baseballEvents(q:MLQuery,f:Filter):Promise<Event[]>{
+  const {rows}=await q(`SELECT a.*,g.status,g.evidence AS grade FROM mlb_trial_frames a
+    LEFT JOIN mlb_trial_grades g USING(game_pk) WHERE a.version=$1
+    AND a.observed<a.kickoff AND a.stored<a.kickoff ORDER BY a.observed,a.id`,[f.version]);
+  const events:Event[]=[],ids=new Map<string,number>(),cutoffs=new Map<number,number>();
+  for(const row of rows){
+    const {grade,evidence,game_pk:pk}=row;
+    if(pk!==evidence.official.gamePk||evidence.game.sport!=="mlb")continue;
+    if(grade?.first){
+      cutoffs.set(pk,time(grade.first));
+      if(Math.max(time(row.observed),time(row.stored))>=time(grade.first))continue;
+    }
+    if(ids.has(row.fixture)&&ids.get(row.fixture)!==pk)ids.set(row.fixture,0);
+    else ids.set(row.fixture,pk);
+    const disposition=row.status==="review"?"review":row.status==="final"?
+      termResult(f.terms??"action",evidence.data.players.starters,grade.starters):undefined;
+    const settled=disposition==="settle";
+    events.push({id:row.id,kind:"decision",gamePk:pk,fixture:"mlb:gamePk:"+pk,observed:row.observed,evidence,disposition,
+      home:settled?grade.home:null,away:settled?grade.away:null,
+      close_at:settled?grade.closeAt:null,close_home:settled?grade.closeHome:null});
+  }
+  if(ids.size){
+    const originals=await q(`SELECT id,kind,fixture,observed,stored,evidence FROM ml_trial_events WHERE sport='mlb'
+      AND kind IN ('board','exit') AND observed<kickoff AND fixture=ANY($1::text[])`,[Array.from(ids.keys())]);
+    for(const r of originals.rows){
+      const pk=ids.get(r.fixture);
+      if(pk&&Math.max(time(r.observed),time(r.stored))<(cutoffs.get(pk)??Infinity))
+        events.push({...r,gamePk:pk,fixture:"mlb:gamePk:"+pk,disposition:"review",
+        home:null,away:null,close_home:null,close_at:null});
+    }
+  }
+  return events;
+}
 
 export function registerScorecard(app:Express,q:MLQuery=db.query,available=enabled){
   const url="/api/owner/moneyline";
   app.get(url+"/scorecard",requireOwner,async(req,res)=>{
     res.set("Cache-Control","private, no-store");
-    const f:Filter={sport:String(req.query.sport??"nba"),strategy:String(req.query.strategy??"combined") as Strategy,
-      book:String(req.query.book??"all"),band:String(req.query.band??"all"),version:String(req.query.version??version)};
-    if(!["nba","nfl"].includes(f.sport)||!strategies.includes(f.strategy)||f.version!==version||
+    const sport=String(req.query.sport??"nba"),mlb=sport==="mlb";
+    const f:Filter={sport,strategy:String(req.query.strategy??(mlb?"market":"combined")) as Strategy,
+      book:String(req.query.book??"all"),band:String(req.query.band??"all"),version:String(req.query.version??(mlb?mlbVersion:version))};
+    if(mlb)f.terms=String(req.query.terms??"action") as Filter["terms"];
+    const validModel=mlb?f.version===mlbVersion&&Object.hasOwn(mlbSources,f.strategy)&&["action","listed"].includes(f.terms!):
+      ["nba","nfl"].includes(f.sport)&&strategies.includes(f.strategy)&&f.version===version;
+    if(!validModel||
        !["all","light","middle","heavy"].includes(f.band)||!["all","original","draftkings","fanduel","betmgm","williamhill_us","betrivers"].includes(f.book)){
       res.status(400).json({error:"Invalid filter"});return;
     }
     if(!available()){res.status(503).json({error:"Private trial is off"});return;}
     try{
+      if(mlb){res.json(summarize(await baseballEvents(q,f),f,Date.now()));return;}
       const {rows}=await q(`SELECT e.id,e.fixture,e.kind,e.observed,e.evidence,r.home,r.away,r.close_at,r.close_home
         FROM ml_trial_events e LEFT JOIN ml_trial_results r ON r.fixture=e.fixture
         WHERE e.sport=$1 AND e.kind IN ('board','decision','exit') AND e.observed<e.kickoff`,[f.sport]);
@@ -164,7 +229,7 @@ export function registerScorecard(app:Express,q:MLQuery=db.query,available=enabl
     try{
       const {rows}=await q(`WITH first_board AS (
         SELECT DISTINCT ON(fixture) fixture,sport,kickoff,evidence FROM ml_trial_events
-        WHERE kind='board' AND kickoff>clock_timestamp() AND sport IN ('nba','nfl') ORDER BY fixture,observed,id
+        WHERE kind='board' AND kickoff>clock_timestamp() AND sport IN ('nba','nfl','mlb') ORDER BY fixture,observed,id
       ) INSERT INTO ml_trial_events(id,fixture,sport,kind,observed,kickoff,evidence)
         SELECT fixture||'|exit|first',fixture,sport,'exit',clock_timestamp(),kickoff,
           jsonb_build_object('game', evidence->'game','data',jsonb_build_object('id',$1::text,'net',$2::numeric,'confirmed',true))
