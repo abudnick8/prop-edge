@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { TrackRecordChart } from "@/components/PickCharts";
 import { Link } from "wouter";
 import { Target, ChevronDown, ChevronUp } from "lucide-react";
 import { useBestBets, useBestBetsResults, useBestBetsTrackRecord, type BetTier, type ResultPick, type TierRec } from "@/lib/bestBets";
@@ -289,6 +290,7 @@ function TrackRecordSection() {
           );
         })}
       </div>
+      <TrackRecordChart target={target} rows={tiers.map(t => ({ label: TIER_STYLE[t].label, color: TIER_STYLE[t].color, ...((data.shownByTier ?? data.byTier)[t] ?? {}) }))} />
       {(() => {
         const moved = tiers.map(t => ({ t, n: data.shownFromOtherTier?.[t] ?? 0 })).filter(x => x.n > 0);
         if (!moved.length) return null;
