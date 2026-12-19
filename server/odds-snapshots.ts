@@ -288,6 +288,17 @@ export async function usedThisMonth(query: Query, now: number): Promise<number> 
 export function nbaHeadroom(used:number,cap:number,remaining:number|null) {
   return remaining!==null && budgetAllows(3,used,Math.min(450,cap),remaining);
 }
+// A bonus h2h window gets lower priority than every regular call. Leave space
+// for three other daily slates plus the NFL's multi-start days.
+export function earlyNBA(events:ApiEvent[],now:number,taken:Set<string>,used:number,remaining:number|null){
+  const d=new Date(now),days=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()-d.getUTCDate()+1;
+  const reserve=days*12+12;
+  const day=etDay(now),key="nba:ml-early:"+day;
+  const first=Math.min(...events.map(e=>Date.parse(e.commence_time)).filter(t=>Number.isFinite(t)&&etDay(t)===day));
+  if(taken.has(key)||!(first-now>=110*MIN&&first-now<=120*MIN)||remaining==null||
+     !budgetAllows(1+reserve,used,Math.min(monthlyCap(),450),remaining))return null;
+  return {planKey:key,sport:"nba" as const,kind:"early" as const,targetStart:new Date(first).toISOString(),markets:["h2h"]};
+}
 export async function runSnapshot(query: Query, due: DueSnapshot, now: number): Promise<string> {
   let markets=SPORT_PLANS[due.sport].markets;
   if(due.sport==="nba" && process.env.ML_TRIAL_ENABLED!=="false" && lastRemaining!==null &&
@@ -381,6 +392,19 @@ export async function tick(query: Query = db.query, now = Date.now()) {
       lastError = `events unavailable for ${sport}`;
     }
   }
+  if(process.env.ML_TRIAL_ENABLED!=="false"&&lastRemaining!==null){
+    const due=earlyNBA(eventsCache.get("nba")?.events??[],now,taken,await usedThisMonth(query,now),lastRemaining);
+    if(due)await callOddsApi(query,due,now,async()=>!!earlyNBA(eventsCache.get("nba")?.events??[],now,taken,await usedThisMonth(query,now),lastRemaining));
+  }
+}
+export function trialSchedule(now:number){
+  return (["nba","nfl"] as const).flatMap(sport=>{
+    const source=eventsCache.get(sport);
+    if(!source||now-source.ts>HOUR)return [];
+    return source.events.filter(e=>e.away_team&&e.home_team&&Date.parse(e.commence_time)>now).map(e=>({
+      sport,away:e.away_team,home:e.home_team,start:e.commence_time,event:e.id
+    }));
+  });
 }
 
 export function startOddsSnapshots() {
