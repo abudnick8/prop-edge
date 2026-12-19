@@ -286,6 +286,10 @@ postgres("PropLine is optional and a late matching observation appends without o
   assert.equal(score.live[0].split?.money,69);assert.equal(score.live[0].research?.splitRecent,true);
   assert.equal(score.live[0].research?.edge?.read?.prop.gap,true);
   assert.equal(score.live[0].research?.edge?.read?.play.gap,null);
+  const {strategyEvents,performance}=await import("./ml-performance");
+  const filter={sport:"mlb",feed:"prop",window:"early",terms:"action",paired:false} as const;
+  const report=performance(await strategyEvents(q,filter),filter);
+  assert.equal(report.games,1);assert.equal(report.rows[1].stats.pending,1);
   assert.equal(score.common?.length,6);
   assert.ok(score.common?.every(r=>r.stats.games===1&&r.stats.pending===1));
   assert.equal(score.priced?.missing,1);
