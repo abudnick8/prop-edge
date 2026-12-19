@@ -38,7 +38,7 @@ import AskDrawer from "@/components/AskDrawer";
 import { AskConversation } from "@/context/AskConversation";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { useVersionCheck } from "@/hooks/useVersionCheck";
-import React, { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { X, AlertTriangle, Info, CheckCircle } from "lucide-react";
 
 // ── Error Boundary — catches runtime crashes instead of blank screen ─────────
@@ -371,6 +371,17 @@ function AppInner() {
   const [routeLocation] = useHashLocation();
   const { user } = useAuth();
   useVersionCheck();
+  // Page-level sticky headers sit under the app top bar, not over it.
+  const topBarRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = topBarRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const set = () => document.documentElement.style.setProperty("--ciq-topbar", `${el.offsetHeight}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   return (
     <WouterRouter hook={useHashLocation}>
@@ -384,7 +395,7 @@ function AppInner() {
         <AskConversation key={user?.id ?? "guest"}>
         <main className="flex-1 overflow-y-auto" style={{ background: "#F6F1E7" }}>
           {/* Top bar */}
-          <div className="sticky top-0 z-30" style={{ background: "#13233A", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+          <div ref={topBarRef} className="sticky top-0 z-30" style={{ background: "#13233A", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
             <div className="flex items-center justify-between px-2 min-[360px]:px-4 md:px-6 py-3">
               <div className="flex md:hidden items-center">
                 <CiqLogo size="sm" />

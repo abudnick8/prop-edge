@@ -7,6 +7,8 @@ import { EdgeCard, TIER_STYLE } from "@/components/EdgeCard";
 export function BetsToTakeToday() {
   const { bets, counts, portfolio, isLoading } = useBestBets();
   const top = bets.filter(b => b.tier !== "Unverified").slice(0, 3);
+  // Hide an empty Verified box so Strong and Lean sit side by side.
+  const tiers = (["Verified", "Strong", "Lean"] as BetTier[]).filter(t => isLoading || t !== "Verified" || counts[t] > 0);
 
   return (
     <section data-testid="bets-to-take-today" style={{ background: "#fff", border: "1px solid rgba(19,35,58,0.08)", borderRadius: 16, padding: "12px 13px", display: "flex", flexDirection: "column", gap: 9 }}>
@@ -19,8 +21,8 @@ export function BetsToTakeToday() {
         </div>
       </Link>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
-        {(["Verified", "Strong", "Lean"] as BetTier[]).map(t => (
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(${tiers.length}, 1fr)`, gap: 6 }}>
+        {tiers.map(t => (
           <div key={t} style={{ background: TIER_STYLE[t].bg, border: `1px solid ${TIER_STYLE[t].border}`, borderRadius: 10, padding: "6px 8px" }}>
             <div style={{ fontSize: 18, fontWeight: 900, color: TIER_STYLE[t].color, lineHeight: 1.1 }}>{isLoading ? "—" : counts[t]}</div>
             <div style={{ fontSize: 10, fontWeight: 700, color: "#64748b" }}>{TIER_STYLE[t].label}</div>

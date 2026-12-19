@@ -314,7 +314,7 @@ export function BookErrorsFilterButton({
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border ${
+      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors border ${
         active
           ? "bg-orange-500/10 text-orange-400 border-orange-500/30"
           : "border-border text-muted-foreground hover:text-foreground hover:bg-accent"

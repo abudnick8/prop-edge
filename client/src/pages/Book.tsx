@@ -389,7 +389,7 @@ export default function Book() {
       `}</style>
 
       {/* Header */}
-      <div style={{ background: NAVY, padding: "14px 16px 10px", position: "sticky", top: 0, zIndex: 50 }}>
+      <div style={{ background: NAVY, padding: "14px 16px 10px", position: "sticky", top: "var(--ciq-topbar, 0px)", zIndex: 20 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <BookOpen size={20} color={GOLD} />

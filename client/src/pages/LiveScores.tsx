@@ -686,7 +686,7 @@ export default function LiveScores() {
   return (
     <div className="min-h-screen bg-[#F6F1E7]">
       {/* Top bar */}
-      <div className="sticky top-0 z-30 bg-[#13233A] text-[#F6F1E7] shadow-lg">
+      <div className="sticky z-20 bg-[#13233A] text-[#F6F1E7] shadow-lg" style={{ top: "var(--ciq-topbar, 0px)" }}>
         <div className="px-4 pt-3 pb-2">
           <div className="flex items-center justify-between mb-2">
             <div>

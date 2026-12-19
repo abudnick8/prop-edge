@@ -57,6 +57,8 @@ function useGameCountdown(gameTime: string | null | undefined) {
 interface BetCardProps {
   bet: Bet;
   compact?: boolean;
+  /** Show the bet-type quick tip under the card. Lists pass true only for the first card of each type. */
+  showTip?: boolean;
 }
 
 // ── Sport emoji map ────────────────────────────────────────────────────────
@@ -283,6 +285,11 @@ function ConfidenceRing({ score }: { score: number }) {
   );
 }
 
+const SOURCE_LABEL: Record<string, string> = {
+  draftkings: "DraftKings", polymarket: "Polymarket", underdog: "Underdog", sportsgameodds: "SGO",
+  actionnetwork: "Action Network", kalshi: "Kalshi", prizepicks: "PrizePicks", sleeper: "Sleeper", linemate: "Props Hub",
+};
+
 // ── Source Badge ─────────────────────────────────────────────────────────────
 function SourceBadge({ source }: { source: string }) {
   return (
@@ -473,7 +480,7 @@ function PickBanner({ pickSide, line, oddsDisplay }: { pickSide: string; line: n
 }
 
 // ── Main BetCard ──────────────────────────────────────────────────────────────
-export default function BetCard({ bet, compact = false }: BetCardProps) {
+export default function BetCard({ bet, compact = false, showTip = true }: BetCardProps) {
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerBet, setDrawerBet] = useState<typeof bet | null>(null);
@@ -609,17 +616,16 @@ export default function BetCard({ bet, compact = false }: BetCardProps) {
                 ) : null}
               </div>
 
-              {/* Badges row */}
-              <div className="flex flex-wrap items-center gap-1.5 mb-2">
-                <SourceBadge source={bet.source} />
-                {bet.allSources && bet.allSources.length >= 2 && !hasLinemateConfluence && (
-                  <span
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border uppercase tracking-wide"
-                    style={{ background: "rgba(109,40,217,0.12)", borderColor: "rgba(109,40,217,0.50)", color: "#6d28d9" }}
-                  >
-                    🔗 {bet.allSources.length} sources
-                  </span>
-                )}
+              {/* Meta line: source · sources · sport · type */}
+              <p data-testid="bet-card-meta" className="text-[11px] font-semibold mb-1.5" style={{ color: "#475569" }}>
+                {SOURCE_LABEL[bet.source] ?? bet.source}
+                {bet.allSources && bet.allSources.length >= 2 && !hasLinemateConfluence ? ` · ${bet.allSources.length} sources` : ""}
+                {` · ${bet.sport.toUpperCase()} · `}
+                <span className="capitalize">{bet.betType.replace("_", " ")}</span>
+              </p>
+
+              {/* Special badges row (only when one applies) */}
+              <div className="flex flex-wrap items-center gap-1.5 mb-2 empty:hidden">
                 {hasLinemateConfluence && (
                   <span
                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border uppercase tracking-wide"
@@ -628,10 +634,6 @@ export default function BetCard({ bet, compact = false }: BetCardProps) {
                     ✅ Props Hub Match{lmHitRateL5 !== null ? ` · L5: ${Math.round((lmHitRateL5 ?? 0) * 100)}%` : lmHitRateL10 !== null ? ` · L10: ${Math.round((lmHitRateL10 ?? 0) * 100)}%` : ""}
                   </span>
                 )}
-                <SportBadge sport={bet.sport} />
-                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold capitalize" style={{ background: "rgba(19,35,58,0.10)", color: "#13233A", border: "1px solid rgba(19,35,58,0.22)" }}>
-                  {BET_TYPE_EMOJI[bet.betType] ?? "🎰"} {bet.betType.replace("_", " ")}
-                </span>
                 {isHigh && (
                   <span className="hot-pick-badge inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wide">
                     🔥 Hot Pick
@@ -705,7 +707,7 @@ export default function BetCard({ bet, compact = false }: BetCardProps) {
 
               {!compact && (
                 <div className="flex flex-wrap gap-3 text-xs mb-2" style={{ color: "#3D4B58" }}>
-                  {bet.playerName && (
+                  {bet.playerName && !bet.title.includes(bet.playerName) && (
                     <span className="flex items-center gap-1 font-semibold" style={{ color: "#131A24" }}>
                       👤 {bet.playerName}
                     </span>
@@ -719,7 +721,7 @@ export default function BetCard({ bet, compact = false }: BetCardProps) {
                   {(bet as any).bestBook && (
                     <span
                       className="flex items-center gap-1 font-bold"
-                      style={{ color: "#a3e635" }}
+                      style={{ color: "#3F6212" }}
                     >
                       🏦 Best: {(bet as any).bestBook}
                     </span>
@@ -744,20 +746,32 @@ export default function BetCard({ bet, compact = false }: BetCardProps) {
           {/* Score bar + stats */}
           {!compact && (
             <>
-              <div className="mt-3 mb-2">
-                <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span style={{ color: "#3D4B58", fontWeight: 600 }}>Confidence</span>
-                  <span className="font-mono font-bold" style={{
-                    color: score >= 85 ? "#22c55e" : score >= 70 ? "#eab308" : "#f97316"
-                  }}>{score}/100</span>
-                </div>
-                <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(19,35,58,0.12)" }}>
-                  <div
-                    className="h-full confidence-bar"
-                    style={{ width: `${score}%` }}
-                  />
-                </div>
-              </div>
+              {/* Compact stats row: confidence · sharp · risk · implied · line */}
+              {(() => {
+                const sharp = (((bet as any).isSharpMoney || (bet as any).sharpMoneyScore > 0) && (bet as any).sharpMoneyScore != null) ? Math.round((bet as any).sharpMoneyScore) : null;
+                const cells: { label: string; value: string; color: string }[] = [
+                  { label: "Confidence", value: `${score}`, color: score >= 85 ? "#15803d" : score >= 70 ? "#a16207" : "#c2410c" },
+                  ...(sharp != null ? [{ label: "Sharp", value: `${sharp}`, color: "#6d28d9" }] : []),
+                  ...(bet.riskLevel ? [{ label: "Risk", value: bet.riskLevel[0].toUpperCase() + bet.riskLevel.slice(1), color: bet.riskLevel === "low" ? "#15803d" : bet.riskLevel === "medium" ? "#a16207" : "#b91c1c" }] : []),
+                  ...(bet.impliedProbability !== null ? [{ label: "Implied", value: `${Math.round(bet.impliedProbability * 100)}%`, color: "#0e7490" }] : []),
+                  ...(bet.line !== null ? [{ label: "Line", value: `${bet.line}`, color: "#131A24" }] : []),
+                ];
+                return (
+                  <div data-testid="bet-card-stats" className="mt-3 mb-1">
+                    <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}>
+                      {cells.map(c => (
+                        <div key={c.label} className="rounded-md px-1.5 py-1 text-center" style={{ background: "rgba(19,35,58,0.05)" }}>
+                          <p className="text-[9.5px] font-semibold" style={{ color: "#64748b" }}>{c.label}</p>
+                          <p className="font-mono font-bold text-xs" style={{ color: c.color }}>{c.value}</p>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="w-full h-1 rounded-full overflow-hidden mt-1.5" style={{ background: "rgba(19,35,58,0.10)" }}>
+                      <div className="h-full confidence-bar" style={{ width: `${score}%` }} />
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* ── Mispricing Signal ──────────────────────────────────────────── */}
               {(bet as any).isMispriced && (bet as any).entryPrice != null && (
@@ -860,56 +874,6 @@ export default function BetCard({ bet, compact = false }: BetCardProps) {
                 </div>
               )}
 
-              {/* ── Sharp Money Detail Row ───────────────────────────────────────── */}
-              {((bet as any).isSharpMoney || (bet as any).sharpMoneyScore > 0) && (bet as any).sharpMoneyScore != null && (
-                <div className="mt-2 rounded-lg px-3 py-2 border" style={{ background: "rgba(139,92,246,0.07)", borderColor: "rgba(139,92,246,0.25)" }}>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[10px] font-black uppercase tracking-widest" style={{ color: "#a78bfa" }}>💰 Sharp Signal</span>
-                    <span className="font-mono font-bold text-xs" style={{ color: "#6d28d9" }}>{Math.round((bet as any).sharpMoneyScore)}/100</span>
-                  </div>
-                  {/* Bar */}
-                  <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(109,40,217,0.15)" }}>
-                    <div className="h-full rounded-full transition-all duration-500"
-                      style={{ width: `${(bet as any).sharpMoneyScore}%`, background: "linear-gradient(90deg, #7c3aed, #a855f7)" }} />
-                  </div>
-                  {/* Public lean from ML odds if available */}
-                  {(bet as any).pinnacleML && (() => {
-                    const ml = (bet as any).pinnacleML as { home: number; away: number };
-                    const rawH = ml.home < 0 ? (-ml.home)/(-ml.home+100)*100 : 100/(ml.home+100)*100;
-                    const rawA = ml.away < 0 ? (-ml.away)/(-ml.away+100)*100 : 100/(ml.away+100)*100;
-                    const tot = rawH + rawA;
-                    const homeImp = (rawH/tot)*100;
-                    return (
-                      <div className="flex gap-2 mt-1.5">
-                        <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(109,40,217,0.15)" }}>
-                          <div className="h-full rounded-full" style={{ width: `${homeImp}%`, background: "#a855f7" }} />
-                        </div>
-                        <span className="text-[9px]" style={{ color: "#a78bfa" }}>{homeImp.toFixed(0)}% home implied</span>
-                      </div>
-                    );
-                  })()}
-                </div>
-              )}
-
-              <div className="flex items-center justify-between mt-3">
-                <div className="flex items-center gap-2">
-                  <RiskBadge risk={bet.riskLevel} />
-                </div>
-                <div className="flex items-center gap-3 text-xs">
-                  {bet.impliedProbability !== null && (
-                    <div className="text-right">
-                      <p className="text-[10px]" style={{ color: "rgba(19,35,58,0.56)" }}>Implied</p>
-                      <p className="font-mono font-bold" style={{ color: "#22d3ee" }}>{Math.round(bet.impliedProbability * 100)}%</p>
-                    </div>
-                  )}
-                  {bet.line !== null && (
-                    <div className="text-right">
-                      <p className="text-[10px]" style={{ color: "rgba(19,35,58,0.56)" }}>Line</p>
-                      <p className="font-mono font-bold" style={{ color: "hsl(45 100% 90%)" }}>{bet.line}</p>
-                    </div>
-                  )}
-                </div>
-              </div>
             </>
           )}
       </button>
@@ -939,7 +903,7 @@ export default function BetCard({ bet, compact = false }: BetCardProps) {
       )}
 
       {/* Contextual quick tip — shown at bottom of every card */}
-      <CheatSheetQuickTip betType={bet.betType} sport={bet.sport ?? ""} />
+      {showTip && <CheatSheetQuickTip betType={bet.betType} sport={bet.sport ?? ""} />}
 
       {/* Bet Detail Drawer */}
       <BetDetailDrawer
