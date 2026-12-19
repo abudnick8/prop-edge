@@ -884,7 +884,7 @@ function WatchingCard({ play }: { play: WatchingPlay }) {
             <p className="text-[11px] truncate" style={{ color: "#3D4B58" }}>{play.teams}</p>
 
             {/* Directive */}
-            <p className="text-lg font-black tracking-tight leading-tight mt-0.5" style={{ color: "#fbbf24" }}>
+            <p className="text-lg font-black tracking-tight leading-tight mt-0.5" style={{ color: "#a16207" }}>
               {play.directive}
             </p>
             <p className="text-[11px] font-semibold mt-0.5" style={{ color: "#131A24" }}>{play.shortDesc}</p>
@@ -949,7 +949,7 @@ function WatchingCard({ play }: { play: WatchingPlay }) {
           {/* Missing signals — what needs to happen */}
           {play.missingSignals.length > 0 && (
             <div className="space-y-2">
-              <p className="text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: "#fbbf24" }}>
+              <p className="text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: "#a16207" }}>
                 <Clock size={10} /> Still Waiting On
               </p>
               {play.missingSignals.map((m, i) => (
@@ -977,7 +977,7 @@ function WatchingCard({ play }: { play: WatchingPlay }) {
           {/* Clubhouse IQ model data */}
           {play.bet && (
             <div className="rounded-lg p-3 space-y-1.5 border" style={{ background: "rgba(19,35,58,0.04)", borderColor: "rgba(19,35,58,0.18)" }}>
-              <p className="text-[10px] font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+              <p className="text-[10px] font-bold text-amber-700 uppercase tracking-wider flex items-center gap-1.5">
                 <Zap size={10} /> Model Data
               </p>
               <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px]">
@@ -1194,7 +1194,7 @@ function ConvictionCard({ play }: { play: ConvictionPlay }) {
           {/* Clubhouse IQ model detail */}
           {play.bet && (
             <div className="rounded-lg p-3 space-y-2 border border-yellow-500/20" style={{ background: "rgba(250,204,21,0.05)" }}>
-              <p className="text-[10px] font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+              <p className="text-[10px] font-bold text-amber-700 uppercase tracking-wider flex items-center gap-1.5">
                 <Zap size={10} /> Clubhouse IQ Model Data
               </p>
               <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px]">
@@ -1315,8 +1315,8 @@ function ConvictionCard({ play }: { play: ConvictionPlay }) {
 // ─────────────────────────────────────────────────────────────────────────────
 function EmptyState() {
   return (
-    <div className="flex flex-col items-center justify-center py-16 px-6 text-center space-y-4">
-      <div className="w-16 h-16 rounded-2xl flex items-center justify-center text-3xl" style={{ background: "rgba(250,204,21,0.08)", border: "1px solid rgba(250,204,21,0.20)" }}>
+    <div className="flex flex-col items-center justify-center py-4 px-4 text-center space-y-3">
+      <div className="w-11 h-11 rounded-xl flex items-center justify-center text-xl" style={{ background: "rgba(250,204,21,0.08)", border: "1px solid rgba(250,204,21,0.20)" }}>
         ⚡
       </div>
       <div>
@@ -1460,11 +1460,11 @@ export default function HighConviction() {
 
         {/* Signal count pills */}
         {[
-          { val: 0, label: "All" },
-          { val: 3, label: "🔥 3+" },
-          { val: 2, label: "⚡ 2" },
+          { val: 3, label: "🔥 3+ signals" },
+          { val: 2, label: "⚡ 2 signals" },
         ].map(f => (
-          <button key={f.val} onClick={() => setSignalFilter(f.val)}
+          <button key={f.val} onClick={() => setSignalFilter(v => (v === f.val ? 0 : f.val))}
+            aria-pressed={signalFilter === f.val}
             className="px-2.5 py-1 rounded-full text-[10px] font-bold transition-all"
             style={{
               background: signalFilter === f.val ? "#facc15" : "rgba(19,35,58,0.06)",
@@ -1495,7 +1495,7 @@ export default function HighConviction() {
             {teamFired.length > 0 && (
               <>
                 <div className="flex items-center gap-2 px-1">
-                  <span className="text-[9px] font-black uppercase tracking-widest" style={{ color: "#facc15" }}>Team Bets</span>
+                  <span className="text-[9px] font-black uppercase tracking-widest" style={{ color: "#a16207" }}>Team Bets</span>
                   <div className="flex-1 h-px" style={{ background: "rgba(250,204,21,0.15)" }} />
                   <span className="text-[9px]" style={{ color: "#3D4B58" }}>{teamFired.length}</span>
                 </div>
@@ -1529,9 +1529,9 @@ export default function HighConviction() {
             style={{ background: "rgba(251,191,36,0.04)", borderColor: "rgba(251,191,36,0.18)" }}
           >
             <div className="flex items-center gap-2.5">
-              <Eye size={16} style={{ color: "#fbbf24" }} />
+              <Eye size={16} style={{ color: "#a16207" }} />
               <div>
-                <p className="text-sm font-black" style={{ color: "#fbbf24" }}>Watching Plays</p>
+                <p className="text-sm font-black" style={{ color: "#a16207" }}>Watching Plays</p>
                 <p className="text-[10px] text-muted-foreground">
                   Up to 5 team bets + 3 player props being monitored
                 </p>
@@ -1556,7 +1556,7 @@ export default function HighConviction() {
                 {teamW.length > 0 && (
                   <>
                     <div className="flex items-center gap-2 px-1">
-                      <span className="text-[9px] font-black uppercase tracking-widest" style={{ color: "#fbbf24" }}>Team Bets</span>
+                      <span className="text-[9px] font-black uppercase tracking-widest" style={{ color: "#a16207" }}>Team Bets</span>
                       <div className="flex-1 h-px" style={{ background: "rgba(251,191,36,0.15)" }} />
                       <span className="text-[9px]" style={{ color: "#3D4B58" }}>{teamW.length}/5</span>
                     </div>

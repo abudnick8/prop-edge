@@ -653,7 +653,7 @@ function SportSection({ sport, games, expandedId, onToggle }: {
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 const SPORT_TABS = [
-  { id: "all", label: "All Sports" },
+  { id: "all", label: "All" },
   { id: "nba", label: "🏀 NBA" },
   { id: "mlb", label: "⚾ MLB" },
   { id: "nhl", label: "🏒 NHL" },
@@ -716,12 +716,12 @@ export default function LiveScores() {
           </div>
 
           {/* Sport tabs */}
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          <div className="grid grid-cols-5 gap-1 pb-1">
             {SPORT_TABS.map(tab => (
               <button
                 key={tab.id}
                 onClick={() => setActiveSport(tab.id)}
-                className={`flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                className={`min-w-0 px-1 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap text-center transition-all ${
                   activeSport === tab.id
                     ? "bg-[#F6F1E7] text-[#131A24]"
                     : "text-[#F6F1E7]/60 hover:text-[#F6F1E7]/90 hover:bg-white/08"

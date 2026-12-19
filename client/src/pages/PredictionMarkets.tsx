@@ -1,7 +1,7 @@
 import { useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useState, useEffect, useCallback } from "react";
-import { RefreshCw, ExternalLink, X, TrendingUp, TrendingDown, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Info, Trophy } from "lucide-react";
+import { RefreshCw, ExternalLink, X, TrendingUp, TrendingDown, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Info, Trophy, SlidersHorizontal } from "lucide-react";
 import { Link } from "wouter";
 import { addWsListener } from "@/hooks/useWebSocket";
 import { CheatSheetButton } from "@/components/CheatSheet";
@@ -230,10 +230,10 @@ function timeUntil(gameTime: string | null) {
 }
 
 const RATING_CONFIG = {
-  great_buy:  { label: "Great Buy",  color: "#22c55e", bg: "rgba(34,197,94,0.10)",   border: "rgba(34,197,94,0.35)",   icon: "🔥" },
-  good_buy:   { label: "Good Buy",   color: "#86efac", bg: "rgba(134,239,172,0.08)", border: "rgba(134,239,172,0.25)", icon: "✅" },
-  fair:       { label: "Fair Price", color: "#94a3b8", bg: "rgba(148,163,184,0.06)", border: "rgba(148,163,184,0.18)", icon: "⚖️" },
-  overpriced: { label: "Overpriced", color: "#ef4444", bg: "rgba(239,68,68,0.08)",   border: "rgba(239,68,68,0.30)",   icon: "⚠️" },
+  great_buy:  { label: "Great Buy",  color: "#15803d", bg: "rgba(34,197,94,0.10)",   border: "rgba(34,197,94,0.35)",   icon: "🔥" },
+  good_buy:   { label: "Good Buy",   color: "#4d7c0f", bg: "rgba(134,239,172,0.08)", border: "rgba(134,239,172,0.25)", icon: "✅" },
+  fair:       { label: "Fair Price", color: "#475569", bg: "rgba(148,163,184,0.06)", border: "rgba(148,163,184,0.18)", icon: "⚖️" },
+  overpriced: { label: "Overpriced", color: "#b91c1c", bg: "rgba(239,68,68,0.08)",   border: "rgba(239,68,68,0.30)",   icon: "⚠️" },
 };
 const SOURCE_COLOR: Record<string, string> = { kalshi: "#f59e0b", polymarket: "#6366f1" };
 
@@ -1099,10 +1099,10 @@ function MarketCard({ m, onClick }: { m: PredMkt; onClick: () => void }) {
         <div className="absolute top-0 left-0 right-0 h-[2px]" style={{ background: "linear-gradient(90deg, #facc15, #fbbf24, #facc15)" }} />
       )}
       {/* Click hint */}
-      <div className="absolute top-2 right-2 text-[9px] text-foreground/70 font-medium">tap for chart ›</div>
+      <div className="order-last self-end text-[10px] text-foreground/70 font-semibold -mt-1">Tap for chart ›</div>
 
       {/* Header */}
-      <div className="flex items-start justify-between gap-2 pr-12">
+      <div className="flex items-start justify-between gap-2">
         <div className="flex-1 min-w-0">
           <div className="flex items-center flex-wrap gap-1.5 mb-1">
             <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: SOURCE_COLOR[m.source] }}>
@@ -1213,16 +1213,16 @@ function MarketCard({ m, onClick }: { m: PredMkt; onClick: () => void }) {
         </div>
         <div className="text-center">
           <p className="text-[9px] text-muted-foreground uppercase">Fair</p>
-          <p className="font-mono font-bold text-sm text-cyan-400">{fmtCents(m.fairValue)}</p>
+          <p className="font-mono font-bold text-sm text-cyan-700">{fmtCents(m.fairValue)}</p>
         </div>
         <div className="text-center">
-          <p className="text-[9px] uppercase font-bold" style={{ color: m.priceRating === "overpriced" ? "#f87171" : "#94a3b8" }}>
+          <p className="text-[9px] uppercase font-bold" style={{ color: m.priceRating === "overpriced" ? "#b91c1c" : "#64748b" }}>
             {m.priceRating === "overpriced" ? "NO Entry" : "Entry"}
           </p>
-          <p className="font-mono font-bold text-sm" style={{ color: m.priceRating === "overpriced" ? "#f87171" : "#facc15" }}>{fmtCents(m.entryPrice)}</p>
+          <p className="font-mono font-bold text-sm" style={{ color: m.priceRating === "overpriced" ? "#b91c1c" : "#a16207" }}>{fmtCents(m.entryPrice)}</p>
         </div>
         <div className="text-center">
-          <p className="text-[9px] uppercase font-bold" style={{ color: m.priceRating === "overpriced" ? "#f87171" : "#94a3b8" }}>
+          <p className="text-[9px] uppercase font-bold" style={{ color: m.priceRating === "overpriced" ? "#b91c1c" : "#64748b" }}>
             {m.priceRating === "overpriced" ? "NO Target" : "Target"}
           </p>
           <p className="font-mono font-bold text-sm" style={{ color: cfg.color }}>{fmtCents(m.exitTarget)}</p>
@@ -1266,6 +1266,8 @@ export default function PredictionMarkets() {
   const [legendOpen, setLegendOpen]     = useState(false);
   const [kronosFilter, setKronosFilter] = useState<KronosFilter>("all");
   const [kronosSort, setKronosSort]     = useState<KronosSort>("default");
+  const [showFilters, setShowFilters]   = useState(false);
+  const activeFilterCount = (sourceFilter !== "all" ? 1 : 0) + (todayOnly ? 1 : 0) + (ratingFilter !== "all" ? 1 : 0) + (kronosFilter !== "all" ? 1 : 0) + (kronosSort !== "default" ? 1 : 0);
 
   const { data: markets = [], isLoading, refetch } = useQuery<PredMkt[]>({
     queryKey: ["/api/prediction-markets"],
@@ -1434,10 +1436,10 @@ export default function PredictionMarkets() {
       {/* Summary chips */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
         {[
-          { label: "Whale Alerts",   val: whaleCount,      color: "#f97316", bg: "rgba(249,115,22,0.10)" },
-          { label: "Great Buys",     val: greatBuyCount,   color: "#22c55e", bg: "rgba(34,197,94,0.10)"  },
-          { label: "Good Buys",      val: goodBuyCount,    color: "#86efac", bg: "rgba(134,239,172,0.08)"},
-          { label: "Overpriced",     val: overpricedCount, color: "#ef4444", bg: "rgba(239,68,68,0.08)"  },
+          { label: "Whale Alerts",   val: whaleCount,      color: "#c2410c", bg: "rgba(249,115,22,0.10)" },
+          { label: "Great Buys",     val: greatBuyCount,   color: "#15803d", bg: "rgba(34,197,94,0.10)"  },
+          { label: "Good Buys",      val: goodBuyCount,    color: "#4d7c0f", bg: "rgba(101,163,13,0.08)"},
+          { label: "Overpriced",     val: overpricedCount, color: "#b91c1c", bg: "rgba(239,68,68,0.08)"  },
         ].map(s => (
           <div key={s.label} className="rounded-xl border px-4 py-3" style={{ borderColor: s.color + "44", background: s.bg }}>
             <p className="text-[10px] uppercase tracking-widest font-bold mb-1" style={{ color: s.color }}>{s.label}</p>
@@ -1601,12 +1603,12 @@ export default function PredictionMarkets() {
       </div>
 
       {/* ── Sport filter tabs ── */}
-      <div className="flex gap-1.5 flex-wrap mb-4">
+      <div className="flex gap-1.5 overflow-x-auto mb-3 -mx-1 px-1 pb-0.5">
         {SPORT_TABS.map(tab => (
           <button
             key={tab.id}
             onClick={() => setSportFilter(tab.id)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap flex-shrink-0 transition-all ${
               sportFilter === tab.id
                 ? "bg-card text-foreground border-primary/50 shadow-sm"
                 : "text-muted-foreground border-border hover:text-foreground hover:bg-accent"
@@ -1622,9 +1624,28 @@ export default function PredictionMarkets() {
         ))}
       </div>
 
-      {/* Source + search row */}
-      <div className="flex flex-col sm:flex-row gap-3 mb-4">
-        <div className="flex gap-2 flex-wrap">
+      {/* Search + Filters button */}
+      <div className="flex gap-2 mb-4">
+        <input
+          type="text"
+          placeholder="Search markets…"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-border bg-muted/50 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+        />
+        <button
+          onClick={() => setShowFilters(v => !v)}
+          data-testid="markets-filters-toggle"
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap transition-all ${showFilters || activeFilterCount > 0 ? "bg-primary/10 text-primary border-primary/30" : "border-border text-muted-foreground hover:text-foreground"}`}
+        >
+          <SlidersHorizontal size={13} /> Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+        </button>
+      </div>
+
+      {showFilters && (
+      <div data-testid="markets-filters-panel" className="rounded-xl border border-border bg-card/60 p-3 mb-5 space-y-3">
+      {/* Source + today */}
+        <div className="flex gap-1.5 flex-wrap">
           {(["all", "kalshi", "polymarket"] as const).map(s => (
             <button
               key={s}
@@ -1659,17 +1680,8 @@ export default function PredictionMarkets() {
             )}
           </button>
         </div>
-        <input
-          type="text"
-          placeholder="Search markets…"
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          className="flex-1 px-3 py-1.5 rounded-lg border border-border bg-muted/50 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-        />
-      </div>
-
       {/* Rating filter tabs */}
-      <div className="flex gap-1.5 flex-wrap mb-3">
+      <div className="flex gap-1.5 flex-wrap">
         {RATING_TABS.map(tab => (
           <button
             key={tab.id}
@@ -1688,7 +1700,7 @@ export default function PredictionMarkets() {
       </div>
 
       {/* ⚡ Kronos AI filter + sort row */}
-      <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/5 p-3 mb-5">
+      <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/5 p-3">
         <div className="flex items-center gap-2 mb-2">
           <span className="text-[10px] font-black uppercase tracking-widest text-cyan-400">⚡ Clubhouse IQ Filter</span>
           {kronosActive && !kronosAllLoaded && (
@@ -1729,7 +1741,7 @@ export default function PredictionMarkets() {
           ))}
         </div>
         {/* Sort by Kronos */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-[9px] text-muted-foreground uppercase tracking-wide">Sort:</span>
           {([
             { id: "default",         label: "Default" },
@@ -1751,6 +1763,9 @@ export default function PredictionMarkets() {
           ))}
         </div>
       </div>
+
+      </div>
+      )}
 
       {/* Market grid */}
       {isLoading ? (
