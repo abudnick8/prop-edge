@@ -229,6 +229,16 @@ for(const g of [nba,nfl])postgres(g.sport+" split audit handles either order, re
   assert.equal(f.edge.read.play.gap,false);
   assert.equal(f.edge.read.prop.combined,false);
   assert.equal(f.edge.read.move,null);
+  const {strategyEvents,performance}=await import("./ml-performance");
+  const {resultDDL}=await import("./ml-runner");
+  await q(resultDDL);
+  const filter={sport:g.sport,feed:"prop",window:"early",terms:"action",paired:false} as const;
+  const history=await strategyEvents(q,filter);
+  assert.equal(history.length,saved.length);
+  const dash=performance(history,filter,Date.now()+1000);
+  assert.equal(dash.games,1);
+  assert.equal(dash.rows.find(r=>r.key==="gap")!.stats.pending,1);
+  assert.equal(performance(history,{...filter,feed:"play"},Date.now()+1000).rows[1].stats.passes,1);
   assert.equal(f.play.point.awayMoney,58);
   assert.equal(f.side,"away");assert.equal(f.cards[0].price,-180);
   assert.equal(f.price,-160);assert.equal(f.cards[0].id,"locked");
@@ -241,6 +251,22 @@ for(const g of [nba,nfl])postgres(g.sport+" split audit handles either order, re
   assert.equal(reportFrames([f,late])[0].prop.delta,null);
   await captureComparisons(q,now+11*minute);
   assert.equal((await rows()).length,saved.length);
+  // A valid vendor closing window can still be past the earlier NBA board cutoff.
+  const close=Date.parse(g.start)-7*minute;
+  await store(q,g,"closing",close+minute);
+  const freshBook=snap(g,close+minute).bookmakers[0];
+  await q("UPDATE odds_api_snapshots SET is_close=true,bookmakers=$1 WHERE plan_key='closing'",
+    [JSON.stringify([{...freshBook,key:"pinnacle"},{...freshBook,key:"circasports"}])]);
+  const fairHome=(1/2.45)/(1/2.45+1/1.625);
+  await q("INSERT INTO ml_trial_results(fixture,provider_id,away,home,close_home,close_at) VALUES($1,'test',2,1,$2,$3)",
+    [fixtureKey(g),fairHome,iso(close)]);
+  const settled=performance(await strategyEvents(q,filter),filter,Date.parse(g.start)+minute).rows[0].stats;
+  assert.equal(settled.w,1);
+  assert.equal(settled.closes,offset?0:1);
+  if(!offset)assert.ok(Math.abs(settled.clv!-((1-fairHome)*1.625-1))<1e-8);
+  await q("UPDATE odds_api_snapshots SET bookmakers=$1 WHERE plan_key='closing'",
+    [JSON.stringify([{...freshBook,key:"pinnacle"},{...book,key:"circasports"}])]);
+  assert.equal(performance(await strategyEvents(q,filter),filter,Date.parse(g.start)+minute).rows[0].stats.closes,0);
   for(const op of ["DELETE FROM","TRUNCATE","UPDATE"])await assert.rejects(q(op+" ml_split_audits"+(op==="UPDATE"?" SET id='x'":"")),/insert-only/);
 });
 test("only owners can read league-specific split audits",async()=>{

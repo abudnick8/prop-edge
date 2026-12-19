@@ -8,6 +8,7 @@ import { startBaseballTrial } from "./mlb-trial";
 import { newsLoader } from "./ml-inputs";
 import { comparisonJob } from "./ml-runner";
 import { registerScorecard } from "./ml-scorecard";
+import { registerPerformance } from "./ml-performance";
 import { EvidenceStore } from "./pick-evidence";
 import type { Express, Request, Response } from "express";
 import { Server } from "http";
@@ -23589,6 +23590,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       if (added || cards.length) saveBbLog();
   }
   registerScorecard(app);
+  registerPerformance(app);
   startPropLine(app);
   startSplitAudit(app);
   startBaseballTrial();

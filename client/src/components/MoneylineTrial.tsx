@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { StrategyPerformance } from "./StrategyPerformance";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import type { Scorecard } from "../../../server/ml-scorecard";
@@ -281,6 +282,7 @@ export function MoneylineTrial(){
       {filter("version","Model",mlb?{"mlb-research-v1":"MLB research v1"}:{"pregame-v1":"Pregame v1"})}
       {mlb&&filter("terms","Paper terms",{action:"Action",listed:"Listed pitchers"})}
     </div>
+    <StrategyPerformance sport={f.sport} terms={f.terms}/>
     {query.isLoading?<p className="text-xs">Loading private decisions…</p>:query.isError||!query.data?
       <p role="alert" className="text-xs text-amber-700 dark:text-amber-400">Trial unavailable. Pass until the data refreshes.</p>:
       <Results data={query.data} reload={()=>query.refetch()}/>}
