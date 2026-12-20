@@ -11,11 +11,11 @@ type MainView = "explorer" | "slate" | "summary";
 type ExplorerMode = "radial" | "teams" | "split";
 type BreakdownModuleId = "mlb-innings" | NewBreakdownModuleId;
 type BreakdownCategory = "Fantasy & Draft" | "Betting & Matchups" | "Player Analytics" | "Team & Strategy";
-type BreakdownSort = "newest" | "alpha-asc" | "alpha-desc" | "sport-nfl" | "sport-mlb" | "oldest";
+type BreakdownSort = "newest" | "alpha-asc" | "alpha-desc" | "sport-nfl" | "sport-mlb" | "sport-nhl" | "oldest";
 
 interface BreakdownModuleDef {
   id: BreakdownModuleId;
-  sport: "MLB" | "NFL";
+  sport: "MLB" | "NFL" | "NHL";
   category: BreakdownCategory;
   addedOrder: number;
   title: string;
@@ -217,6 +217,14 @@ export const BREAKDOWN_MODULES: BreakdownModuleDef[] = [
     addedOrder: 23,
     title: "NFL — ADP vs. Finish History",
     subtitle: "16 years (2010–2025) of ADP hit/bust rates by round, positional cliff curves, VOR and Sleeper vs. ESPN pricing gaps · PPR default",
+  },
+  {
+    id: "nhl-parlay-check",
+    sport: "NHL",
+    category: "Betting & Matchups",
+    addedOrder: 24,
+    title: "NHL — Parlay Check: Favorites +2.5",
+    subtitle: "How often NHL favorites +2.5 win, the break-even price, a BET / CLOSE / PASS check on tonight's price and a 1–2 year history · NHL API and ESPN odds",
   },
 ];
 
@@ -634,7 +642,7 @@ export default function DataBreakdown() {
 
   const [activeModuleId, setActiveModuleId] = useState<BreakdownModuleId>(validInitModule);
   const [moduleSort, setModuleSort] = useState<BreakdownSort>("newest");
-  const [moduleSportFilter, setModuleSportFilter] = useState<"ALL" | "NFL" | "MLB">("ALL");
+  const [moduleSportFilter, setModuleSportFilter] = useState<"ALL" | "NFL" | "MLB" | "NHL">("ALL");
   const [moduleCategoryFilter, setModuleCategoryFilter] = useState<"ALL" | BreakdownCategory>("ALL");
   const [moduleSearch, setModuleSearch] = useState<string>("");
 
@@ -648,7 +656,7 @@ export default function DataBreakdown() {
       }
       return true;
     });
-    const stripPrefix = (t: string) => t.replace(/^(MLB|NFL)\s*—\s*/i, "");
+    const stripPrefix = (t: string) => t.replace(/^(MLB|NFL|NHL)\s*—\s*/i, "");
     return [...list].sort((a, b) => {
       if (moduleSort === "newest") return b.addedOrder - a.addedOrder;
       if (moduleSort === "oldest") return a.addedOrder - b.addedOrder;
@@ -660,6 +668,10 @@ export default function DataBreakdown() {
       }
       if (moduleSort === "sport-mlb") {
         if (a.sport !== b.sport) return a.sport === "MLB" ? -1 : 1;
+        return b.addedOrder - a.addedOrder;
+      }
+      if (moduleSort === "sport-nhl") {
+        if (a.sport !== b.sport) return a.sport === "NHL" ? -1 : b.sport === "NHL" ? 1 : 0;
         return b.addedOrder - a.addedOrder;
       }
       return b.addedOrder - a.addedOrder;
@@ -810,12 +822,13 @@ export default function DataBreakdown() {
                 <option value="alpha-desc">Sort: Alphabetical (Z–A)</option>
                 <option value="sport-nfl">Sort: Sport (NFL First)</option>
                 <option value="sport-mlb">Sort: Sport (MLB First)</option>
+                <option value="sport-nhl">Sort: Sport (NHL First)</option>
                 <option value="oldest">Sort: Original Order</option>
               </select>
             </div>
 
             <div className="inline-flex rounded-lg border border-border bg-card p-0.5" data-testid="breakdown-sport-filter">
-              {(["ALL", "NFL", "MLB"] as const).map(sp => {
+              {(["ALL", "NFL", "MLB", "NHL"] as const).map(sp => {
                 const cnt = sp === "ALL" ? BREAKDOWN_MODULES.length : BREAKDOWN_MODULES.filter(m => m.sport === sp).length;
                 const active = moduleSportFilter === sp;
                 return (

@@ -32,6 +32,7 @@ import { anScoreboardLegacy, anV2Games, anLineHistory, sharpRead, SHARP_RULES } 
 import { espnLines, pinnacleLines, verifyLines, findExt } from "./line-verify";
 import { getInningBreakdown, getInningSlate, getMatchupInningProfile, getBtsInningContext, startMlbBreakdownAutoRefresh } from "./mlb-inning-breakdown";
 import { registerDataBreakdownHubRoutes } from "./data-breakdown-hub";
+import { registerNhlParlayCheckRoutes } from "./nhl-parlay-check";
 import { registerNflAdvancedRoutes, getBundle as nflQualityBundle } from "./nfl-advanced";
 import { registerSavantStatcastRoutes } from "./savant-statcast";
 import { registerDraftStrategyRoutes } from "./draft-strategy";
@@ -13056,6 +13057,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   // ─────────────────────────────────────────────────────────────────────
   startMlbBreakdownAutoRefresh();
   registerDataBreakdownHubRoutes(app);
+  registerNhlParlayCheckRoutes(app);
   registerNflAdvancedRoutes(app);
   registerSavantStatcastRoutes(app);
   registerMlbAdvancedRoutes(app);
