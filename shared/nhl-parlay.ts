@@ -1,3 +1,4 @@
+import { breakEvenFor, parsePrice } from "./parlay-check";
 /**
  * NHL favorite +2.5 parlay math (Clubhouse IQ NHL Favorite +2.5 Parlay Check Plan).
  *
@@ -210,4 +211,32 @@ export function simulate(games: FavGame[], m: LegModel, legs: number, from: stri
     };
   }
   return { points, summary: { legs, nights, wins, hitPct: nights ? Math.round((1000 * wins) / nights) / 10 : 0, byPricing } };
+}
+
+/** Most favorites the tonight builder lets you combine. */
+export const MAX_BUILDER_LEGS = 8;
+
+/**
+ * Checks a Kalshi-style contract price (45, 45c, 45¢ or 0.45 means you pay 45 cents to win $1)
+ * for a parlay with the given chance. Adds the Kalshi taker fee for an order of `contracts`,
+ * then uses the same BET / CLOSE / PASS rule as sportsbook prices.
+ */
+export function kalshiCheck(text: string, chance: number, contracts = 100):
+  { ok: false; error: string } |
+  { ok: true; cents: number; feeCents: number; costCents: number; fairCents: number; asAmerican: number;
+    verdict: Verdict; centsVsBreakEven: number; expectedPer100: number; sentence: string } {
+  const p = parsePrice(text, "contract");
+  if (!p.ok) return { ok: false, error: "Enter a price in cents like 45, 45c or 0.45." };
+  const be = breakEvenFor(p.prob, { venue: "kalshi", contracts });
+  const asAmerican = americanFromProb(be.breakEven);
+  const v = verdictFor(asAmerican, chance);
+  const r1 = (x: number) => Math.round(x * 10) / 10;
+  const cents = r1(p.prob * 100), feeCents = r1(be.feePerContract * 100), costCents = r1(be.breakEven * 100), fairCents = r1(chance * 100);
+  const expectedPer100 = Math.round((chance / be.breakEven - 1) * 10000) / 100;
+  const tail = v.verdict === "BET" ? "so it should make money over time."
+    : v.verdict === "PASS" ? "so it loses money over time even though it wins most nights."
+    : "so there is little or no edge.";
+  const cmp = costCents < fairCents ? "under" : costCents > fairCents ? "over" : "equal to";
+  const sentence = `You pay ${cents}¢ plus about ${feeCents}¢ Kalshi fee, ${costCents}¢ total. A ${fairCents}% chance is worth ${fairCents}¢, so your cost is ${cmp} fair, ${tail}`;
+  return { ok: true, cents, feeCents, costCents, fairCents, asAmerican, verdict: v.verdict, centsVsBreakEven: v.centsVsBreakEven, expectedPer100, sentence };
 }

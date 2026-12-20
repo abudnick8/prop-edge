@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { LineChart, type Series } from "@/components/nfl/NflVisuals";
-import { verdictFor, parlayChance, americanFromProb, type Verdict } from "@shared/nhl-parlay";
+import { verdictFor, parlayChance, americanFromProb, kalshiCheck, MAX_BUILDER_LEGS, type Verdict } from "@shared/nhl-parlay";
 
 const fmtOdds = (o: number | null | undefined) => (o == null ? "—" : o > 0 ? `+${o}` : String(o));
 const fmtMoney = (v: number) => `${v < 0 ? "-" : "+"}$${Math.abs(Math.round(v)).toLocaleString("en-US")}`;
@@ -58,20 +58,25 @@ function Pills<T extends string>({ value, options, onChange, testId }: { value: 
 function Builder({ tonight, tonightError }: { tonight: any; tonightError: string | null }) {
   const [picked, setPicked] = useState<number[]>([]);
   const [priceText, setPriceText] = useState("");
+  const [fmt, setFmt] = useState<"american" | "kalshi">("american");
   const games: any[] = tonight?.games ?? [];
   const legs = games.filter(g => picked.includes(g.id));
   const chance = legs.length ? parlayChance(legs.map(g => g.plus25Chance)) : null;
   const breakEven = chance != null && chance > 0 && chance < 1 ? americanFromProb(chance) : null;
-  const price = parseAmerican(priceText);
-  const v = chance != null && legs.length >= 2 && price != null ? verdictFor(price, chance) : null;
-  const toggle = (id: number) => setPicked(p => (p.includes(id) ? p.filter(x => x !== id) : p.length >= 4 ? p : [...p, id]));
+  const price = fmt === "american" ? parseAmerican(priceText) : null;
+  const k = fmt === "kalshi" && priceText && chance != null && chance > 0 && chance < 1 ? kalshiCheck(priceText, chance) : null;
+  const bad = !!priceText && (fmt === "american" ? price == null : !!k && !k.ok);
+  const v = chance == null || legs.length < 2 ? null
+    : fmt === "american" ? (price != null ? verdictFor(price, chance) : null)
+    : k && k.ok ? { verdict: k.verdict, sentence: k.sentence, expectedPer100: k.expectedPer100 } : null;
+  const toggle = (id: number) => setPicked(p => (p.includes(id) ? p.filter(x => x !== id) : p.length >= MAX_BUILDER_LEGS ? p : [...p, id]));
   const dayLabel = tonight?.day ? new Date(`${tonight.day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" }) : "";
 
   return (
     <div className="bg-card border border-border rounded-xl overflow-hidden" data-testid="parlay-builder">
       <div className="p-3 border-b border-border">
         <h3 className="text-sm font-bold text-foreground">Tonight's parlay builder{dayLabel ? ` · ${dayLabel}` : ""}</h3>
-        <p className="text-[11px] text-muted-foreground">Tick 2 to 4 favorites. Each one wins at +2.5 unless it loses by 3 or more goals. Prices are DraftKings moneylines.</p>
+        <p className="text-[11px] text-muted-foreground">Tick 2 to {MAX_BUILDER_LEGS} favorites. Each one wins at +2.5 unless it loses by 3 or more goals. Prices are DraftKings moneylines.</p>
       </div>
       {tonightError && <p className="px-3 py-2 text-xs text-amber-700">{tonightError}. Try Refresh in a few minutes.</p>}
       {!tonightError && games.length === 0 && <p className="px-3 py-3 text-xs text-muted-foreground">No NHL games today.</p>}
@@ -92,7 +97,7 @@ function Builder({ tonight, tonightError }: { tonight: any; tonightError: string
                 return (
                   <tr key={g.id} className={`border-t border-border ${on ? "bg-primary/5" : ""} ${can ? "" : "opacity-60"}`}>
                     <td className="px-3 py-1.5">
-                      <input type="checkbox" checked={on} disabled={!can || (!on && picked.length >= 4)} onChange={() => toggle(g.id)}
+                      <input type="checkbox" checked={on} disabled={!can || (!on && picked.length >= MAX_BUILDER_LEGS)} onChange={() => toggle(g.id)}
                         aria-label={`Add ${g.favName ?? "game"} +2.5`} data-testid={`parlay-leg-${g.id}`} />
                     </td>
                     <td className="px-2 py-1.5">
@@ -117,17 +122,21 @@ function Builder({ tonight, tonightError }: { tonight: any; tonightError: string
         </div>
         <div>
           <p className="text-[11px] text-muted-foreground font-semibold">Break-even price</p>
-          <p className="text-lg font-extrabold text-foreground" data-testid="parlay-break-even">{legs.length < 2 ? "—" : fmtOdds(breakEven)}</p>
-          <label className="block text-[11px] text-muted-foreground font-semibold mt-1" htmlFor="parlay-price">Your sportsbook's parlay price</label>
-          <input id="parlay-price" inputMode="numeric" placeholder="e.g. -250" value={priceText} onChange={e => setPriceText(e.target.value)}
+          <p className="text-lg font-extrabold text-foreground" data-testid="parlay-break-even">{legs.length < 2 ? "—" : fmt === "kalshi" && chance != null ? `${(chance * 100).toFixed(1)}¢` : fmtOdds(breakEven)}</p>
+          {fmt === "kalshi" && legs.length >= 2 && <p className="text-[11px] text-foreground/70">Fair contract price before the Kalshi fee.</p>}
+          <div className="mt-1.5"><Pills value={fmt} onChange={x => { setFmt(x); setPriceText(""); }} testId="parlay-price-format"
+            options={[{ v: "american", label: "Sportsbook odds" }, { v: "kalshi", label: "Kalshi cents" }]} /></div>
+          <label className="block text-[11px] text-muted-foreground font-semibold mt-1" htmlFor="parlay-price">{fmt === "kalshi" ? "Kalshi price in cents" : "Your sportsbook's parlay price"}</label>
+          <input id="parlay-price" inputMode="decimal" placeholder={fmt === "kalshi" ? "e.g. 45" : "e.g. -250"} value={priceText} onChange={e => setPriceText(e.target.value)}
             className="mt-0.5 w-28 px-2 py-1 rounded-lg bg-background border border-border text-foreground font-mono text-sm" data-testid="parlay-price-input" />
-          {priceText && price == null && <p className="text-[11px] text-red-700 mt-0.5">Enter a price like -250 or +120.</p>}
+          {bad && <p className="text-[11px] text-red-700 mt-0.5">{fmt === "kalshi" ? "Enter a price in cents like 45, 45c or 0.45." : "Enter a price like -250 or +120."}</p>}
+          {fmt === "kalshi" && <p className="text-[11px] text-foreground/70 mt-0.5">Includes Kalshi's taker fee for a 100-contract order.</p>}
         </div>
         <div>
           {legs.length < 2 ? (
             <p className="text-xs text-muted-foreground">Pick at least 2 favorites to see a verdict.</p>
           ) : !v ? (
-            <p className="text-xs text-muted-foreground">Type the price your sportsbook shows for this parlay to get BET, CLOSE or PASS.</p>
+            <p className="text-xs text-muted-foreground">{fmt === "kalshi" ? "Type the Kalshi price in cents for this parlay to get BET, CLOSE or PASS." : "Type the price your sportsbook shows for this parlay to get BET, CLOSE or PASS."}</p>
           ) : (
             <div className={`border rounded-xl p-3 ${TONE[v.verdict].box}`} data-testid="parlay-verdict">
               <p className={`text-xl font-black ${TONE[v.verdict].text}`}>{TONE[v.verdict].label}</p>
