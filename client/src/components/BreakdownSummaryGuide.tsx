@@ -24,7 +24,8 @@ export type AllBreakdownId =
   | "mlb-umpire-zones"
   | "mlb-bullpen-fatigue"
   | "nfl-draft-strategy"
-  | "nfl-adp-history";
+  | "nfl-adp-history"
+  | "nhl-parlay-check";
 
 interface GuideSection {
   title: string;
@@ -1063,6 +1064,27 @@ function buildLiveInsight(moduleId: AllBreakdownId, ctx: any): LiveInsight | nul
     };
   }
 
+  if (moduleId === "nhl-parlay-check" && ctx.data) {
+    const d = ctx.data, h = d.history ?? {};
+    const a3 = (d.avgParlay ?? []).find((x: any) => x.legs === 3);
+    const s3 = d.sims?.["1y"]?.["3"]?.summary;
+    const odds = (o: number | null | undefined) => (o == null ? "—" : o > 0 ? `+${o}` : String(o));
+    const normal = s3?.byPricing?.normal?.profit;
+    return {
+      scopeBadge: `${h.from ?? ""} to ${h.through ?? ""}`,
+      headline: `A favorite +2.5 won ${h.legWinPct}% of the time. Favorites lost by 3 or more in ${h.lostBy3Plus} of ${Number(h.favoriteGames ?? 0).toLocaleString("en-US")} games.`,
+      fanTakeaway: `A 3-leg parlay wins about ${a3?.winPct ?? "—"}% of nights and needs to pay ${odds(a3?.breakEven)} or better to break even.`,
+      fantasyTakeaway: `Bigger favorites are safer legs: -251 or shorter won +2.5 far more often than -101 to -150.`,
+      bettingTakeaway: normal == null ? `Only bet when your sportsbook's price beats break-even.` : `At normal sportsbook prices, 3 legs a night ${normal >= 0 ? "made" : "lost"} $${Math.abs(normal).toLocaleString("en-US")} over the last year on $100 a night. Only bet when the price beats break-even.`,
+      keyStats: [
+        { label: "+2.5 wins", value: `${h.legWinPct ?? "—"}%` },
+        { label: "Lost by 3+", value: String(h.lostBy3Plus ?? "—") },
+        { label: "3-leg break-even", value: odds(a3?.breakEven) },
+        { label: "Games", value: h.favoriteGames != null ? Number(h.favoriteGames).toLocaleString("en-US") : "—" },
+      ],
+    };
+  }
+
   if (moduleId === "mlb-bullpen-fatigue" && ctx.data) {
     const d = ctx.data, s = d.summary ?? {}, t = ctx.team;
     const off = d.mode === "offseason" ? " (final 5 days of the regular season)" : "";
@@ -1663,6 +1685,29 @@ const GUIDES: Record<AllBreakdownId, GuideSection> = {
       { term: "Early QB / TE", meaning: "A quarterback or tight end taken in rounds 1–3." },
       { term: "Title rate", meaning: "Share of teams that won the league championship. In 12-team leagues, 8.3% is average." },
       { term: "Points index", meaning: "Team season points divided by the league average, times 100." },
+    ],
+  },
+  "nhl-parlay-check": {
+    title: "NHL — Parlay Check: Favorites +2.5",
+    overview: "Shows how often NHL favorites win at +2.5 goals, what price a 2 to 4 leg parlay needs to break even, and whether tonight's sportsbook price is a BET, CLOSE or PASS. Information only; never added to Best Bets.",
+    viewsAndFilters: [
+      { name: "Top numbers", whatItShows: "How often one favorite +2.5 wins, and how often 3-leg and 4-leg parlays win, with their break-even prices." },
+      { name: "Tonight's parlay builder", whatItShows: "Tonight's favorites with DraftKings moneylines and each one's chance to win at +2.5. Tick 2 to 4, type your sportsbook's parlay price, and get BET, CLOSE or PASS with one sentence why." },
+      { name: "History chart", whatItShows: "Running result of $100 a night on the night's biggest favorites at +2.5 over 1 or 2 years, at fair, normal and expensive prices." },
+      { name: "Price-band table", whatItShows: "How often favorites lost by 3 or more at -101 to -150, -151 to -250 and -251 or shorter." },
+    ],
+    followingSport: ["Finished games are added automatically from the NHL API and ESPN's DraftKings closing lines. Tonight's lines refresh every 10 minutes."],
+    fantasyUse: ["Not a fantasy tool. Big favorites losing by 3 or more is rare, which can help when judging blowout risk."],
+    bettingUse: [
+      "Only bet when your price beats break-even. A bet that wins most nights still loses money if it pays too little.",
+      "Three legs a night won about 70% of nights but lost money at normal sportsbook prices. Four legs lost money even at fair prices.",
+      "Shop prices between sportsbooks and use profit boosts; the price is where any profit comes from.",
+    ],
+    glossary: [
+      { term: "+2.5", meaning: "The favorite can lose by up to 2 goals and the bet still wins." },
+      { term: "Break-even price", meaning: "The price where wins and losses cancel out over time for a given win chance." },
+      { term: "BET / CLOSE / PASS", meaning: "BET means the price is more than 10 cents better than break-even, CLOSE means within 10 cents, PASS means more than 10 cents worse." },
+      { term: "Margin", meaning: "The sportsbook's built-in cut. History prices are estimated at 0%, about 3% and about 6% per leg." },
     ],
   },
   "mlb-bullpen-fatigue": {

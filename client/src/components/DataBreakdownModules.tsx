@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { RefreshCw, Search, TrendingUp, TrendingDown, Shield, Target, DollarSign, Flame, Activity, Layers, BookOpen } from "lucide-react";
 import { BreakdownSummaryGuide, LiveDataSummaryCard, type AllBreakdownId } from "@/components/BreakdownSummaryGuide";
+import { NhlParlayCheckBody } from "@/components/NhlParlayCheck";
 import { ZoneGrid, ZONE_METRICS, LaneChart, LANE_METRICS, LineChart, WpChart, MetricPills, type ZoneMetric, type LaneMetric } from "@/components/nfl/NflVisuals";
 
 export type NewBreakdownModuleId =
@@ -27,7 +28,8 @@ export type NewBreakdownModuleId =
   | "mlb-umpire-zones"
   | "mlb-bullpen-fatigue"
   | "nfl-draft-strategy"
-  | "nfl-adp-history";
+  | "nfl-adp-history"
+  | "nhl-parlay-check";
 
 function SeasonBar({
   season,
@@ -3606,6 +3608,23 @@ function NflAdpHistoryView({ showSummary }: { showSummary: boolean }) {
 // DISPATCHER
 // ============================================================================
 
+// ── NHL Parlay Check (favorites +2.5) ───────────────────────────────────────
+function NhlParlayCheckView({ showSummary }: { showSummary: boolean }) {
+  const [season, setSeason] = useState("auto");
+  const q = useQuery<any>({
+    queryKey: ["/api/data-breakdown/nhl-parlay-check"],
+    queryFn: () => apiRequest("GET", `/api/data-breakdown/nhl-parlay-check`).then(r => r.json()),
+    staleTime: 5 * 60 * 1000,
+    refetchInterval: 10 * 60 * 1000,
+  });
+  return (
+    <ModuleShell moduleKey="nhl-parlay-check" season={season} setSeason={setSeason} q={q} showSummary={showSummary} loadingLabel="Loading NHL favorites and tonight's lines..." sourceLabel="NHL API · ESPN public odds feed" hideSeason>
+      <LiveDataSummaryCard moduleId="nhl-parlay-check" liveContext={{ data: q.data }} />
+      <NhlParlayCheckBody data={q.data} />
+    </ModuleShell>
+  );
+}
+
 export function DataBreakdownModuleRenderer({ moduleId }: { moduleId: NewBreakdownModuleId }) {
   const [subTab, setSubTab] = useState<"data" | "summary">("data");
 
@@ -3661,6 +3680,8 @@ export function DataBreakdownModuleRenderer({ moduleId }: { moduleId: NewBreakdo
         return <NflDraftStrategyView showSummary={showSummary} />;
       case "nfl-adp-history":
         return <NflAdpHistoryView showSummary={showSummary} />;
+      case "nhl-parlay-check":
+        return <NhlParlayCheckView showSummary={showSummary} />;
     }
   };
 
