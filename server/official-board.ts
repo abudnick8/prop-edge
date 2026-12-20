@@ -1,5 +1,5 @@
 import type { Express } from "express";
-import { buildBestBets, type BestBet } from "../shared/best-bets-board";
+import { buildBestBets, displayCard, type BestBet } from "../shared/best-bets-board";
 import { lockBoard, switchKey, type CurrentCard, type HeldOriginal, type LockState } from "../shared/board-lock";
 import { originalPick, EvidenceStore } from "./pick-evidence";
 import { labelLocked, publicPolicy, qualify, type Policy } from "./ml-promotion";
@@ -42,7 +42,7 @@ export async function publishBoard(data:Record<string,any>, store:EvidenceStore,
   const held=(await store.range(ctDay(now-DAY),ctDay(now+8*DAY)))
     .map(o=>o.card?o:{...o,card:legacyCard(o,legacy)})
     .filter(o=>o.card) as HeldOriginal[];
-  const lock=lockBoard(current,held,data,now,lastStates);
+  const lock=lockBoard(current,held,policy?{...data,reviewRequired:true}:data,now,lastStates);
   const saved=new Map<CurrentCard,HeldOriginal|null>();
   for(const c of lock.allowed){
     const r=originalPick(c.bet,data,now);
@@ -50,12 +50,13 @@ export async function publishBoard(data:Record<string,any>, store:EvidenceStore,
     saved.set(c,(s as HeldOriginal|null)??null);
   }
   const locked=lock.finish(saved);
-  const bets=policy?labelLocked(locked.filter(b=>b.grade?.market!=="ml"||b.permanentId),now):locked;
+  const bets=policy?labelLocked(locked.filter(b=>b.permanentId||!["NBA","NFL"].includes(b.sport)),now):locked;
   const logged=bets.filter(b=>b.permanentId);
   return {bets,logged};
 }
 
-export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()=>unknown, log:(bets:BestBet[])=>void|Promise<void>, legacy?:LegacyLookup) {
+export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()=>unknown, log:(bets:BestBet[])=>void|Promise<void>, legacy?:LegacyLookup,
+  observe?:(raw:BestBet[],data:Record<string,any>,at:number)=>void) {
   let latest:{bets:BestBet[];asOf:string;strictMoneylines?:boolean}|undefined;
   const lastStates=new Map<string,Exclude<LockState,"started">>();
   const cached=new Map<string,{data:unknown;until:number}>();
@@ -74,10 +75,16 @@ export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()
         return [key,data];
       }));
       const data={...Object.fromEntries(entries),track:track()};
+      // No change to the issued selections without a separately approved
+      // rollout. The independent comparison cannot populate the public log.
       const policy=await publicPolicy(Date.now());
       const {bets,logged}=await publishBoard(data,store,lastStates,Date.now(),legacy,policy);
       await log(logged);
-      latest={bets,asOf:new Date().toISOString(),...(policy?{strictMoneylines:true}:{})};
+      // Apply confidence and entry labels to the response only. Keep the
+      // original selection, tier and terms in the permanent log.
+      latest={bets:bets.map(displayCard),asOf:new Date().toISOString(),...(policy?{strictMoneylines:true}:{})};
+      if(observe)try{observe(buildBestBets(data,true),data,Date.now());}
+      catch{console.warn("[Pick quality] Skipped a private board observation");}
     })().finally(()=>{flight=undefined;});
     return flight;
   }

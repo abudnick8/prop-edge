@@ -65,12 +65,15 @@ test("timer captures with no browser; read-only archive serves by date and perma
   const old=process.env.PORT;process.env.PORT=String((server.address() as AddressInfo).port);
   const root="http://127.0.0.1:"+process.env.PORT;
   let published!:()=>void;const done=new Promise<void>(ok=>published=ok);
-  const stop=registerOfficialBoard(app,store,()=>({}),()=>published());
+  const stop=registerOfficialBoard(app,store,()=>({demote:{Verified:true},target:70}),()=>published());
   try {
     await done;
     const board=await (await fetch(root+"/api/best-bets/board")).json();
     const original=await (await fetch(root+"/api/best-bets/originals/"+board.bets[0].permanentId)).json();
     const day=await (await fetch(root+"/api/best-bets/originals?date="+original.day)).json();
     assert.equal(original.pick,"Visitors ML");assert.equal(day.rows.length,1);
+    assert.equal(original.card.tier,"Strong","original tier remains available for grading");
+    assert.notEqual(board.bets[0].tier,"Strong");assert.equal(board.bets[0].odds,"-145");
+    assert.match(board.bets[0].status.text,/PASS.*HOLD/);
   }finally{stop();server.closeAllConnections();server.close();if(old===undefined)delete process.env.PORT;else process.env.PORT=old;await rm(dir,{recursive:true,force:true});}
 });

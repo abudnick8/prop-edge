@@ -56,5 +56,8 @@ test("Home excludes withdrawn, unlogged, started, expired and lower-tier cards w
   assert.deepEqual(preview.active.map(b => b.id), ["A", "B"]);
   assert.deepEqual(preview.changes.map(b => b.status?.state), ["switched", "not_recommended"]);
   assert.deepEqual(boardPreview(bets, Date.parse(card.gameTime!)).active, []);
+  assert.deepEqual(boardPreview(bets, Date.parse(card.gameTime!)).changes, []);
+  const stale=[{...card,sport:"NBA"},{...card,sport:"NFL"},{...card,sport:"NFL",reviewPR:1}];
+  assert.deepEqual(boardPreview(stale, Date.parse(card.gameTime!)-1).active,[stale[2]]);
   assert.deepEqual(bets, original);
 });

@@ -7,7 +7,7 @@ import type { BoardStatus } from "./board-lock";
  *   Verified  → line-movement strategy hit. Shown as "Tracking – not verified" until
  *               its rule passes on lines frozen before start (shared/strategy-evidence.ts).
  *               The internal tier key stays "Verified" so order and saved picks do not change.
- *   Strong    → 2+ signals agree, or a high-grade model pick
+ *   Strong    → NFL/NBA display requires a separate evidence review
  *   Lean      → single signal
  *   Unverified→ model edge too large to trust (e.g. 98% vs 50%) — shown last
  * All sources refresh on their own intervals, so the board stays live.
@@ -17,6 +17,8 @@ export type BetTier = "Verified" | "Strong" | "Lean" | "Unverified";
 export const TIER_ORDER: Record<BetTier, number> = { Verified: 0, Strong: 1, Lean: 2, Unverified: 3 };
 
 export interface BestBet {
+  riskUnits?:number;
+  reviewPR?:number;
   mlQuote?: {id:string;book:string;updated:string;checked:string;price:number;limit:number};
   permanentId?: string;
   id: string;
@@ -46,6 +48,24 @@ export interface BestBet {
 
 /** Edges above this are almost always a calibration problem, not a real bet. */
 export const MAX_CREDIBLE_EDGE = 10;
+/** Keep issued terms in the log. An old label or a tier downgrade is not a review. */
+export function displayCard(b:BestBet):BestBet{
+  if(!["NBA","NFL"].includes(b.sport)||b.reviewPR)return b;
+  const status=b.status;
+  const tracking=b.tier==="Strong"||b.tier==="Verified";
+  const converted=b.grade?.market==="ml"&&(/-sp-/.test(b.id)||b.reasons.some(s=>s.startsWith("The signal is on the spread;")));
+  const caution=status?.state==="started"&&(!status.lastState||status.lastState==="recommended")
+    ? {...status,text:"Game started. Original signal locked for grading."}
+    : status?.state==="recommended"
+    ? {...status,text:"Original signal still active. PASS for a new entry without a reviewed price. If bought, HOLD. Do not double up."+
+      (status.now?" "+status.now+".":"")} : status;
+  return {...b,howTo:undefined,status:caution,
+    reasons:b.reasons.filter(s=>!s.includes("Shown as Strong until it recovers.")&&
+      !(s.startsWith("Sharp money agrees:")&&(converted||b.reasons.some(other=>other.startsWith("Sharp money:")))))
+      .map(s=>s.startsWith("The signal is on the spread;")?"This was a spread signal, not a reviewed moneyline forecast.":
+        s.replace(/, best used as a parlay leg/i,". A likely win does not establish value.")),
+    ...(tracking?{tier:"Verified" as const,displayTier:TRACKING_LABEL}:{})};
+}
 /** Max props promoted to Strong so one source can't flood the board. */
 const MAX_STRONG_PROPS = 5;
 
@@ -104,7 +124,7 @@ export function betInstruction(g: any, market: "ml" | "spread" | "total", side: 
   }
   const ml = side === "away" ? g.moneyline?.awayCurrent : g.moneyline?.homeCurrent;
   const pay = payoutText(ml);
-  const heavy = typeof ml === "number" && ml <= -400 ? " Heavy price, so it works best as a parlay leg or a small stake." : "";
+  const heavy = typeof ml === "number" && ml <= -400 ? " A likely win does not establish value." : "";
   return `Bet ${team} to win the game (moneyline)${typeof ml === "number" ? ` at ${fmtOdds(ml)}` : ""}${pay ? `: ${pay}` : ""}.${heavy}`;
 }
 
@@ -144,7 +164,7 @@ function strategyReason(id: string, g: any, side: string, fromSpread: boolean): 
 function sharpNote(g: any, market: "ml" | "spread" | "total", side: string): string | null {
   const sh = g?.sharp;
   if (!sh) return null;
-  const mk = market === "total" ? ["total"] : ["moneyline", "spread"];
+  const mk = [market === "ml" ? "moneyline" : market];
   for (const k of mk) {
     const sig = sh[k];
     if (!sig?.side || !sig?.reason) continue;
@@ -232,6 +252,8 @@ export function spreadToMl(g: any, side: string): { pick: string; odds?: string;
 }
 
 
+// Baseline is the issued board. The owner comparison and reviewed path use
+// strictMoneylines; neither is allowed to create fillers or cross-market bets.
 export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytics, track, propsGraded}: Record<string, any>, strictMoneylines=false): BestBet[] {
     // Highest-confidence picks only:
     //   • every Verified Strategy hit (team bets)
@@ -278,7 +300,7 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
         else reasons.push(h.detail.replace(/\s*\([^)]*ROI[^)]*\)/, ""));
         if (fromSpread && h.id !== "nhl-puck-follow75") reasons.push(`The signal is on the spread; recommended as a moneyline so ${side === "away" ? g.awayTeam : g.homeTeam} only needs to win.`);
         const sn = sharpNote(g, market, side);
-        if (sn) reasons.push(sn);
+        if (sn && !/sharp15|contrarian-sharp20/.test(h.id) && !reasons.includes(sn)) reasons.push(sn);
         const howTo = betInstruction(g, market, side);
         const record = s ? `Archive ${s.w}-${s.l} · ${s.units >= 0 ? "+" : ""}${s.units.toFixed(1)}u · ${s.roi >= 0 ? "+" : ""}${s.roi.toFixed(1)}% ROI (unverified closes)` : undefined;
         const pregameVerified = s?.pregame?.passed === true;
@@ -298,10 +320,10 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
     const powPicks: Array<[any, "primary" | "runnerUp"]> = [[pow?.primary, "primary"], [pow?.runnerUp, "runnerUp"]];
     for (const [p, which] of powPicks) {
       if (!p?.pickTeam) continue;
-      const gradeTop = /^A|^B\+/.test(p.grade ?? "");
+      const gradeTop = !strictMoneylines && /^A|^B\+/.test(p.grade ?? "");
       const heavyChalk = typeof p.pickML === "number" && p.pickML <= -400;
       const powReasons = (p.reasons ?? []).slice(0, 2);
-      if (heavyChalk) powReasons.unshift(`Heavy price (${p.pickML}): risk $${Math.abs(p.pickML)} to win $100, best used as a parlay leg`);
+      if (heavyChalk) powReasons.unshift(`Heavy price (${p.pickML}): risk $${Math.abs(p.pickML)} to win $100, check the break-even probability`);
       out.push({
         id: `pow-${pow?.week}-${which}`, tier: gradeTop && !heavyChalk && which === "primary" ? "Strong" : "Lean", sport: "NFL",
         source: "NFL Pick of the Week",
@@ -310,7 +332,7 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
         record: which === "primary" && cr ? `ML record ${cr.ml.w}-${cr.ml.l} (${cr.ml.units >= 0 ? "+" : ""}${cr.ml.units}u)` : undefined,
         edge: { model: p.modelWinPct ?? null, label: `${which === "primary" ? "Pick of the Week" : "Runner-Up"}${p.grade ? ` · Grade ${p.grade}` : ""}` },
         reasons: powReasons.slice(0, 2), link: "/endzone", score: p.score ?? 0,
-        howTo: `Bet ${p.pickTeam} to win the game (moneyline)${typeof p.pickML === "number" ? ` at ${fmtOdds(p.pickML)}: ${payoutText(p.pickML)}` : ""}.${typeof p.pickML === "number" && p.pickML <= -400 ? " Heavy price, so it works best as a parlay leg or a small stake." : ""}`,
+        howTo: `Bet ${p.pickTeam} to win the game (moneyline)${typeof p.pickML === "number" ? ` at ${fmtOdds(p.pickML)}: ${payoutText(p.pickML)}` : ""}.${typeof p.pickML === "number" && p.pickML <= -400 ? " A likely win does not establish value." : ""}`,
         grade: { kind: "pow", week: pow?.week, which, side: p.pickSide ?? (p.pickTeam===p.awayTeam?"away":p.pickTeam===p.homeTeam?"home":null), market: "ml", line: null },
       });
     }
@@ -322,13 +344,13 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
     const topProps = propRows.slice(0, 1).concat(propRows.slice(1, 2).filter(r => r.confidence === "Strong"));
     // Props stay Lean until the graded record proves them: 30+ graded at 55%+.
     const pg = propsGraded?.total;
-    const propsProven = !!pg && pg.w + pg.l >= 30 && (pg.pct ?? 0) >= 55;
+    const propsProven = !strictMoneylines && !!pg && pg.w + pg.l >= 30 && (pg.pct ?? 0) >= 55;
     const propsRec = pg && pg.w + pg.l > 0 ? `Props graded ${pg.w}-${pg.l} (${pg.pct}%)` : "Props graded 0-0 so far";
     for (const r of topProps) {
       const e = Number(r.edge ?? 0);
       out.push({
         id: `prop-${r.id}`, tier: propsProven && r.confidence === "Strong" ? "Strong" : "Lean", sport: "NFL", source: "NFL Prop",
-        record: propsProven ? propsRec : `${propsRec} — Lean until 30+ graded at 55%+`,
+        record: propsRec,
         pick: `${r.playerName} ${r.pickSide} ${r.line} ${String(r.market ?? "").replace(/\s*O\/U$/, "")}`,
         matchup: `${r.team} vs ${r.opponent}`, gameTime: r.gameTime,
         edge: { model: r.modelPct, book: r.bookPct, pct: e },
@@ -338,7 +360,7 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
           r.weather ? String(r.weather) : null,
         ].filter(Boolean) as string[],
         link: "/endzone", score: e,
-        grade: { kind: "prop", fixtureId:r.fixtureId, playerName: r.playerName, market: r.market, line: r.line, pickSide: r.pickSide },
+        grade: { kind: "prop", fixtureId:r.fixtureId, homeAway:r.homeAway, playerName: r.playerName, market: r.market, line: r.line, pickSide: r.pickSide },
       });
     }
 
@@ -368,7 +390,7 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
     //      c) heaviest moneyline favorite (−150 or shorter)
     //    Non-MLB short days: b→c went 61-18 (77%), +0.6u. Always shown as Lean.
     const MIN_PLAYS = 2;
-    if (out.length < MIN_PLAYS) {
+    if (!strictMoneylines && out.length < MIN_PLAYS) {
       const used = new Set(out.map(b => b.matchup));
       const nowMs = Date.now();
       const open = games.filter(g => !g.finalScore && g.status !== "final" && (!g.gameTime || new Date(g.gameTime).getTime() > nowMs));
@@ -386,7 +408,6 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
         });
       }
       for (const c of dailyMinimumCands(open)) {
-        if(strictMoneylines && c.market==="ml")continue;
         if (out.length >= MIN_PLAYS) break;
         const g = c.g; const matchup = `${g.awayTeam} @ ${g.homeTeam}`;
         if (used.has(matchup)) continue;
@@ -414,7 +435,7 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
       b.rawTier = b.tier;
       if (tr?.demote?.[b.tier]) {
         const d30 = tr.byTier?.[b.tier]?.d30;
-        const next: BetTier = b.tier === "Verified" ? "Strong" : "Lean";
+        const next: BetTier = b.tier === "Verified" && !strictMoneylines ? "Strong" : "Lean";
         b.reasons = [`${b.tier === "Verified" ? TRACKING_LABEL : b.tier} tier is ${d30 ? `${d30.w}-${d30.l} (${d30.pct}%)` : "below target"} over 30 days, under the ${tr.target}% target. Shown as ${next} until it recovers.`, ...b.reasons];
         b.tier = next;
       }

@@ -3,8 +3,8 @@ import { TIER_ORDER, fmtOdds, MAX_CREDIBLE_EDGE, type BestBet } from "./best-bet
 /**
  * Best Bets lock: once a card is shown it stays on the board until its game is over.
  * Each minute every held card gets a status. A card the app no longer recommends
- * turns red with a plain instruction (pass, or sell/hedge if already bet, or the
- * bet it is switching to). Slotted sources hold their slots, so a new card only
+ * turns red with separate instructions for new entries and held tickets.
+ * Slotted sources hold their slots, so a new card only
  * appears when a held one is no longer recommended.
  */
 export type LockState = "recommended" | "not_recommended" | "switched" | "started";
@@ -17,6 +17,8 @@ export interface BoardStatus {
   reason?: string;
   replaces?: string;
   switchTo?: string;
+  /** A model flip alone is not a reviewed replacement offer. */
+  reviewedSwitch?: boolean;
   now?: string;
 }
 
@@ -36,7 +38,7 @@ const isSlotted = (s: string) => (SLOTTED_SOURCES as readonly string[]).includes
 export const GAME_HOURS: Record<string, number> = { NFL: 4, NCAAF: 4.5, NBA: 3, NCAAB: 3, NHL: 3.5, MLB: 4 };
 const HOUR = 3600_000;
 
-export const PASS_OR_SELL = "If not bet yet: pass. If already bet: hold to grade, or sell/hedge if your book offers a cash-out.";
+export const PASS_OR_SELL = "If not bet yet: PASS. If already bet: HOLD. No verified better exit.";
 
 const ct = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }) + " CT";
 const kindOf = (o: HeldOriginal) => o.card?.grade?.kind ?? (o.market === "hits" ? "bts" : o.source === "NFL Prop" ? "prop" : "team");
@@ -53,6 +55,7 @@ export function gameOver(o: HeldOriginal, data: Record<string, any>, now: number
 
 /** Whether a held card that left the ranked list still qualifies, independent of rank. */
 export function stillQualifies(o: HeldOriginal, data: Record<string, any>): { ok: boolean; reason?: string; switchTo?: string; now?: string } {
+  if(data.reviewRequired&&["NBA","NFL"].includes(o.sport.toUpperCase()))return {ok:false,reason:"no reviewed price for this market"};
   const kind = kindOf(o);
   if (kind === "prop") {
     const rows: any[] = (data.props?.rows ?? []).filter((r: any) => r.playerName === o.athlete && r.market === o.market);
@@ -80,8 +83,8 @@ export function statusText(s: Omit<BoardStatus, "text">): string {
   const st = s.state === "started" ? s.lastState ?? "recommended" : s.state;
   let body: string;
   if (st === "recommended") body = `Still recommended. ${since}`;
-  else if (st === "switched" && s.switchTo) body = `Not recommended anymore: model now leans ${s.switchTo}. If not bet yet: pass, or bet ${s.switchTo} instead. If already bet: hold to grade, or sell/hedge if your book offers a cash-out.`;
-  else body = `Not recommended anymore${s.reason ? `: ${s.reason}` : ""}. ${PASS_OR_SELL}${s.switchTo ? ` Switching to ${s.switchTo}.` : ""}`;
+  else if (st === "switched" && s.switchTo) body = `Not recommended anymore: model now leans ${s.switchTo}. ${PASS_OR_SELL} No verified switch. Never hold both sides.`;
+  else body = `Not recommended anymore${s.reason ? `: ${s.reason}` : ""}. ${PASS_OR_SELL}${s.switchTo ? ` Tracking ${s.switchTo}. No verified switch.` : ""}`;
   if (s.state === "started") body = `Game started, locked. ${body}`;
   return [body, tail].filter(Boolean).join(" ");
 }
@@ -94,8 +97,21 @@ const mkStatus = (s: Omit<BoardStatus, "text">): BoardStatus => {
 };
 export const isRed = (s?: BoardStatus | null) => !!s && (s.state === "not_recommended" || s.state === "switched"
   || (s.state === "started" && (s.lastState === "not_recommended" || s.lastState === "switched")));
+export const canSwitch = (s?: BoardStatus | null) =>
+  s?.state === "switched" && s.reviewedSwitch === true && !!s.switchTo;
 
 export interface CurrentCard { bet: BestBet; id: string | null; key: string | null }
+
+// A permanent ID deliberately survives a line move. Keep the original model
+// and explanation with that line, not the estimate for a different number.
+function atSavedLine(b: BestBet, o: HeldOriginal): BestBet {
+  if (!["NFL", "NBA"].includes(o.sport) || (b.grade?.line ?? null) === o.line) return b;
+  const saved = o.card;
+  const match = saved?.grade?.market === o.market && saved?.grade?.line === o.line &&
+    String(saved?.grade?.side ?? saved?.grade?.pickSide).toLowerCase() === o.side;
+  return { ...b, edge: match ? saved?.edge : undefined, howTo: undefined,
+    reasons: match && saved ? saved.reasons : ["No saved projection for this original line."] };
+}
 
 /**
  * Decide the board. `current` is this minute's ranked list with identities; `held` are saved
@@ -165,7 +181,7 @@ export function lockBoard(current: CurrentCard[], held: HeldOriginal[], data: Re
       const cur = byId.get(o.id);
       const base: BestBet = cur ? cur.bet : o.card ?? { id: `held-${o.id}`, tier: "Lean", sport: o.sport, source: o.source as BestBet["source"],
         pick: o.pick, matchup: o.matchup ?? undefined, reasons: [], link: "/best-bets", score: 0 };
-      out.push({ ...base, pick: o.pick, odds: fmtOdds(o.priceAmerican), gameTime: o.gameTime, permanentId: o.id, status,
+      out.push({ ...atSavedLine(base,o), pick: o.pick, odds: fmtOdds(o.priceAmerican), gameTime: o.gameTime, permanentId: o.id, status,
         grade: { ...base.grade, line: o.line } });
     }
     for (const c of allowed) {
@@ -173,7 +189,7 @@ export function lockBoard(current: CurrentCard[], held: HeldOriginal[], data: Re
       if (c.id && heldIds.has(c.id)) continue;
       if (!o) { out.push(c.bet); continue; } // no identity (not capturable): shown as before, never held
       const old = replaces.get(c);
-      out.push({ ...c.bet, pick: o.pick, odds: fmtOdds(o.priceAmerican), gameTime: o.gameTime, permanentId: o.id,
+      out.push({ ...atSavedLine(c.bet,o), pick: o.pick, odds: fmtOdds(o.priceAmerican), gameTime: o.gameTime, permanentId: o.id,
         grade: { ...c.bet.grade, line: o.line },
         status: mkStatus({ state: "recommended", since: o.capturedAt, replaces: old?.pick }) });
       lastStates.set(o.id, "recommended");

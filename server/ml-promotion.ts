@@ -1,6 +1,8 @@
 import type { BestBet } from "../shared/best-bets-board";
 import { fixtureKey, priceCheck, validPrice, type Fixture } from "./ml-evidence";
-import { fresh, strategies, version, type Comparison, type Strategy } from "./ml-model";
+import { fresh, retailMarket, strategies, version, type Comparison, type Strategy } from "./ml-model";
+import { allocate, qualityLeague } from "./pick-identity";
+import { limits } from "./pick-price";
 import { db } from "./db";
 
 // No automatic promotion. Each signed-off review must be added by a separate
@@ -15,14 +17,14 @@ export type Review={
 const reviews:readonly Review[]=[];
 export function reviewed(r:Review,now:number){
   return ["nba","nfl"].includes(r.sport)&&strategies.includes(r.strategy)&&r.version===version&&
-    Number.isInteger(r.reviewPR)&&r.reviewPR>0&&Number.isInteger(r.distinctSettled)&&r.distinctSettled>=300&&
+    Number.isInteger(r.reviewPR)&&r.reviewPR>0&&Number.isInteger(r.distinctSettled)&&r.distinctSettled>=limits.minimumML&&
     Number.isInteger(r.confirmationSettled)&&r.confirmationSettled>0&&
     Date.parse(r.lastStudyGame)<Date.parse(r.confirmationFrom)&&Date.parse(r.confirmationFrom)<=Date.parse(r.confirmationThrough)&&
     Date.parse(r.confirmationThrough)<now&&now<Date.parse(r.expires)&&r.confirmed===true&&r.wellCalibrated===true&&
-    r.coverageReviewed===true&&Number.isFinite(r.winRate)&&r.winRate>=.70&&r.winRate<=1&&
+    r.coverageReviewed===true&&Number.isFinite(r.winRate)&&r.winRate>=limits.minimum&&r.winRate<=1&&
     [r.roi,r.roiLow,r.worse,r.matchedAdvantage,r.independentCLV,r.pairedBrierGain,r.pairedLogGain].every(n=>Number.isFinite(n)&&n>0);
 }
-export type Frame={id:string;fixture:string;evidence:{game:Fixture;data:Comparison&{captured:string|null;window:string}}};
+export type Frame={id:string;fixture:string;evidence:{game:Fixture;data:Comparison&{captured:string|null;window:string;cutoff?:string}}};
 export type Policy={reviews:readonly Review[];frames:Frame[]};
 export async function publicPolicy(now:number):Promise<Policy|null>{
   if(process.env.ML_PUBLIC_ENABLED!=="true"||!reviews.length)return null;
@@ -44,8 +46,16 @@ function identify(b:BestBet){
 }
 export function qualify(bets:BestBet[],policy:Policy,now:number){
   const seen=new Set<string>();
+  const stakes=allocate(bets.filter(b=>qualityLeague(b.sport.toLowerCase())).map(b=>({
+    id:b.id,sport:b.sport,market:b.grade?.market,side:b.grade?.side??b.grade?.pickSide??"",
+    gameTime:b.gameTime??"",matchup:b.matchup,athlete:b.grade?.playerName,event:b.grade?.gameId??b.grade?.fixtureId,
+    source:b.source,homeAway:b.grade?.homeAway,
+  })));
   return bets.flatMap((bet):BestBet[]=>{
-    if(bet.grade?.market!=="ml")return [bet];
+    if(!qualityLeague(bet.sport.toLowerCase()))return [bet];
+    // Never use the ML approval for a spread, total or player prop. There are
+    // no approved reviews for those new studies. Keep them in research.
+    if(bet.grade?.market!=="ml"||!stakes.get(bet.id)?.stake)return [];
     const key=identify(bet),side=bet.grade.side;
     if(!key||seen.has(key)||bet.source==="Daily Minimum"||!["home","away"].includes(side))return [];
     if(bets.some(other=>other.grade?.market==="ml"&&identify(other)===key&&other.grade.side!==side))return [];
@@ -53,10 +63,14 @@ export function qualify(bets:BestBet[],policy:Policy,now:number){
     const frames=policy.frames.filter(f=>f.fixture===key);
     if(approved.length!==1||frames.length!==1)return [];
     const {game,data:d}=frames[0].evidence;
-    if(fixtureKey(game)!==key||Date.parse(game.start)<=now||d.version!==approved[0].version||d.side!==side||
+    if(fixtureKey(game)!==key||!(Date.parse(d.cutoff??game.start)>now)||Date.parse(game.start)<=now||d.version!==approved[0].version||d.side!==side||
        !fresh(d.captured,now,10)||!fresh(d.at,now,10)||Date.parse(d.captured!)>Date.parse(d.at)||
        !d.book||!names[d.book]||!validPrice(d.price)||d.market==null||d.market<=.5)return [];
-    const quote=d.books.find(b=>b.book===d.book);
+    const freshBooks=d.books.filter(q=>names[q.book]&&d.books.filter(x=>x.book===q.book).length===1&&
+      validPrice(q.home)&&validPrice(q.away)&&fresh(q.updated,now,30)&&Date.parse(q.updated)<=Date.parse(d.captured!));
+    const market=retailMarket(freshBooks);
+    if(!market||market.side!==side||market.best.book!==d.book||market.price!==d.price)return [];
+    const quote=market.best;
     const row=d.rows.find(r=>r.strategy===approved[0].strategy);
     if(!quote||!d.side||quote[d.side]!==d.price||!fresh(quote.updated,now,30)||!row?.eligible||row.action!=="BET"||
        row.p==null||row.p<=.5||row.limit==null||!priceCheck(d.price,row.p).clears)return [];
@@ -68,26 +82,43 @@ export function qualify(bets:BestBet[],policy:Policy,now:number){
     const counter=d.sharp==null?"Independent sharp comparison unavailable.":
       "Independent sharp estimate "+(d.sharp*100).toFixed(1)+"%"+(d.sharp<row.p?" is lower than the model.":".");
     seen.add(key);
-    return [{...bet,pick,odds:price,edge:{model:100*row.p,book:100*check.required!,pct:100*(row.p-check.required!)},
+    return [{...bet,pick,odds:price,reviewPR:approved[0].reviewPR,pregameVerified:true,displayTier:undefined,
+      tier:"Strong",rawTier:"Strong",riskUnits:limits.stake,edge:{model:100*row.p,book:100*check.required!,pct:100*(row.p-check.required!)},
       howTo:text,reasons:["Retail favorite at "+(100*d.market).toFixed(1)+"% fair probability.",
         "Win estimate "+(row.p*100).toFixed(1)+"% vs "+(check.required!*100).toFixed(1)+"% break-even. Expected return "+(100*check.ev!).toFixed(1)+"%.",counter],
       mlQuote:{id:frames[0].id,book,updated:quote.updated,checked:d.at,price:d.price,limit:row.limit}}];
   });
 }
 
+// A held card may contain a reviewed quote from an earlier refresh. Do
+// not reuse it as an offer for a new entry or replacement.
+function liveOffer(b:BestBet,now:number){
+  const q=b.mlQuote;
+  return b.status?.state==="recommended"&&b.grade?.market==="ml"&&["home","away"].includes(b.grade.side)&&
+    !!b.permanentId&&!!b.reviewPR&&!!b.howTo&&Date.parse(b.gameTime??"")>now&&!!identify(b)&&
+    !!q&&!!q.id&&Object.values(names).includes(q.book)&&validPrice(q.price)&&validPrice(q.limit)&&q.price>=q.limit&&
+    fresh(q.checked,now,10)&&fresh(q.updated,now,30)&&Date.parse(q.updated)<=Date.parse(q.checked);
+}
+
 // The lock keeps the original ID, pick, odds, tier history and settlement.
 // Only replace the advice text. Never infer a sale from a weaker forecast.
 export function labelLocked(bets:BestBet[],now:number){
+  const offers=bets.filter(x=>liveOffer(x,now));
   return bets.map(b=>{
-    if(b.grade?.market!=="ml"||!b.status)return b;
+    if(!qualityLeague(b.sport.toLowerCase())||!b.status)return b;
     if(b.status.state==="started"||Date.parse(b.gameTime??"")<=now)return {...b,howTo:"Game started. Original locked.",status:{...b.status,text:"Game started. Original locked."}};
-    if(b.status.state==="recommended"&&b.mlQuote){
-      return {...b,status:{...b.status,text:b.howTo+" If already bought, HOLD. Do not add a second ticket."}};
+    if(offers.includes(b)){
+      return {...b,status:{...b.status,text:b.howTo+" Max 1u across this game. If already bought, HOLD. Do not add a second ticket."}};
     }
-    const replacement=bets.find(x=>x.status?.state==="recommended"&&x.grade?.market==="ml"&&x.mlQuote&&
-      (identify(x)===identify(b)||x.pick===b.status?.switchTo)&&Date.parse(x.gameTime??"")>now);
-    const hold="PASS on this price. If already bought, HOLD unless a verified net cash-out beats the ticket value plus the buffer.";
+    const game=identify(b),side=b.grade?.side;
+    const options=b.grade?.market==="ml"&&game&&["home","away"].includes(side)?offers.filter(x=>
+      x.sport===b.sport&&x.permanentId!==b.permanentId&&
+      (identify(x)===game?x.grade?.side!==side:x.source===b.source&&x.pick===b.status?.switchTo)):[];
+    const replacement=options.length===1?options[0]:null;
+    const hold="PASS for a new ticket. No current reviewed price for this bet. If already bought, HOLD. No verified better exit.";
     const text=replacement?hold+" SWITCH only if unbought or exited: "+replacement.howTo+" Never hold both sides.":hold;
-    return {...b,howTo:text,status:{...b.status,text}};
+    return {...b,tier:"Lean" as const,riskUnits:0,howTo:text,status:{...b.status,state:replacement?"switched" as const:"not_recommended" as const,
+      reviewedSwitch:!!replacement,
+      switchTo:replacement?replacement.pick+" "+replacement.mlQuote!.price+" at "+replacement.mlQuote!.book+" (limit "+replacement.mlQuote!.limit+")":undefined,text}};
   });
 }

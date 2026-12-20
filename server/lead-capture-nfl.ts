@@ -31,16 +31,8 @@ const NFELO_CSV = "https://raw.githubusercontent.com/greerreNFL/nfelosrs/main/nf
 const SOURCE = "The Odds API (app snapshots); nflverse games.csv; owner-entered win totals";
 
 /** nflverse team codes and The Odds API team names. */
-export const NFL_TEAMS: Readonly<Record<string, string>> = Object.freeze({
-  ARI: "Arizona Cardinals", ATL: "Atlanta Falcons", BAL: "Baltimore Ravens", BUF: "Buffalo Bills",
-  CAR: "Carolina Panthers", CHI: "Chicago Bears", CIN: "Cincinnati Bengals", CLE: "Cleveland Browns",
-  DAL: "Dallas Cowboys", DEN: "Denver Broncos", DET: "Detroit Lions", GB: "Green Bay Packers",
-  HOU: "Houston Texans", IND: "Indianapolis Colts", JAX: "Jacksonville Jaguars", KC: "Kansas City Chiefs",
-  LA: "Los Angeles Rams", LAC: "Los Angeles Chargers", LV: "Las Vegas Raiders", MIA: "Miami Dolphins",
-  MIN: "Minnesota Vikings", NE: "New England Patriots", NO: "New Orleans Saints", NYG: "New York Giants",
-  NYJ: "New York Jets", PHI: "Philadelphia Eagles", PIT: "Pittsburgh Steelers", SEA: "Seattle Seahawks",
-  SF: "San Francisco 49ers", TB: "Tampa Bay Buccaneers", TEN: "Tennessee Titans", WAS: "Washington Commanders",
-});
+import {NFL_TEAMS} from "./club-directory";
+export {NFL_TEAMS} from "./club-directory";
 const CODES = Object.keys(NFL_TEAMS);
 const codeForName = new Map(Object.entries(NFL_TEAMS).map(([c, n]) => [n.toLowerCase(), c]));
 

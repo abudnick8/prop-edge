@@ -106,7 +106,8 @@ const g = (r: Rec, outcome: StoredGrade["outcome"], units: number): [string, Sto
   [r.id, { recordId: r.id, outcome, units, final: {}, source: "t", gradedAt: "" }];
 
 test("summary: label, today's wording with hold text, headline record, NFL second record, backtest box", () => {
-  const now = Date.now();
+  // Keep the two scheduled starts on the same Central day even at 11 pm.
+  const now = Date.parse("2027-09-12T17:00:00Z");
   const today = new Date(now).toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
   const startToday = new Date(now + HOUR).toISOString();
   const close = nfl({}, startToday), early = nfl({ snapshot: "nfl_early", line: 2.5 }, startToday);

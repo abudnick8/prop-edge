@@ -1,7 +1,8 @@
 import { finalGame, finalProp, settleSide, uniqueWeeklyRows } from "./final-settlement";
 import { buildTierRecords, tierRecord } from "../shared/best-bets-track";
 import { registerOfficialBoard } from "./official-board";
-import { startTrial } from "./ml-evidence";
+import { startTrial, enabled as trialEnabled } from "./ml-evidence";
+import { qualityJob, registerQuality, watchBoard } from "./pick-trial";
 import { startPropLine } from "./ml-propline";
 import { startSplitAudit } from "./ml-split-audit";
 import { startBaseballTrial } from "./mlb-trial";
@@ -10,6 +11,7 @@ import { comparisonJob } from "./ml-runner";
 import { registerScorecard } from "./ml-scorecard";
 import { registerPerformance } from "./ml-performance";
 import { EvidenceStore } from "./pick-evidence";
+import { propBooks, type Offer } from "./pick-price";
 import type { Express, Request, Response } from "express";
 import { Server } from "http";
 import { storage } from "./storage";
@@ -30,7 +32,7 @@ import { anScoreboardLegacy, anV2Games, anLineHistory, sharpRead, SHARP_RULES } 
 import { espnLines, pinnacleLines, verifyLines, findExt } from "./line-verify";
 import { getInningBreakdown, getInningSlate, getMatchupInningProfile, getBtsInningContext, startMlbBreakdownAutoRefresh } from "./mlb-inning-breakdown";
 import { registerDataBreakdownHubRoutes } from "./data-breakdown-hub";
-import { registerNflAdvancedRoutes } from "./nfl-advanced";
+import { registerNflAdvancedRoutes, getBundle as nflQualityBundle } from "./nfl-advanced";
 import { registerSavantStatcastRoutes } from "./savant-statcast";
 import { registerDraftStrategyRoutes } from "./draft-strategy";
 import { registerDraftLabRoutes } from "./draft-lab";
@@ -63,7 +65,7 @@ import { fetchFreeOdds, freeOddsStatus } from "./free-odds";
 import {
   fetchEspnNflSeason, getNflWeekState, getNflWeekGames, getNflByeWeeks, getNflTeamScoring,
   computeNflDvp, computeNflRedZone, computeNflAdpValue, fetchActionNetworkBoard, actionNetworkAsOddsApi,
-  nflSeasonYear,
+  nflSeasonYear, fixNflAbbr,
 } from "./nfl-live-data";
 import {
   bppIsAvailable, bppGetGames, bppFindGameId, bppGetMatchupsForDate, bppGetMatchup,
@@ -17409,6 +17411,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   const NFL_DEPTH_CHART_TTL = 60 * 60 * 1000; // 1 hour
   type EspnNflDepth = {
     active: Set<string>;
+    ids: Map<string,string|null>;
     depth: Record<"QB" | "RB" | "WR" | "TE", string[]>;
   };
   let _espnNflRosterCache: { byTeam: Record<string, EspnNflDepth>; ts: number } | null = null;
@@ -17466,11 +17469,15 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       // chart payload already includes `id` per athlete (verified directly
       // against ESPN's own response), so this is free and avoids ever
       // calling the blocked site.api.espn.com search endpoint per-player.
+      const ids=new Map<string,string|null>();
       for (const posKey of ["qb", "rb", "wr1", "wr2", "wr3", "te"]) {
         for (const p of (positions[posKey]?.athletes ?? [])) {
           const norm = normalizeNflPlayerName(p.displayName ?? p.fullName ?? "");
           const id = p.id != null ? String(p.id) : "";
-          if (norm && id) _espnNflIdIndex[norm] = id;
+          if (norm && id) {
+            _espnNflIdIndex[norm] = id;
+            ids.set(norm,ids.has(norm)&&ids.get(norm)!==id?null:id);
+          }
         }
       }
       const depth = {
@@ -17480,7 +17487,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         TE: namesAt(["te"]),
       };
       const active = new Set([...depth.QB, ...depth.RB, ...depth.WR, ...depth.TE]);
-      if (active.size) byTeam[team] = { active, depth };
+      if (active.size) byTeam[team] = { active, depth, ids };
     }));
     if (Object.keys(byTeam).length) {
       _espnNflRosterCache = { byTeam, ts: Date.now() };
@@ -17566,7 +17573,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   const _nflPlayerLogCache: Map<string, { games: Array<Record<string, number>>; ts: number }> = new Map();
   const NFL_PLAYER_LOG_TTL = 6 * 60 * 60 * 1000; // 6 hours
 
-  const _nflPlayerDatedLog: Map<string, Array<{ date: string; stats: Record<string, number> }>> = new Map();
+  const _nflPlayerDatedLog: Map<string, Array<{ id:string; date: string; stats: Record<string, number> }>> = new Map();
   const _nflPlayerEspnIds: Map<string, string> = new Map();
 
   /** Fetch a player's last-5 real games (receiving/rushing/passing stats) from ESPN. */
@@ -17592,7 +17599,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       const currentYear = new Date().getFullYear();
       const candidateSeasons = [currentYear, currentYear - 1];
       let names: string[] = [];
-      let allGames: Array<{ date: string; stats: Record<string, number> }> = [];
+      let allGames: Array<{ id:string; date: string; stats: Record<string, number> }> = [];
 
       for (const season of candidateSeasons) {
         try {
@@ -17614,7 +17621,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
                   const v = parseFloat(statVals[i]);
                   if (!isNaN(v)) statObj[n] = v;
                 });
-                allGames.push({ date: evInfo.gameDate ?? "", stats: statObj });
+                allGames.push({ id:eid, date: evInfo.gameDate ?? "", stats: statObj });
               }
             }
           }
@@ -17648,6 +17655,10 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   // per player/market — this is the ACTUAL DraftKings-posted number, unlike the
   // self-generated `mean - shading` estimate used as a last-resort fallback below.
   type NflBookProp = {
+    offers:Offer[];
+    opponent:string|null;
+    home:boolean|null;
+    playerId:string|null;
     line: number;
     overOdds: number | null;
     underOdds: number | null;
@@ -17694,7 +17705,14 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         if (line == null) continue;
         const overOdds = overVal === line && typeof dk.over?.current?.odds?.american === "number" ? dk.over.current.odds.american : null;
         const underOdds = underVal === line && typeof dk.under?.current?.odds?.american === "number" ? dk.under.current.odds.american : null;
-        byKey[dkPropKey(playerName, marketName)] = {
+        const key=dkPropKey(playerName, marketName);
+        const offers=propBooks(row,Date.now());
+        byKey[key] = {
+          // A second market for this name is ambiguous, not another book.
+          offers:byKey[key]?[]:offers,
+          opponent:row.opposingTeam?.code??null,
+          home:typeof row.isHome==="boolean"?row.isHome:null,
+          playerId:row.player?.playerId??null,
           line,
           overOdds,
           underOdds,
@@ -19616,7 +19634,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
             else if (tempF <= 32) bettingNote += (bettingNote ? " · " : "") + `Freezing temps (${tempF}°F) adds ~1.5 pts to Under`;
             if (precipitation > 50) bettingNote += (bettingNote ? " · " : "") + `${precipitation}% rain chance at kickoff — wet ball reduces passing efficiency`;
             weatherResults.push({ team: g.home, stadium: g.venue ?? stadium.name, away: g.away, home: g.home, gameTime: fmtKick(g.date), kickoff: g.date,
-              tempF, windSpeed, windGusts: gusts, precipitation, condition, isDome: false, hasConcern, bettingNote: bettingNote || null, forecastFor: "kickoff" });
+              tempF, windSpeed, windGusts: gusts, precipitation, condition, isDome: false, hasConcern, bettingNote: bettingNote || null, forecastFor: "kickoff",
+              complete:times[idx]?.slice(0,13)===want&&["temperature_2m","wind_speed_10m","precipitation_probability"].every(k=>Number.isFinite(hv(k))) });
           } catch { /* ignore individual failures */ }
         })
       );
@@ -22735,7 +22754,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         alternative: {
           spread: sp,
           text: sp != null ? `${p.pickTeam} ${fmt(sp)}` : null,
-          note: `At ${p.pickML} the moneyline risks $${Math.abs(p.pickML)} to win $100. Season record — ML: ${report.ml.w}-${report.ml.l} (${report.ml.units >= 0 ? "+" : ""}${report.ml.units}u) · Spread: ${report.spread.w}-${report.spread.l}${report.spread.p ? `-${report.spread.p}` : ""} (${report.spread.units >= 0 ? "+" : ""}${report.spread.units}u). Take the spread or use the ML as a parlay leg.`,
+          note: `At ${p.pickML} the moneyline risks $${Math.abs(p.pickML)} to win $100. PASS for new bets without an independently reviewed price. A spread needs its own forecast.`,
         },
       };
     }
@@ -23594,11 +23613,40 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   startPropLine(app);
   startSplitAudit(app);
   startBaseballTrial();
-  const auditMoneylines=startTrial(app,comparisonJob(newsLoader(async()=>{
+  const originals=new EvidenceStore(path.join(ML_DATA_DIR,"best-bets-originals"),process.env.DATABASE_URL ? db.query : undefined);
+  registerQuality(app,originals,async()=>{await bbHydrated;return Object.values(bbLog);});
+  const observe=watchBoard(db.query);
+  const comparison=comparisonJob(newsLoader(async()=>{
     const players=await getSleeperRoster();
     return {players,at:_sleeperRosterCache?.ts??0};
-  })));
-  registerOfficialBoard(app,new EvidenceStore(path.join(ML_DATA_DIR,"best-bets-originals"),process.env.DATABASE_URL ? db.query : undefined),bbTrackRecord,async cards=>{await bbHydrated;logPublishedBoard(cards);auditMoneylines(cards);},id=>Object.values(bbLog).find((e:any)=>e.permanentId===id));
+  }));
+  const study=qualityJob(async()=>{
+    const season=nflSeasonYear();
+    const [schedule,dvp,advanced,board,weather,roster]=await Promise.all([
+      fetchEspnNflSeason(),computeNflDvp().catch(()=>null),nflQualityBundle(season).catch(()=>null),
+      fetchActionNetworkBoard("nfl").catch(()=>[]),
+      fetch("http://127.0.0.1:"+Number(process.env.PORT||5000)+"/api/nfl/weather",{signal:AbortSignal.timeout(14000)})
+        .then(res=>res.ok?res.json():null).catch(()=>null),
+      getSleeperRoster(),
+    ]);
+    return {season,schedule,dvp,advanced,board,weather,roster:Object.values(roster),
+      sleeperAt:_sleeperRosterCache?.ts??0,props:nflPropsCache.nfl_props_week?.data??[],
+      player:(name,team,market)=>{
+        const key=NFL_DK_MARKET_KEY[market],norm=normalizeNflPlayerName(name);
+        const id=_nflPlayerEspnIds.get(name)??null;
+        return {line:_nflDkPropCache?.byKey[dkPropKey(name,key)],key,id,
+          teamVerified:!!id&&id===_espnNflRosterCache?.byTeam[fixNflAbbr(team)]?.ids.get(norm),
+          depthAt:_espnNflRosterCache?.ts??0,statsAt:_nflPlayerLogCache.get(name)?.ts??0,log:_nflPlayerDatedLog.get(name)??[]};
+      }};
+  });
+  const auditMoneylines=startTrial(app,async(q,now)=>{
+    await comparison(q,now);
+    // Slow feeds never delay public cards or the next odds window.
+    void study(q,Date.now()).catch(()=>console.warn("[Pick quality] Private comparison delayed"));
+  });
+  registerOfficialBoard(app,originals,bbTrackRecord,async cards=>{await bbHydrated;logPublishedBoard(cards);auditMoneylines(cards);},
+    id=>Object.values(bbLog).find((e:any)=>e.permanentId===id),
+    (raw,data,at)=>{if(trialEnabled())void observe(raw,data,at).catch(()=>console.warn("[Pick quality] Candidate capture delayed"));});
 
   let _bbGrading = false;
   async function gradeBestBets() {

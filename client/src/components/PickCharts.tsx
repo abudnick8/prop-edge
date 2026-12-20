@@ -11,7 +11,7 @@ import {
 
 const TICKETS = "#94a3b8";
 const MONEY = "#15803D";
-const GOAL = 70;
+const MINIMUM = 70;
 const box: React.CSSProperties = { background: "#fff", border: "1px solid rgba(19,35,58,0.10)", borderRadius: 10, padding: "8px 10px", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 };
 const title: React.CSSProperties = { fontSize: 11, fontWeight: 900, color: "#131A24", margin: 0 };
 const note: React.CSSProperties = { fontSize: 11, color: "#475569", margin: 0, lineHeight: 1.35 };
@@ -29,14 +29,14 @@ function Legend() {
 function GoalKey({ goal }: { goal: number }) {
   return (
     <span style={{ fontSize: 10, color: "#1d4ed8", fontWeight: 700 }}>
-      <span style={{ display: "inline-block", width: 14, borderTop: "2px dashed #1d4ed8", verticalAlign: "middle", marginRight: 4 }} />{goal}% goal
+      <span style={{ display: "inline-block", width: 14, borderTop: "2px dashed #1d4ed8", verticalAlign: "middle", marginRight: 4 }} />{goal}% minimum · 80% goal
     </span>
   );
 }
 
 /** Tickets vs money for both sides of one market. Tap a bar for exact numbers. */
 export function SplitChart({ rows, pickSide }: { rows: SplitRow[]; pickSide?: Side }) {
-  const data = rows.map(r => ({ name: r.side === pickSide ? `${r.label} (pick)` : r.label, Tickets: r.tickets ?? 0, Money: r.money ?? 0 }));
+  const data = rows.map(r => ({ name: r.side === pickSide ? `${r.label} (pick)` : r.label, Tickets: r.tickets, Money: r.money }));
   return (
     <div data-testid="split-chart" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
       <Legend />
@@ -47,15 +47,16 @@ export function SplitChart({ rows, pickSide }: { rows: SplitRow[]; pickSide?: Si
             <YAxis type="category" dataKey="name" width={86} tick={{ fontSize: 10.5, fontWeight: 700, fill: "#131A24" }} axisLine={false} tickLine={false} />
             <Tooltip {...tip} formatter={(v: number) => `${v}%`} />
             <Bar dataKey="Tickets" fill={TICKETS} barSize={11} radius={[0, 4, 4, 0]} isAnimationActive={false}>
-              <LabelList dataKey="Tickets" position="right" formatter={(v: number) => `${v}%`} style={{ fontSize: 10, fill: "#475569" }} />
+              <LabelList dataKey="Tickets" position="right" formatter={(v: number | null) => v==null?"":`${v}%`} style={{ fontSize: 10, fill: "#475569" }} />
             </Bar>
             <Bar dataKey="Money" fill={MONEY} barSize={11} radius={[0, 4, 4, 0]} isAnimationActive={false}>
-              <LabelList dataKey="Money" position="right" formatter={(v: number) => `${v}%`} style={{ fontSize: 10, fill: MONEY, fontWeight: 700 }} />
+              <LabelList dataKey="Money" position="right" formatter={(v: number | null) => v==null?"":`${v}%`} style={{ fontSize: 10, fill: MONEY, fontWeight: 700 }} />
             </Bar>
           </BarChart>
         </ResponsiveContainer>
       </div>
       <p style={note}>{splitSentence(rows)}</p>
+      {rows.some(r=>r.money==null||r.tickets==null)&&<p style={note}>A missing bar means the share is unknown, not zero.</p>}
     </div>
   );
 }
@@ -88,27 +89,25 @@ export function GameSplitsChart({ game }: { game: SplitGame }) {
   );
 }
 
-/** Rule win rate against the price's break-even and the 70% goal. */
+/** Rule win rate against the price's break-even and the minimum. */
 function RecordChart({ record, odds, archive }: { record: { w: number; l: number; pct: number }; odds?: string; archive: boolean }) {
   const be = breakEven(odds);
   const data = [
-    { name: "Won", value: record.pct, color: record.pct >= GOAL ? MONEY : be != null && record.pct > be ? "#b8930a" : "#dc2626" },
+    { name: "Won", value: record.pct, color: be != null && record.pct <= be ? "#b91c1c" : record.pct >= MINIMUM ? MONEY : "#a16207" },
     ...(be != null ? [{ name: "Break-even", value: be, color: TICKETS }] : []),
   ];
-  const verdict = be == null ? "" : record.pct > be
-    ? ` That beats the ${be}% needed to profit at ${odds}`
-    : ` That is below the ${be}% needed to profit at ${odds}`;
+  const verdict = be == null ? "" : ` Break-even at ${odds} is ${be}%. The past win rate is not a forecast for this game.`;
   return (
     <div data-testid="record-chart" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
       <p style={title}>{archive ? "How this rule has done (archive)" : "Graded record"}</p>
-      <GoalKey goal={GOAL} />
+      <GoalKey goal={MINIMUM} />
       <div style={{ width: "100%", height: 34 + data.length * 30 }}>
         <ResponsiveContainer>
           <BarChart data={data} layout="vertical" margin={{ top: 4, right: 34, bottom: 0, left: 0 }}>
             <XAxis type="number" domain={[0, 100]} hide />
             <YAxis type="category" dataKey="name" width={86} tick={{ fontSize: 10.5, fontWeight: 700, fill: "#131A24" }} axisLine={false} tickLine={false} />
             <Tooltip {...tip} formatter={(v: number) => `${v}%`} />
-            <ReferenceLine x={GOAL} stroke="#1d4ed8" strokeDasharray="3 3" />
+            <ReferenceLine x={MINIMUM} stroke="#1d4ed8" strokeDasharray="3 3" />
             <Bar dataKey="value" barSize={14} radius={[0, 4, 4, 0]} isAnimationActive={false}>
               {data.map((d, i) => <Cell key={i} fill={d.color} />)}
               <LabelList dataKey="value" position="right" formatter={(v: number) => `${v}%`} style={{ fontSize: 10, fontWeight: 700, fill: "#131A24" }} />
@@ -116,7 +115,7 @@ function RecordChart({ record, odds, archive }: { record: { w: number; l: number
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <p style={note}>Won {record.w} of {record.w + record.l} ({record.pct}%){archive ? " in the archive, graded on closing lines that may include post-start numbers" : ""}.{verdict}{be != null ? "." : ""} The goal is {GOAL}%.</p>
+      <p style={note}>Won {record.w} of {record.w + record.l} ({record.pct}%){archive ? " in the archive, graded on closing lines that may include post-start numbers" : ""}.{verdict}</p>
     </div>
   );
 }
@@ -148,10 +147,10 @@ function PropGamesChart({ values, line, side }: { values: number[]; line: number
   );
 }
 
-/** Model chance against the book's chance. */
+/** A probability bar is not an endorsement, even when the price looks favorable. */
 function ModelChart({ model, book, odds }: { model: number; book: number | null; odds?: string }) {
-  const data = [{ name: "Model", value: model, color: MONEY }, ...(book != null ? [{ name: "Book price", value: book, color: TICKETS }] : [])];
-  const gap = book != null ? Math.round((model - book) * 10) / 10 : null;
+  const color = odds && book!=null && model<book ? "#b91c1c" : "#1d4ed8";
+  const data = [{ name: "Model", value: model, color }, ...(book != null ? [{ name: odds?"Break-even":"Book estimate", value: book, color: TICKETS }] : [])];
   return (
     <div data-testid="model-chart" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
       <p style={title}>Model chance vs the price</p>
@@ -169,8 +168,7 @@ function ModelChart({ model, book, odds }: { model: number; book: number | null;
         </ResponsiveContainer>
       </div>
       <p style={note}>
-        The model gives this a {model}% chance{book != null ? `; the ${odds ?? "book"} price implies ${book}%` : ""}.
-        {gap != null && (gap > 0 ? ` That is a ${gap}-point edge for the pick.` : ` The price already reflects the model, so there is no edge.`)}
+        The model estimates {model}%. {book!=null&&odds?`The saved price of ${odds} requires ${book}% to break even. This is not a current quote.`:"Without a saved price, betting value is unknown."}
       </p>
     </div>
   );
@@ -198,7 +196,7 @@ export function PickReasoning({ bet, includeReasons = true, bare = false }: { be
   const propLine = typeof bet.grade?.line === "number" ? bet.grade.line : null;
   const propSide = bet.grade?.pickSide === "Over" || bet.grade?.pickSide === "Under" ? bet.grade.pickSide : null;
   const model = typeof bet.edge?.model === "number" ? bet.edge.model : null;
-  const book = typeof bet.edge?.book === "number" ? bet.edge.book : breakEven(bet.odds);
+  const book = breakEven(bet.odds)??(!bet.odds&&!["NBA","NFL"].includes(bet.sport)?bet.edge?.book??null:null);
   const hasCharts = !!rows || !!record || (last && propLine != null && propSide) || model != null;
   if (!hasCharts && !(includeReasons && bet.reasons.length)) return null;
 
@@ -270,7 +268,7 @@ export function TrackRecordChart({ rows, target }: { rows: { label: string; colo
       </div>
       <p style={note}>
         {best ? `Best over ${names[win].toLowerCase()}: ${best.name} at ${best.value}% (${best.rec}). ` : "No graded picks in this window yet. "}
-        Green meets the {target}% goal, gold is 55% or better, red is below 55%. Tap a bar for the record and units.
+        Green meets the {target}% minimum, gold is 55% or better, red is below 55%. Tap a bar for the record and units.
       </p>
     </div>
   );

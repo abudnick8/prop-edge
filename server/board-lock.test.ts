@@ -39,14 +39,17 @@ test("NFL props stay on the board until the game is over; red only when no longe
     assert.equal(byName(b, "Brown").status?.state, "recommended");
 
     // Brown's edge falls to 3%: red, slot opens, Carter replaces him; the line move on Adams is noted, saved line kept.
-    b = (await publishBoard(feed(row("c", "Carter", "Over", 70.5, 9), row("a", "Adams", "Over", 66.5, 8), row("b", "Brown", "Over", 50.5, 3)), store, states, t0 + 2 * MIN)).bets;
+    const moved = {...row("a", "Adams", "Over", 66.5, 8), modelPct: 52, priceAmerican: -118};
+    b = (await publishBoard(feed(row("c", "Carter", "Over", 70.5, 9), moved, row("b", "Brown", "Over", 50.5, 3)), store, states, t0 + 2 * MIN)).bets;
     assert.deepEqual(names(b), ["Adams", "Brown", "Carter"]);
     const brown = byName(b, "Brown");
     assert.equal(brown.status?.state, "not_recommended");
-    assert.match(brown.status!.text, /^Not recommended anymore: edge fell to 3\.0%, under 5%\. If not bet yet: pass\. If already bet: hold to grade, or sell\/hedge/);
-    assert.match(brown.status!.text, /Switching to Carter Over 70\.5 Receiving Yards\./);
+    assert.match(brown.status!.text, /^Not recommended anymore: edge fell to 3\.0%, under 5%\. If not bet yet: PASS\. If already bet: HOLD\./);
+    assert.match(brown.status!.text, /Tracking Carter Over 70\.5 Receiving Yards\. No verified switch/);
     assert.match(byName(b, "Carter").status!.text, /Replaces Brown Over 50\.5 Receiving Yards, which is no longer recommended\./);
     assert.equal(byName(b, "Adams").pick, "Adams Over 64.5 Receiving Yards");
+    assert.equal(byName(b, "Adams").edge?.model, 60, "do not show the 66.5 projection against 64.5");
+    assert.equal(byName(b, "Adams").odds, "-115");
     assert.match(byName(b, "Adams").status!.text, /Now Adams Over 66\.5 Receiving Yards/);
     assert.equal(byName(b, "Adams").permanentId, adamsId);
 
@@ -55,7 +58,8 @@ test("NFL props stay on the board until the game is over; red only when no longe
     const adams = props(b).filter(x => x.pick.startsWith("Adams"));
     const over = adams.find(x => x.pick.includes("Over"))!;
     assert.equal(over.status?.state, "switched");
-    assert.match(over.status!.text, /model now leans Adams Under 64\.5 Receiving Yards\. If not bet yet: pass, or bet Adams Under 64\.5 Receiving Yards instead\./);
+    assert.match(over.status!.text, /model now leans Adams Under 64\.5 Receiving Yards\. If not bet yet: PASS\..*HOLD.*No verified switch/);
+    assert.doesNotMatch(over.status!.text,/sell|hedge|bet .* instead/i);
     assert.equal(byName(b, "Brown").status?.state, "recommended");
     assert.ok(!adams.some(x => x.pick.includes("Under")), "no open slot: Brown and Carter are active");
 
@@ -77,7 +81,7 @@ test("NFL props stay on the board until the game is over; red only when no longe
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
-test("prop pulled or player ruled out: red with pass or sell wording", async () => {
+test("prop pulled or player ruled out: red with pass and hold wording", async () => {
   const dir = await mkdtemp(join(tmpdir(), "ciq-lock-"));
   try {
     const store = new EvidenceStore(dir), states = new Map();
@@ -85,7 +89,7 @@ test("prop pulled or player ruled out: red with pass or sell wording", async () 
     const b = (await publishBoard(feed(), store, states)).bets;
     assert.equal(b.length, 1);
     assert.equal(b[0].status?.state, "not_recommended");
-    assert.match(b[0].status!.text, /prop is no longer posted \(player ruled out or market pulled\)\. If not bet yet: pass\./);
+    assert.match(b[0].status!.text, /prop is no longer posted \(player ruled out or market pulled\)\. If not bet yet: PASS\./);
     // Edge above the 10% trust limit is also no longer recommended.
     const c = (await publishBoard(feed(row("a", "Adams", "Over", 64.5, 14)), store, states)).bets;
     assert.match(c[0].status!.text, /edge rose to 14\.0%, above the 10% trust limit/);
@@ -113,7 +117,7 @@ test("team bets: still firing, stopped firing, switched to the other side, final
 
   const stop = lockBoard([], [h], {}, now, new Map()).finish(new Map())[0];
   assert.equal(stop.status?.state, "not_recommended");
-  assert.match(stop.status!.text, /the signal no longer fires at the current line\. If not bet yet: pass\. If already bet: hold to grade, or sell\/hedge/);
+  assert.match(stop.status!.text, /the signal no longer fires at the current line\. If not bet yet: PASS\. If already bet: HOLD\./);
   assert.equal(stop.tier, "Verified", "held card keeps its first-shown card");
 
   const flip = lockBoard([teamCard("home", "bp_" + "h".padEnd(64, "0"))], [h], {}, now, new Map());
@@ -140,7 +144,7 @@ test("Pick of the Week holds its slot when a new pick ranks higher", () => {
   assert.equal(lock2.allowed.length, 1, "the held pick dropped out entirely, so it is red and frees its slot");
   const out = lock2.finish(new Map([[other, { ...pow, id: other.id, pick: "Lions ML", capturedAt: new Date().toISOString() }]]));
   assert.match(out.find(x => x.pick === "Lions ML")!.status!.text, /Replaces Visitors ML/);
-  assert.match(out.find(x => x.permanentId === pow.id)!.status!.text, /no longer the Pick of the Week\. If not bet yet: pass\..*Switching to Lions ML\./);
+  assert.match(out.find(x => x.permanentId === pow.id)!.status!.text, /no longer the Pick of the Week\. If not bet yet: PASS\..*Tracking Lions ML\./);
 });
 
 test("status wording", () => {
@@ -174,7 +178,7 @@ test("older cards saved before the lock: held and red if still shown when the lo
     const tate = byName(b, "Tate");
     assert.ok(tate, "Tate is held");
     assert.equal(tate.status?.state, "not_recommended");
-    assert.match(tate.status!.text, /^Not recommended anymore: edge fell to 3\.0%, under 5%\. If not bet yet: pass\./);
+    assert.match(tate.status!.text, /^Not recommended anymore: edge fell to 3\.0%, under 5%\. If not bet yet: PASS\./);
     assert.equal(tate.grade?.kind, "prop");
     assert.ok(!byName(b, "Egbuka"), "cards that left before the lock are not brought back");
     assert.ok(byName(b, "Woody"), "Woody takes the open slot");

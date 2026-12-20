@@ -138,6 +138,7 @@ export const NFL_POS: NflPos[] = ["QB", "RB", "WR", "TE"];
 export interface DvpPos {
   rank: number; last4Rank: number; ptsPg: number; ydsPg: number; tdPg: number;
   last4PtsPg: number; homePtsPg: number | null; awayPtsPg: number | null; games: number;
+  observedGames: number;
   trend: "improving" | "declining" | "stable"; topScorers: string[]; keyDefenders: string[]; why: string;
 }
 export interface NflDvp { season: number; weeks: number[]; teams: Record<string, Record<NflPos, DvpPos>>; computedAt: string }
@@ -222,7 +223,8 @@ export async function computeNflDvp(): Promise<NflDvp | null> {
       teams[t][pos] = {
         rank: 0, last4Rank: 0, ptsPg: +ptsPg.toFixed(1), ydsPg: Math.round(avg(rows, "yds")), tdPg: +avg(rows, "td").toFixed(2),
         last4PtsPg: +avg(l4, "pts").toFixed(1), homePtsPg: hm.length ? +avg(hm, "pts").toFixed(1) : null, awayPtsPg: aw.length ? +avg(aw, "pts").toFixed(1) : null,
-        games: rows.length, trend, topScorers: top, keyDefenders: keyDefs(t, pos), why: "",
+        games: rows.length, observedGames:gw.filter(w=>m.has(w)).length,
+        trend, topScorers: top, keyDefenders: keyDefs(t, pos), why: "",
       };
       raw[pos].push({ t, ptsPg, l4: avg(l4, "pts") });
     }
@@ -323,7 +325,7 @@ export interface AnSide { spreadHome: number | null; total: number | null; mlHom
   spreadHomeTickets: number | null; spreadHomeMoney: number | null; spreadAwayTickets: number | null; spreadAwayMoney: number | null;
   overTickets: number | null; overMoney: number | null; underTickets: number | null; underMoney: number | null;
   mlHomeTickets: number | null; mlHomeMoney: number | null; mlAwayTickets: number | null; mlAwayMoney: number | null; }
-export interface AnGame { id: number; league: string; away: string; home: string; awayName: string; homeName: string;
+export interface AnGame { id: number; league: string; away: string; home: string; awayName: string; homeName: string; capturedAt?:string;
   start: string; status: string; week: number | null; cur: AnSide; open: AnSide; h1Cur: AnSide; h1Open: AnSide; }
 const _anBoards = new Map<string, { ts: number; data: AnGame[] }>();
 
@@ -370,7 +372,7 @@ export async function fetchActionNetworkBoard(league: string, opts: { date?: str
     if (!opts.includeFinal && ["complete", "closed", "final", "cancelled", "postponed"].includes(status)) continue;
     const byId: Record<number, any> = {}; for (const t of (g.teams ?? [])) byId[t.id] = t;
     const ab = (id: number) => { const a = byId[id]?.abbr ?? ""; return league === "nfl" ? fixNflAbbr(a) : a; };
-    out.push({ id: g.id, league, away: ab(g.away_team_id), home: ab(g.home_team_id),
+    out.push({ id: g.id, league, capturedAt:new Date().toISOString(), away: ab(g.away_team_id), home: ab(g.home_team_id),
       awayName: byId[g.away_team_id]?.full_name ?? "", homeName: byId[g.home_team_id]?.full_name ?? "",
       start: g.start_time, status, week: g.week ?? null,
       cur: resolvedAnSide(g.markets, "event"), open: readAnSide(g.markets, "30", "event"),

@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { offerToExit } from "@shared/ticket-guidance";
+import { PickQuality } from "./PickQuality";
 import { StrategyPerformance } from "./StrategyPerformance";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -20,12 +22,21 @@ const field="rounded-md border border-border bg-background text-foreground px-2 
 
 function Ticket({g,reload}:{g:Game;reload:()=>void}){
   const [amount,setAmount]=useState(""),[note,setNote]=useState(""),[saving,setSaving]=useState(false);
+  const [verification,verify]=useState<{at:number;id:string;decision:string}|null>(null);
+  useEffect(()=>{
+    if(!verification)return;
+    const expires=Math.min(verification.at+60000,Date.parse(g.game.start),Date.parse(g.expires??g.game.start));
+    const timer=window.setTimeout(()=>verify(null),Math.max(0,expires-Date.now()));
+    return ()=>window.clearTimeout(timer);
+  },[verification,g.expires,g.game.start]);
   if(!g.original)return null;
   if(g.game.sport==="nhl")return <p>Original: {g.game[g.original.side]} ML {odds(g.original.price)}. Research only. No sale or switch.</p>;
   const original=g.original;
   const maximum=original.price==null?0:original.price<0?1-100/original.price:1+original.price/100;
   const valid=amount.trim()!==""&&Number.isFinite(+amount)&&+amount>=0&&+amount<=maximum;
-  const sell=valid&&g.held!=null&&+amount>g.held+.02;
+  const verified=verification?.id===original.id&&verification.decision===g.checked&&
+    Date.now()-verification.at<60000&&Date.now()<Date.parse(g.expires??"")&&Date.now()<Date.parse(g.game.start);
+  const sale=offerToExit(+amount,!!verified&&valid&&!g.research,g.held,original.price??0);
   async function record(){
     if(!valid||!window.confirm("Record an already completed cash-out of "+amount+"u per 1u staked? This saves a permanent record only. It cannot sell a bet."))return;
     setSaving(true);
@@ -39,13 +50,17 @@ function Ticket({g,reload}:{g:Game;reload:()=>void}){
     <div>Original: {g.game[original.side]} ML {odds(original.price)}. {original.check.ev!=null&&
       (original.check.clears?"Cleared":"Did not clear")+" the original price test."}</div>
     {g.exit!=null?<div>Confirmed return: {format(g.exit,2)}u for 1u staked.</div>:g.active&&<>
-      <p><strong>{sell?"SELL if the offer is verified.":"HOLD if bought."}</strong> {g.held==null?"No current valuation.":"Estimated return "+format(g.held,2)+"u per 1u staked."} {g.side&&g.side!==original.side?"Do not add the opposing side while holding this ticket.":""}</p>
+      <p><strong>{sale==="SELL"?"SELL at the verified offer only.":"HOLD if bought."}</strong> {g.held==null?"No current valuation.":"Estimated return "+format(g.held,2)+"u per 1u staked."} {g.side&&g.side!==original.side?"Do not add the opposing side while holding this ticket.":""}</p>
       <details className="pt-1"><summary className="cursor-pointer font-semibold">{g.research?"Log a completed cash-out":"Compare a cash-out"}</summary>
         <p className="my-2 text-muted-foreground">Enter the book’s net payout including stake, per unit risked. {g.research?"Only record a completed exit. This model cannot recommend a sale or switch.":"A sale needs more than the estimated return plus 0.02u."} No bet is placed or sold here.</p>
         <div className="flex flex-wrap gap-2 items-center">
-          <input className={field+" max-w-[9rem]"} type="number" aria-label="Net cash-out return in units" placeholder="Return in units" min="0" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)}/>
+          <input className={field+" max-w-[9rem]"} type="number" aria-label="Net cash-out return in units" placeholder="Return in units" min="0" step="0.01" value={amount} onChange={e=>{verify(null);setAmount(e.target.value);}}/>
           <button type="button" className="font-semibold underline disabled:opacity-40" disabled={!valid||saving} onClick={record}>Log completed exit</button>
         </div>
+        {!g.research&&valid&&g.held!=null&&<label className="flex gap-2 items-start mt-2">
+          <input type="checkbox" checked={!!verified} onChange={e=>verify(e.target.checked?{at:Date.now(),id:original.id,decision:g.checked}:null)}/>
+          I verified this current net offer for this ticket in my sportsbook. Recheck after 60 seconds.
+        </label>}
         {note&&<div role="status">{note}</div>}
       </details>
     </>}
@@ -74,14 +89,24 @@ function BaseballContext({g}:{g:Game}){
   </div>;
 }
 function Decision({g,reload}:{g:Game;reload:()=>void}){
+  const [,refresh]=useState(0);
+  useEffect(()=>{
+    const timers=[g.expires,g.game.start].map(t=>t&&Date.parse(t)).filter((n):n is number=>typeof n==="number"&&n>Date.now())
+      .map(t=>window.setTimeout(()=>refresh(i=>i+1),Math.min(2147483647,t-Date.now()+1)));
+    return ()=>timers.forEach(t=>window.clearTimeout(t));
+  },[g.game.start,g.expires]);
+  if(g.active&&Date.now()>=Date.parse(g.game.start))g={...g,active:false,held:null};
+  else if(g.active&&(g.action==="BET"||g.held!=null)&&!(Date.now()<Date.parse(g.expires??"")))
+    g={...g,held:null,action:"PASS",why:"Quote expired. Recheck required"};
   const shop=g.book?shops[g.book]:null;
-  const opposing=g.original&&g.original.side!==g.side;
+  const opposing=g.original&&g.original.side!==g.side&&g.exit==null;
   return <article className="rounded-lg border border-border p-3 text-xs leading-relaxed min-w-0 only:col-span-full">
     <div className="flex flex-wrap gap-1 justify-between text-muted-foreground"><span>{g.game.away} at {g.game.home}</span><span>{clock(g.game.start)}</span></div>
-    <div className="text-sm font-bold mt-1">{g.active?(g.action==="BET"&&opposing?"SWITCH only after exit":g.action):"Final advice: "+g.finalAction}
+    <div className="text-sm font-bold mt-1">{g.active?(g.action==="BET"&&opposing?"Paper SWITCH only if unbought or exited":g.action==="BET"?"Paper BET":"PASS"):"Final paper decision: "+g.finalAction}
       {g.research&&g.side?" · Paper price":""}
       {g.side?" · "+g.game[g.side]+" ML "+odds(g.price):""}{shop?" at "+shop:""}{!g.active&&g.result?" · "+(g.research?"Paper ":"")+g.result:""}</div>
     <div>{g.why}. {!g.research&&g.game.sport!=="nhl"&&g.check.limit!=null?"Price limit "+g.check.limit+" or better after recheck.":""}</div>
+    {g.active&&g.action==="BET"&&<p>Private test only. Maximum 1u for the entire game, not per signal.</p>}
     {g.game.sport==="nhl"&&<p>Goalies (away / home): {g.hockey?.away??"Unconfirmed"} / {g.hockey?.home??"Unconfirmed"}. Paper research only.</p>}
     {g.research&&<p className="text-muted-foreground">Research only. No verified betting edge or ticket terms.</p>}
     <div className="grid grid-cols-2 gap-1 my-2 tabular-nums">
@@ -285,6 +310,7 @@ export function MoneylineTrial(){
       {filter("version","Model",mlb?{"mlb-research-v1":"MLB research v1"}:nhl?{"nhl-form-v1":"NHL form v1"}:{"pregame-v1":"Pregame v1"})}
       {mlb&&filter("terms","Paper terms",{action:"Action",listed:"Listed pitchers"})}
     </div>
+    {!mlb&&!nhl&&<PickQuality key={f.sport} sport={f.sport}/>}
     <StrategyPerformance sport={f.sport} terms={f.terms}/>
     {query.isLoading?<p className="text-xs">Loading private decisions…</p>:query.isError||!query.data?
       <p role="alert" className="text-xs text-amber-700 dark:text-amber-400">Trial unavailable. Pass until the data refreshes.</p>:

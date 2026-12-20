@@ -2,6 +2,7 @@ import { Link } from "wouter";
 import { Target, ChevronRight } from "lucide-react";
 import { useBestBets } from "@/lib/bestBets";
 import { boardPreview } from "@/lib/boardPreview";
+import { canSwitch } from "@shared/board-lock";
 import { BoardStatusLine, EdgeCard } from "@/components/EdgeCard";
 
 /** Home hero: one count line, up to 3 active Strong picks, then any pick changes. */
@@ -27,7 +28,7 @@ export function BetsToTakeToday() {
             <div data-testid="bets-to-take-counts" style={{ display: "flex", flexWrap: "wrap", columnGap: 10, rowGap: 2, fontSize: 12 }}>
               <span style={{ fontWeight: 800, color: "#1d4ed8" }}>{active.length} active Strong</span>
               <span style={{ color: "#475569" }}>{counts.Lean} Lean</span>
-              {counts.Verified > 0 && <span style={{ color: "#475569" }}>{counts.Verified} strategy cards</span>}
+              {counts.Verified > 0 && <span style={{ color: "#475569" }}>{counts.Verified} strategy card{counts.Verified === 1 ? "" : "s"}</span>}
               {changes.length > 0 && <span style={{ fontWeight: 800, color: "#991b1b" }}>{changes.length} changed</span>}
             </div>
             {portfolio && (
@@ -52,9 +53,9 @@ export function BetsToTakeToday() {
           {changes.map(b => (
             <details key={b.id} style={{ borderTop: "1px solid rgba(185,28,28,0.12)" }}>
               <summary style={{ cursor: "pointer", padding: "7px 0", fontSize: 12.5, fontWeight: 700, color: "#7f1d1d" }}>
-                {b.status?.state === "switched" ? "Switch" : "Pass"} · {b.pick} {b.odds}
+                {canSwitch(b.status) ? "Switch only if unbought or exited" : "PASS if new, HOLD if bought"} · {b.pick} {b.odds}
                 {b.matchup && <span style={{ display: "block", fontWeight: 500, color: "#475569" }}>{b.matchup}</span>}
-                {b.status?.switchTo && <span style={{ display: "block" }}>Switch to {b.status.switchTo}</span>}
+                {canSwitch(b.status) && <span style={{ display: "block" }}>Switch to {b.status?.switchTo}</span>}
               </summary>
               <div style={{ paddingBottom: 7 }}><BoardStatusLine bet={b} compact /></div>
             </details>
