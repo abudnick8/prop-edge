@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   americanFromProb, payoutPer100, priceScale, verdictFor, favGame, fitLegModel, legChance, parlayChance,
   bandTable, simulate, favWinProb, bandOf, type ParlayHistRow,
+  kalshiCheck, MAX_BUILDER_LEGS,
 } from "../shared/nhl-parlay";
 import {
   allFavGames, buildHistoryPayload, buildTonight, nhlGamesFromEspnScoreboard, parlayFetchers, anLinesFromScoreboard, resetParlayCheckState, syncParlayHistory,
@@ -196,4 +197,18 @@ test("P12 tonight uses Action Network prices when ESPN's scoreboard is blocked",
   assert.equal(t.games[0].fav, "COL");
   assert.equal(t.games[0].favMl, -325);
   assert.equal(t.games[0].priceSource, "Action Network (DraftKings)");
+});
+
+test("P13 Kalshi cents price and the 8-leg builder limit", () => {
+  assert.equal(MAX_BUILDER_LEGS, 8);
+  const a = kalshiCheck("45", 0.6), b = kalshiCheck("45c", 0.6), c = kalshiCheck("0.45", 0.6);
+  assert.ok(a.ok && b.ok && c.ok);
+  if (!a.ok || !b.ok || !c.ok) return;
+  assert.equal(a.costCents, b.costCents); assert.equal(a.costCents, c.costCents);
+  assert.equal(a.feeCents, 1.7);           // 0.07 x 100 x 0.45 x 0.55 = $1.7325, rounds up to $1.74
+  assert.equal(a.costCents, 46.7);
+  assert.equal(a.verdict, "BET");          // 60% chance for 46.7 cents
+  const d = kalshiCheck("62", 0.6); assert.ok(d.ok && d.verdict === "PASS");
+  assert.equal(kalshiCheck("abc", 0.6).ok, false);
+  assert.equal(kalshiCheck("150", 0.6).ok, false);
 });
