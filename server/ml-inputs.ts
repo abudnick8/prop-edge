@@ -2,6 +2,7 @@ import { club, iso, minute, type Fixture } from "./ml-evidence";
 import { etDay } from "./odds-snapshots";
 import { fresh, type Inputs, type Reports } from "./ml-model";
 import {hockeyInputs,hockeyFinal} from "./ml-hockey";
+import {clubKey,central} from "./pick-identity";
 
 export async function gradeHockey(g:Fixture,id:number){
   return hockeyFinal(await load("https://api-web.nhle.com/v1/score/"+etDay(Date.parse(g.start)),1),g,id);
@@ -20,7 +21,7 @@ async function request(url:string){
     return await r.json();
   }finally{const next=queue.shift();if(next)next();else running--;}
 }
-const load:Load=async(url,ttl)=>{
+export const load:Load=async(url,ttl)=>{
   const now=Date.now();
   for(const [key,item] of Array.from(cache))if(item.expires<=now)cache.delete(key);
   if(!cache.has(url))cache.set(url,{expires:now+ttl*minute,result:request(url).catch(()=>{cache.delete(url);return null;})});
@@ -29,13 +30,13 @@ const load:Load=async(url,ttl)=>{
 const day=(ms:number)=>Date.parse(etDay(ms))/86400000;
 export function form(schedule:any,g:Fixture,name:string){
   const start=Date.parse(g.start),cap=g.sport==="nba"?5:14;
-  if(!schedule?.team?.displayName||club(schedule.team.displayName)!==club(name))return null;
+  if(!schedule?.team?.displayName||!clubMatch(g.sport,schedule.team.displayName,name))return null;
   const events:any[]=schedule.events??[];
   const games=events.flatMap(e=>{
     const c=e.competitions?.[0],d=day(Date.parse(e.date));
     if(![2,3].includes(Number(e.seasonType?.type))||!(d<day(start))||!c?.status?.type?.completed||
       !/^STATUS_FINAL/.test(c.status.type.name))return [];
-    const team=c.competitors?.find((t:any)=>club(t.team.displayName)===club(name));
+    const team=c.competitors?.find((t:any)=>clubMatch(g.sport,t.team.displayName,name));
     const opp=c.competitors?.find((t:any)=>t!==team);
     const x=team?.score?.value,y=opp?.score?.value;
     return Number.isFinite(x)&&Number.isFinite(y)?[{id:String(e.id),d,margin:x-y}]:[];
@@ -58,26 +59,34 @@ export function recentMinutes(log:any,games:string[]){
   return Array.from(entries.values()).reduce((a,b)=>a+b,0)/10;
 }
 const person=(s:string)=>s.toLowerCase().replace(/[^a-z]/g,"");
+function clubMatch(sport:string,a:string,b:string){
+  if(!a||!b)return false;
+  const id=clubKey(sport,a);
+  return id?id===clubKey(sport,b):club(a)===club(b);
+}
 export function newsLoader(roster:Roster,read:Load=load){
   return async(g:Fixture):Promise<Inputs>=>{
     if(g.sport==="nhl")return hockeyInputs(g,read);
     const nba=g.sport==="nba",league=nba?"basketball/nba":"football/nfl";
-    const root="https://site.api.espn.com/apis/site/v2/sports/"+league;
-    const [clubs,injuries,sleeper]=await Promise.all([read(root+"/teams",720),read(root+"/injuries",3),nba?null:roster()]);
+    const root="https://site.web.api.espn.com/apis/site/v2/sports/"+league;
+    const espn=async(path:string,ttl:number)=>await read(root+path,ttl)??await read(root.replace("site.web.","site.")+path,ttl);
+    const [clubs,injuries,sleeper]=await Promise.all([espn("/teams",720),espn("/injuries",3),nba?null:roster()]);
     const now=Date.now();
     async function team(name:string){
-      const exact=clubs?.sports?.[0]?.leagues?.[0]?.teams?.filter((t:any)=>club(t.team.displayName)===club(name));
+      const exact=clubs?.sports?.[0]?.leagues?.[0]?.teams?.filter((t:any)=>clubMatch(g.sport,t.team.displayName,name));
       if(exact?.length!==1)return null;
       const {id,abbreviation}=exact[0].team;
-      const schedule=await read(root+"/teams/"+id+"/schedule",60);
+      const schedule=await espn("/teams/"+id+"/schedule",10);
       const stats=form(schedule,g,name);
-      const matchup=schedule?.events?.filter((e:any)=>Math.abs(Date.parse(e.date)-Date.parse(g.start))<=15*minute&&
-        ["away","home"].every(k=>e.competitions?.[0]?.competitors?.some((x:any)=>x.homeAway===k&&club(x.team.displayName)===club(g[k as "home"|"away"]))));
-      let stop:string|null=matchup?.length===1&&matchup[0].competitions[0].status?.type?.state==="pre"&&
-        Date.parse(matchup[0].date)>now?null:"Schedule or start time not verified";
-      const items=injuries?.injuries?.filter((r:any)=>club(r.displayName)===club(name));
+      const matchup=schedule?.events?.filter((e:any)=>Number.isFinite(Date.parse(e.date))&&central(Date.parse(e.date))===central(Date.parse(g.start))&&
+        ["away","home"].every(k=>e.competitions?.[0]?.competitors?.some((x:any)=>x.homeAway===k&&clubMatch(g.sport,x.team.displayName,g[k as "home"|"away"]))));
+      const fixture=matchup?.length===1?matchup[0]:null,c=fixture?.competitions?.[0];
+      const official=fixture?.id&&c?.status?.type?.state==="pre"&&Math.abs(Date.parse(fixture.date)-Date.parse(g.start))<=15*minute&&Date.parse(fixture.date)>now?
+        {id:String(fixture.id),start:iso(Date.parse(fixture.date)),venue:c.venue?.fullName??null,neutral:c.neutralSite??null}:undefined;
+      let stop:string|null=official?null:"Schedule or start time not verified";
+      const items=injuries?.injuries?.filter((r:any)=>clubMatch(g.sport,r.displayName,name));
       const entries:any[]=items?.length===1?items[0].injuries??[]:[];
-      if(!entries.length||entries.some(x=>!x.athlete?.displayName||!x.status||!(Date.parse(x.date)<=now)))return {stats,report:null,stop};
+      if(!entries.length||entries.some(x=>!x.athlete?.displayName||!x.status||!(Date.parse(x.date)<=now)))return {stats,report:null,stop,official};
       const at=iso(Math.max(...entries.map(x=>Date.parse(x.date))));
       const players=await Promise.all(entries.map(async x=>{
         const name=x.athlete.displayName,status=String(x.status),date=x.date;
@@ -97,7 +106,7 @@ export function newsLoader(roster:Roster,read:Load=load){
         return !nba||selected.some(p=>p.minutes==null)?null:selected.reduce((s,p)=>s+p.minutes!,0);
       };
       if(!nba){
-        const starters=Object.values(sleeper?.players??{}).filter(p=>p.team===abbreviation&&p.position==="QB"&&p.depth_chart_order===1);
+        const starters=Object.values(sleeper?.players??{}).filter(p=>clubMatch("nfl",p.team,abbreviation)&&p.position==="QB"&&p.depth_chart_order===1);
         const qb=starters[0];
         if(starters.length!==1||!sleeper?.at||!fresh(iso(sleeper.at),now,360))stop="Starting QB not verified by Sleeper";
         else {
@@ -106,11 +115,12 @@ export function newsLoader(roster:Roster,read:Load=load){
         }
       }
       const report:Reports={at,out:total(/^out$/i),uncertain:total(/^(questionable|doubtful|day-to-day)$/i),players};
-      return {stats,report,stop};
+      return {stats,report,stop,official};
     }
     const [h,a]=await Promise.all([team(g.home),team(g.away)]);
     const diff=(k:"margin"|"rest")=>h?.stats&&a?.stats?h.stats[k]-a.stats[k]:null;
-    return {margin:diff("margin"),rest:diff("rest"),home:h?.report??null,away:a?.report??null,checked:iso(now),
-      sleeperAt:sleeper?.at?iso(sleeper.at):null,stop:h?.stop??a?.stop??(!h||!a?"Team identity unavailable":null)};
+    const official=h?.official&&a?.official&&JSON.stringify(h.official)===JSON.stringify(a.official)?h.official:undefined;
+    return {margin:diff("margin"),rest:diff("rest"),home:h?.report??null,away:a?.report??null,checked:iso(Date.now()),official,
+      sleeperAt:sleeper?.at?iso(sleeper.at):null,stop:h?.stop??a?.stop??(!h||!a?"Team identity unavailable":!official?"Schedules do not agree":null)};
   };
 }

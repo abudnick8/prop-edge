@@ -151,7 +151,10 @@ export async function captureComparisons(q:MLQuery,now:number){
     const siblings=sources.filter(r=>sameTeams(g,r.evidence.game)&&etDay(ms(g.start))===etDay(ms(r.kickoff)));
     const boards=siblings.filter(r=>r.kind==="board");
     const starts=new Set(boards.map(b=>ms(b.kickoff)));
-    const cutoff=Math.min(ms(g.start),...Array.from(starts));
+    const cutoff=Math.min(ms(g.start),...Array.from(starts),d.cutoff?ms(d.cutoff):Infinity);
+    // An earlier verified kickoff applies to every copy of the game. An
+    // exact provider match cannot override an already frozen identity veto.
+    if(!Number.isFinite(cutoff)||d.hardConflict===true||ms(d.captured)>=cutoff)continue;
     const offset=ms(g.start)-cutoff;
     if(now>=cutoff||starts.size>1||boards.some(b=>ms(b.kickoff)>ms(g.start))||
       (offset!==0&&!(g.sport==="nba"&&offset===10*minute)))continue;

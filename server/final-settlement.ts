@@ -1,3 +1,4 @@
+import {clubKey} from "./pick-identity";
 // Read-only final results. Share requests across workers; never infer Final from elapsed time.
 const paths: Record<string,string> = { NFL:"football/nfl", NBA:"basketball/nba", NHL:"hockey/nhl", MLB:"baseball/mlb" };
 const cache = new Map<string,{until:number, data:Promise<any>}>();
@@ -61,7 +62,12 @@ export function settleSide(e:any,away:number,home:number) {
 }
 const person=(s:any)=>clean(String(s??"").replace(/\s+(?:Jr\.?|Sr\.?|II|III|IV)$/i,""));
 export function propActual(box:any,p:any) {
-  const team=(box?.boxscore?.players??[]).find((t:any)=>named(t,p.team));
+  const sides=box?.boxscore?.players??[];
+  const id=p.verifiedId&&clubKey("nfl",p.team);
+  const verified=id?sides.filter((t:any)=>clubKey("nfl",t.team?.abbreviation??t.team?.displayName)===id):[];
+  // The existing public grader remains name-based. The private study
+  // requires an exact athlete ID on a single matching ESPN team.
+  const team=p.verifiedId?(verified.length===1?verified[0]:null):sides.find((t:any)=>named(t,p.team));
   const map:Record<string,[string,string]>={"Receptions O/U":["receiving","REC"],"Rec Yds O/U":["receiving","YDS"],"Rush Yds O/U":["rushing","YDS"],"Pass Yds O/U":["passing","YDS"]};
   const spec=map[p.market], td=p.market==="Anytime TD";
   if(!team || !spec&&!td) return null;
@@ -72,6 +78,7 @@ export function propActual(box:any,p:any) {
     const rows=(cat.athletes??[]).filter((r:any)=>person(r.athlete?.displayName)===person(p.playerName));
     if(!rows.length) continue;
     if(rows.length!==1 || idx<0) return null;
+    if(p.verifiedId&&String(rows[0].athlete?.id)!==p.verifiedId)return null;
     const v=number(rows[0].stats?.[idx]); if(v==null) return null;
     actual=(actual??0)+v;
   }

@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { DraftLabTab } from "@/components/DraftLabTab";
 import { useBestBets } from "@/lib/bestBets";
+import { priceCheck } from "@shared/ticket-guidance";
 import { EdgeCard } from "@/components/EdgeCard";
 import { TodaysEdges } from "@/components/EdgeChips";
 import { useFadePublicData, VerifiedStrategyBadge, type VerifiedMatchInput } from "@/components/PublicFadeTracker";
@@ -33,6 +34,7 @@ interface PropRow {
   line: number | string;
   pickSide: "Over" | "Under";
   bookPct: number;
+  priceAmerican?: number | null;
   modelPct: number;
   edge: number;
   confidence: "Strong" | "Medium" | "Thin";
@@ -140,7 +142,7 @@ function marketColor(market: string): { bg: string; text: string; border: string
 }
 
 function confStyle(conf: string): { bg: string; text: string; border: string } {
-  if (conf === "Strong") return { bg: "rgba(34,197,94,0.12)",  text: "#16a34a", border: "rgba(34,197,94,0.30)" };
+  if (conf === "Strong") return { bg: "rgba(29,78,216,0.07)", text: "#1d4ed8", border: "rgba(29,78,216,0.28)" };
   if (conf === "Medium") return { bg: "rgba(212,168,67,0.12)", text: "#b8930a", border: "rgba(212,168,67,0.30)" };
   return { bg: "rgba(61,75,88,0.10)", text: MUTED, border: "rgba(61,75,88,0.25)" };
 }
@@ -199,9 +201,18 @@ function ConfBadge({ conf }: { conf: string }) {
         whiteSpace: "nowrap",
       }}
     >
-      {conf}
+      {conf==="Strong"?"Tracking":conf}
     </span>
   );
+}
+
+function PriceRead({price,pct}:{price?:number|null;pct?:number|null}){
+  const {required,ev,clears}=priceCheck(price??null,pct==null?null:pct/100);
+  return <div className="text-xs leading-relaxed text-slate-700">
+    <b>PASS for new bets.</b> {required==null?"No verified price.":<>At {price!>0?"+":""}{price}, break-even is {(required*100).toFixed(1)}%.
+    {ev!=null&&<> Estimated return {(ev*100).toFixed(1)}%. {clears?"Price test only, not a reviewed bet.":"Below the 2% return test."}</>}</>}
+    {" "}If already bought, HOLD unless a better exit is verified.
+  </div>;
 }
 
 // ─── Result badge ─────────────────────────────────────────────────────────────
@@ -311,12 +322,13 @@ function DetailDrawer({
           }}
         >
           <div>
-            <p style={{ fontSize: 10, color: MUTED, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 3 }}>Model Pick</p>
+            <p style={{ fontSize: 10, color: MUTED, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 3 }}>Projection only</p>
             <p style={{ fontSize: 20, color: NAVY, fontWeight: 900 }}>{prop.pickSide.toUpperCase()} {prop.line}</p>
           </div>
           <PickSideBadge side={prop.pickSide} />
         </div>
 
+        <div className="mb-3"><PriceRead price={prop.priceAmerican} pct={prop.modelPct}/></div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 16 }}>
           <MarketBadge market={prop.market} />
           <ConfBadge conf={prop.confidence} />
@@ -2283,11 +2295,10 @@ function NflPickCard({ pick, label, isRunnerUp = false, isOwner = false, sport =
         </div>
       )}
 
-      {/* Heavy-chalk alternative (ML -400 or worse) */}
-      {pick.heavyChalk && pick.alternative?.text && (!pick.result || pick.result === "pending") && (
-        <div data-testid="pow-chalk-alt" style={{ margin: "10px 14px 0", padding: "8px 10px", borderRadius: 10, background: "rgba(21,128,61,0.08)", border: "1px solid rgba(21,128,61,0.28)" }}>
-          <div style={{ fontSize: 12.5, fontWeight: 900, color: "#15803D" }}>BET {pick.alternative.text} (spread)</div>
-          <div style={{ fontSize: 10.5, color: "#334155", marginTop: 2, lineHeight: 1.35 }}>{pick.alternative.note}</div>
+      {(!pick.result || pick.result === "pending") && (
+        <div data-testid="pow-price" className="mx-3 mt-3 rounded-lg border border-slate-200 bg-slate-50 p-2">
+          <PriceRead price={pick.pickML} pct={pick.modelWinPct}/>
+          {pick.heavyChalk&&<p className="text-xs text-slate-600 mt-1">A spread needs its own projection. It is not a substitute for this moneyline.</p>}
         </div>
       )}
 
@@ -2950,11 +2961,11 @@ function ThisWeeksNflBets() {
         <a href="#/best-bets" style={{ fontSize: 12, fontWeight: 700, color: "#3b82f6" }}>All Best Bets →</a>
       </div>
       <p style={{ fontSize: 11.5, color: MUTED, margin: 0 }}>
-        Ranked by proven record first: Verified → Strong → Lean.{unverified > 0 ? ` ${unverified} props with edges over 10% are held back as unverified.` : ""}
+        Only reviewed bets can be Strong. Weekly projections and player signals are for tracking, not extra bets.{unverified > 0 ? ` ${unverified} signals are unverified.` : ""}
       </p>
       {isLoading ? <p style={{ fontSize: 12, color: MUTED }}>Loading…</p>
         : list.length ? list.map(b => <EdgeCard key={b.id} bet={b} compact={b.tier === "Lean"} />)
-        : <p style={{ fontSize: 12, color: MUTED }}>No NFL bets meet the bar right now.</p>}
+        : <p style={{ fontSize: 12, color: MUTED }}>PASS · No reviewed NFL bet qualifies right now.</p>}
       {nfl.length > 5 && (
         <button data-testid="endzone-bets-show-all" onClick={() => setShowAll(v => !v)} style={{ alignSelf: "flex-start", fontSize: 12, fontWeight: 700, color: "#3b82f6", background: "none", border: "none", cursor: "pointer", padding: 0 }}>
           {showAll ? "Show top 5" : `Show all ${nfl.length}`}
@@ -3580,15 +3591,16 @@ export default function EndZone() {
             {/* Props table */}
             {!propsLoading && hasData && (
               <>
+              <p className="text-xs text-slate-700 font-semibold">Player projections only. PASS for new bets unless the exact offer qualifies in Best Bets.</p>
               <AnalysisInfo
                 title="How projections are graded"
                 items={[
-                  { label: "Pick", desc: "Every row explicitly selects Over or Under. The displayed model probability, book probability, and edge all refer to that recommended side." },
-                  { label: "Model %", desc: "Our model's estimated probability the recommended Over or Under hits, based on recent game logs and the posted DraftKings line." },
-                  { label: "Book %", desc: "Implied probability for the same recommended side from the bookmaker's odds (juice removed). Model % vs Book % = your edge." },
-                  { label: "Edge %", desc: "Model % minus Book %. Positive edge means our model sees value the market hasn't fully priced." },
-                  { label: "Confidence", desc: "Strong (≥70% model, ≥7% edge) · Medium (55–69%, 4–6% edge) · Thin (<55% or <4% edge). Only Strong/Medium appear by default." },
-                  { label: "Recent avg", desc: "Cross-validated against L5 game log. If recent average diverges >25% from season baseline, a safeguard flag is applied." },
+                  { label: "Pick", desc: "The model side at this line, not an instruction to buy." },
+                  { label: "Model %", desc: "An estimate for the displayed side from recent games and the posted line." },
+                  { label: "Book %", desc: "Market estimate, not the break-even rate. Open the player to check the actual price." },
+                  { label: "Edge %", desc: "Model minus market in percentage points. This gap alone cannot establish a profitable bet." },
+                  { label: "Confidence", desc: "Tracking, Medium and Thin describe exploratory signals. Strong is reserved for reviewed strategies on Best Bets." },
+                  { label: "Recent avg", desc: "Recent game performance can shift sharply when one game is unusual." },
                 ]}
               />
               <PropsTable
@@ -3866,7 +3878,7 @@ export default function EndZone() {
               <div>
                 <div style={{ marginBottom: 14 }}>
                   <p style={{ fontWeight: 800, fontSize: 15, color: NAVY, marginBottom: 2 }}>🏆 NFL Pick of the Week</p>
-                  <p style={{ fontSize: 12, color: MUTED }}>The top-graded NFL team bet this week based on odds, sharp money, weather, injury report, and line movement. Includes a runner-up pick and full historical record.</p>
+                  <p style={{ fontSize: 12, color: MUTED }}>Top weekly projections and their historical record. A likely winner is not necessarily worth its price.</p>
                 </div>
                 <NflPickOfWeekPanel />
               </div>

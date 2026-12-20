@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { buildBestBets } from "../shared/best-bets-board";
 import { fixtureKey,iso,minute } from "./ml-evidence";
 import { compare } from "./ml-model";
-import { publicPolicy,qualify,reviewed,type Review } from "./ml-promotion";
+import { labelLocked,publicPolicy,qualify,reviewed,type Review } from "./ml-promotion";
+import { canSwitch } from "../shared/board-lock";
 import { publishBoard } from "./official-board";
 import { EvidenceStore } from "./pick-evidence";
 
@@ -56,6 +57,26 @@ test("weekly prices are rechecked, duplicate sides collapse and opposite sides f
   assert.equal(qualify([...base,{...base[0],grade:{market:"ml",side:"away"}}],policy,now).length,0);
   const expensive=structuredClone(frame);expensive.evidence.data.price=-950;expensive.evidence.data.books[0].home=-950;
   assert.equal(qualify(base,{...policy,frames:[expensive]},now).length,0);
+});
+test("a flip is not a switch without an exact reviewed offer; show the new quote, not an older ticket price",()=>{
+  const [bet]=qualify(base,policy,now);
+  const original={...base[0],pick:"Miami Dolphins ML",grade:{market:"ml",side:"away"},
+    status:{state:"switched" as const,since:iso(now),switchTo:bet.pick,text:"Unreviewed flip"}};
+  const offer={...bet,permanentId:"new-id",odds:"-175",status:{state:"recommended" as const,since:iso(now),text:""}};
+  assert.equal(canSwitch(original.status),false);
+  const status=labelLocked([original,offer],now)[0].status;
+  assert.equal(canSwitch(status),true);
+  assert.match(status!.switchTo!,/Green Bay Packers ML -160 at DraftKings \(limit -\d+\)/);
+  assert.match(status!.text,/SWITCH only if unbought or exited/);
+  assert.equal(canSwitch(labelLocked([original,offer],now+11*minute)[0].status),false);
+  assert.equal(canSwitch(labelLocked([original,{...offer,reviewPR:undefined}],now)[0].status),false);
+  for(const change of [{book:""},{price:-750},{limit:0},{updated:iso(now+minute)},{updated:iso(now-31*minute)}]){
+    const invalid={...offer,mlQuote:{...offer.mlQuote!,...change}};
+    const [before,after]=labelLocked([original,invalid],now);
+    assert.equal(canSwitch(before.status),false);
+    assert.match(after.status!.text,/PASS.*HOLD/);
+  }
+  assert.equal(canSwitch(labelLocked([original,offer,{...offer,permanentId:"ambiguous"}],now)[0].status),false);
 });
 test("after a price expires the saved card and grade survive, with explicit PASS and HOLD",async()=>{
   const dir=await mkdtemp(join(tmpdir(),"ml-promo-"));

@@ -25,17 +25,17 @@ export const mlDDL=[
     UNIQUE(month,ordinal), CHECK(ordinal BETWEEN 1 AND 100))`,
 ];
 export const enabled=()=>Boolean(process.env.DATABASE_URL)&&process.env.ML_TRIAL_ENABLED!=="false";
-export async function append(q:MLQuery,g:Fixture,kind:string,token:string,at:number,data:unknown) {
+export async function append(q:MLQuery,g:Fixture,kind:string,token:string,at:number,data:unknown,cutoff=Date.parse(g.start),oncePerGame?:string) {
   const t=Date.parse(g.start);
-  if(!Number.isFinite(at)||!Number.isFinite(t)||at>=t||at>Date.now()+1000||!g.home||!g.away||club(g.home)===club(g.away))return false;
+  if(!Number.isFinite(at)||!Number.isFinite(t)||!(at<cutoff&&cutoff<=t)||at>Date.now()+1000||!g.home||!g.away||club(g.home)===club(g.away))return false;
   const key=fixtureKey(g);
   const r=await q(`INSERT INTO ml_trial_events(id,fixture,sport,kind,observed,kickoff,evidence)
-    SELECT $1,$2,$3,$4,$5,$6,$7::jsonb WHERE clock_timestamp()<$6::timestamptz
-    ON CONFLICT DO NOTHING RETURNING id`,[key+"|"+kind+"|"+token,key,g.sport.toLowerCase(),kind,iso(at),iso(t),JSON.stringify({game:g,data})]);
+    SELECT $1,$2,$3,$4,$5,$6,$7::jsonb WHERE clock_timestamp()<$8::timestamptz
+    ON CONFLICT DO NOTHING RETURNING id`,[(oncePerGame??key)+"|"+kind+"|"+token,key,g.sport.toLowerCase(),kind,iso(at),iso(t),JSON.stringify({game:g,data}),iso(cutoff)]);
   return !!r.rows.length;
 }
 export function groupBoard(bets:BestBet[],at:number) {
-  const groups=new Map<string,{game:Fixture;cards:{id:string;side:Side;state:string;price:number|null;forecast:number|null;check:ReturnType<typeof priceCheck>}[]}>();
+  const groups=new Map<string,{game:Fixture;cards:{id:string;side:Side;state:string;price:number|null;forecast:number|null;check:ReturnType<typeof priceCheck>;providerId?:string}[]}>();
   for(const b of bets){
     const side=b.grade?.side;
     if(!b.permanentId||b.grade?.market!=="ml"||(side!=="away"&&side!=="home")||!b.gameTime||!(Date.parse(b.gameTime)>at)||b.status?.state==="started")continue;
@@ -47,7 +47,9 @@ export function groupBoard(bets:BestBet[],at:number) {
     const group=groups.get(key)!;
     const price=validPrice(Number(b.odds))? Number(b.odds):null;
     const forecast=typeof b.edge?.model==="number" && b.edge.model>0 && b.edge.model<100?b.edge.model/100:null;
-    group.cards.push({id:b.permanentId,side,state:b.status?.state??"recommended",price,forecast,check:priceCheck(price,forecast)});
+    const providerId=b.grade?.gameId??b.grade?.boardEvent;
+    group.cards.push({id:b.permanentId,side,state:b.status?.state??"recommended",price,forecast,check:priceCheck(price,forecast),
+      ...(providerId?{providerId:String(providerId)}:{})});
     groups.set(key,group);
   }
   return Array.from(groups.values(),({game,cards})=>{
@@ -59,7 +61,7 @@ export async function boardAudit(q:MLQuery,bets:BestBet[],at:number) {
   for(const {game,...audit} of groupBoard(bets,at)){
     const last=(await q("SELECT id,evidence FROM ml_trial_events WHERE fixture=$1 AND kind='board' ORDER BY observed DESC LIMIT 1",[fixtureKey(game)])).rows[0];
     // Compare with the latest event only: preserve A -> B -> A.
-    const sig=(a:typeof audit)=>a.cards.map(c=>[c.id,c.side,c.price,c.state,c.forecast].join(":")).sort().join(",");
+    const sig=(a:typeof audit)=>a.cards.map(c=>[c.id,c.side,c.price,c.state,c.forecast,c.providerId].join(":")).sort().join(",");
     if(last && sig(last.evidence.data)===sig(audit))continue;
     await append(q,game,"board",String(at),at,audit);
   }

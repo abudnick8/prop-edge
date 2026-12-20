@@ -10,7 +10,7 @@ import { ARCHIVE_BANNER } from "@shared/strategy-evidence";
 const SPORTS = ["All", "NFL", "NBA", "NHL", "MLB"] as const;
 
 export default function BestBets() {
-  const { bets, portfolio, isLoading, btsInfo, captureError, strictMoneylines } = useBestBets();
+  const { bets, portfolio, isLoading, btsInfo, captureError } = useBestBets();
   const [view, setView] = useState<"Today" | "Results">("Today");
   const [sport, setSport] = useState<(typeof SPORTS)[number]>("All");
   const [showUnverified, setShowUnverified] = useState(false);
@@ -44,7 +44,7 @@ export default function BestBets() {
       <header style={{ display: "flex", flexDirection: "column", gap: 3 }}>
         <h1 style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 22, fontWeight: 900, margin: 0 }}><Target size={20} /> Best Bets</h1>
         <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>
-          {strictMoneylines ? "Moneylines that qualify at the current price under a reviewed rule. If none qualifies, pass." : "Today's highest-confidence picks, logged before start and graded automatically."}
+          Check the current advice before buying. Original picks stay on record at their first price.
         </p>
       </header>
 
@@ -85,13 +85,13 @@ export default function BestBets() {
           <details data-testid="best-bets-how-chosen" style={{ fontSize: 11.5, color: "#475569" }}>
             <summary style={{ cursor: "pointer", fontWeight: 700, color: "#1d4ed8", fontSize: 12 }}>How picks qualify</summary>
             <p style={{ margin: "6px 0 0", lineHeight: 1.45 }}>
-              {strictMoneylines ? "Moneylines must qualify at a current price under a reviewed rule. No moneyline fillers or spread conversions. If none qualifies, pass. Original tickets are graded at their saved price." : "Only the highest-confidence moneyline, total and plus-spread picks: every line-movement strategy hit, shown as Tracking – not verified until it passes the pregame evidence check (minus spreads become moneylines), the top 2 NFL game picks, the top 1–2 NFL props and the top 1–2 Beat the Streak picks. On light days the board tops up to at least 2 plays with Daily Minimum picks (shown as Lean). Filtered by a one-year backtest (65% → 72% win rate). Every card is logged before start time and graded automatically."}
+              The board tracks line movement, weekly projections and player signals. NFL and NBA signals are not Strong without a separate review of their record and price. A likely winner can still be overpriced. Risk at most one unit across a game. PASS means no new ticket, not an instruction to sell.
             </p>
           </details>
           {isLoading && <p style={{ fontSize: 12, color: "#64748b" }}>Loading today's bets…</p>}
           {captureError && <p role="status">Pregame capture is delayed. No new board has been confirmed.</p>}
           {!isLoading && !captureError && byTier("Strong").length === 0 && (
-            <p role="status" className="text-sm text-slate-600">No Strong picks for this filter. Passing is a position too.</p>
+            <p role="status" className="text-sm text-slate-600">{!filtered.length?"PASS · No picks for this filter.":"No Strong picks for this filter. No bet is required."}</p>
           )}
           {byTier("Strong").length > 0 && (
             <Section tier="Strong">
@@ -239,11 +239,9 @@ function ResultsSection({ sport }: { sport: string }) {
           <b>{day.label}:</b> {list.length} pick{list.length === 1 ? "" : "s"}{list.some(p => p.noLongerRecommended) ? ` (${list.filter(p => p.noLongerRecommended).length} no longer recommended)` : ""} · <b style={{ color: pctColor(dr.pct) }}>{dr.w}-{dr.l}{dr.pct != null ? ` (${dr.pct}%)` : ""}</b>{dr.pending ? ` · ${dr.pending} pending` : ""}
         </p>
       )}
-      {day && (
-        <p data-testid="best-bets-results-basis" style={{ fontSize: 10.5, margin: 0, fontWeight: 700, color: day.basis === "logged" ? "#15803D" : "#B45309" }}>
-          {day.basis === "logged"
-            ? "✓ Picks exactly as shown on the board before game time."
-            : "Rebuilt from closing lines. No saved board for this day, so these may differ from what was shown before the games."}
+      {day && list.length>0 && (
+        <p data-testid="best-bets-results-basis" style={{ fontSize: 11, margin: 0, fontWeight: 700, color: "#15803D" }}>
+          Saved before the start. Results use the original terms.
         </p>
       )}
       {loading && !list.length && <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>Loading graded picks…</p>}
@@ -268,7 +266,7 @@ function ResultsSection({ sport }: { sport: string }) {
           );
         })}
       </div>
-      <p style={{ fontSize: 10, color: "#94a3b8", margin: 0 }}>Days with a saved board show those exact picks. Older days are rebuilt: team bets are strategy picks graded on the archive closing line, which may include post-start numbers (minus spreads graded as moneylines). BTS shows the top pick plus Locks. Days with fewer than 2 plays are topped up with Daily Minimum picks. NFL props are graded in the Track Record above.</p>
+      <p style={{ fontSize: 11, color: "#475569", margin: 0 }}>Only saved picks are listed. Missing days stay empty. A later PASS does not erase the original or count as a sale.</p>
     </section>
   );
 }
@@ -336,7 +334,7 @@ function TrackRecordSection() {
         </>
       )}
       <p style={{ fontSize: 10.5, color: "#64748b", margin: 0 }}>
-        Each card is logged before its start time and graded from final scores. If Tracking or Strong falls under {target}% while losing units over 30 days (20+ graded), its new cards drop one tier until it recovers.
+        Historical tiers are shown as issued. New Strong picks require a separate review of win rate, profitability at worse prices and performance on later games. The {target}% minimum is a test, not a guarantee.
       </p>
     </section>
   );

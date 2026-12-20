@@ -6,9 +6,10 @@ import { strategies, modelVersion, type Comparison, type Strategy } from "./ml-m
 import { mlbSources, mlbVersion, termResult } from "./mlb-trial-model";
 import type { BaseballInputs } from "./mlb-trial-feeds";
 import {edgeView} from "./ml-favorite-edge";
+import {identity,qualityLeague} from "./pick-identity";
 
 export type Filter={sport:string;strategy:Strategy;book:string;band:string;version:string;terms?:"action"|"listed"};
-type Event={id:string;fixture:string;observed:Date|string;kind:string;evidence:{game:Fixture;data:any};
+type Event={id:string;fixture:string;observed:Date|string;stored?:Date|string;kind:string;evidence:{game:Fixture;data:any};
   away:number|null;home:number|null;close_at:string|null;close_home:number|null;
   gamePk?:number;disposition?:"review"|"void"|"settle"};
 type Card={id:string;side:Side;price:number|null;forecast:number|null;state:string};
@@ -70,6 +71,9 @@ function board(event:Event,card:Card|null):Entry{
 function trial(event:Event,strategy:Strategy):Entry{
   const data:Round=event.evidence.data,r=data.rows.find(x=>x.strategy===strategy) as
     (Round["rows"][number]&{screen?:boolean})|undefined;
+  if(event.evidence.data.conflict&&qualityLeague(event.evidence.game.sport))return {
+    event,id:event.id,book:data.book,side:data.side,price:data.price,p:null,market:null,
+    bet:false,missing:true,why:"Conflicting sides or game identities"};
   return {event,id:event.id,book:data.book,side:data.side,price:data.price,p:r?.p??null,market:data.market,
     bet:event.evidence.game.sport==="mlb"?r?.screen===true:r?.action==="BET",
     missing:!r?.eligible,why:r?.reason??"Signal not captured",range:r?.range};
@@ -80,19 +84,53 @@ function selected(e:Entry,f:Filter){
   if(!validPrice(e.price))return false;
   return f.band==="light"?e.price>=-150:f.band==="middle"?e.price< -150&&e.price>=-250:e.price< -250;
 }
-export function summarize(rows:Event[],f:Filter,now:number){
-  const baseball=f.sport==="mlb";
+// Reconcile in memory only. The later window may itself have a new fixture
+// key. Pick one stable group instead of making A and B each other's alias.
+function histories(rows:Event[],f:Filter,now:number){
   const byGame=new Map<string,Event[]>();
   for(const r of rows){
-    if(r.kind==="decision"&&r.evidence.data.version!==f.version)continue;
-    if(r.evidence.game.sport!==f.sport||time(r.observed)>=Date.parse(r.evidence.game.start))continue;
-    const g=byGame.get(r.fixture)??[];g.push(r);byGame.set(r.fixture,g);
+    const g=r.evidence.game;
+    // NHL and MLB use their own windows; in particular, a baseball recheck
+    // is stamped when its feeds return, not at the start of the poll.
+    if(g.sport!==f.sport||r.kind==="decision"&&r.evidence.data.version!==f.version||
+      !(time(r.observed)<Date.parse(g.start))||qualityLeague(g.sport)&&time(r.observed)>now)continue;
+    const key=identity(g)?.exposure??r.fixture;
+    const group=byGame.get(key)??[];
+    group.push(r);byGame.set(key,group);
   }
+  return Array.from(byGame.values()).flatMap<Event[]>(group=>{
+    const first=group[0].evidence.game;
+    if(!qualityLeague(first.sport)||!identity(first))return [group];
+    const decisions=group.filter(r=>r.kind==="decision"&&r.evidence.data.cutoff);
+    const starts=group.map(r=>Date.parse(r.evidence.game.start));
+    const cut=Math.min(...starts,...decisions.map(r=>Date.parse(r.evidence.data.cutoff)));
+    const valid=group.filter(r=>Math.max(time(r.observed),time(r.stored??r.observed))<cut);
+    if(!valid.length)return [];
+    const verified=decisions.filter(r=>{
+      const d=r.evidence.data,o=d.signals?.official;
+      return valid.includes(r)&&d.identity&&!d.identity.issue&&o?.id&&o.venue&&o.neutral===false;
+    });
+    const aliases=new Set(valid.map(r=>r.fixture));
+    const linked=verified.some(r=>{
+      const keys=new Set([r.fixture,...(r.evidence.data.aliases??[])]);
+      return Array.from(aliases).every(k=>keys.has(k));
+    });
+    const distinct=(read:(d:any)=>unknown)=>new Set(decisions.map(r=>read(r.evidence.data)).filter(Boolean)).size;
+    const clash=aliases.size>1&&!linked||Math.max(...starts)-cut>15*minute||
+      new Set(valid.map(r=>identity(r.evidence.game)?.ordered)).size>1||
+      distinct(d=>d.event)>1||distinct(d=>d.signals?.official?.id)>1||distinct(d=>d.signals?.official?.venue)>1;
+    const key=Array.from(aliases).sort()[0];
+    return [valid.map(r=>({...r,fixture:key,evidence:{
+      game:{...r.evidence.game,start:iso(cut)},data:clash?{...r.evidence.data,conflict:true}:r.evidence.data}}))];
+  });
+}
+export function summarize(rows:Event[],f:Filter,now:number){
+  const baseball=f.sport==="mlb";
   const original:Entry[]=[],current:Entry[]=[],first:Entry[]=[],latest:Entry[]=[],market:Entry[]=[];
   const priced:Entry[]=[],common:Event[]=[];
   const arms=Object.keys(mlbSources) as (keyof typeof mlbSources)[];
   const exits:number[]=[],tickets:Entry[]=[];
-  const games=Array.from(byGame.values()).map(history=>{
+  const games=histories(rows,f,now).map(history=>{
     history.sort((a,b)=>time(a.observed)-time(b.observed)||a.id.localeCompare(b.id));
     const boards=history.filter(r=>r.kind==="board"),decisions=history.filter(r=>r.kind==="decision");
     const game=history[0].evidence.game;
@@ -118,18 +156,21 @@ export function summarize(rows:Event[],f:Filter,now:number){
         if(together)common.push(together);
       }
     }
-    const exit=history.find(r=>r.kind==="exit");
+    const exit=history.find(r=>r.kind==="exit"&&orig&&r.evidence.data.id===orig.id);
     if(exit&&orig&&selected(orig,f))exits.push(exit.evidence.data.net-1);
     if(!last&&!orig)return null;
     const view=baseball&&f.book==="original"&&orig?orig:last??orig!;
     if(!selected(view,f))return null;
     const d:Round|undefined=last?.event.evidence.data;
     const checked=iso(time(last?.event.observed??view.event.observed)),active=Date.parse(game.start)>now;
-    const stale=!d?.captured||now-Date.parse(d.captured)>10*minute;
+    const quoted=d?.books?.find(q=>q.book===d.book)?.updated;
+    const expires=Math.min(Date.parse(game.start),Date.parse(d?.captured??"")+10*minute,
+      quoted?Date.parse(quoted)+30*minute:Infinity);
+    const stale=!d?.captured||Date.parse(d.captured)>now||!(now<expires);
     const nhl=game.sport==="nhl";
     const actionable=!baseball&&!nhl&&active&&!stale&&!!last?.bet;
     const p=last?.p??null;
-    const held=last&&orig?.side&&validPrice(orig.price)&&p!=null&&!last.missing?(orig.side===last.side?p:1-p)*decimal(orig.price):null;
+    const held=last&&orig?.bet&&orig.side&&validPrice(orig.price)&&p!=null&&!last.missing?(orig.side===last.side?p:1-p)*decimal(orig.price):null;
     const publicSide=last?.side;
     const why=!last?"Waiting for a fresh trial quote":active&&stale&&last.bet?"Quote expired. Recheck required":last.why;
     const signals=d?.signals;
@@ -137,7 +178,8 @@ export function summarize(rows:Event[],f:Filter,now:number){
     const research=data?{gamePk:last?.event.gamePk,context:data.inputs as BaseballInputs|null,edge:edgeView(data.edge),
       splitRecent:data.split?.recent===true,gap:data.gap as number|null,screen:last?.bet===true,
       disposition:last?.event.disposition}:null;
-    return {key:view.event.fixture,game,active,checked,action:active?(actionable?"BET":"PASS"):"FROZEN",
+    return {key:view.event.fixture,game,active,checked,expires:Number.isFinite(expires)?iso(expires):null,
+      action:active?(actionable?"BET":"PASS"):"FROZEN",
       side:publicSide??null,p,price:last?.price??null,book:last?.book??null,market:last?.market??null,sharp:d?.sharp??null,
       why,hockey:signals?.hockey??null,held:baseball||nhl||active&&stale?null:held,research,range:last?.range,original:orig?.side&&orig.bet?{id:orig.id,side:orig.side,price:orig.price,check:priceCheck(orig.price,orig.p)}:null,
       exit:exit?.evidence.data.net??null,check:priceCheck(last?.price??null,p),prior:prior&&prior.id!==last?.id?{p:prior.p,price:prior.price,side:prior.side,bet:prior.bet}:null,
@@ -217,7 +259,7 @@ export function registerScorecard(app:Express,q:MLQuery=db.query,available=enabl
     if(!available()){res.status(503).json({error:"Private trial is off"});return;}
     try{
       if(mlb){res.json(summarize(await baseballEvents(q,f),f,Date.now()));return;}
-      const {rows}=await q(`SELECT e.id,e.fixture,e.kind,e.observed,e.evidence,r.home,r.away,r.close_at,r.close_home
+      const {rows}=await q(`SELECT e.id,e.fixture,e.kind,e.observed,e.stored,e.evidence,r.home,r.away,r.close_at,r.close_home
         FROM ml_trial_events e LEFT JOIN ml_trial_results r ON r.fixture=e.fixture
         WHERE e.sport=$1 AND e.kind IN ('board','decision','exit') AND e.observed<e.kickoff`,[f.sport]);
       res.json(summarize(rows,f,Date.now()));
@@ -231,16 +273,26 @@ export function registerScorecard(app:Express,q:MLQuery=db.query,available=enabl
     }
     try{
       const {rows}=await q(`WITH first_board AS (
-        SELECT DISTINCT ON(fixture) fixture,sport,kickoff,evidence FROM ml_trial_events
-        WHERE kind='board' AND kickoff>clock_timestamp() AND sport IN ('nba','nfl','mlb','nhl') ORDER BY fixture,observed,id
+        SELECT DISTINCT ON(fixture) fixture,sport,kickoff,evidence,observed FROM ml_trial_events
+        WHERE kind='board' AND sport IN ('nba','nfl','mlb','nhl') ORDER BY fixture,observed,id
+      ), original AS (
+        SELECT b.*,c.card FROM first_board b CROSS JOIN LATERAL (
+          SELECT card FROM jsonb_array_elements(b.evidence->'data'->'cards') WITH ORDINALITY AS items(card,seq)
+          WHERE card->>'state'='recommended' AND card->>'price' IS NOT NULL ORDER BY seq LIMIT 1
+        ) c WHERE c.card->>'id'=$1 AND NOT (b.evidence->'data'->>'conflict')::boolean
+        ORDER BY b.observed,b.fixture LIMIT 1
+      ), deadline AS (
+        SELECT o.*,LEAST(o.kickoff,(
+          SELECT min(LEAST(d.kickoff,(d.evidence#>>'{data,cutoff}')::timestamptz))
+          FROM ml_trial_events d WHERE d.sport=o.sport AND d.kind='decision' AND
+            (d.fixture=o.fixture OR (d.evidence#>'{data,aliases}') ? o.fixture)
+        )) AS cutoff FROM original o
       ) INSERT INTO ml_trial_events(id,fixture,sport,kind,observed,kickoff,evidence)
-        SELECT fixture||'|exit|first',fixture,sport,'exit',clock_timestamp(),kickoff,
+        SELECT $1::text||'|exit|first',fixture,sport,'exit',clock_timestamp(),cutoff,
           jsonb_build_object('game', evidence->'game','data',jsonb_build_object('id',$1::text,'net',$2::numeric,'confirmed',true))
-        FROM first_board WHERE NOT (evidence->'data'->>'conflict')::boolean AND
-          (SELECT card->>'id' FROM jsonb_array_elements(evidence->'data'->'cards') WITH ORDINALITY AS items(card,seq)
-           WHERE card->>'state'='recommended' AND card->>'price' IS NOT NULL
-           AND $2::numeric <= CASE WHEN (card->>'price')::numeric < 0 THEN 1-100/(card->>'price')::numeric
-           ELSE 1+(card->>'price')::numeric/100 END ORDER BY seq LIMIT 1)=$1
+        FROM deadline WHERE clock_timestamp()<cutoff AND
+          $2::numeric <= CASE WHEN (card->>'price')::numeric < 0 THEN 1-100/(card->>'price')::numeric
+           ELSE 1+(card->>'price')::numeric/100 END
           AND NOT EXISTS (SELECT 1 FROM ml_trial_events old WHERE old.kind='exit' AND old.evidence->'data'->>'id'=$1)
         ON CONFLICT DO NOTHING RETURNING id`,[id,net]);
       res.status(rows.length?201:409).json({saved:!!rows.length});

@@ -7,6 +7,7 @@ export const modelVersion=(sport:string)=>sport==="nhl"?"nhl-form-v1":version;
 export type Quote={book:string;home:number;away:number;updated:string;fair:number};
 export type Reports={at:string;out:number|null;uncertain:number|null;players:{name:string;status:string;date:string;minutes:number|null}[]};
 export type Inputs={margin:number|null;rest:number|null;home:Reports|null;away:Reports|null;
+  official?:{id:string;start:string;venue:string|null;neutral:boolean|null};
   checked:string;stop:string|null;sleeperAt?:string|null;hockey?:{id:number;away:string|null;home:string|null}};
 export type Split={source:string;providerTime:string|null;received:string;tickets:number;money:number;awayTickets:number;awayMoney:number};
 export const strategies=["market","calibrated","form","news","sharp","split","combined","agreement"] as const;

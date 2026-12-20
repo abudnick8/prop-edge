@@ -146,6 +146,7 @@ interface GameAgg { id: string; week: number; home: string; away: string; homeSc
 
 export interface NflBundle {
   season: number; updatedAt: string; lastWeek: number; charted: boolean;
+  allowed:Map<string,{team:string;week:number;attempts:number;explosive:number;charted:number;pressure:number}>;
   league: { zones: ZoneAgg[]; lanes: LaneAgg[]; blitzDb: number; chartedDb: number; rushers: number; pressured: number; blitz: SplitAgg; noBlitz: SplitAgg; pressuredSplit: SplitAgg; clean: SplitAgg; tend: { plays: number; db: number; pa: number; motion: number; rpo: number; screen: number; screenDen: number; noHuddle: number; shotgun: number; boxSum: number; boxN: number } };
   qbs: Map<string, QbAgg>; rushers: Map<string, RushAgg>; receivers: Map<string, RecAgg>; teams: Map<string, TeamAgg>; games: Map<string, GameAgg>;
   usage: Map<string, UsageAgg>;
@@ -261,7 +262,7 @@ async function buildBundle(season: number): Promise<NflBundle | null> {
   const [ftn, usage] = await Promise.all([loadFtn(season), loadUsage(season)]);
 
   const b: NflBundle = {
-    season, updatedAt: new Date().toISOString(), lastWeek: 0, charted: !!ftn,
+    season, updatedAt: new Date().toISOString(), lastWeek: 0, charted: !!ftn, allowed:new Map(),
     league: { zones: newZones(), lanes: newLanes(), blitzDb: 0, chartedDb: 0, rushers: 0, pressured: 0, blitz: newSplit(), noBlitz: newSplit(), pressuredSplit: newSplit(), clean: newSplit(),
       tend: { plays: 0, db: 0, pa: 0, motion: 0, rpo: 0, screen: 0, screenDen: 0, noHuddle: 0, shotgun: 0, boxSum: 0, boxN: 0 } },
     qbs: new Map(), rushers: new Map(), receivers: new Map(), teams: new Map(), games: new Map(), usage,
@@ -340,6 +341,12 @@ async function buildBundle(season: number): Promise<NflBundle | null> {
 
     // dropbacks: QB pressure / blitz splits
     if (dropback) {
+      // Per week so the private model can exclude later or incomplete games.
+      const k=defteam+":"+week;
+      const a=b.allowed.get(k)??{team:defteam,week,attempts:0,explosive:0,charted:0,pressure:0};
+      if(isPassAtt){a.attempts++;if(isCmp&&yds>=20)a.explosive++;}
+      if(f){a.charted++;if(isSack||g("qb_hit")==="1"||f.oop)a.pressure++;}
+      b.allowed.set(k,a);
       const qbId = g("passer_player_id") || (g("qb_scramble") === "1" ? g("rusher_player_id") : "");
       const qbName = g("passer_player_name") || g("rusher_player_name");
       def.defDb++; def.defEpa += epa; if (isSack) def.defSacks++;
@@ -419,7 +426,7 @@ async function buildBundle(season: number): Promise<NflBundle | null> {
 
 const bundles = new Map<number, { ts: number; b: NflBundle }>();
 const inflight = new Map<number, Promise<NflBundle | null>>();
-async function getBundle(season: number): Promise<NflBundle | null> {
+export async function getBundle(season: number): Promise<NflBundle | null> {
   const hit = bundles.get(season);
   if (hit && Date.now() - hit.ts < BUNDLE_TTL) return hit.b;
   let p = inflight.get(season);
