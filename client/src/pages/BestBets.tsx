@@ -6,12 +6,16 @@ import { useBestBets, useBestBetsResults, useBestBetsTrackRecord, type BetTier, 
 import { EdgeCard, TIER_STYLE, BoardStatusLine, RED } from "@/components/EdgeCard";
 import { isRed } from "@shared/board-lock";
 import { ARCHIVE_BANNER } from "@shared/strategy-evidence";
+import { ParlayCheckPanel } from "@/components/ParlayCheckPanel";
+
+const hashParams = () => { const h = window.location.hash || ""; return new URLSearchParams(h.includes("?") ? h.slice(h.indexOf("?") + 1) : ""); };
 
 const SPORTS = ["All", "NFL", "NBA", "NHL", "MLB"] as const;
 
 export default function BestBets() {
   const { bets, portfolio, isLoading, btsInfo, captureError } = useBestBets();
-  const [view, setView] = useState<"Today" | "Results">("Today");
+  const [view, setView] = useState<"Today" | "Results" | "Parlay Check">(() => (hashParams().get("view") === "parlay" ? "Parlay Check" : "Today"));
+  const [parlayCard] = useState<"all" | "nhl">(() => (hashParams().get("card") === "nhl" ? "nhl" : "all"));
   const [sport, setSport] = useState<(typeof SPORTS)[number]>("All");
   const [showUnverified, setShowUnverified] = useState(false);
   const [showAllLeans, setShowAllLeans] = useState(false);
@@ -48,8 +52,8 @@ export default function BestBets() {
         </p>
       </header>
 
-      <div data-testid="best-bets-view" className="grid grid-cols-2 rounded-xl border border-[rgba(19,35,58,0.10)] bg-white p-1" role="group" aria-label="Best Bets view">
-        {(["Today", "Results"] as const).map(name => (
+      <div data-testid="best-bets-view" className="grid grid-cols-3 rounded-xl border border-[rgba(19,35,58,0.10)] bg-white p-1" role="group" aria-label="Best Bets view">
+        {(["Today", "Results", "Parlay Check"] as const).map(name => (
           <button key={name} aria-pressed={view === name} onClick={() => setView(name)}
             className={`min-h-10 rounded-lg text-sm font-bold transition-colors ${view === name ? "bg-[#131A24] text-white" : "text-slate-600 hover:text-slate-900"}`}>
             {name}
@@ -57,15 +61,17 @@ export default function BestBets() {
         ))}
       </div>
 
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      {view !== "Parlay Check" && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {SPORTS.map(s => (
           <button key={s} data-testid={`best-bets-sport-${s}`} aria-pressed={sport === s} onClick={() => setSport(s)} style={pill(sport === s)}>
             {s} {s !== "All" && <span style={{ opacity: 0.6 }}>{bets.filter(b => b.sport === s && b.tier !== "Unverified").length}</span>}
           </button>
         ))}
-      </div>
+      </div>}
 
-      {view === "Results" ? (
+      {view === "Parlay Check" ? (
+        <ParlayCheckPanel initialCard={parlayCard} />
+      ) : view === "Results" ? (
         <>
           <ResultsSection sport={sport} />
           <TrackRecordSection />
