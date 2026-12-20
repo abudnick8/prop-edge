@@ -5,7 +5,7 @@ import {
   bandTable, simulate, favWinProb, bandOf, type ParlayHistRow,
 } from "../shared/nhl-parlay";
 import {
-  allFavGames, buildHistoryPayload, buildTonight, resetParlayCheckState, syncParlayHistory,
+  allFavGames, buildHistoryPayload, buildTonight, nhlGamesFromEspnScoreboard, parlayFetchers, resetParlayCheckState, syncParlayHistory,
 } from "./nhl-parlay-check";
 import type { NhlApiGame, NhlFetchers } from "./lead-capture-nhl";
 
@@ -137,4 +137,42 @@ test("P9 tonight lists favorites with their +2.5 chance, biggest first", async (
   assert.ok(t.games[0].plus25Chance! > t.games[1].plus25Chance!);
   assert.equal(t.games[0].started, false);
   assert.equal(t.games[1].favMl, -165);
+});
+
+test("P10 tonight falls back to ESPN's schedule when the NHL API fails", async () => {
+  const sb = { events: [{
+    id: "401800001", date: "2026-12-21T02:00Z", season: { year: 2027, type: 2 }, status: { type: { state: "pre" } },
+    competitions: [{ competitors: [
+      { homeAway: "home", team: { abbreviation: "COL" } }, { homeAway: "away", team: { abbreviation: "SEA" } },
+    ] }],
+  }] };
+  const parsed = nhlGamesFromEspnScoreboard(sb, "2026-12-20");
+  assert.deepEqual(parsed, [{
+    id: 401800001, season: 2026, gameType: 2, date: "2026-12-20", startAt: "2026-12-21T02:00Z", state: "FUT", schedule: "OK",
+    home: "COL", away: "SEA", hs: null, as: null, lastPeriodType: null,
+  }]);
+  const f = {
+    async score() { throw new Error("Request failed with status code 403"); },
+    async espnGames(d: string) { return nhlGamesFromEspnScoreboard(sb, d); },
+    async espnEvents() { return [{ espnId: "401800001", home: "COL", away: "SEA", start: "2026-12-21T02:00Z" }]; },
+    async dk() { return { home: -325, away: 260, closeHome: null, closeAway: null, openHome: null, openAway: null }; },
+  } as NhlFetchers;
+  const t = await buildTonight(NOW, f);
+  assert.equal(t.games.length, 1);
+  assert.equal(t.games[0].fav, "COL");
+  assert.equal(t.games[0].favMl, -325);
+  assert.equal(t.games[0].started, false);
+  const noFallback = { ...f, espnGames: undefined } as unknown as NhlFetchers;
+  await assert.rejects(buildTonight(NOW, noFallback), /403/);
+});
+
+test("P11 feed fetches send browser headers and report the failing host", async () => {
+  const orig = globalThis.fetch;
+  let seen: any = null;
+  globalThis.fetch = (async (_url: any, init: any) => { seen = init; return new Response("forbidden", { status: 403 }); }) as typeof fetch;
+  try {
+    await assert.rejects(parlayFetchers.dk("1"), /sports\.core\.api\.espn\.com returned 403/);
+    assert.equal(seen.headers["User-Agent"], "Mozilla/5.0");
+    assert.equal(seen.headers.Accept, "application/json");
+  } finally { globalThis.fetch = orig; }
 });
