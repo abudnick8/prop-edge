@@ -11,7 +11,7 @@ type MainView = "explorer" | "slate" | "summary";
 type ExplorerMode = "radial" | "teams" | "split";
 type BreakdownModuleId = "mlb-innings" | NewBreakdownModuleId;
 type BreakdownCategory = "Fantasy & Draft" | "Betting & Matchups" | "Player Analytics" | "Team & Strategy";
-type BreakdownSort = "newest" | "alpha-asc" | "alpha-desc" | "sport-nfl" | "sport-mlb" | "sport-nhl" | "oldest";
+type BreakdownSort = "newest" | "alpha-asc" | "alpha-desc" | "sport-nfl" | "sport-mlb" | "oldest";
 
 interface BreakdownModuleDef {
   id: BreakdownModuleId;
@@ -218,28 +218,10 @@ export const BREAKDOWN_MODULES: BreakdownModuleDef[] = [
     title: "NFL — ADP vs. Finish History",
     subtitle: "16 years (2010–2025) of ADP hit/bust rates by round, positional cliff curves, VOR and Sleeper vs. ESPN pricing gaps · PPR default",
   },
-  {
-    id: "nhl-parlay-check",
-    sport: "NHL",
-    category: "Betting & Matchups",
-    addedOrder: 24,
-    title: "NHL — Parlay Check: Favorites +2.5",
-    subtitle: "How often NHL favorites +2.5 win, the break-even price, a BET / CLOSE / PASS check on tonight's price and a 1–2 year history · NHL API and ESPN odds",
-  },
 ];
 
-/**
- * All-sports Parlay Check. Kept out of BREAKDOWN_MODULES so it only appears when the server says the
- * PARLAY_CHECK_ALL_SPORTS flag is on.
- */
-export const PARLAY_CHECK_MODULE: BreakdownModuleDef = {
-  id: "parlay-check",
-  sport: "ALL",
-  category: "Betting & Matchups",
-  addedOrder: 25,
-  title: "All Sports · Parlay Check",
-  subtitle: "Chance a 1 to 10 leg NFL, NBA, MLB or NHL parlay wins, break-even after Kalshi, Polymarket or sportsbook fees, and BET / CLOSE / PASS on your price · props as a market check",
-};
+/** Data Breakdown links to the Parlay Check cards, which now live on Best Bets. */
+export const PARLAY_MODULE_IDS = ["parlay-check", "nhl-parlay-check"] as const;
 
 interface InningBucket {
   inning: number;
@@ -651,17 +633,18 @@ export default function DataBreakdown() {
     return new URLSearchParams(qs);
   }, []);
 
-  const { data: parlayFlag } = useQuery<any>({
-    queryKey: ["/api/data-breakdown/parlay-check"],
-    queryFn: () => apiRequest("GET", "/api/data-breakdown/parlay-check").then(r => r.json()),
-    staleTime: 5 * 60 * 1000,
-  });
-  const MODULES = useMemo(() => (parlayFlag?.enabled ? [...BREAKDOWN_MODULES, PARLAY_CHECK_MODULE] : BREAKDOWN_MODULES), [parlayFlag?.enabled]);
+  useEffect(() => {
+    const m = initParams.get("module");
+    if (m && (PARLAY_MODULE_IDS as readonly string[]).includes(m)) {
+      window.location.replace(`${window.location.pathname}${window.location.search}#/best-bets?view=parlay${m === "nhl-parlay-check" ? "&card=nhl" : ""}`);
+    }
+  }, [initParams]);
+  const MODULES = BREAKDOWN_MODULES;
   const validInitModule = reportFromLink(BREAKDOWN_MODULES, initParams);
 
   const [activeModuleId, setActiveModuleId] = useState<BreakdownModuleId>(validInitModule);
   const [moduleSort, setModuleSort] = useState<BreakdownSort>("newest");
-  const [moduleSportFilter, setModuleSportFilter] = useState<"ALL" | "NFL" | "MLB" | "NHL">("ALL");
+  const [moduleSportFilter, setModuleSportFilter] = useState<"ALL" | "NFL" | "MLB">("ALL");
   const [moduleCategoryFilter, setModuleCategoryFilter] = useState<"ALL" | BreakdownCategory>("ALL");
   const [moduleSearch, setModuleSearch] = useState<string>("");
 
@@ -687,10 +670,6 @@ export default function DataBreakdown() {
       }
       if (moduleSort === "sport-mlb") {
         if (a.sport !== b.sport) return a.sport === "MLB" ? -1 : 1;
-        return b.addedOrder - a.addedOrder;
-      }
-      if (moduleSort === "sport-nhl") {
-        if (a.sport !== b.sport) return a.sport === "NHL" ? -1 : b.sport === "NHL" ? 1 : 0;
         return b.addedOrder - a.addedOrder;
       }
       return b.addedOrder - a.addedOrder;
@@ -722,11 +701,6 @@ export default function DataBreakdown() {
     [activeModuleId, MODULES],
   );
 
-  useEffect(() => {
-    if (parlayFlag?.enabled && initParams.get("module") === "parlay-check") setActiveModuleId("parlay-check");
-    if (parlayFlag && !parlayFlag.enabled && activeModuleId === "parlay-check") setActiveModuleId(BREAKDOWN_MODULES[0].id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [parlayFlag?.enabled]);
 
   useEffect(() => {
     if (teamFilter) setDrillTeamAbbr(teamFilter);
@@ -847,13 +821,12 @@ export default function DataBreakdown() {
                 <option value="alpha-desc">Sort: Alphabetical (Z–A)</option>
                 <option value="sport-nfl">Sort: Sport (NFL First)</option>
                 <option value="sport-mlb">Sort: Sport (MLB First)</option>
-                <option value="sport-nhl">Sort: Sport (NHL First)</option>
                 <option value="oldest">Sort: Original Order</option>
               </select>
             </div>
 
             <div className="inline-flex rounded-lg border border-border bg-card p-0.5" data-testid="breakdown-sport-filter">
-              {(["ALL", "NFL", "MLB", "NHL"] as const).map(sp => {
+              {(["ALL", "NFL", "MLB"] as const).map(sp => {
                 const cnt = sp === "ALL" ? MODULES.length : MODULES.filter(m => m.sport === sp || m.sport === "ALL").length;
                 const active = moduleSportFilter === sp;
                 return (

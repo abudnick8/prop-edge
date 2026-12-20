@@ -427,7 +427,7 @@ function AppInner() {
               <Route path="/settings"      component={Settings} />
               <Route path="/ask"           component={Ask} />
               <Route path="/"             component={RouteDashboard} />
-              <Route path="/best-bets"     component={RouteBestBets} />
+              <Route path={/^\/best-bets(?:\?.*)?$/} component={RouteBestBets} />
               <Route path="/linemate"      component={RouteLinemate} />
               <Route path="/lotto"         component={RouteLotto} />
               <Route path="/picks/:slug"   component={RoutePickDetail} />
