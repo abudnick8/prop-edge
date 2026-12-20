@@ -10,7 +10,7 @@
  */
 import type { Express } from "express";
 import seedJson from "./data/nhl-parlay-history.json";
-import { defaultNhlFetchers, isFinal, NHL_TEAMS, type NhlFetchers } from "./lead-capture-nhl";
+import { dkFromEspnOdds, espnEventsFromScoreboard, isFinal, nhlGamesFromScore, NHL_TEAMS, type NhlApiGame, type NhlFetchers } from "./lead-capture-nhl";
 import { etDay } from "./odds-snapshots";
 import { addDays, teamFromEspn } from "../shared/nhl-rule";
 import {
@@ -24,6 +24,43 @@ const TONIGHT_TTL = 10 * MIN;
 const MAX_SYNC_DAYS = 45;
 const SOURCE = "NHL API (scores) · ESPN public odds feed (DraftKings) · Action Network archive";
 
+// Same headers the rest of the app uses for these feeds; without a User-Agent they return 403 on Railway.
+const HEADERS = { "User-Agent": "Mozilla/5.0", Accept: "application/json" };
+const NHL_API = "https://api-web.nhle.com/v1";
+const ESPN_SB = "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard";
+const ESPN_ODDS = (id: string) => `https://sports.core.api.espn.com/v2/sports/hockey/leagues/nhl/events/${id}/competitions/${id}/odds`;
+
+async function getJson(url: string): Promise<any> {
+  const r = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(`${new URL(url).host} returned ${r.status}`);
+  return r.json();
+}
+
+/** Today's schedule from ESPN's scoreboard, shaped like the NHL API games (backup when the NHL API fails). */
+export function nhlGamesFromEspnScoreboard(resp: any, day: string): NhlApiGame[] {
+  return (Array.isArray(resp?.events) ? resp.events : []).flatMap((e: any) => {
+    const c = e?.competitions?.[0]; const t: Record<string, any> = {};
+    for (const x of Array.isArray(c?.competitors) ? c.competitors : []) t[x.homeAway] = x;
+    if (!t.home || !t.away) return [];
+    const st = String(e?.status?.type?.state ?? c?.status?.type?.state ?? "");
+    const type = Number(e?.season?.type);
+    const year = Number(e?.season?.year);
+    return [{
+      id: Number(e.id), season: Number.isFinite(year) ? year - 1 : 0, gameType: type === 3 ? 3 : type === 1 ? 1 : 2,
+      date: day, startAt: String(e.date), state: st === "pre" ? "FUT" : st === "in" ? "LIVE" : "OFF", schedule: "OK",
+      home: teamFromEspn(String(t.home.team?.abbreviation ?? "")), away: teamFromEspn(String(t.away.team?.abbreviation ?? "")),
+      hs: null, as: null, lastPeriodType: null,
+    }];
+  });
+}
+
+export const parlayFetchers: NhlFetchers & { espnGames: (day: string) => Promise<NhlApiGame[]> } = {
+  async score(day) { return nhlGamesFromScore(await getJson(`${NHL_API}/score/${day}`)); },
+  async espnEvents(day) { return espnEventsFromScoreboard(await getJson(`${ESPN_SB}?dates=${day.replace(/-/g, "")}`)); },
+  async dk(id) { return dkFromEspnOdds(await getJson(ESPN_ODDS(id))); },
+  async espnGames(day) { return nhlGamesFromEspnScoreboard(await getJson(`${ESPN_SB}?dates=${day.replace(/-/g, "")}`), day); },
+};
+
 const seed = seedJson as unknown as { from: string; through: string; games: ParlayHistRow[] };
 
 let extraRows: ParlayHistRow[] = [];
@@ -35,7 +72,7 @@ let tonightCache: { at: number; day: string; data: any } | null = null;
 export function resetParlayCheckState() { extraRows = []; syncedThrough = seed.through; historyAt = 0; lastSyncError = null; tonightCache = null; }
 
 /** Adds finished games after the seed, one day at a time, up to yesterday (ET). */
-export async function syncParlayHistory(now: number, f: NhlFetchers = defaultNhlFetchers): Promise<{ added: number; through: string }> {
+export async function syncParlayHistory(now: number, f: NhlFetchers = parlayFetchers): Promise<{ added: number; through: string }> {
   const yesterday = addDays(etDay(now), -1);
   let added = 0, day = addDays(syncedThrough, 1), n = 0;
   while (day <= yesterday && n < MAX_SYNC_DAYS) {
@@ -98,9 +135,17 @@ export function buildHistoryPayload(now: number) {
   };
 }
 
-export async function buildTonight(now: number, f: NhlFetchers = defaultNhlFetchers, model = fitLegModel(allFavGames().fav)) {
+export async function buildTonight(now: number, f: NhlFetchers = parlayFetchers, model = fitLegModel(allFavGames().fav)) {
   const day = etDay(now);
-  const games = (await f.score(day)).filter(g => g.date === day && (g.gameType === 2 || g.gameType === 3));
+  let all: NhlApiGame[];
+  try { all = await f.score(day); }
+  catch (e: any) {
+    const alt = (f as any).espnGames;
+    if (typeof alt !== "function") throw e;
+    console.error("[ParlayCheck] NHL API failed, using ESPN schedule:", e?.message);
+    all = await alt(day);
+  }
+  const games = all.filter(g => g.date === day && (g.gameType === 2 || g.gameType === 3));
   const events = games.length ? await f.espnEvents(day) : [];
   const out = [];
   for (const g of games) {
@@ -126,7 +171,7 @@ export async function buildTonight(now: number, f: NhlFetchers = defaultNhlFetch
   return { day, games: out };
 }
 
-export function registerNhlParlayCheckRoutes(app: Express, f: NhlFetchers = defaultNhlFetchers) {
+export function registerNhlParlayCheckRoutes(app: Express, f: NhlFetchers = parlayFetchers) {
   app.get("/api/data-breakdown/nhl-parlay-check", async (_req, res) => {
     const now = Date.now();
     try {
