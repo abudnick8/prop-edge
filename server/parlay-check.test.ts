@@ -263,3 +263,16 @@ test("A13 evaluate endpoint body is cleaned and backtest is reproducible", () =>
   assert.ok(a.summary.nights > 100);
   assert.ok(a.summary.hitPct > 5 && a.summary.hitPct < 60);
 });
+
+test("A14 an offseason day with no games is empty, not an error, even when ESPN is blocked", async () => {
+  const f: Fetchers = {
+    anBoard: async () => [],
+    espnBoard: async () => { throw new Error("site.api.espn.com returned 403"); },
+    nflverse: async () => "",
+    kalshiEvents: async () => [],
+  };
+  const tn = await buildTonight("mlb", Date.parse("2026-12-20T18:00:00Z"), f);
+  assert.equal(tn.games.length, 0);
+  const both: Fetchers = { ...f, anBoard: async () => { throw new Error("down"); } };
+  await assert.rejects(buildTonight("mlb", Date.parse("2026-12-20T18:00:00Z"), both), /403/);
+});

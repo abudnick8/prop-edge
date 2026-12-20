@@ -219,8 +219,10 @@ export async function buildTonight(sport: Sport, now: number, f: Fetchers = defa
   const day = etDay(now);
   const out: TonightGame[] = [];
   let source = "Action Network public scoreboard";
+  let anOk = false;
   try {
     const games = await f.anBoard(sport, sport === "nfl" ? undefined : day);
+    anOk = true;
     for (const g of games) {
       if (String(g.status) !== "scheduled") continue;
       if (sport !== "nfl" && etDay(Date.parse(g.start_time)) !== day) continue;
@@ -236,7 +238,15 @@ export async function buildTonight(sport: Sport, now: number, f: Fetchers = defa
   } catch (e: any) { console.error("[ParlayCheckAll] Action Network tonight:", e?.message); }
   if (!out.length) {
     source = "ESPN scoreboard (DraftKings)";
-    const evs = await f.espnBoard(sport, sport === "nfl" ? undefined : day);
+    let evs: any[];
+    try { evs = await f.espnBoard(sport, sport === "nfl" ? undefined : day); }
+    catch (e: any) {
+      // Action Network answered but had no open games (for example MLB in the offseason): that is a
+      // quiet day, not an error, even if ESPN refuses the request.
+      if (!anOk) throw e;
+      console.error("[ParlayCheckAll] ESPN tonight:", e?.message);
+      return { games: [], source: "Action Network public scoreboard" };
+    }
     for (const e of evs) {
       const c = e?.competitions?.[0];
       if (c?.status?.type?.state !== "pre") continue;
