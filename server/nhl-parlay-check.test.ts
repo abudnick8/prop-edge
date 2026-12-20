@@ -5,7 +5,7 @@ import {
   bandTable, simulate, favWinProb, bandOf, type ParlayHistRow,
 } from "../shared/nhl-parlay";
 import {
-  allFavGames, buildHistoryPayload, buildTonight, nhlGamesFromEspnScoreboard, parlayFetchers, resetParlayCheckState, syncParlayHistory,
+  allFavGames, buildHistoryPayload, buildTonight, nhlGamesFromEspnScoreboard, parlayFetchers, anLinesFromScoreboard, resetParlayCheckState, syncParlayHistory,
 } from "./nhl-parlay-check";
 import type { NhlApiGame, NhlFetchers } from "./lead-capture-nhl";
 
@@ -175,4 +175,25 @@ test("P11 feed fetches send browser headers and report the failing host", async 
     assert.equal(seen.headers["User-Agent"], "Mozilla/5.0");
     assert.equal(seen.headers.Accept, "application/json");
   } finally { globalThis.fetch = orig; }
+});
+
+test("P12 tonight uses Action Network prices when ESPN's scoreboard is blocked", async () => {
+  const an = { games: [{ home_team_id: 1, away_team_id: 2,
+    teams: [{ id: 1, full_name: "Colorado Avalanche" }, { id: 2, full_name: "Seattle Kraken" }],
+    markets: { "68": { event: { moneyline: [{ side: "home", odds: -325 }, { side: "away", odds: 260 }] } } } },
+    { home_team_id: 3, away_team_id: 4, teams: [{ id: 3, full_name: "Montréal Canadiens" }, { id: 4, full_name: "Boston Bruins" }],
+    markets: { "15": { event: { moneyline: [{ side: "home", odds: 120 }, { side: "away", odds: -140 }] } } } }] };
+  assert.deepEqual(anLinesFromScoreboard(an).map(x => [x.home, x.away, x.mlHome, x.book]),
+    [["COL", "SEA", -325, "DraftKings"], ["MTL", "BOS", 120, "Consensus"]]);
+  const f: any = {
+    async score() { return [{ id: 1, season: 2026, gameType: 2, date: "2026-12-20", startAt: "2026-12-21T00:00Z", state: "FUT",
+      schedule: "OK", home: "COL", away: "SEA", hs: null, as: null, lastPeriodType: null }]; },
+    async espnEvents() { throw new Error("site.api.espn.com returned 403"); },
+    async dk() { throw new Error("should not be called"); },
+    async anLines() { return anLinesFromScoreboard(an); },
+  };
+  const t = await buildTonight(NOW, f);
+  assert.equal(t.games[0].fav, "COL");
+  assert.equal(t.games[0].favMl, -325);
+  assert.equal(t.games[0].priceSource, "Action Network (DraftKings)");
 });

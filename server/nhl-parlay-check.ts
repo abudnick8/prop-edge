@@ -54,7 +54,30 @@ export function nhlGamesFromEspnScoreboard(resp: any, day: string): NhlApiGame[]
   });
 }
 
-export const parlayFetchers: NhlFetchers & { espnGames: (day: string) => Promise<NhlApiGame[]> } = {
+const fold = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
+const CODE_BY_NAME: Record<string, string> = Object.fromEntries(Object.entries(NHL_TEAMS).map(([c, n]) => [fold(n), c]));
+CODE_BY_NAME[fold("Utah Hockey Club")] = "ARI"; CODE_BY_NAME[fold("Arizona Coyotes")] = "ARI";
+export type AnLine = { home: string; away: string; mlHome: number; mlAway: number; book: string };
+
+/** DraftKings (or consensus) moneylines from Action Network's free scoreboard, keyed by team code. */
+export function anLinesFromScoreboard(resp: any): AnLine[] {
+  return (Array.isArray(resp?.games) ? resp.games : []).flatMap((g: any) => {
+    const byId: Record<number, any> = {}; for (const t of g?.teams ?? []) byId[t.id] = t;
+    const home = CODE_BY_NAME[fold(String(byId[g.home_team_id]?.full_name ?? ""))];
+    const away = CODE_BY_NAME[fold(String(byId[g.away_team_id]?.full_name ?? ""))];
+    if (!home || !away) return [];
+    for (const [id, book] of [["68", "DraftKings"], ["15", "Consensus"]] as const) {
+      const ml: any[] = g?.markets?.[id]?.event?.moneyline ?? [];
+      const pick = (side: string) => ml.find(o => o.side === side && !o.is_alt_market && !o.is_live)?.odds;
+      const h = Number(pick("home")), a = Number(pick("away"));
+      if (Number.isFinite(h) && Number.isFinite(a) && h !== 0 && a !== 0) return [{ home, away, mlHome: h, mlAway: a, book }];
+    }
+    return [];
+  });
+}
+
+export const parlayFetchers: NhlFetchers & { espnGames: (day: string) => Promise<NhlApiGame[]>; anLines: (day: string) => Promise<AnLine[]> } = {
+  async anLines(day) { return anLinesFromScoreboard(await getJson(`https://api.actionnetwork.com/web/v2/scoreboard/nhl?bookIds=68,15&periods=event&date=${day.replace(/-/g, "")}`)); },
   async score(day) { return nhlGamesFromScore(await getJson(`${NHL_API}/score/${day}`)); },
   async espnEvents(day) { return espnEventsFromScoreboard(await getJson(`${ESPN_SB}?dates=${day.replace(/-/g, "")}`)); },
   async dk(id) { return dkFromEspnOdds(await getJson(ESPN_ODDS(id))); },
@@ -146,19 +169,36 @@ export async function buildTonight(now: number, f: NhlFetchers = parlayFetchers,
     all = await alt(day);
   }
   const games = all.filter(g => g.date === day && (g.gameType === 2 || g.gameType === 3));
-  const events = games.length ? await f.espnEvents(day) : [];
+  const anFn = (f as any).anLines as ((d: string) => Promise<AnLine[]>) | undefined;
+  let events: Awaited<ReturnType<NhlFetchers["espnEvents"]>> = [];
+  let espnErr: any = null;
+  if (games.length) { try { events = await f.espnEvents(day); } catch (e: any) { espnErr = e; } }
+  if (espnErr && typeof anFn !== "function") throw espnErr;
+  if (espnErr) console.error("[ParlayCheck] ESPN prices failed, using Action Network:", espnErr?.message);
+  let an: AnLine[] | null = null;
+  const anFor = async (g: NhlApiGame) => {
+    if (typeof anFn !== "function") return null;
+    if (an == null) an = await anFn(day).catch((e: any) => { console.error("[ParlayCheck] Action Network failed:", e?.message); return []; });
+    const code = (c: string) => teamFromEspn(c) || c;
+    return an.find(x => x.home === code(g.home) && x.away === code(g.away)) ?? null;
+  };
   const out = [];
   for (const g of games) {
     const ev = events.find(e => teamFromEspn(e.home) === g.home && teamFromEspn(e.away) === g.away);
     const dk = ev ? await f.dk(ev.espnId).catch(() => null) : null;
-    const h = dk?.home ?? dk?.closeHome ?? null, a = dk?.away ?? dk?.closeAway ?? null;
+    let h = dk?.home ?? dk?.closeHome ?? null, a = dk?.away ?? dk?.closeAway ?? null;
+    let priceSource = h != null && a != null ? "ESPN (DraftKings)" : null;
+    if (h == null || a == null) {
+      const x = await anFor(g);
+      if (x) { h = x.mlHome; a = x.mlAway; priceSource = `Action Network (${x.book})`; }
+    }
     const wp = h != null && a != null ? favWinProb(h, a) : null;
     const homeFav = wp != null ? (h as number) < (a as number) : null;
     const started = !(g.state === "FUT" || g.state === "PRE");
     out.push({
       id: g.id, startAt: g.startAt, state: g.state, started,
       home: g.home, away: g.away, homeName: NHL_TEAMS[g.home] ?? g.home, awayName: NHL_TEAMS[g.away] ?? g.away,
-      mlHome: h, mlAway: a,
+      mlHome: h, mlAway: a, priceSource,
       fav: homeFav == null ? null : homeFav ? g.home : g.away,
       favName: homeFav == null ? null : NHL_TEAMS[homeFav ? g.home : g.away] ?? (homeFav ? g.home : g.away),
       favMl: homeFav == null ? null : homeFav ? h : a,
