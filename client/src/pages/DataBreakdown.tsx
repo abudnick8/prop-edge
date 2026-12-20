@@ -15,7 +15,7 @@ type BreakdownSort = "newest" | "alpha-asc" | "alpha-desc" | "sport-nfl" | "spor
 
 interface BreakdownModuleDef {
   id: BreakdownModuleId;
-  sport: "MLB" | "NFL" | "NHL";
+  sport: "MLB" | "NFL" | "NHL" | "ALL";
   category: BreakdownCategory;
   addedOrder: number;
   title: string;
@@ -227,6 +227,19 @@ export const BREAKDOWN_MODULES: BreakdownModuleDef[] = [
     subtitle: "How often NHL favorites +2.5 win, the break-even price, a BET / CLOSE / PASS check on tonight's price and a 1–2 year history · NHL API and ESPN odds",
   },
 ];
+
+/**
+ * All-sports Parlay Check. Kept out of BREAKDOWN_MODULES so it only appears when the server says the
+ * PARLAY_CHECK_ALL_SPORTS flag is on.
+ */
+export const PARLAY_CHECK_MODULE: BreakdownModuleDef = {
+  id: "parlay-check",
+  sport: "ALL",
+  category: "Betting & Matchups",
+  addedOrder: 25,
+  title: "All Sports · Parlay Check",
+  subtitle: "Chance a 1 to 10 leg NFL, NBA, MLB or NHL parlay wins, break-even after Kalshi, Polymarket or sportsbook fees, and BET / CLOSE / PASS on your price · props as a market check",
+};
 
 interface InningBucket {
   inning: number;
@@ -638,6 +651,12 @@ export default function DataBreakdown() {
     return new URLSearchParams(qs);
   }, []);
 
+  const { data: parlayFlag } = useQuery<any>({
+    queryKey: ["/api/data-breakdown/parlay-check"],
+    queryFn: () => apiRequest("GET", "/api/data-breakdown/parlay-check").then(r => r.json()),
+    staleTime: 5 * 60 * 1000,
+  });
+  const MODULES = useMemo(() => (parlayFlag?.enabled ? [...BREAKDOWN_MODULES, PARLAY_CHECK_MODULE] : BREAKDOWN_MODULES), [parlayFlag?.enabled]);
   const validInitModule = reportFromLink(BREAKDOWN_MODULES, initParams);
 
   const [activeModuleId, setActiveModuleId] = useState<BreakdownModuleId>(validInitModule);
@@ -648,8 +667,8 @@ export default function DataBreakdown() {
 
   const filteredModules = useMemo(() => {
     const q = moduleSearch.trim().toLowerCase();
-    const list = BREAKDOWN_MODULES.filter(m => {
-      if (moduleSportFilter !== "ALL" && m.sport !== moduleSportFilter) return false;
+    const list = MODULES.filter(m => {
+      if (moduleSportFilter !== "ALL" && m.sport !== moduleSportFilter && m.sport !== "ALL") return false;
       if (moduleCategoryFilter !== "ALL" && m.category !== moduleCategoryFilter) return false;
       if (q && !m.title.toLowerCase().includes(q) && !m.subtitle.toLowerCase().includes(q) && !m.category.toLowerCase().includes(q)) {
         return false;
@@ -676,7 +695,7 @@ export default function DataBreakdown() {
       }
       return b.addedOrder - a.addedOrder;
     });
-  }, [moduleSort, moduleSportFilter, moduleCategoryFilter, moduleSearch]);
+  }, [moduleSort, moduleSportFilter, moduleCategoryFilter, moduleSearch, MODULES]);
 
   useEffect(() => {
     if (filteredModules.length > 0 && !filteredModules.some(m => m.id === activeModuleId)) {
@@ -699,9 +718,15 @@ export default function DataBreakdown() {
   const [expandedGame, setExpandedGame] = useState<number | null>(null);
 
   const activeModule = useMemo(
-    () => BREAKDOWN_MODULES.find(m => m.id === activeModuleId) ?? BREAKDOWN_MODULES[0],
-    [activeModuleId],
+    () => MODULES.find(m => m.id === activeModuleId) ?? BREAKDOWN_MODULES[0],
+    [activeModuleId, MODULES],
   );
+
+  useEffect(() => {
+    if (parlayFlag?.enabled && initParams.get("module") === "parlay-check") setActiveModuleId("parlay-check");
+    if (parlayFlag && !parlayFlag.enabled && activeModuleId === "parlay-check") setActiveModuleId(BREAKDOWN_MODULES[0].id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parlayFlag?.enabled]);
 
   useEffect(() => {
     if (teamFilter) setDrillTeamAbbr(teamFilter);
@@ -803,7 +828,7 @@ export default function DataBreakdown() {
             </div>
           </div>
           <details className="border border-border bg-card rounded-xl" data-testid="select-breakdown-module">
-            <summary className="cursor-pointer min-h-11 flex items-center px-3 text-sm font-bold text-foreground">Choose report ({BREAKDOWN_MODULES.length})</summary>
+            <summary className="cursor-pointer min-h-11 flex items-center px-3 text-sm font-bold text-foreground">Choose report ({MODULES.length})</summary>
             <div className="px-3 pb-3 space-y-2">
 
           {/* Sort, Sport, Category & Search filters for Data Breakdown tabs */}
@@ -829,7 +854,7 @@ export default function DataBreakdown() {
 
             <div className="inline-flex rounded-lg border border-border bg-card p-0.5" data-testid="breakdown-sport-filter">
               {(["ALL", "NFL", "MLB", "NHL"] as const).map(sp => {
-                const cnt = sp === "ALL" ? BREAKDOWN_MODULES.length : BREAKDOWN_MODULES.filter(m => m.sport === sp).length;
+                const cnt = sp === "ALL" ? MODULES.length : MODULES.filter(m => m.sport === sp || m.sport === "ALL").length;
                 const active = moduleSportFilter === sp;
                 return (
                   <button
@@ -901,7 +926,7 @@ export default function DataBreakdown() {
             </div>
 
             <span className="text-[11px] font-mono text-muted-foreground" data-testid="breakdown-filtered-count">
-              {filteredModules.length}/{BREAKDOWN_MODULES.length} tabs
+              {filteredModules.length}/{MODULES.length} tabs
             </span>
 
             {(moduleSportFilter !== "ALL" || moduleCategoryFilter !== "ALL" || moduleSearch.trim() !== "" || moduleSort !== "newest") && (

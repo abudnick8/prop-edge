@@ -4,6 +4,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { RefreshCw, Search, TrendingUp, TrendingDown, Shield, Target, DollarSign, Flame, Activity, Layers, BookOpen } from "lucide-react";
 import { BreakdownSummaryGuide, LiveDataSummaryCard, type AllBreakdownId } from "@/components/BreakdownSummaryGuide";
 import { NhlParlayCheckBody } from "@/components/NhlParlayCheck";
+import { ParlayCheckBody } from "@/components/ParlayCheck";
 import { ZoneGrid, ZONE_METRICS, LaneChart, LANE_METRICS, LineChart, WpChart, MetricPills, type ZoneMetric, type LaneMetric } from "@/components/nfl/NflVisuals";
 
 export type NewBreakdownModuleId =
@@ -29,7 +30,8 @@ export type NewBreakdownModuleId =
   | "mlb-bullpen-fatigue"
   | "nfl-draft-strategy"
   | "nfl-adp-history"
-  | "nhl-parlay-check";
+  | "nhl-parlay-check"
+  | "parlay-check";
 
 function SeasonBar({
   season,
@@ -3625,6 +3627,24 @@ function NhlParlayCheckView({ showSummary }: { showSummary: boolean }) {
   );
 }
 
+// ── All-sports Parlay Check (flag PARLAY_CHECK_ALL_SPORTS) ──────────────────
+function ParlayCheckView({ showSummary }: { showSummary: boolean }) {
+  const [season, setSeason] = useState("auto");
+  const q = useQuery<any>({
+    queryKey: ["/api/data-breakdown/parlay-check"],
+    queryFn: () => apiRequest("GET", `/api/data-breakdown/parlay-check`).then(r => r.json()),
+    staleTime: 5 * 60 * 1000,
+  });
+  return (
+    <ModuleShell moduleKey="parlay-check" season={season} setSeason={setSeason} q={q} showSummary={showSummary} loadingLabel="Loading game history and tonight's lines..." sourceLabel="Action Network · ESPN · nflverse · Kalshi" hideSeason>
+      {q.data?.enabled === false ? <p className="text-sm text-muted-foreground">The Parlay Check is turned off.</p> : <>
+        <LiveDataSummaryCard moduleId="parlay-check" liveContext={{ data: q.data }} />
+        <ParlayCheckBody data={q.data} />
+      </>}
+    </ModuleShell>
+  );
+}
+
 export function DataBreakdownModuleRenderer({ moduleId }: { moduleId: NewBreakdownModuleId }) {
   const [subTab, setSubTab] = useState<"data" | "summary">("data");
 
@@ -3682,6 +3702,8 @@ export function DataBreakdownModuleRenderer({ moduleId }: { moduleId: NewBreakdo
         return <NflAdpHistoryView showSummary={showSummary} />;
       case "nhl-parlay-check":
         return <NhlParlayCheckView showSummary={showSummary} />;
+      case "parlay-check":
+        return <ParlayCheckView showSummary={showSummary} />;
     }
   };
 
