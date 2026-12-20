@@ -1,0 +1,31 @@
+{
+  "generatedAt": "2026-12-20",
+  "testSeasons": {
+    "nfl": 2025,
+    "nba": 2025,
+    "mlb": 2026,
+    "nhl": 2025
+  },
+  "status": {
+    "nfl": {
+      "ml": "market",
+      "spread": "market",
+      "total": "market"
+    },
+    "nba": {
+      "ml": "validated",
+      "spread": "validated",
+      "total": "validated"
+    },
+    "mlb": {
+      "ml": "market",
+      "spread": "validated",
+      "total": "validated"
+    },
+    "nhl": {
+      "ml": "market",
+      "spread": "market",
+      "total": "market"
+    }
+  }
+}

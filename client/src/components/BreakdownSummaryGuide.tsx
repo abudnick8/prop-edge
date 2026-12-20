@@ -25,7 +25,8 @@ export type AllBreakdownId =
   | "mlb-bullpen-fatigue"
   | "nfl-draft-strategy"
   | "nfl-adp-history"
-  | "nhl-parlay-check";
+  | "nhl-parlay-check"
+  | "parlay-check";
 
 interface GuideSection {
   title: string;
@@ -1064,6 +1065,28 @@ function buildLiveInsight(moduleId: AllBreakdownId, ctx: any): LiveInsight | nul
     };
   }
 
+  if (moduleId === "parlay-check" && ctx.data) {
+    const d = ctx.data, st = d.status ?? {};
+    const names: Record<string, string> = { nfl: "NFL", nba: "NBA", mlb: "MLB", nhl: "NHL" };
+    const kinds: Record<string, string> = { ml: "moneyline", spread: "spread", total: "total" };
+    const valid: string[] = [], market: string[] = [];
+    for (const s of Object.keys(names)) for (const k of Object.keys(kinds)) (st?.[s]?.[k] === "validated" ? valid : market).push(`${names[s]} ${k === "spread" && s === "mlb" ? "run line" : k === "spread" && s === "nhl" ? "puck line" : kinds[k]}`);
+    const games = Object.values(d.history ?? {}).reduce((a: number, h: any) => a + (h?.games ?? 0), 0);
+    return {
+      scopeBadge: "NFL · NBA · MLB · NHL",
+      headline: `Checks 1 to 10 leg parlays against ${Number(games).toLocaleString("en-US")} past games and the fees where you bet.`,
+      fanTakeaway: "Every leg you add multiplies the chance down. A ticket that feels safe can still pay too little.",
+      fantasyTakeaway: "Not a fantasy tool. Player props here are priced from the market, not from player history.",
+      bettingTakeaway: valid.length ? `Only validated leg types can say BET: ${valid.join(", ")}. The rest stop at CLOSE.` : "No leg type has passed validation yet, so every check stops at CLOSE.",
+      keyStats: [
+        { label: "Validated leg types", value: String(valid.length) },
+        { label: "Market check only", value: String(market.length + 4) },
+        { label: "Games of history", value: Number(games).toLocaleString("en-US") },
+        { label: "Max legs", value: String(d.maxLegs ?? 10) },
+      ],
+    };
+  }
+
   if (moduleId === "nhl-parlay-check" && ctx.data) {
     const d = ctx.data, h = d.history ?? {};
     const a3 = (d.avgParlay ?? []).find((x: any) => x.legs === 3);
@@ -1685,6 +1708,30 @@ const GUIDES: Record<AllBreakdownId, GuideSection> = {
       { term: "Early QB / TE", meaning: "A quarterback or tight end taken in rounds 1–3." },
       { term: "Title rate", meaning: "Share of teams that won the league championship. In 12-team leagues, 8.3% is average." },
       { term: "Points index", meaning: "Team season points divided by the league average, times 100." },
+    ],
+  },
+  "parlay-check": {
+    title: "All Sports · Parlay Check",
+    overview: "Prices any 1 to 10 leg parlay across the NFL, NBA, MLB and NHL: the chance it wins, the break-even price after Kalshi, Polymarket or sportsbook fees, and BET, CLOSE or PASS on the price you were offered. Information only; never added to Best Bets.",
+    viewsAndFilters: [
+      { name: "Status boxes", whatItShows: "For each sport, whether moneylines, spreads and totals passed the out-of-sample validation. Player props are always a market check only." },
+      { name: "Check a parlay", whatItShows: "Pick tonight's games or type one by hand, add legs (moneyline, spread, total or player prop), type the ticket price in American, decimal or contract format, and pick where you bet." },
+      { name: "Result", whatItShows: "Chance the ticket wins, fair price, break-even after fees, expected result per $100, and the verdict with one sentence why. Each leg shows its own chance and label." },
+      { name: "History chart", whatItShows: "Running result of $100 a night on the night's biggest favorites at real closing prices over the last year." },
+    ],
+    followingSport: ["Finished games are added automatically from free public scoreboards. Tonight's lines refresh every 10 minutes."],
+    fantasyUse: ["Not a fantasy tool."],
+    bettingUse: [
+      "Only bet when the price beats break-even after fees. Kalshi takers pay up to 1.75 cents per contract at 50 cents.",
+      "Same-game legs are priced together from similar past games. Same-game tickets with a player prop are marked correlation not measured and never say BET.",
+      "Contracts bought one at a time on Kalshi or Polymarket are separate bets, not a parlay; each is checked on its own.",
+    ],
+    glossary: [
+      { term: "Break-even", meaning: "The chance a ticket needs to win for the price, after fees, to come out even over time." },
+      { term: "Expected return", meaning: "Chance divided by break-even, minus 1. +10% means about $10 profit per $100 over time." },
+      { term: "BET / CLOSE / PASS", meaning: "BET is above +5% expected return, PASS below -5%, CLOSE in between. The cushion grows after 4 legs and for thin data." },
+      { term: "Market check only", meaning: "The chance comes from the market price itself, so the check can say whether the ticket price is fair but never BET." },
+      { term: "Thin data", meaning: "Fewer than 200 similar past games (150 for same-game combinations), so the cushion widens by 2 points." },
     ],
   },
   "nhl-parlay-check": {
