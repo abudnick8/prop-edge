@@ -470,6 +470,48 @@ function OwnerV2Panel({ v2 }: { v2: boolean }) {
         <span>Old rules: {rec(data.replay.summary.old)}</span>
         <span>New rules: {rec(data.replay.summary.next)}</span>
       </>}
+      <PropModelReplay />
     </section>
+  );
+}
+
+/** Owner only: NFL prop model v2 replay (shadow). v1 still drives every pick. */
+function PropModelReplay() {
+  const { data } = useQuery<any>({
+    queryKey: ["/api/nfl/props/model-replay"],
+    queryFn: async () => { const r = await fetch("/api/nfl/props/model-replay"); return r.ok ? r.json() : null; },
+    refetchInterval: 300_000,
+  });
+  const rp = data?.replay;
+  const rec = (r: any) => r && r.w + r.l + r.p > 0 ? `${r.w}-${r.l}${r.p ? `-${r.p}` : ""}${r.pct != null ? ` (${r.pct}%)` : ""} · ${r.units >= 0 ? "+" : ""}${r.units}u` : "-";
+  const gate = (label: string, g: any) => <span style={{ color: g?.pass ? "#15803D" : "#B91C1C" }}>{g?.pass ? "Pass" : "Fail"}: {label}{g?.pct != null ? ` (${g.pct}%)` : ""}</span>;
+  const cell = { padding: "1px 6px", whiteSpace: "nowrap" as const };
+  return (
+    <div data-testid="prop-model-replay" style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 4 }}>
+      <b>NFL prop model v2 replay (shadow, v1 still drives picks)</b>
+      {!rp ? <span>{data?.status?.running ? "Replay running..." : data?.status?.lastError ? `Replay failed: ${data.status.lastError}` : "Replay not run yet (first run about 5 minutes after deploy, then daily)."}</span> : <>
+        <span>{rp.from} to {rp.through} · {rp.counts.rebuilt} of {rp.counts.graded} graded props rebuilt · run {new Date(rp.runAt).toLocaleString()}</span>
+        <span>v1 as logged: {rec(rp.v1)} · v2 all: {rec(rp.v2All)} · v2 plays (edge 5+): {rec(rp.v2Plays)}</span>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ borderCollapse: "collapse", fontSize: 11 }}>
+            <thead><tr><th style={cell}>Market and side</th><th style={cell}>v1</th><th style={cell}>v2 all</th><th style={cell}>v2 plays</th></tr></thead>
+            <tbody>{rp.byMarketSide.map((m: any) => <tr key={m.key}><td style={cell}>{m.label}</td><td style={cell}>{rec(m.v1)}</td><td style={cell}>{rec(m.v2)}</td><td style={cell}>{rec(m.v2Plays)}</td></tr>)}</tbody>
+          </table>
+        </div>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ borderCollapse: "collapse", fontSize: 11 }}>
+            <thead><tr><th style={cell}>Edge</th><th style={cell}>v1</th><th style={cell}>v2</th></tr></thead>
+            <tbody>{rp.byEdge.map((b: any) => <tr key={b.bucket}><td style={cell}>{b.bucket}</td><td style={cell}>{rec(b.v1)}</td><td style={cell}>{rec(b.v2)}</td></tr>)}</tbody>
+          </table>
+        </div>
+        <b>Gates (v2 plays, break-even {rp.breakEven}% at -110)</b>
+        {gate("over 52.4% overall", rp.gates.overall)}
+        {gate("over 52.4% on Overs", rp.gates.overs)}
+        {gate("over 52.4% on Unders", rp.gates.unders)}
+        <span style={{ color: rp.gates.edgeLadder.pass ? "#15803D" : "#B91C1C" }}>{rp.gates.edgeLadder.pass ? "Pass" : "Fail"}: larger edges hit more ({rp.gates.edgeLadder.used.length ? rp.gates.edgeLadder.used.join(", ") : `no bucket has ${rp.gates.edgeLadder.minDecisions}+ decisions`})</span>
+        <span>{rp.allGatesPass ? "All gates pass. Switching still needs your approval (Phase 3)." : "Gates not met. v2 stays in shadow."}</span>
+      </>}
+      {data?.liveShadow && <span>Live shadow: {data.liveShadow.rebuilt} of {data.liveShadow.rows} current props rebuilt · same side {data.liveShadow.sameSide} · v1 plays {data.liveShadow.v1Plays} · v2 plays {data.liveShadow.v2Plays}</span>}
+    </div>
   );
 }

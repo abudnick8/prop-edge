@@ -179,7 +179,8 @@ export const PROP_LOG_NEW_FIELDS = ["priceAmerican", "lastNGames", "seasonAvg", 
  * never rewritten: only new fields it is missing are filled in, so its original values stay as logged.
  * Returns null when nothing should change.
  */
-export function propLogEntry(r: any, prev: any, ctx: { key: string; espnId?: string | null; seasonAvg?: number | null; now?: string }): any | null {
+/** `ctx.extra` (for example the v2 shadow fields) is added to NEW entries only, never to existing ones. */
+export function propLogEntry(r: any, prev: any, ctx: { key: string; espnId?: string | null; seasonAvg?: number | null; now?: string; extra?: Record<string, unknown> | null }): any | null {
   const fresh = {
     priceAmerican: americanOf(r.priceAmerican),
     lastNGames: Array.isArray(r.lastNGames) ? r.lastNGames.map((n: unknown) => Number(n)).filter((n: number) => Number.isFinite(n)) : null,
@@ -204,6 +205,7 @@ export function propLogEntry(r: any, prev: any, ctx: { key: string; espnId?: str
     gameTime: r.gameTime, espnId: ctx.espnId ?? null,
     loggedAt: ctx.now ?? new Date().toISOString(), result: "pending", actual: null,
     ...fresh,
+    ...(ctx.extra ?? {}),
   };
 }
 
