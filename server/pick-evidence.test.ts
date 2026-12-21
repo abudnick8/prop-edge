@@ -72,7 +72,8 @@ test("timer captures with no browser; read-only archive serves by date and perma
     const original=await (await fetch(root+"/api/best-bets/originals/"+board.bets[0].permanentId)).json();
     const day=await (await fetch(root+"/api/best-bets/originals?date="+original.day)).json();
     assert.equal(original.pick,"Visitors ML");assert.equal(day.rows.length,1);
-    assert.equal(original.card.tier,"Strong","original tier remains available for grading");
+    // Tier rule (shared/best-bets-v2.ts): an unverified strategy card is saved as Tracking, not Strong.
+    assert.equal(original.card.tier,"Tracking","original tier remains available for grading");
     assert.notEqual(board.bets[0].tier,"Strong");assert.equal(board.bets[0].odds,"-145");
     assert.match(board.bets[0].status.text,/PASS.*HOLD/);
   }finally{stop();server.closeAllConnections();server.close();if(old===undefined)delete process.env.PORT;else process.env.PORT=old;await rm(dir,{recursive:true,force:true});}

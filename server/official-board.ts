@@ -3,6 +3,10 @@ import { buildBestBets, displayCard, type BestBet } from "../shared/best-bets-bo
 import { lockBoard, switchKey, type CurrentCard, type HeldOriginal, type LockState } from "../shared/board-lock";
 import { originalPick, EvidenceStore } from "./pick-evidence";
 import { labelLocked, publicPolicy, qualify, type Policy } from "./ml-promotion";
+import { americanOf, priceCheckFor, v2Enabled, type Rec } from "../shared/best-bets-v2";
+import { applyV2, pullCompare, trackingStatus, type ShadowLog, type V2Context } from "./best-bets-v2-server";
+import { requireOwner } from "./middleware";
+import replayJson from "./data/best-bets-replay.json";
 const feeds = {fade:"/api/line-movement/fade-public?sport=all", lm:"/api/line-movement?day=today", pow:"/api/nfl/pick-of-week", props:"/api/nfl/props", bts:"/api/bts-picks", btsStreak:"/api/bts/ciq-streak", btsAnalytics:"/api/bts-analytics", propsGraded:"/api/nfl/props/graded"};
 // Published evidence refreshes every minute. Slow-moving historical summaries
 // need not be rebuilt on every tick; never substitute an empty failed feed.
@@ -30,8 +34,10 @@ export function legacyCard(o:{id:string}, legacy?:LegacyLookup):BestBet|undefine
     pick:e.pick, odds:e.odds, matchup:e.matchup, gameTime:e.gameTime, grade:e.grade, reasons:[], link:"/best-bets", score:0};
 }
 
-export async function publishBoard(data:Record<string,any>, store:EvidenceStore, lastStates=defaultStates, now=Date.now(), legacy?:LegacyLookup, policy:Policy|null=null) {
-  const candidates = buildBestBets(data,!!policy);
+export async function publishBoard(data:Record<string,any>, store:EvidenceStore, lastStates=defaultStates, now=Date.now(), legacy?:LegacyLookup, policy:Policy|null=null, v2?:V2Context|null) {
+  // BEST_BETS_V2 (Phase 3) changes cards built now only. Held originals keep their saved terms.
+  const built0 = buildBestBets(data,!!policy);
+  const candidates = v2?applyV2(built0,v2):built0;
   const built = policy?qualify(candidates,policy,now):candidates;
   const current:CurrentCard[]=built.map(bet=>{
     const r=originalPick(bet,data,now,{allowStarted:true});
@@ -49,15 +55,18 @@ export async function publishBoard(data:Record<string,any>, store:EvidenceStore,
     const s=r?await store.put({...r,card:snapshot(c.bet)}):null;
     saved.set(c,(s as HeldOriginal|null)??null);
   }
-  const locked=lock.finish(saved);
+  // Break-even uses the price on the card as shown (held cards show their saved price).
+  const locked=lock.finish(saved).map(b=>b.priceCheck&&b.priceCheck.hit!=null&&americanOf(b.odds)!==b.priceCheck.price
+    ?{...b,priceCheck:priceCheckFor(b.odds,b.grade?.market,{pct:b.priceCheck.hit,basis:b.priceCheck.hitBasis??"",n:null})}:b);
   const bets=policy?labelLocked(locked.filter(b=>b.permanentId||!["NBA","NFL"].includes(b.sport)),now):locked;
   const logged=bets.filter(b=>b.permanentId);
-  return {bets,logged};
+  return {bets,logged,candidates};
 }
 
 export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()=>unknown, log:(bets:BestBet[])=>void|Promise<void>, legacy?:LegacyLookup,
-  observe?:(raw:BestBet[],data:Record<string,any>,at:number)=>void) {
-  let latest:{bets:BestBet[];asOf:string;strictMoneylines?:boolean}|undefined;
+  observe?:(raw:BestBet[],data:Record<string,any>,at:number)=>void, shadow?:ShadowLog, env:Record<string,string|undefined>=process.env) {
+  let latest:{bets:BestBet[];asOf:string;strictMoneylines?:boolean;v2?:boolean}|undefined;
+  let owner:{asOf:string;v2:boolean;board:BestBet[];pull:ReturnType<typeof pullCompare>;byCategory:Record<string,Rec>}|undefined;
   const lastStates=new Map<string,Exclude<LockState,"started">>();
   const cached=new Map<string,{data:unknown;until:number}>();
   let flight:Promise<void>|undefined;
@@ -78,11 +87,18 @@ export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()
       // No change to the issued selections without a separately approved
       // rollout. The independent comparison cannot populate the public log.
       const policy=await publicPolicy(Date.now());
-      const {bets,logged}=await publishBoard(data,store,lastStates,Date.now(),legacy,policy);
+      const on=v2Enabled(env);
+      const byCategory:Record<string,Rec>=(data.track as any)?.byCategory??{};
+      const ctx:V2Context|null=on?{byCategory,shadow:shadow?.summary(),shadowCards:shadow?.cards()}:null;
+      const {bets,logged,candidates}=await publishBoard(data,store,lastStates,Date.now(),legacy,policy,ctx);
       await log(logged);
       // Apply confidence and entry labels to the response only. Keep the
-      // original selection, tier and terms in the permanent log.
-      latest={bets:bets.map(displayCard),asOf:new Date().toISOString(),...(policy?{strictMoneylines:true}:{})};
+      // original selection, tier and terms in the permanent log. Private
+      // Tracking cards (BEST_BETS_V2 only) are logged but not shown.
+      latest={bets:bets.filter(b=>!b.privateTracking).map(displayCard),asOf:new Date().toISOString(),v2:on,...(policy?{strictMoneylines:true}:{})};
+      try{owner={asOf:latest.asOf,v2:on,board:bets,pull:pullCompare(bets,candidates,data),byCategory};}catch{/* owner preview is optional */}
+      if(shadow)try{shadow.observe(data,buildBestBets(data,!!policy));}catch{console.warn("[Best Bets] shadow log skipped");}
+      if(shadow)shadow.grade(data).catch(()=>console.warn("[Best Bets] shadow grading retry later"));
       if(observe)try{observe(buildBestBets(data,true),data,Date.now());}
       catch{console.warn("[Pick quality] Skipped a private board observation");}
     })().finally(()=>{flight=undefined;});
@@ -96,6 +112,14 @@ export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()
       if(!latest || Date.now()-Date.parse(latest.asOf)>180_000) {res.status(503).json({error:"Pregame capture is delayed"});return;}
       res.json(latest);
     }catch{res.status(503).json({error:"Pregame capture is unavailable"});}
+  });
+  // Owner-only preview of the plan's Phase 2 and 3 rules (pull rules, private Tracking, shadow model, replay).
+  app.get("/api/best-bets/owner/v2",requireOwner,(_req,res)=>{
+    res.json({v2Enabled:v2Enabled(env),asOf:owner?.asOf??null,
+      privateTracking:(owner?.board??[]).filter(b=>b.privateTracking).map(displayCard),
+      passGate:(owner?.board??[]).filter(b=>b.priceGate==="PASS").map(displayCard),
+      pullRules:owner?.pull??[],tracking:trackingStatus(owner?.byCategory),
+      shadow:shadow?{summary:shadow.summary(),recent:shadow.rows.slice(-60)}:null,replay:replayJson});
   });
   app.get("/api/best-bets/originals/:id",async(req,res)=>{
     const row=await store.get(String(req.params.id));

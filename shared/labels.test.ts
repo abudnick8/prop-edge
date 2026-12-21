@@ -25,7 +25,7 @@ test("strategy cards read Tracking – not verified until pregame evidence passe
   const bets = board(pregameGate([]));
   const card = bets.find(b => b.source === "Verified Strategy");
   assert.ok(card, "strategy card is built");
-  assert.equal(card!.tier, "Verified", "internal tier key is unchanged");
+  assert.equal(card!.tier, "Tracking", "an unverified strategy sits in the Tracking tier, below Lean");
   assert.equal(card!.displayTier, TRACKING_LABEL);
   assert.equal(bets.some(b => b.displayTier === VERIFIED_LABEL), false);
   assert.match(card!.record ?? "", /^Archive .*unverified closes/);
@@ -36,10 +36,12 @@ test("a strategy that passes on frozen pregame lines shows as Verified", () => {
   assert.equal(card!.displayTier, VERIFIED_LABEL);
 });
 
-test("relabel does not change picks, prices, order or tiers", () => {
+test("relabel does not change picks, prices or order; only a passed strategy keeps its top tier", () => {
   const strip = (bs: any[]) => bs.map(({ id, tier, pick, odds, matchup, gameTime, score, grade }) => ({ id, tier, pick, odds, matchup, gameTime, score, grade }));
+  const noTier = (bs: any[]) => strip(bs).map(({ tier: _t, ...rest }) => rest);
   assert.deepEqual(strip(board(undefined)), strip(board(pregameGate([]))));
-  assert.deepEqual(strip(board(undefined)), strip(board(pregameGate(plays(PREGAME_MIN_BETS)))));
+  assert.deepEqual(noTier(board(undefined)), noTier(board(pregameGate(plays(PREGAME_MIN_BETS)))));
+  assert.equal(board(pregameGate(plays(PREGAME_MIN_BETS))).find(b => b.source === "Verified Strategy")!.tier, "Verified");
 });
 
 test("pregame gate uses the archive bar: n ≥ 60, positive units, positive halves", () => {

@@ -181,7 +181,11 @@ export function lockBoard(current: CurrentCard[], held: HeldOriginal[], data: Re
       const cur = byId.get(o.id);
       const base: BestBet = cur ? cur.bet : o.card ?? { id: `held-${o.id}`, tier: "Lean", sport: o.sport, source: o.source as BestBet["source"],
         pick: o.pick, matchup: o.matchup ?? undefined, reasons: [], link: "/best-bets", score: 0 };
-      out.push({ ...atSavedLine(base,o), pick: o.pick, odds: fmtOdds(o.priceAmerican), gameTime: o.gameTime, permanentId: o.id, status,
+      // The Tracking rule (shared/best-bets-v2.ts) applies to new cards only. A card saved under an
+      // earlier tier keeps that tier while it is held.
+      const savedTier = cur && o.card && cur.bet.tier === "Tracking" && o.card.tier !== "Tracking"
+        ? { tier: o.card.tier, rawTier: o.card.rawTier ?? o.card.tier, displayTier: o.card.displayTier, stakeUnits: o.card.stakeUnits, stakeNote: o.card.stakeNote, priceGate: o.card.priceGate } : {};
+      out.push({ ...atSavedLine(base,o), ...savedTier, pick: o.pick, odds: fmtOdds(o.priceAmerican), gameTime: o.gameTime, permanentId: o.id, status,
         grade: { ...base.grade, line: o.line } });
     }
     for (const c of allowed) {

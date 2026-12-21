@@ -1,6 +1,7 @@
 import { matchVerifiedStrategies } from "./verified-match";
 import { TRACKING_LABEL, VERIFIED_LABEL } from "./strategy-evidence";
 import type { BoardStatus } from "./board-lock";
+import { cardCategory, hitRateFor, priceCheckFor, sourceBelowMinimum, stakeFor, strongEligible, type PriceCheck, type Rec } from "./best-bets-v2";
 /**
  * Best Bets — one ranked list of today's bets to take, pulled from every
  * signal source in the app. Ranking is "proven record first":
@@ -13,8 +14,10 @@ import type { BoardStatus } from "./board-lock";
  * All sources refresh on their own intervals, so the board stays live.
  */
 
-export type BetTier = "Verified" | "Strong" | "Lean" | "Unverified";
-export const TIER_ORDER: Record<BetTier, number> = { Verified: 0, Strong: 1, Lean: 2, Unverified: 3 };
+/** Tracking: shown below Lean until its strategy or source earns Strong (shared/best-bets-v2.ts). */
+export type BetTier = "Verified" | "Strong" | "Lean" | "Tracking" | "Unverified";
+export const TIER_ORDER: Record<BetTier, number> = { Verified: 0, Strong: 1, Lean: 2, Tracking: 2.5, Unverified: 3 };
+export const TRACKING_TIER_LABEL = "Tracking";
 
 export interface BestBet {
   riskUnits?:number;
@@ -24,7 +27,7 @@ export interface BestBet {
   id: string;
   tier: BetTier;
   sport: string;
-  source: "Verified Strategy" | "Favorite" | "Sharp Money" | "NFL Pick of the Week" | "NFL Prop" | "Beat the Streak" | "Top Play" | "Daily Minimum";
+  source: "Verified Strategy" | "Favorite" | "Sharp Money" | "NFL Pick of the Week" | "NFL Prop" | "Beat the Streak" | "Top Play" | "Daily Minimum" | "Parlay Check Model";
   pick: string;
   odds?: string;
   matchup?: string;
@@ -44,6 +47,17 @@ export interface BestBet {
   grade?: Record<string, any>; // how the server grades this card after the game
   /** Lock status: held on the board until the game is over; red when no longer recommended. */
   status?: BoardStatus;
+  /** Break-even for the card's price next to its expected hit rate (display; a gate only with BEST_BETS_V2). */
+  priceCheck?: PriceCheck;
+  /** Source group used for the goal tracker and private Tracking. */
+  category?: string;
+  /** Suggested stake in units and a short note (Tracking 0.5u; with BEST_BETS_V2 also heavy prices and the per-game cap). */
+  stakeUnits?: number;
+  stakeNote?: string;
+  /** BEST_BETS_V2 only: "PASS" when the price is too short for the expected hit rate. */
+  priceGate?: "PASS";
+  /** BEST_BETS_V2 only: logged but kept off the public board until the source earns its way back. */
+  privateTracking?: boolean;
 }
 
 /** Edges above this are almost always a calibration problem, not a real bet. */
@@ -262,7 +276,8 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
     //   • BTS: top 1–2 (2nd only if it is also a Lock)
     // Favorites and Top Plays no longer appear as bets.
     const out: BestBet[] = [];
-    const strategies: {id:string;w:number;l:number;n?:number;units:number;roi:number;pregame?:{passed?:boolean}}[] = fade?.verifiedStrategies?.strategies ?? [];
+    const strategies: {id:string;w:number;l:number;n?:number;units:number;roi:number;pregame?:{passed?:boolean;n?:number;w?:number;l?:number;units?:number}}[] = fade?.verifiedStrategies?.strategies ?? [];
+    const strategyOf = new Map<string, (typeof strategies)[number]>();
     const games: any[] = Array.isArray(lm) ? lm : (lm?.games ?? []);
 
     // 1. Verified Strategy alerts (Line Movement)
@@ -305,7 +320,12 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
         const record = s ? `Archive ${s.w}-${s.l} · ${s.units >= 0 ? "+" : ""}${s.units.toFixed(1)}u · ${s.roi >= 0 ? "+" : ""}${s.roi.toFixed(1)}% ROI (unverified closes)` : undefined;
         const pregameVerified = s?.pregame?.passed === true;
         const dup = out.find(o => o.source === "Verified Strategy" && o.matchup === matchup && o.pick === cb.pick);
-        if (dup) { dup.reasons = Array.from(new Set([...dup.reasons, ...reasons])); dup.score = Math.max(dup.score, s?.roi ?? 0); dup.pregameVerified = dup.pregameVerified || pregameVerified; continue; }
+        if (dup) {
+          dup.reasons = Array.from(new Set([...dup.reasons, ...reasons])); dup.score = Math.max(dup.score, s?.roi ?? 0); dup.pregameVerified = dup.pregameVerified || pregameVerified;
+          if (s && strongEligible(s.pregame) && !strongEligible(strategyOf.get(dup.id)?.pregame)) strategyOf.set(dup.id, s);
+          continue;
+        }
+        if (s) strategyOf.set(`vs-${g.id}-${h.id}`, s);
         out.push({
           id: `vs-${g.id}-${h.id}`, tier: "Verified", sport, source: "Verified Strategy",
           pick: cb.pick, odds: cb.odds, matchup, gameTime: g.gameTime,
@@ -440,6 +460,25 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
         b.tier = next;
       }
       if (b.tier === "Verified") b.displayTier = b.source === "Verified Strategy" && !b.pregameVerified ? TRACKING_LABEL : VERIFIED_LABEL;
+    }
+
+    // Tier rule (plan item 0 and 7). Strong and Verified need a strategy that passed the pregame check with
+    // 30+ graded picks at 70%+ and positive units; a source under 70% after 30 graded picks cannot be Strong.
+    // Applies to cards built now. Saved originals keep their recorded tier (shared/board-lock.ts).
+    const byCategory: Record<string, Rec> = tr?.byCategory ?? {};
+    for (const b of out) {
+      const cat = cardCategory(b);
+      b.category = cat.key;
+      const strat = b.source === "Verified Strategy" ? strategyOf.get(b.id) : undefined;
+      const top = b.tier === "Strong" || b.tier === "Verified";
+      const tracking = top && (b.source === "Verified Strategy" ? !strongEligible(strat?.pregame) : sourceBelowMinimum(byCategory[cat.key]));
+      if (tracking) {
+        b.reasons = b.reasons.filter(r => !/Shown as (Strong|Lean) until it recovers\./.test(r));
+        b.tier = "Tracking"; b.rawTier = "Tracking"; b.displayTier = b.source === "Verified Strategy" && !b.pregameVerified ? TRACKING_LABEL : TRACKING_TIER_LABEL;
+      }
+      b.priceCheck = priceCheckFor(b.odds, b.grade?.market, hitRateFor(b, { byCategory, pregame: strat?.pregame, archive: strat ? { w: strat.w, l: strat.l } : null }));
+      const stake = stakeFor(b, false);
+      if (stake.note) { b.stakeUnits = stake.units; b.stakeNote = stake.note; }
     }
 
     return out.sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || b.score - a.score);

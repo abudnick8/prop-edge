@@ -47,7 +47,10 @@ import { registerNhlLeadRoutes, startLeadCaptureNhl } from "./lead-capture-nhl";
 import { registerMlbAdvancedRoutes } from "./mlb-advanced";
 import { db } from "./db";
 import { signJWT, verifyJWT, hashPIN, checkPIN, isValidPIN, isValidEmail, requireSigningKey } from "./auth";
-import { requireAuth, requireBasic, requirePro, requireOwner } from "./middleware";
+import { optionalAuth, requireAuth, requireBasic, requirePro, requireOwner } from "./middleware";
+import { CATEGORY_LABEL, GOAL_PCT, STRONG_MIN_GRADED, TRACKING_CATEGORIES, cardCategory, recOf, returnsFromTracking, v2Enabled } from "../shared/best-bets-v2";
+import { ShadowLog } from "./best-bets-v2-server";
+import { modelFor as parlayModelFor } from "./parlay-check";
 import { sendPINResetEmail, sendWelcomeEmail, sendNewSignupNotification, SUPPORT_EMAIL } from "./email";
 import crypto from "crypto";
 import {
@@ -23539,7 +23542,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   // from line-movement grading, BTS results, NFL prop box scores, or PoW history.
   // ═══════════════════════════════════════════════════════════════════════════
   const BB_LOG_FILE = path.join(ML_DATA_DIR, "best_bets_log.json");
-  const BB_TIERS = ["Verified", "Strong", "Lean", "Unverified"];
+  const BB_TIERS = ["Verified", "Strong", "Lean", "Tracking", "Unverified"];
   const BB_TARGET = 70;
   let bbLog: Record<string, any> = {};
   try { if (fs.existsSync(BB_LOG_FILE)) bbLog = JSON.parse(fs.readFileSync(BB_LOG_FILE, "utf-8")); } catch { bbLog = {}; }
@@ -23596,6 +23599,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           gameTime: c.gameTime ?? null, grade: g,
           loggedAt: prev?.loggedAt ?? new Date().toISOString(), lastSeenAt: new Date().toISOString(), result: "pending",
           ...(boardState ? { boardStatus: boardState } : {}),
+          ...(c.privateTracking ? { privateTracking: true } : {}),
         };
         if (!prev) added++;
       }
@@ -23648,9 +23652,22 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     // Slow feeds never delay public cards or the next odds window.
     void study(q,Date.now()).catch(()=>console.warn("[Pick quality] Private comparison delayed"));
   });
+  // Owner-only shadow log of the Parlay Check model next to the NBA strategy picks (plan item 5).
+  const BB_SHADOW_FILE = path.join(ML_DATA_DIR, "best_bets_shadow.json");
+  const bbShadow = new ShadowLog(rows => mlSaveJSON(BB_SHADOW_FILE, rows), s => parlayModelFor(s),
+    async (sport, kick, away, home) => { const g = await finalGame(sport, kick, away, home); return g ? { away: g.away, home: g.home } : null; });
+  try { if (fs.existsSync(BB_SHADOW_FILE)) bbShadow.load(JSON.parse(fs.readFileSync(BB_SHADOW_FILE, "utf-8"))); } catch { /* start empty */ }
+  void (async () => {
+    try {
+      const row = await db.query(`SELECT content FROM ml_data_store WHERE filename='best_bets_shadow.json'`);
+      const parsed = row.rows?.[0]?.content ? JSON.parse(row.rows[0].content) : null;
+      if (Array.isArray(parsed) && parsed.length >= bbShadow.rows.length) bbShadow.load(parsed);
+    } catch { /* DB optional */ }
+  })();
   registerOfficialBoard(app,originals,bbTrackRecord,async cards=>{await bbHydrated;logPublishedBoard(cards);auditMoneylines(cards);},
     id=>Object.values(bbLog).find((e:any)=>e.permanentId===id),
-    (raw,data,at)=>{if(trialEnabled())void observe(raw,data,at).catch(()=>console.warn("[Pick quality] Candidate capture delayed"));});
+    (raw,data,at)=>{if(trialEnabled())void observe(raw,data,at).catch(()=>console.warn("[Pick quality] Candidate capture delayed"));},
+    bbShadow);
 
   let _bbGrading = false;
   async function gradeBestBets() {
@@ -23702,8 +23719,22 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   setTimeout(() => { gradeBestBets().catch(() => {}); }, 10_000);
 
   function bbTrackRecord() {
-    const all = uniqueWeeklyRows(Object.values(bbLog)).filter(e=>!e.dropped);
-    const graded = all.filter(e => e.result === "won" || e.result === "lost" || e.result === "push");
+    const everything = uniqueWeeklyRows(Object.values(bbLog)).filter(e=>!e.dropped);
+    const isGraded = (e: any) => e.result === "won" || e.result === "lost" || e.result === "push";
+    // Per-source records (plan item 7) count every logged card, including private Tracking ones,
+    // so a Tracking group can earn its way back. Public tier records leave private cards out.
+    const byCategory: Record<string, ReturnType<typeof recOf>> = {};
+    for (const e of everything.filter(isGraded)) {
+      const k = cardCategory(e).key;
+      (byCategory as any)[k] = [...((byCategory as any)[k] ?? []), e];
+    }
+    for (const k of Object.keys(byCategory)) byCategory[k] = recOf((byCategory as any)[k]);
+    const goals = Object.entries(byCategory).map(([key, r]) => ({
+      key, label: CATEGORY_LABEL[key] ?? key, ...r, minimum: BB_TARGET, goal: GOAL_PCT, enough: r.w + r.l >= STRONG_MIN_GRADED,
+      tracking: (TRACKING_CATEGORIES as readonly string[]).includes(key) && !returnsFromTracking(r),
+    })).sort((a, b) => (b.w + b.l) - (a.w + a.l));
+    const all = everything.filter(e => !e.privateTracking);
+    const graded = all.filter(isGraded);
     const todayMs = Date.now();
     const { byTier, shownByTier, shownFromOtherTier, within } = buildTierRecords(graded, BB_TIERS, todayMs, bbUnits);
     const rec = (list: any[]) => tierRecord(list, bbUnits);
@@ -23715,13 +23746,14 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     }
     const sources = Array.from(new Set(graded.map(e => e.source)));
     const bySource = sources.map(s => ({ label: s, ...rec(graded.filter(e => e.source === s && within(e, 30))) }));
-    return { target: BB_TARGET, byTier, shownByTier, shownFromOtherTier, demote, bySource, pending: all.filter(e => e.result === "pending").length, total: rec(graded), updatedAt: new Date().toISOString() };
+    return { target: BB_TARGET, goal: GOAL_PCT, v2: v2Enabled(), byTier, shownByTier, shownFromOtherTier, demote, bySource, byCategory, goals, pending: all.filter(e => e.result === "pending").length, total: rec(graded), updatedAt: new Date().toISOString() };
   }
   app.get("/api/best-bets/track-record", (_req: Request, res: Response) => res.json(bbTrackRecord()));
-  app.get("/api/best-bets/log", (req: Request, res: Response) => {
+  app.get("/api/best-bets/log", optionalAuth, (req: Request, res: Response) => {
     const days = Math.max(1, Math.min(30, parseInt(String(req.query.days ?? "5"), 10) || 5));
     const cutoff = bbCtDate(new Date(Date.now() - days * 86400_000));
-    const rows = uniqueWeeklyRows(Object.values(bbLog)).filter(e => e.date >= cutoff).sort((a, b) => String(b.gameTime ?? b.date).localeCompare(String(a.gameTime ?? a.date)));
+    const owner = !!(req as any).user?.isOwner;
+    const rows = uniqueWeeklyRows(Object.values(bbLog)).filter(e => e.date >= cutoff && (owner || !e.privateTracking)).sort((a, b) => String(b.gameTime ?? b.date).localeCompare(String(a.gameTime ?? a.date)));
     res.json({ days, rows });
   });
 

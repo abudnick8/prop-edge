@@ -7,13 +7,18 @@ import { EdgeCard, TIER_STYLE, BoardStatusLine, RED } from "@/components/EdgeCar
 import { isRed } from "@shared/board-lock";
 import { ARCHIVE_BANNER } from "@shared/strategy-evidence";
 import { ParlayCheckPanel } from "@/components/ParlayCheckPanel";
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/context/AuthContext";
+import { GOAL_PCT, STRONG_MIN_PCT, unitsFor } from "@shared/best-bets-v2";
 
 const hashParams = () => { const h = window.location.hash || ""; return new URLSearchParams(h.includes("?") ? h.slice(h.indexOf("?") + 1) : ""); };
 
 const SPORTS = ["All", "NFL", "NBA", "NHL", "MLB"] as const;
 
 export default function BestBets() {
-  const { bets, portfolio, isLoading, btsInfo, captureError } = useBestBets();
+  const { bets, portfolio, isLoading, btsInfo, captureError, v2 } = useBestBets();
+  const { isOwner } = useAuth();
+  const [showTracking, setShowTracking] = useState(false);
   const [view, setView] = useState<"Today" | "Results" | "Parlay Check">(() => (hashParams().get("view") === "parlay" ? "Parlay Check" : "Today"));
   const [parlayCard] = useState<"all" | "nhl">(() => (hashParams().get("card") === "nhl" ? "nhl" : "all"));
   const [sport, setSport] = useState<(typeof SPORTS)[number]>("All");
@@ -75,6 +80,7 @@ export default function BestBets() {
         <>
           <ResultsSection sport={sport} />
           <TrackRecordSection />
+          <GoalTracker />
           <section className="space-y-1.5 rounded-xl border border-[rgba(19,35,58,0.10)] bg-white p-3">
             <h2 className="text-sm font-bold">Strategy archive</h2>
             {portfolio && (
@@ -121,6 +127,16 @@ export default function BestBets() {
             </Section>
           )}
 
+          {byTier("Tracking").length > 0 && (
+            <Section tier="Tracking" extra={byTier("Tracking").length > 3 && (
+              <button data-testid="best-bets-tracking-toggle" onClick={() => setShowTracking(v => !v)} style={{ fontSize: 11, fontWeight: 700, color: "#1d4ed8", background: "none", border: "none", cursor: "pointer" }}>
+                {showTracking ? "Show fewer" : `Show all ${byTier("Tracking").length}`}
+              </button>
+            )}>
+              {(showTracking ? byTier("Tracking") : byTier("Tracking").slice(0, 3)).map(b => <EdgeCard expandable key={b.id} bet={b} compact />)}
+            </Section>
+          )}
+
           {(sport === "All" || sport === "MLB") && <BtsSection info={{ ...btsInfo, picks: bets.filter(b => b.grade?.kind === "bts") }} />}
 
           {byTier("Unverified").length > 0 && (
@@ -135,6 +151,9 @@ export default function BestBets() {
               {showUnverified && byTier("Unverified").map(b => <EdgeCard expandable key={b.id} bet={b} compact />)}
             </section>
           )}
+
+          <TodayResults sport={sport} />
+          {isOwner && <OwnerV2Panel v2={v2} />}
         </>
       )}
 
@@ -285,13 +304,15 @@ function TrackRecordSection() {
   const target = data.target ?? 70;
   const fmt = (r?: TierRec) => !r || r.w + r.l + r.p === 0 ? "—" : `${r.w}-${r.l}${r.p ? `-${r.p}` : ""}`;
   const pctColor = (r?: TierRec) => r?.pct == null ? "#94a3b8" : r.pct >= target ? "#15803D" : r.pct >= 55 ? "#b8930a" : "#dc2626";
-  const tiers = (["Verified", "Strong", "Lean"] as BetTier[]);
+  const tiers = (["Verified", "Strong", "Lean", "Tracking"] as BetTier[]).filter(t => t !== "Tracking" || ((data.shownByTier ?? data.byTier)[t]?.season?.w ?? 0) + ((data.shownByTier ?? data.byTier)[t]?.season?.l ?? 0) > 0);
+  const unitsFirst = data.v2 === true;
+  const u = (x: TierRec) => `${x.units >= 0 ? "+" : ""}${x.units}u`;
   const cell: React.CSSProperties = { fontSize: 11.5, fontWeight: 800, textAlign: "center", padding: "5px 2px" };
   return (
     <section data-testid="best-bets-track-record" style={{ background: "#fff", border: "1px solid rgba(19,35,58,0.12)", borderRadius: 12, padding: 10, display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
         <h2 style={{ fontSize: 14, fontWeight: 900, margin: 0 }}>Track Record by Tier</h2>
-        <span style={{ fontSize: 10.5, color: "#64748b", fontWeight: 700 }}>Target {target}%{data.pending ? ` · ${data.pending} pending` : ""}</span>
+        <span data-testid="track-header-summary" style={{ fontSize: 10.5, color: "#64748b", fontWeight: 700 }}>{unitsFirst && data.total ? `${u(data.total)} · ${data.total.pct ?? "-"}% · ` : ""}Target {target}%{data.pending ? ` · ${data.pending} pending` : ""}</span>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr 1fr 1fr", alignItems: "center", rowGap: 2 }}>
         <span style={{ fontSize: 10, color: "#64748b", fontWeight: 800 }}>TIER</span>
@@ -306,7 +327,7 @@ function TrackRecordSection() {
               </span>
               {[r?.d7, r?.d30, r?.season].map((x, i) => (
                 <span key={i} style={{ ...cell, color: pctColor(x) }}>
-                  {fmt(x)}{x?.pct != null && <span style={{ display: "block", fontSize: 10, fontWeight: 700 }}>{x.pct}% · {x.units >= 0 ? "+" : ""}{x.units}u</span>}
+                  {fmt(x)}{x?.pct != null && <span style={{ display: "block", fontSize: 10, fontWeight: 700 }}>{unitsFirst ? `${u(x)} · ${x.pct}%` : `${x.pct}% · ${u(x)}`}</span>}
                 </span>
               ))}
             </div>
@@ -342,6 +363,113 @@ function TrackRecordSection() {
       <p style={{ fontSize: 10.5, color: "#64748b", margin: 0 }}>
         Historical tiers are shown as issued. New Strong picks require a separate review of win rate, profitability at worse prices and performance on later games. The {target}% minimum is a test, not a guarantee.
       </p>
+    </section>
+  );
+}
+
+/** Today's finished cards from the saved records (plan item 1). Original bet and price, result, units and the day total. */
+function TodayResults({ sport }: { sport: string }) {
+  const { days } = useBestBetsResults(1);
+  const today = days[0];
+  const done = (today?.picks ?? []).filter(p => (sport === "All" || p.sport === sport) && (p.result === "won" || p.result === "lost" || p.result === "push"));
+  if (!today) return null;
+  const units = done.reduce((s, p) => s + unitsFor(p.odds, p.result), 0);
+  const w = done.filter(p => p.result === "won").length, l = done.filter(p => p.result === "lost").length, pu = done.filter(p => p.result === "push").length;
+  const fmtU = (n: number) => `${n >= 0 ? "+" : ""}${(Math.round(n * 100) / 100).toFixed(2)}u`;
+  return (
+    <section data-testid="best-bets-today-results" style={{ background: "#fff", border: "1px solid rgba(19,35,58,0.12)", borderRadius: 12, padding: 10, display: "flex", flexDirection: "column", gap: 6 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+        <h2 style={{ fontSize: 14, fontWeight: 900, margin: 0 }}>Today's results</h2>
+        {done.length > 0 && <span data-testid="best-bets-today-total" style={{ fontSize: 12, fontWeight: 800, color: units >= 0 ? "#15803D" : "#B91C1C" }}>{w}-{l}{pu ? `-${pu}` : ""} · {fmtU(units)}</span>}
+      </div>
+      {!done.length && <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>No finished cards yet today. Results post here from the saved pregame records as games end.</p>}
+      {done.map(p => {
+        const st = RESULT_STYLE[p.result];
+        const pu1 = unitsFor(p.odds, p.result);
+        return (
+          <div key={p.id} data-testid="best-bets-today-result" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
+            <span style={{ flex: 1, minWidth: 0, fontWeight: 800, overflowWrap: "anywhere" }}>{p.pick}{p.odds ? <span style={{ color: "#64748b", fontWeight: 700 }}> {p.odds}</span> : null}<span style={{ display: "block", fontSize: 10.5, color: "#64748b", fontWeight: 600 }}>{p.sport}{p.matchup ? ` · ${p.matchup}` : ""}{p.score ? ` · ${p.score}` : ""}</span></span>
+            <span style={{ fontSize: 10, fontWeight: 900, padding: "2px 7px", borderRadius: 8, color: st.color, background: st.bg }}>{p.result === "won" ? "W" : p.result === "lost" ? "L" : "P"}</span>
+            <span style={{ width: 56, textAlign: "right", fontWeight: 800, color: pu1 > 0 ? "#15803D" : pu1 < 0 ? "#B91C1C" : "#475569" }}>{fmtU(pu1)}</span>
+          </div>
+        );
+      })}
+      <p style={{ fontSize: 10.5, color: "#64748b", margin: 0 }}>Graded at the original saved price, 1 unit per card.</p>
+    </section>
+  );
+}
+
+/** Per-source goal tracker (plan item 7): win rate against the 70% minimum and 80% goal, plus units. */
+function GoalTracker() {
+  const { data } = useBestBetsTrackRecord();
+  const goals = data?.goals ?? [];
+  if (!goals.length) return null;
+  const min = data?.target ?? STRONG_MIN_PCT, goal = data?.goal ?? GOAL_PCT;
+  return (
+    <section data-testid="best-bets-goals" style={{ background: "#fff", border: "1px solid rgba(19,35,58,0.12)", borderRadius: 12, padding: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+        <h2 style={{ fontSize: 14, fontWeight: 900, margin: 0 }}>Goal tracker by source</h2>
+        <span style={{ fontSize: 10.5, color: "#64748b", fontWeight: 700 }}>Minimum {min}% · goal {goal}%</span>
+      </div>
+      {goals.map(g => {
+        const pct = g.pct ?? 0;
+        const color = g.pct == null ? "#94a3b8" : pct >= goal ? "#15803D" : pct >= min ? "#1d4ed8" : "#B91C1C";
+        return (
+          <div key={g.key} data-testid={`goal-${g.key}`} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 11.5 }}>
+              <span style={{ fontWeight: 800, color: "#334155", minWidth: 0 }}>{g.label}{g.tracking && <span style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, color: "#475569", background: "rgba(71,85,105,0.10)", borderRadius: 6, padding: "1px 5px" }}>Tracking</span>}</span>
+              <span style={{ fontWeight: 800, color, whiteSpace: "nowrap" }}>{g.w}-{g.l}{g.p ? `-${g.p}` : ""}{g.pct != null ? ` · ${g.pct}%` : ""} · {g.units >= 0 ? "+" : ""}{g.units}u</span>
+            </div>
+            <div aria-hidden style={{ position: "relative", height: 6, borderRadius: 4, background: "rgba(19,35,58,0.08)" }}>
+              <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${Math.min(100, pct)}%`, background: color, borderRadius: 4 }} />
+              <div title={`${min}% minimum`} style={{ position: "absolute", left: `${min}%`, top: -2, bottom: -2, width: 2, background: "#131A24" }} />
+              <div title={`${goal}% goal`} style={{ position: "absolute", left: `${goal}%`, top: -2, bottom: -2, width: 2, background: "#15803D" }} />
+            </div>
+            {!g.enough && <span style={{ fontSize: 10, color: "#64748b" }}>{30 - (g.w + g.l)} more graded picks before it can be Strong</span>}
+          </div>
+        );
+      })}
+      <p style={{ fontSize: 10.5, color: "#64748b", margin: 0 }}>Season to date, all logged cards including Tracking. A source under {min}% after 30 graded picks cannot show as Strong.</p>
+    </section>
+  );
+}
+
+/** Owner-only preview of the Phase 2 and 3 rules: new pull rules, private Tracking groups, the shadow model and the replay. */
+function OwnerV2Panel({ v2 }: { v2: boolean }) {
+  const { data } = useQuery<any>({
+    queryKey: ["/api/best-bets/owner/v2"],
+    queryFn: async () => {
+      const token = localStorage.getItem("ciq_token");
+      const r = await fetch("/api/best-bets/owner/v2", { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      return r.ok ? r.json() : null;
+    },
+    refetchInterval: 120_000,
+  });
+  if (!data) return null;
+  const rec = (r: any) => r ? `${r.w}-${r.l}${r.p ? `-${r.p}` : ""}${r.pct != null ? ` (${r.pct}%)` : ""} · ${r.units >= 0 ? "+" : ""}${r.units}u` : "-";
+  const red = (data.pullRules ?? []).filter((r: any) => r.old.state !== "recommended" || r.next.red);
+  return (
+    <section data-testid="best-bets-owner-v2" style={{ background: "#F8FAFC", border: "1px dashed rgba(19,35,58,0.25)", borderRadius: 12, padding: 10, display: "flex", flexDirection: "column", gap: 6, fontSize: 11.5 }}>
+      <h2 style={{ fontSize: 13, fontWeight: 900, margin: 0 }}>Owner preview: Best Bets V2 {v2 ? "(on)" : "(off, BEST_BETS_V2 not set)"}</h2>
+      <b>Pull rules, old vs new ({red.length} cards differ or are red)</b>
+      {red.map((r: any) => (
+        <div key={r.permanentId} style={{ display: "flex", flexDirection: "column" }}>
+          <span style={{ fontWeight: 800 }}>{r.sport} {r.pick} {r.odds ?? ""}</span>
+          <span>Old: {r.old.state}{r.old.reason ? ` (${r.old.reason})` : ""}</span>
+          <span style={{ color: r.next.red ? "#B91C1C" : "#15803D" }}>New: {r.next.text}</span>
+        </div>
+      ))}
+      <b>Private Tracking groups</b>
+      {(data.tracking ?? []).map((t: any) => <span key={t.key}>{t.key}: {rec(t.rec)} · {t.returned ? "back on the public board" : "private until 30+ graded at 70%+ with positive units"}</span>)}
+      {data.shadow && <>
+        <b>Shadow model vs strategy picks</b>
+        {Object.values(data.shadow.summary ?? {}).map((s: any) => <span key={s.sport}>{s.sport}: day {s.days} of 14 · model {rec(s.shadow)} · strategy {rec(s.strategy)}{s.beats ? " · model ahead" : ""}</span>)}
+      </>}
+      {data.replay?.summary && <>
+        <b>Replay {data.replay.from} to {data.replay.through}</b>
+        <span>Old rules: {rec(data.replay.summary.old)}</span>
+        <span>New rules: {rec(data.replay.summary.next)}</span>
+      </>}
     </section>
   );
 }

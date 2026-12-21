@@ -23,7 +23,7 @@ export function useBestBets() {
   const btsStreak = useJson<any>(["/api/bts/ciq-streak"], "/api/bts/ciq-streak", 15 * 60 * 1000);
   const btsAnalytics = useJson<any>(["/api/bts-analytics"], "/api/bts-analytics", 30 * 60 * 1000);
 
-  const official = useJson<{bets: BestBet[];strictMoneylines?:boolean}>(["/api/best-bets/board"], "/api/best-bets/board", 60_000);
+  const official = useJson<{bets: BestBet[];strictMoneylines?:boolean;v2?:boolean}>(["/api/best-bets/board"], "/api/best-bets/board", 60_000);
   const bets = useMemo(()=>(official.data?.bets ?? []).map(displayCard),[official.data]);
 
   const portfolio = fade.data?.verifiedStrategies?.portfolio;
@@ -32,6 +32,7 @@ export function useBestBets() {
     Verified: bets.filter(b => b.tier === "Verified").length,
     Strong: bets.filter(b => b.tier === "Strong").length,
     Lean: bets.filter(b => b.tier === "Lean").length,
+    Tracking: bets.filter(b => b.tier === "Tracking").length,
     Unverified: bets.filter(b => b.tier === "Unverified").length,
   };
   const btsInfo = {
@@ -44,7 +45,7 @@ export function useBestBets() {
     lock: ((btsAnalytics.data?.byLock ?? []) as any[]).find((x: any) => String(x.label).startsWith("Lock")) as { wins: number; total: number; pct: number } | undefined,
     isLoading: bts.isLoading,
   };
-  return { bets, counts, portfolio, isLoading, captureError: official.isError, fmtLine, short, btsInfo, strictMoneylines:official.data?.strictMoneylines===true };
+  return { bets, counts, portfolio, isLoading, captureError: official.isError, fmtLine, short, btsInfo, strictMoneylines:official.data?.strictMoneylines===true, v2:official.data?.v2===true };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -125,6 +126,11 @@ export interface TrackRecord {
   shownFromOtherTier?: Partial<Record<BetTier, number>>;
   demote: Partial<Record<BetTier, boolean>>;
   bySource: Array<TierRec & { label: string }>;
+  /** Per-source goal tracker (plan item 7): every logged card, including private Tracking ones. */
+  goals?: Array<TierRec & { key: string; label: string; minimum: number; goal: number; enough: boolean; tracking: boolean }>;
+  goal?: number;
+  /** BEST_BETS_V2 is on (units shown before win rate). */
+  v2?: boolean;
   pending: number;
   total: TierRec;
 }
