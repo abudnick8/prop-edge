@@ -127,7 +127,7 @@ export interface TrackRecord {
   demote: Partial<Record<BetTier, boolean>>;
   bySource: Array<TierRec & { label: string }>;
   /** Per-source goal tracker (plan item 7): every logged card, including private Tracking ones. */
-  goals?: Array<Omit<TierRec, "units"> & { units: number | null; priced?: number; group?: string; key: string; label: string; minimum: number; goal: number; enough: boolean; tracking: boolean }>;
+  goals?: Array<Omit<TierRec, "units"> & { units: number | null; unitsEstimated?: boolean; priced?: number; group?: string; key: string; label: string; minimum: number; goal: number; enough: boolean; tracking: boolean }>;
   goal?: number;
   /** BEST_BETS_V2 is on (units shown before win rate). */
   v2?: boolean;

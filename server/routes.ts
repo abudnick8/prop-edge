@@ -48,7 +48,7 @@ import { registerMlbAdvancedRoutes } from "./mlb-advanced";
 import { db } from "./db";
 import { signJWT, verifyJWT, hashPIN, checkPIN, isValidPIN, isValidEmail, requireSigningKey } from "./auth";
 import { optionalAuth, requireAuth, requireBasic, requirePro, requireOwner } from "./middleware";
-import { byMarketSide, propLogEntry, propRec, propSideEligible, propUnits, seasonAverage } from "../shared/nfl-prop-rules";
+import { byMarketSide, propLogEntry, propRec, propShownUnits, propSideEligible, propUnits, seasonAverage } from "../shared/nfl-prop-rules";
 import { CATEGORY_LABEL, GOAL_PCT, STRONG_MIN_GRADED, TRACKING_CATEGORIES, cardCategory, recOf, returnsFromTracking, v2Enabled } from "../shared/best-bets-v2";
 import { ShadowLog } from "./best-bets-v2-server";
 import { modelFor as parlayModelFor } from "./parlay-check";
@@ -23740,12 +23740,13 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       tracking: (TRACKING_CATEGORIES as readonly string[]).includes(key) && !returnsFromTracking(r),
     })).sort((a, b) => (b.w + b.l) - (a.w + a.l));
     // NFL props by market and side (Prop Rules Phase 1, item 5). Every logged prop with a 5+ edge counts.
-    // Units only when prices were logged (null until then). Tracking = not eligible for the board yet.
+    // Tracking = not eligible for the board yet.
     const propSides = byMarketSide((Object.values(nflPropPicks) as any[]).filter(p => p.result === "win" || p.result === "loss" || p.result === "push"));
-    for (const r of propSides) goals.push({
-      key: `nfl-prop:${r.key}`, label: `NFL prop: ${r.label}`, w: r.w, l: r.l, p: r.p, pct: r.pct, units: r.units as any, priced: r.priced,
+    // Under 30 priced picks, units are estimated at an assumed -110 and flagged unitsEstimated.
+    for (const r of propSides) { const shown = propShownUnits(r); goals.push({
+      key: `nfl-prop:${r.key}`, label: `NFL prop: ${r.label}`, w: r.w, l: r.l, p: r.p, pct: r.pct, units: shown.units as any, unitsEstimated: shown.estimated, priced: r.priced,
       minimum: BB_TARGET, goal: GOAL_PCT, enough: r.w + r.l >= STRONG_MIN_GRADED, tracking: !propSideEligible(r.key, propSides), group: "nfl-props",
-    } as any);
+    } as any); }
     const all = everything.filter(e => !e.privateTracking);
     const graded = all.filter(isGraded);
     const todayMs = Date.now();
