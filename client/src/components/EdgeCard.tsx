@@ -25,6 +25,7 @@ export const TIER_STYLE: Record<BetTier, { label: string; color: string; bg: str
   Verified:   { label: TRACKING_LABEL,    color: "#475569", bg: "rgba(71,85,105,0.08)",  border: "rgba(71,85,105,0.30)",  Icon: Hourglass,     hint: "Signals under review. A historical record alone does not establish value at the current line." },
   Strong:     { label: "Strong",          color: "#1d4ed8", bg: "rgba(29,78,216,0.08)",  border: "rgba(29,78,216,0.28)",  Icon: Zap,           hint: "Check the market and price. NFL and NBA strategies need an independent review first." },
   Lean:       { label: "Lean",            color: "#a16207", bg: "rgba(161,98,7,0.08)",   border: "rgba(161,98,7,0.25)",   Icon: TrendingUp,    hint: "Signals to track, not Strong picks. Follow the latest ticket status." },
+  Tracking:   { label: "Tracking",        color: "#475569", bg: "rgba(71,85,105,0.07)",  border: "rgba(71,85,105,0.25)",  Icon: Hourglass,     hint: "Not proven yet. Strong needs 30+ graded pregame picks at 70%+ with positive units. 0.5u max until then." },
   Unverified: { label: "Unverified edge", color: "#b91c1c", bg: "rgba(185,28,28,0.07)",  border: "rgba(185,28,28,0.22)",  Icon: AlertTriangle, hint: "Model edge too large to trust until recalibrated" },
 };
 
@@ -62,7 +63,7 @@ export function EdgeCard({ bet, compact = false, expandable = false }: { bet: Be
   const check = priceCheck(Number(bet.odds),e?.model==null?null:e.model/100);
   const edgeText = trial ? [
     e?.model==null?null:"Model "+e.model.toFixed(1)+"%",
-    check.required==null?"No saved price":"Break-even "+(100*check.required).toFixed(1)+"%",
+    bet.priceCheck?null:check.required==null?"No saved price":"Break-even "+(100*check.required).toFixed(1)+"%",
     check.ev==null?null:"Est. return "+(100*check.ev).toFixed(1)+"%",
     e?.label,
   ].filter(Boolean).join(" · ") : [
@@ -73,7 +74,8 @@ export function EdgeCard({ bet, compact = false, expandable = false }: { bet: Be
   const time = fmtTime(bet.gameTime);
   const action = bet.status?.state === "started" ? "LOCKED"
     : canSwitch(bet.status) ? "SWITCH"
-    : red || bet.tier === "Unverified" ? "PASS"
+    : red || bet.tier === "Unverified" || bet.priceGate === "PASS" ? "PASS"
+    : bet.tier === "Tracking" ? "TRACKING"
     : trial&&!bet.reviewPR ? "TRACKING"
     : bet.tier === "Verified" && bet.displayTier !== VERIFIED_LABEL ? "TRACKING"
     : !bet.permanentId ? "NOT OPEN FOR CAPTURE"
@@ -97,6 +99,8 @@ export function EdgeCard({ bet, compact = false, expandable = false }: { bet: Be
         <BoardStatusLine bet={bet} compact={compact} />
         {trial&&!bet.reviewPR&&!bet.status&&<span className="text-xs text-slate-600">PASS for a new ticket. If already bought, HOLD. No verified better exit.</span>}
         {edgeText && <span style={{ fontSize: 11, fontWeight: 700, color: bet.tier === "Unverified" ? "#b91c1c" : "#131A24" }}>{edgeText}</span>}
+        {bet.priceCheck && <span data-testid="edge-card-price-check" style={{ fontSize: 11, fontWeight: 700, color: bet.priceCheck.margin != null && bet.priceCheck.margin < 0 ? "#b45309" : "#334155" }}>{bet.priceCheck.text}</span>}
+        {bet.stakeNote && !red && <span data-testid="edge-card-stake" style={{ alignSelf: "flex-start", fontSize: 10.5, fontWeight: 800, color: "#475569", background: "rgba(71,85,105,0.08)", borderRadius: 6, padding: "1px 6px" }}>{bet.stakeNote}</span>}
         {bet.howTo && !red && bet.status?.state!=="started" && !bet.status?.text.includes(bet.howTo) && (
           <div data-testid="edge-card-howto" style={{ fontSize: compact ? 11 : 12, fontWeight: 700, color: "#131A24", background: t.bg, border: `1px solid ${t.border}`, borderRadius: 8, padding: "6px 8px", lineHeight: 1.35 }}>
             <span style={{ fontSize: 9.5, fontWeight: 900, color: t.color, letterSpacing: 0.4, marginRight: 5 }}>HOW TO BET</span>{bet.howTo}
