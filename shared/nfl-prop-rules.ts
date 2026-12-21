@@ -6,8 +6,9 @@
  *
  * - Rank by price-aware expected value from the calibrated hit chance, not by raw edge.
  * - Edge over 10 points: PASS ("model too far from the market, likely missing info").
- * - A market and side reaches the board only with 30+ graded at 55%+ and positive units. Units need
- *   logged prices, so until then the defaults below decide: Receptions (both sides) and Rec Yds Under are
+ * - A market and side reaches the board with 30+ graded at 55%+ and positive units on priced picks, or,
+ *   while it has fewer than 30 priced picks, 100+ graded at 55%+ with positive units estimated at -110.
+ *   Otherwise the defaults below decide: Receptions (both sides) and Rec Yds Under are
  *   eligible; everything else is Tracking (still logged, not on the board) until it clears the bar.
  * - Anytime TD longer than +300 never shows as a single bet (it can still be a Parlay Check leg).
  * - At most one prop per game, and no prop in a game that already has a team card.
@@ -23,7 +24,7 @@ export const TD_MAX_SINGLE_PRICE = 300;
 
 export const PROP_EDGE_PASS = "model too far from the market, likely missing info";
 export const PROP_TD_PASS = "Anytime TD longer than +300 is a parlay leg only, not a single bet";
-export const PROP_TRACKING_PASS = "this market and side is in Tracking until it has 30+ graded picks at 55%+ and positive units";
+export const PROP_TRACKING_PASS = "this market and side is in Tracking until it has 30+ graded picks at 55%+ and positive units (or 100+ at 55%+ before prices are logged)";
 
 /** Market and side keys that may reach the board before they have priced records. */
 export const PROP_DEFAULT_ELIGIBLE = ["Receptions O/U|Over", "Receptions O/U|Under", "Rec Yds O/U|Under"] as const;
@@ -60,6 +61,27 @@ export function byMarketSide(graded: Array<{ market?: string; pickSide?: string;
 export function propSideEarned(rec: Pick<PropSideRec, "w" | "l" | "pct" | "units" | "priced"> | null | undefined): boolean {
   return !!rec && rec.w + rec.l >= PROP_MIN_GRADED && (rec.pct ?? 0) >= PROP_MIN_PCT && rec.priced >= PROP_MIN_GRADED && (rec.units ?? 0) > 0;
 }
+export const PROP_SAMPLE_MIN_GRADED = 100;
+export const PROP_EST_WIN_UNITS = 0.909; // win at an assumed -110
+/** Units estimated at an assumed -110 on every graded pick: win +0.909u, loss -1u, push 0. */
+export function propEstUnits(rec: Pick<PropSideRec, "w" | "l"> | null | undefined): number | null {
+  if (!rec || rec.w + rec.l === 0) return null;
+  return Math.round((rec.w * PROP_EST_WIN_UNITS - rec.l) * 100) / 100;
+}
+/**
+ * Large-sample path, used only while a market and side has fewer than 30 priced picks:
+ * 100+ graded at 55%+ with positive units estimated at -110. At 30 priced picks the real-units rule takes over.
+ */
+export function propSideEarnedBySample(rec: Pick<PropSideRec, "w" | "l" | "pct" | "priced"> | null | undefined): boolean {
+  if (!rec || rec.priced >= PROP_MIN_GRADED) return false;
+  return rec.w + rec.l >= PROP_SAMPLE_MIN_GRADED && (rec.pct ?? 0) >= PROP_MIN_PCT && (propEstUnits(rec) ?? 0) > 0;
+}
+/** Units to show for a market and side: real when 30+ picks are priced, else estimated at -110. */
+export function propShownUnits(rec: Pick<PropSideRec, "w" | "l" | "units" | "priced">): { units: number | null; estimated: boolean } {
+  if (rec.priced >= PROP_MIN_GRADED) return { units: rec.units, estimated: false };
+  const est = propEstUnits(rec);
+  return est == null ? { units: rec.units, estimated: false } : { units: est, estimated: true };
+}
 /** A default-eligible market and side stays eligible unless its record proves it below the bar. */
 export function propSideFailed(rec: Pick<PropSideRec, "w" | "l" | "pct" | "units" | "priced"> | null | undefined): boolean {
   if (!rec || rec.w + rec.l < PROP_MIN_GRADED) return false;
@@ -71,7 +93,7 @@ export function propSideEligible(key: string, sides: Record<string, PropSideRec>
   const map: Record<string, PropSideRec> = Array.isArray(sides) ? Object.fromEntries(sides.map(s => [s.key, s])) : sides ?? {};
   const rec = map[key];
   if ((PROP_DEFAULT_ELIGIBLE as readonly string[]).includes(key)) return !propSideFailed(rec);
-  return propSideEarned(rec);
+  return propSideEarned(rec) || propSideEarnedBySample(rec);
 }
 
 /** Expected return per unit at the price, using the calibrated hit chance (model %, already shrunk toward the book).
