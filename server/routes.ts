@@ -48,6 +48,8 @@ import { registerMlbAdvancedRoutes } from "./mlb-advanced";
 import { db } from "./db";
 import { signJWT, verifyJWT, hashPIN, checkPIN, isValidPIN, isValidEmail, requireSigningKey } from "./auth";
 import { optionalAuth, requireAuth, requireBasic, requirePro, requireOwner } from "./middleware";
+import { createReplayJob, liveOppFactor } from "./nfl-prop-replay";
+import { projectV2, v2LogFields } from "../shared/nfl-prop-model-v2";
 import { byMarketSide, propLogEntry, propRec, propShownUnits, propSideEligible, propUnits, seasonAverage } from "../shared/nfl-prop-rules";
 import { CATEGORY_LABEL, GOAL_PCT, STRONG_MIN_GRADED, TRACKING_CATEGORIES, cardCategory, recOf, returnsFromTracking, v2Enabled } from "../shared/best-bets-v2";
 import { ShadowLog } from "./best-bets-v2-server";
@@ -18118,10 +18120,48 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     "Receptions O/U": st => st.receptions ?? null,
     "Anytime TD":     st => (st.rushingTouchdowns ?? 0) + (st.receivingTouchdowns ?? 0),
   };
+  // ── Prop model v2 (Phase 2): SHADOW ONLY. v1 still drives the board and End Zone. ──
+  // The replay rebuilds every graded prop with v2 from data dated before kickoff and stores aggregates.
+  const NFL_PROP_REPLAY_FILE = path.join(ML_DATA_DIR, "nfl_prop_model_replay.json");
+  const propReplayJob = createReplayJob({
+    fetchFn: (u, i) => fetch(u, i) as any,
+    entries: () => Object.values(nflPropPicks) as any[],
+    save: (summary) => mlSaveJSON(NFL_PROP_REPLAY_FILE, summary),
+    load: () => { try { return fs.existsSync(NFL_PROP_REPLAY_FILE) ? JSON.parse(fs.readFileSync(NFL_PROP_REPLAY_FILE, "utf-8")) : null; } catch { return null; } },
+    log: (m) => console.log(m),
+  });
+  // Off the startup path: first run after 5 minutes, then daily.
+  setTimeout(() => { propReplayJob.run().catch(() => {}); }, 5 * 60_000);
+  setInterval(() => { propReplayJob.run().catch(() => {}); }, 24 * 3600_000);
+  let _v2ShadowLive: { at: string; rows: number; rebuilt: number; sameSide: number; v1Plays: number; v2Plays: number; bothPlay: number } | null = null;
+  function v2Shadow(r: any) {
+    const overBook = r.pickSide === "Over" ? Number(r.bookPct) : 100 - Number(r.bookPct);
+    const spread = Number(r.spread);
+    return projectV2({
+      market: r.market, line: Number(r.line), overBookPct: overBook, kickoff: String(r.gameTime),
+      log: (_nflPlayerDatedLog.get(r.playerName) ?? []) as any,
+      teamSpread: Number.isFinite(spread) ? (r.homeAway === "home" ? spread : -spread) : null, total: r.total,
+      oppFactor: liveOppFactor(propReplayJob.live(), r.opponent, r.market, r.playerName),
+      weather: null,
+    });
+  }
+
   function logNflProps(rows: any[]) {
     const now = Date.now();
     let changed = false;
+    const tally = { at: new Date().toISOString(), rows: 0, rebuilt: 0, sameSide: 0, v1Plays: 0, v2Plays: 0, bothPlay: 0 };
+    const shadow = new Map<any, ReturnType<typeof projectV2>>();
     for (const r of rows) {
+      if (!r?.gameTime || !PROP_STAT[r.market] || !(Date.parse(r.gameTime) > now)) continue;
+      let v2: ReturnType<typeof projectV2> = null;
+      try { v2 = v2Shadow(r); } catch { v2 = null; }
+      tally.rows++; if (Number(r.edge) >= 5) tally.v1Plays++;
+      if (v2) { tally.rebuilt++; if (v2.pickSide === r.pickSide) tally.sameSide++; if (v2.edge >= 5) tally.v2Plays++; if (v2.edge >= 5 && Number(r.edge) >= 5 && v2.pickSide === r.pickSide) tally.bothPlay++; }
+      shadow.set(r, v2);
+    }
+    if (tally.rows) _v2ShadowLive = tally;
+    for (const r of rows) {
+      const v2 = shadow.get(r) ?? null;
       if (!r?.gameTime || !PROP_STAT[r.market] || !(Number(r.edge) >= 5)) continue;
       const kick = new Date(r.gameTime).getTime();
       if (!Number.isFinite(kick) || kick <= now) continue; // only log before kickoff
@@ -18132,6 +18172,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       const next = propLogEntry(r, prev, {
         key, espnId: _nflPlayerEspnIds.get(r.playerName) ?? prev?.espnId ?? null,
         seasonAvg: seasonAverage(_nflPlayerDatedLog.get(r.playerName), PROP_STAT[r.market]),
+        extra: v2LogFields(v2), // v2 shadow fields: new entries only
       });
       if (!next) continue;
       nflPropPicks[key] = next;
@@ -18166,6 +18207,12 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   }
   setInterval(() => { gradeNflProps().catch(() => {}); }, 60_000);
   setTimeout(() => { gradeNflProps().catch(() => {}); }, 90 * 1000);
+
+  // Aggregates only (no per-pick rows): v1 vs v2 replay, gates, and the live shadow tally.
+  app.get("/api/nfl/props/model-replay", (_req: Request, res: Response) => {
+    const latest = propReplayJob.latest();
+    res.json({ modelVersion: "v2-shadow", drivesPicks: false, status: propReplayJob.status(), replay: latest, liveShadow: _v2ShadowLive });
+  });
 
   app.get("/api/nfl/props/graded", async (_req: Request, res: Response) => {
     const all = Object.values(nflPropPicks) as any[];
