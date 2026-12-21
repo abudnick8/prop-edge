@@ -1,4 +1,6 @@
-import { TIER_ORDER, fmtOdds, MAX_CREDIBLE_EDGE, type BestBet } from "./best-bets-board";
+import { TIER_ORDER, fmtOdds, type BestBet } from "./best-bets-board";
+import { PULL_TEXT } from "./best-bets-v2";
+import { PROP_RULE_REASONS, propRowVerdict, sameGame } from "./nfl-prop-rules";
 
 /**
  * Best Bets lock: once a card is shown it stays on the board until its game is over.
@@ -60,14 +62,16 @@ export function stillQualifies(o: HeldOriginal, data: Record<string, any>): { ok
   if (kind === "prop") {
     const rows: any[] = (data.props?.rows ?? []).filter((r: any) => r.playerName === o.athlete && r.market === o.market);
     if (!rows.length) return { ok: false, reason: "the prop is no longer posted (player ruled out or market pulled)" };
-    const ok = (r: any) => { const e = Number(r.edge ?? 0); return e >= 5 && e <= MAX_CREDIBLE_EDGE; };
+    // Row-level Prop Rules (shared/nfl-prop-rules.ts): edge 5-10, Anytime TD no longer than +300 as a
+    // single, market+side eligible. Game-level rules (one per game, same game) apply to new cards only.
+    const sides = data.propsGraded?.byMarketSide ?? null;
     const same = rows.find(r => String(r.pickSide).toLowerCase() === o.side);
+    const verdict = (r: any) => propRowVerdict(r === same && r.priceAmerican == null ? { ...r, priceAmerican: o.priceAmerican } : r, sides);
     const now = same && same.line !== o.line ? `Now ${same.line} (was ${o.line})` : undefined;
-    if (same && ok(same)) return { ok: true, now };
-    const other = rows.find(r => String(r.pickSide).toLowerCase() !== o.side && ok(r));
+    if (same && verdict(same).ok) return { ok: true, now };
+    const other = rows.find(r => String(r.pickSide).toLowerCase() !== o.side && verdict(r).ok);
     if (other) return { ok: false, reason: "the model switched sides", switchTo: `${other.playerName} ${other.pickSide} ${other.line} ${String(other.market ?? "").replace(/\s*O\/U$/, "")}`, now };
-    const e = Number(same?.edge ?? 0);
-    return { ok: false, reason: e > MAX_CREDIBLE_EDGE ? `edge rose to ${e.toFixed(1)}%, above the 10% trust limit` : `edge fell to ${e.toFixed(1)}%, under 5%`, now };
+    return { ok: false, reason: same ? verdict(same).reason : "edge fell to 0.0%, under 5%", now };
   }
   if (kind === "bts") {
     const card = o.card?.grade;
@@ -84,6 +88,7 @@ export function statusText(s: Omit<BoardStatus, "text">): string {
   let body: string;
   if (st === "recommended") body = `Still recommended. ${since}`;
   else if (st === "switched" && s.switchTo) body = `Not recommended anymore: model now leans ${s.switchTo}. ${PASS_OR_SELL} No verified switch. Never hold both sides.`;
+  else if (s.reason && PROP_RULE_REASONS.has(s.reason)) body = `Not recommended anymore: ${s.reason}. ${PULL_TEXT}.${s.switchTo ? ` Switching to ${s.switchTo}.` : ""}`;
   else body = `Not recommended anymore${s.reason ? `: ${s.reason}` : ""}. ${PASS_OR_SELL}${s.switchTo ? ` Tracking ${s.switchTo}. No verified switch.` : ""}`;
   if (s.state === "started") body = `Game started, locked. ${body}`;
   return [body, tail].filter(Boolean).join(" ");
@@ -160,7 +165,10 @@ export function lockBoard(current: CurrentCard[], held: HeldOriginal[], data: Re
   const sources = Array.from(new Set(current.map(c => c.bet.source)));
   for (const src of sources) {
     const cur = current.filter(c => c.bet.source === src);
-    const fresh = cur.filter(c => !c.id || !heldIds.has(c.id));
+    // Prop Rules: a new prop never joins a game that already has a team card on the board (held, any
+    // state) or an active held prop. A red held prop in the same game can still be replaced.
+    const fresh = cur.filter(c => !c.id || !heldIds.has(c.id)).filter(c => src !== "NFL Prop" || !live.some(o => o.sport === "NFL" &&
+      (o.source !== "NFL Prop" || !isRed(heldStatus.get(o.id))) && sameGame({ matchup: o.matchup ?? undefined, gameTime: o.gameTime }, c.bet)));
     if (!isSlotted(src)) { allowed.push(...fresh); continue; }
     const heldSrc = live.filter(o => o.source === src);
     const active = heldSrc.filter(o => !isRed(heldStatus.get(o.id)));

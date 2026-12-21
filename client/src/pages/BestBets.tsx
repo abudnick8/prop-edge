@@ -418,7 +418,7 @@ function GoalTracker() {
           <div key={g.key} data-testid={`goal-${g.key}`} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 11.5 }}>
               <span style={{ fontWeight: 800, color: "#334155", minWidth: 0 }}>{g.label}{g.tracking && <span style={{ marginLeft: 6, fontSize: 9, fontWeight: 800, color: "#475569", background: "rgba(71,85,105,0.10)", borderRadius: 6, padding: "1px 5px" }}>Tracking</span>}</span>
-              <span style={{ fontWeight: 800, color, whiteSpace: "nowrap" }}>{g.w}-{g.l}{g.p ? `-${g.p}` : ""}{g.pct != null ? ` · ${g.pct}%` : ""} · {g.units >= 0 ? "+" : ""}{g.units}u</span>
+              <span style={{ fontWeight: 800, color, whiteSpace: "nowrap" }}>{g.w}-{g.l}{g.p ? `-${g.p}` : ""}{g.pct != null ? ` · ${g.pct}%` : ""} · {g.units == null ? "units once priced" : `${g.units >= 0 ? "+" : ""}${g.units}u`}</span>
             </div>
             <div aria-hidden style={{ position: "relative", height: 6, borderRadius: 4, background: "rgba(19,35,58,0.08)" }}>
               <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${Math.min(100, pct)}%`, background: color, borderRadius: 4 }} />

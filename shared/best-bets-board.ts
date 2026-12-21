@@ -1,7 +1,8 @@
 import { matchVerifiedStrategies } from "./verified-match";
 import { TRACKING_LABEL, VERIFIED_LABEL } from "./strategy-evidence";
 import type { BoardStatus } from "./board-lock";
-import { cardCategory, hitRateFor, priceCheckFor, sourceBelowMinimum, stakeFor, strongEligible, type PriceCheck, type Rec } from "./best-bets-v2";
+import { americanOf, cardCategory, hitRateFor, priceCheckFor, sourceBelowMinimum, stakeFor, strongEligible, type PriceCheck, type Rec } from "./best-bets-v2";
+import { selectBoardProps } from "./nfl-prop-rules";
 /**
  * Best Bets — one ranked list of today's bets to take, pulled from every
  * signal source in the app. Ranking is "proven record first":
@@ -357,11 +358,14 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
       });
     }
 
-    // 3. NFL props — top 1–2 credible edges (2nd only if it also clears Strong)
-    const propRows = ((props?.rows ?? []) as any[])
-      .filter(r => { const e = Number(r.edge ?? 0); return e >= 5 && e <= MAX_CREDIBLE_EDGE; })
-      .sort((a, b) => (b.confidence === "Strong" ? 1 : 0) - (a.confidence === "Strong" ? 1 : 0) || Number(b.edge ?? 0) - Number(a.edge ?? 0));
-    const topProps = propRows.slice(0, 1).concat(propRows.slice(1, 2).filter(r => r.confidence === "Strong"));
+    // 3. NFL props (Prop Rules Phase 1): rank by price-aware expected value from the calibrated hit
+    //    chance; edge over 10 is a PASS; only eligible market+sides; no Anytime TD longer than +300;
+    //    one prop per game; no prop in a game that already has a team card. Top 1, 2nd only if Strong.
+    const propPick = selectBoardProps((props?.rows ?? []) as any[], {
+      sides: (propsGraded as any)?.byMarketSide ?? null,
+      teamCards: out.filter(c => c.sport === "NFL"), max: 2,
+    });
+    const topProps = propPick.chosen.slice(0, 1).concat(propPick.chosen.slice(1, 2).filter(r => r.confidence === "Strong"));
     // Props stay Lean until the graded record proves them: 30+ graded at 55%+.
     const pg = propsGraded?.total;
     const propsProven = !strictMoneylines && !!pg && pg.w + pg.l >= 30 && (pg.pct ?? 0) >= 55;
@@ -378,7 +382,9 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
           Array.isArray(r.lastNGames) && r.lastNGames.length ? `Last ${r.lastNGames.length}: ${r.lastNGames.join(", ")}` : null,
           r.defRank ? `Opp. defense rank ${r.defRank}` : null,
           r.weather ? String(r.weather) : null,
+          (() => { const ev = propPick.ev.get(r); return ev == null ? null : `Expected value ${ev >= 0 ? "+" : ""}${(ev * 100).toFixed(1)}% per unit${americanOf(r.priceAmerican) == null ? " (price assumed -110)" : ""}`; })(),
         ].filter(Boolean) as string[],
+        ...(americanOf(r.priceAmerican) != null ? { odds: fmtOdds(americanOf(r.priceAmerican)!) } : {}),
         link: "/endzone", score: e,
         grade: { kind: "prop", fixtureId:r.fixtureId, homeAway:r.homeAway, playerName: r.playerName, market: r.market, line: r.line, pickSide: r.pickSide },
       });
