@@ -48,6 +48,7 @@ import { registerMlbAdvancedRoutes } from "./mlb-advanced";
 import { db } from "./db";
 import { signJWT, verifyJWT, hashPIN, checkPIN, isValidPIN, isValidEmail, requireSigningKey } from "./auth";
 import { optionalAuth, requireAuth, requireBasic, requirePro, requireOwner } from "./middleware";
+import { byMarketSide, propLogEntry, propRec, propSideEligible, propUnits, seasonAverage } from "../shared/nfl-prop-rules";
 import { CATEGORY_LABEL, GOAL_PCT, STRONG_MIN_GRADED, TRACKING_CATEGORIES, cardCategory, recOf, returnsFromTracking, v2Enabled } from "../shared/best-bets-v2";
 import { ShadowLog } from "./best-bets-v2-server";
 import { modelFor as parlayModelFor } from "./parlay-check";
@@ -18127,13 +18128,13 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       const key = `${r.id}|${String(r.gameTime).slice(0, 10)}`;
       const prev = nflPropPicks[key];
       if (prev && prev.result !== "pending") continue;
-      nflPropPicks[key] = {
-        key, playerName: r.playerName, team: r.team, opponent: r.opponent, market: r.market, line: r.line,
-        pickSide: r.pickSide, modelPct: r.modelPct, bookPct: r.bookPct, edge: r.edge, confidence: r.confidence,
-        tier: Number(r.edge) > 10 ? "Unverified" : r.confidence === "Strong" ? "Strong" : "Lean",
-        gameTime: r.gameTime, espnId: _nflPlayerEspnIds.get(r.playerName) ?? prev?.espnId ?? null,
-        loggedAt: prev?.loggedAt ?? new Date().toISOString(), result: "pending", actual: null,
-      };
+      // Existing entries keep their logged values; only missing new fields are filled (Prop Rules Phase 1).
+      const next = propLogEntry(r, prev, {
+        key, espnId: _nflPlayerEspnIds.get(r.playerName) ?? prev?.espnId ?? null,
+        seasonAvg: seasonAverage(_nflPlayerDatedLog.get(r.playerName), PROP_STAT[r.market]),
+      });
+      if (!next) continue;
+      nflPropPicks[key] = next;
       changed = true;
     }
     if (changed) saveNflPropPicks();
@@ -18154,6 +18155,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         p.actual = actual;
         p.result = actual === line ? "push" : (p.pickSide === "Over" ? actual > line : actual < line) ? "win" : "loss";
         p.gradedAt = new Date().toISOString();
+        const units = propUnits(p);
+        if (units !== undefined) p.units = units;
         changed = true;
       }
       if (changed) { if (source) onDone?.(true); else saveNflPropPicks(); }
@@ -18169,7 +18172,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     const graded = all.filter(p => p.result === "win" || p.result === "loss" || p.result === "push");
     const rec = (list: any[]) => {
       const w = list.filter(p => p.result === "win").length, l = list.filter(p => p.result === "loss").length;
-      return { w, l, p: list.filter(p => p.result === "push").length, pct: w + l ? Math.round((w / (w + l)) * 100) : null };
+      const u = propRec(list); // units from priced entries only; null when none are priced
+      return { w, l, p: list.filter(p => p.result === "push").length, pct: w + l ? Math.round((w / (w + l)) * 100) : null, units: u.units, priced: u.priced };
     };
     const group = (keyFn: (p: any) => string) => {
       const m = new Map<string, any[]>();
@@ -18182,6 +18186,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       last30: rec(graded.filter(p => new Date(p.gameTime).getTime() >= cutoff30)),
       byTier: group(p => p.tier ?? "Lean"),
       byMarket: group(p => p.market),
+      bySide: group(p => p.pickSide ?? "?"),
+      byMarketSide: byMarketSide(graded),
       pending: all.filter(p => p.result === "pending").length,
       recent: graded.sort((a, b) => String(b.gameTime).localeCompare(String(a.gameTime))).slice(0, 60),
       updatedAt: new Date().toISOString(),
@@ -23733,6 +23739,13 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       key, label: CATEGORY_LABEL[key] ?? key, ...r, minimum: BB_TARGET, goal: GOAL_PCT, enough: r.w + r.l >= STRONG_MIN_GRADED,
       tracking: (TRACKING_CATEGORIES as readonly string[]).includes(key) && !returnsFromTracking(r),
     })).sort((a, b) => (b.w + b.l) - (a.w + a.l));
+    // NFL props by market and side (Prop Rules Phase 1, item 5). Every logged prop with a 5+ edge counts.
+    // Units only when prices were logged (null until then). Tracking = not eligible for the board yet.
+    const propSides = byMarketSide((Object.values(nflPropPicks) as any[]).filter(p => p.result === "win" || p.result === "loss" || p.result === "push"));
+    for (const r of propSides) goals.push({
+      key: `nfl-prop:${r.key}`, label: `NFL prop: ${r.label}`, w: r.w, l: r.l, p: r.p, pct: r.pct, units: r.units as any, priced: r.priced,
+      minimum: BB_TARGET, goal: GOAL_PCT, enough: r.w + r.l >= STRONG_MIN_GRADED, tracking: !propSideEligible(r.key, propSides), group: "nfl-props",
+    } as any);
     const all = everything.filter(e => !e.privateTracking);
     const graded = all.filter(isGraded);
     const todayMs = Date.now();

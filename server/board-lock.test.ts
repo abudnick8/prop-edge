@@ -12,8 +12,8 @@ const MIN = 60_000, HOUR = 3600_000;
 const kickMs = Date.now() + 6 * HOUR;
 const kick = new Date(kickMs).toISOString();
 const row = (id: string, player: string, side: "Over" | "Under", line: number, edge: number, fixture = "fx-1") => ({
-  id, fixtureId: fixture, playerName: player, pickSide: side, line, market: "Receiving Yards O/U", edge, confidence: "Strong",
-  modelPct: 60, bookPct: 52, team: "Packers", opponent: "Bears", gameTime: kick, onDraftKings: true, priceAmerican: -115,
+  id, fixtureId: fixture, playerName: player, pickSide: side, line, market: "Receptions O/U", edge, confidence: "Strong",
+  modelPct: 60, bookPct: 52, team: `${player} Club`, opponent: `${player} Rival`, gameTime: kick, onDraftKings: true, priceAmerican: -115,
 });
 const feed = (...rows: any[]) => ({ props: { rows }, propsGraded: { total: { w: 0, l: 0, pct: null } } });
 const props = (bets: BestBet[]) => bets.filter(b => b.source === "NFL Prop");
@@ -45,12 +45,12 @@ test("NFL props stay on the board until the game is over; red only when no longe
     const brown = byName(b, "Brown");
     assert.equal(brown.status?.state, "not_recommended");
     assert.match(brown.status!.text, /^Not recommended anymore: edge fell to 3\.0%, under 5%\. If not bet yet: PASS\. If already bet: HOLD\./);
-    assert.match(brown.status!.text, /Tracking Carter Over 70\.5 Receiving Yards\. No verified switch/);
-    assert.match(byName(b, "Carter").status!.text, /Replaces Brown Over 50\.5 Receiving Yards, which is no longer recommended\./);
-    assert.equal(byName(b, "Adams").pick, "Adams Over 64.5 Receiving Yards");
+    assert.match(brown.status!.text, /Tracking Carter Over 70\.5 Receptions\. No verified switch/);
+    assert.match(byName(b, "Carter").status!.text, /Replaces Brown Over 50\.5 Receptions, which is no longer recommended\./);
+    assert.equal(byName(b, "Adams").pick, "Adams Over 64.5 Receptions");
     assert.equal(byName(b, "Adams").edge?.model, 60, "do not show the 66.5 projection against 64.5");
     assert.equal(byName(b, "Adams").odds, "-115");
-    assert.match(byName(b, "Adams").status!.text, /Now Adams Over 66\.5 Receiving Yards/);
+    assert.match(byName(b, "Adams").status!.text, /Now Adams Over 66\.5 Receptions/);
     assert.equal(byName(b, "Adams").permanentId, adamsId);
 
     // Adams flips to the Under: red "switched" with the new side named. Brown comes back: recommended again.
@@ -58,7 +58,7 @@ test("NFL props stay on the board until the game is over; red only when no longe
     const adams = props(b).filter(x => x.pick.startsWith("Adams"));
     const over = adams.find(x => x.pick.includes("Over"))!;
     assert.equal(over.status?.state, "switched");
-    assert.match(over.status!.text, /model now leans Adams Under 64\.5 Receiving Yards\. If not bet yet: PASS\..*HOLD.*No verified switch/);
+    assert.match(over.status!.text, /model now leans Adams Under 64\.5 Receptions\. If not bet yet: PASS\..*HOLD.*No verified switch/);
     assert.doesNotMatch(over.status!.text,/sell|hedge|bet .* instead/i);
     assert.equal(byName(b, "Brown").status?.state, "recommended");
     assert.ok(!adams.some(x => x.pick.includes("Under")), "no open slot: Brown and Carter are active");
@@ -90,9 +90,9 @@ test("prop pulled or player ruled out: red with pass and hold wording", async ()
     assert.equal(b.length, 1);
     assert.equal(b[0].status?.state, "not_recommended");
     assert.match(b[0].status!.text, /prop is no longer posted \(player ruled out or market pulled\)\. If not bet yet: PASS\./);
-    // Edge above the 10% trust limit is also no longer recommended.
+    // Edge above the 10% trust limit is a PASS under the Prop Rules, with the pull wording.
     const c = (await publishBoard(feed(row("a", "Adams", "Over", 64.5, 14)), store, states)).bets;
-    assert.match(c[0].status!.text, /edge rose to 14\.0%, above the 10% trust limit/);
+    assert.equal(c[0].status!.text, "Not recommended anymore: model too far from the market, likely missing info. If not bet yet: pass. If already bet: hold to grade, or sell/hedge if your book offers a cash-out.");
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
