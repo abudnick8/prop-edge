@@ -1,0 +1,10 @@
+# E–H: four-sport paper study, version 1
+
+Written protocol before scoring. Use the existing owner shadow pipeline. No public selections, repricing, changes to settlement, exchange proxies, paid feeds or automated trades.
+
+- E: For NFL, NHL, NBA and MLB favorites require three two-sided books, remove the hold, exclude the best offer from the median forecast and require agreement on side. Compare the estimate with ask plus fees on exact Phase C Robinhood terms when present. Keep sportsbook controls separate. Require a 5 percentage point cushion, no more than 10 points (check outliers), cost ≤70%. This is an estimate, not a known true probability.
+- F: Track actually listed NFL +3.5, NBA +6.5, NHL +2.5 and MLB +1.5 only when shorter in their market. Separate consensus from off-consensus lines. No invented ladders. For props use the issued side probability against the first exact price, with held markets excluded from paper signals.
+- G: Compare fresh existing moneyline trial form, player availability, positive money vs ticket differential, sharp-book agreement and sensitivity checks on the same fixture. Missing evidence cannot count as agreement. No NFL or NHL injury coefficient invented, no unsupported MLB agreement.
+- H: Record first observations before start per game, rule and venue, even passes. Settle at the exact original terms. Separate sport, rule, line family and venue. Compare positive returns after two points worse cost and ≥70% wins (80% goal) at least two points above average cost in each of three consecutive 100-decision blocks. Require conservative uncertainty bounds and independent review. No automatic publication.
+
+Historical diagnostic: use single-book archive open no-vig favorite vs close paid price as an opening-anchor comparison only, not a reconstruction of the multi-book or Robinhood trial. Count only valid paired prices; record exact target lines separately. Audit first priced prop records, no assumed −110. Test 2018–21, 2022–23 and 2024–26 through archive cutoff. Never promote from these diagnostics.
