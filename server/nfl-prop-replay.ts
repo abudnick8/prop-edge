@@ -12,6 +12,7 @@
  */
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
+import { firstLineRows } from "../shared/nfl-prop-rules";
 import { projectV2, replaySummary, type ReplayItem, type V2Game, type V2Context } from "../shared/nfl-prop-model-v2";
 
 export const NFLVERSE = "https://github.com/nflverse/nflverse-data/releases/download";
@@ -244,8 +245,12 @@ export interface ReplayJobDeps {
   /** Max ESPN fallback fetches per run, and the delay between them. */
   espnLimit?: number; espnDelayMs?: number;
 }
+/** Saved summaries without this basis counted line moves as separate results and are ignored. */
+export const REPLAY_COUNT_BASIS = "first-line";
+
 export function createReplayJob(deps: ReplayJobDeps) {
-  let latest: any = deps.load?.() ?? null;
+  const saved: any = deps.load?.() ?? null;
+  let latest: any = saved?.countBasis === REPLAY_COUNT_BASIS ? saved : null;
   let live: LiveContext | null = null;
   let running = false, lastError: string | null = null, lastRunAt: string | null = latest?.runAt ?? null;
   const espnCache = new Map<string, V2Game[]>();
@@ -254,7 +259,8 @@ export function createReplayJob(deps: ReplayJobDeps) {
     running = true; lastError = null;
     const t0 = Date.now();
     try {
-      const entries = deps.entries().filter(e => ["win", "loss", "push"].includes(String(e.result)));
+      const logged = deps.entries().filter(e => ["win", "loss", "push"].includes(String(e.result)));
+      const entries = firstLineRows(logged); // each prop once per game, at its first logged line
       const seasons = Array.from(new Set(entries.flatMap(e => { const y = new Date(String(e.gameTime)).getUTCFullYear(), m = new Date(String(e.gameTime)).getUTCMonth(); const s = m < 6 ? y - 1 : y; return [s, s - 1]; }))).filter(Number.isFinite).sort();
       const sched = await loadSchedule(deps.fetchFn, seasons);
       const weekly: WeeklyRow[] = [];
@@ -277,7 +283,7 @@ export function createReplayJob(deps: ReplayJobDeps) {
       data.espn = new Map();
       for (const [k, v] of Array.from(espnCache)) { const id = k.split("|")[0]; data.espn.set(id, [...(data.espn.get(id) ?? []), ...v]); }
       const summary = await runReplay(entries, data);
-      latest = { ...summary, runAt: new Date().toISOString(), ms: Date.now() - t0, sources: { nflverseSeasons: seasons, scheduleGames: sched.size, espnFallbackPlayers: espnCache.size } };
+      latest = { ...summary, countBasis: REPLAY_COUNT_BASIS, loggedLines: logged.length, runAt: new Date().toISOString(), ms: Date.now() - t0, sources: { nflverseSeasons: seasons, scheduleGames: sched.size, espnFallbackPlayers: espnCache.size } };
       lastRunAt = latest.runAt;
       deps.save(latest);
       deps.log?.(`[Prop replay] ${summary.counts.rebuilt}/${summary.counts.graded} rebuilt in ${Date.now() - t0}ms; gates ${summary.allGatesPass ? "pass" : "fail"}`);
