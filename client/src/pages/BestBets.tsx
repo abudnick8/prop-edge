@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { dayBoard, type SavedLog, type ScoreFeed } from "@/lib/gameDay";
+import { apiRequest } from "@/lib/queryClient";
 import { TrackRecordChart } from "@/components/PickCharts";
 import { Link } from "wouter";
 import { Target, ChevronDown, ChevronUp } from "lucide-react";
@@ -17,7 +19,7 @@ const hashParams = () => { const h = window.location.hash || ""; return new URLS
 const SPORTS = ["All", "NFL", "NBA", "NHL", "MLB"] as const;
 
 export default function BestBets() {
-  const { bets, portfolio, isLoading, btsInfo, captureError, v2 } = useBestBets();
+  const { bets: board, portfolio, isLoading, btsInfo, captureError, v2 } = useBestBets();
   const { isOwner } = useAuth();
   const [showTracking, setShowTracking] = useState(false);
   const [view, setView] = useState<"Today" | "Results" | "Parlay Check">(() => (hashParams().get("view") === "parlay" ? "Parlay Check" : "Today"));
@@ -26,7 +28,30 @@ export default function BestBets() {
   const [showUnverified, setShowUnverified] = useState(false);
   const [showAllLeans, setShowAllLeans] = useState(false);
 
-  const filtered = useMemo(() => bets.filter(b => sport === "All" || b.sport === sport), [bets, sport]);
+  const [now, setNow] = useState(Date.now);
+  const log = useQuery<SavedLog>({
+    queryKey: ["/api/best-bets/log", 2],
+    queryFn: () => apiRequest("GET", "/api/best-bets/log?days=2").then(r => r.json()),
+    enabled: view === "Today", refetchInterval: 60_000, staleTime: 30_000,
+  });
+  const scores = useQuery<ScoreFeed>({
+    queryKey: ["/api/live-scores"],
+    queryFn: () => apiRequest("GET", "/api/live-scores").then(r => r.json()),
+    enabled: view === "Today", refetchInterval: 60_000, staleTime: 30_000,
+  });
+  // Advance at kickoff and the next minute boundary (including CT midnight)
+  // even if the response is cached or the tab was asleep.
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const starts = board.map(b => Date.parse(b.gameTime ?? "")).filter(t => t > now);
+    const next = Math.min(now + 60_000 - now % 60_000, ...starts);
+    const timer = window.setTimeout(tick, Math.max(1, next - Date.now()));
+    document.addEventListener("visibilitychange", tick);
+    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", tick); };
+  }, [now, board]);
+  const { upcoming: bets, cards } = dayBoard(board, log.data?.rows ?? [], scores.data, now);
+  const filtered = bets.filter(b => sport === "All" || b.sport === sport);
+  const shown = cards.filter(({ p }) => sport === "All" || p.sport === sport);
   const byTier = (t: BetTier) => filtered.filter(b => b.tier === t);
   const leans = byTier("Lean");
 
@@ -70,7 +95,7 @@ export default function BestBets() {
       {view !== "Parlay Check" && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {SPORTS.map(s => (
           <button key={s} data-testid={`best-bets-sport-${s}`} aria-pressed={sport === s} onClick={() => setSport(s)} style={pill(sport === s)}>
-            {s} {s !== "All" && <span style={{ opacity: 0.6 }}>{bets.filter(b => b.sport === s && b.tier !== "Unverified").length}</span>}
+            {s} {s !== "All" && <span style={{ opacity: 0.6 }}>{bets.filter(b => b.sport === s && b.tier !== "Unverified").length + cards.filter(({ p }) => p.sport === s).length}</span>}
           </button>
         ))}
       </div>}
@@ -104,7 +129,7 @@ export default function BestBets() {
           {isLoading && <p style={{ fontSize: 12, color: "#64748b" }}>Loading today's bets…</p>}
           {captureError && <p role="status">Pregame capture is delayed. No new board has been confirmed.</p>}
           {!isLoading && !captureError && byTier("Strong").length === 0 && (
-            <p role="status" className="text-sm text-slate-600">{!filtered.length?"PASS · No picks for this filter.":"No Strong picks for this filter. No bet is required."}</p>
+            <p role="status" className="text-sm text-slate-600">{!filtered.length && !shown.length?"PASS · No picks for this filter.":"No Strong picks for this filter. No bet is required."}</p>
           )}
           {byTier("Strong").length > 0 && (
             <Section tier="Strong">
@@ -153,7 +178,8 @@ export default function BestBets() {
             </section>
           )}
 
-          <TodayResults sport={sport} />
+          {log.isError && <p role="status">Saved game updates are delayed.</p>}
+          <TodayResults cards={shown} />
           {isOwner && <OwnerV2Panel v2={v2} />}
         </>
       )}
@@ -378,31 +404,40 @@ function TrackRecordSection() {
   );
 }
 
-/** Today's finished cards from the saved records (plan item 1). Original bet and price, result, units and the day total. */
-function TodayResults({ sport }: { sport: string }) {
-  const { days } = useBestBetsResults(1);
-  const today = days[0];
-  const done = (today?.picks ?? []).filter(p => (sport === "All" || p.sport === sport) && (p.result === "won" || p.result === "lost" || p.result === "push"));
-  if (!today) return null;
+/** Read-only, including games that have left the ranked pregame board. */
+function TodayResults({ cards }: { cards: ReturnType<typeof dayBoard>["cards"] }) {
+  const done = cards.filter(c => c.graded).map(c => c.p);
   const units = done.reduce((s, p) => s + unitsFor(p.odds, p.result), 0);
   const w = done.filter(p => p.result === "won").length, l = done.filter(p => p.result === "lost").length, pu = done.filter(p => p.result === "push").length;
   const fmtU = (n: number) => `${n >= 0 ? "+" : ""}${(Math.round(n * 100) / 100).toFixed(2)}u`;
   return (
     <section data-testid="best-bets-today-results" style={{ background: "#fff", border: "1px solid rgba(19,35,58,0.12)", borderRadius: 12, padding: 10, display: "flex", flexDirection: "column", gap: 6 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-        <h2 style={{ fontSize: 14, fontWeight: 900, margin: 0 }}>Today's results</h2>
+        <h2 style={{ fontSize: 14, fontWeight: 900, margin: 0 }}>Live and final</h2>
         {done.length > 0 && <span data-testid="best-bets-today-total" style={{ fontSize: 12, fontWeight: 800, color: units >= 0 ? "#15803D" : "#B91C1C" }}>{w}-{l}{pu ? `-${pu}` : ""} · {fmtU(units)}</span>}
       </div>
-      {!done.length && <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>No finished cards yet today. Results post here from the saved pregame records as games end.</p>}
-      {done.map(p => {
-        const st = RESULT_STYLE[p.result];
-        const pu1 = unitsFor(p.odds, p.result);
+      {!cards.length && <p className="text-xs text-slate-500">Games stay here from start through midnight CT.</p>}
+      {cards.map(({ p, label, score, graded }) => {
+        const result = { won: "WIN", lost: "LOSS", push: "PUSH", pending: "Grade pending", void: "" }[p.result];
+        const st = RESULT_STYLE[p.result === "void" ? "pending" : p.result];
+        const savedScore = /^\d+-\d+$/.test(p.detail ?? "");
         return (
-          <div key={p.id} data-testid="best-bets-today-result" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
-            <span style={{ flex: 1, minWidth: 0, fontWeight: 800, overflowWrap: "anywhere" }}>{p.pick}{p.odds ? <span style={{ color: "#64748b", fontWeight: 700 }}> {p.odds}</span> : null}<span style={{ display: "block", fontSize: 10.5, color: "#64748b", fontWeight: 600 }}>{p.sport}{p.matchup ? ` · ${p.matchup}` : ""}{p.score ? ` · ${p.score}` : ""}</span></span>
-            <span style={{ fontSize: 10, fontWeight: 900, padding: "2px 7px", borderRadius: 8, color: st.color, background: st.bg }}>{p.result === "won" ? "W" : p.result === "lost" ? "L" : "P"}</span>
-            <span style={{ width: 56, textAlign: "right", fontWeight: 800, color: pu1 > 0 ? "#15803D" : pu1 < 0 ? "#B91C1C" : "#475569" }}>{fmtU(pu1)}</span>
-          </div>
+          <article key={p.permanentId} data-testid="best-bets-today-result" data-status={label}
+            className="space-y-1 rounded-lg border border-slate-200 p-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
+              <span className="text-slate-600">{p.sport} · {label}</span>
+              {graded && <span style={{ color: st.color }}>{result} · {fmtU(unitsFor(p.odds, p.result))}</span>}
+              {label === "FINAL" && !graded && <span>Grade pending</span>}
+            </div>
+            <p className="break-words text-sm font-bold">{p.pick} {p.odds}</p>
+            <p className="text-slate-600">{p.matchup}</p>
+            {p.result !== "void" && <p className="font-semibold">
+              {score ?? (savedScore ? p.detail : "Score unavailable")}
+              {p.detail && !savedScore ? " · " + p.detail : ""}
+            </p>}
+            {p.boardStatus === "not_recommended" && <p className="text-red-700">Not recommended at start</p>}
+            {p.boardStatus === "switched" && <p className="text-red-700">Switched sides before start</p>}
+          </article>
         );
       })}
       <p style={{ fontSize: 10.5, color: "#64748b", margin: 0 }}>Graded at the original saved price, 1 unit per card.</p>
