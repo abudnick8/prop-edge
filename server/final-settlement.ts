@@ -12,7 +12,7 @@ const clean=(s:any)=>String(s??"").toLowerCase().replace(/[^a-z0-9]/g,"");
 const number=(s:any)=> (typeof s==="number" || (typeof s==="string" && s.trim()!=="")) && Number.isFinite(Number(s)) ? Number(s) : null;
 const named=(c:any,n:string)=>[c.team?.displayName,c.team?.shortDisplayName,c.team?.abbreviation,c.team?.name,
   c.team?.displayName?.replace(/^Los Angeles /,"LA "),c.team?.displayName?.replace(/^LA /,"Los Angeles ")].some(s=>s && clean(s)===clean(n));
-export function matchFinal(events:any[],kick:string,first:string,second:string,ordered=true) {
+export function matchFinal(events:any[],kick:string,first:string,second:string,ordered=true,strictTime=false) {
   if(!first || !second) return null;
   const matches=events.map(e=>{
     const c=e.competitions?.[0], a=c?.competitors?.find((x:any)=>x.homeAway==="away"), h=c?.competitors?.find((x:any)=>x.homeAway==="home");
@@ -20,7 +20,7 @@ export function matchFinal(events:any[],kick:string,first:string,second:string,o
     return {e,c,a,h};
   }).filter((x): x is NonNullable<typeof x> => x !== null);
   const exact=matches.filter(x=>Math.abs(Date.parse(x.e.date)-Date.parse(kick))<=15*60_000);
-  const x=exact.length===1?exact[0]:matches.length===1?matches[0]:null;
+  const x=exact.length===1?exact[0]:!strictTime&&matches.length===1?matches[0]:null;
   const st=x?.c.status?.type??x?.e.status?.type;
   if(!x || st?.completed!==true || st?.state!=="post" || !/^STATUS_FINAL(?:_|$)/.test(st?.name??"")) return null;
   const away=number(x.a.score),home=number(x.h.score);
@@ -39,14 +39,14 @@ export function anFinalEvents(games:any[], day:string) {
     return {id:"an-"+g.id,date:g.start_time,competitions:[{competitors,status:{type:{completed,state:completed?"post":"in",name:completed?"STATUS_FINAL":"unsettled"}}}]};
   });
 }
-export async function finalGame(sport:string,kick:string,first:string,second:string,ordered=true,teamFallback=true) {
+export async function finalGame(sport:string,kick:string,first:string,second:string,ordered=true,teamFallback=true,strictTime=false) {
   const d=new Date(kick); if(!paths[sport] || !Number.isFinite(+d) || +d>Date.now()) return null;
   const day=d.toLocaleDateString("en-CA",{timeZone:"America/New_York"}).replaceAll("-","");
   const data=await json(espn+paths[sport]+"/scoreboard?dates="+day+"&limit=100");
-  if(data?.events?.length) return matchFinal(data.events,kick,first,second,ordered);
+  if(data?.events?.length) return matchFinal(data.events,kick,first,second,ordered,strictTime);
   if(!teamFallback) return null;
   const board=await json("https://api.actionnetwork.com/web/v2/scoreboard/"+sport.toLowerCase()+"?bookIds=15&date="+day+"&periods=event");
-  return matchFinal(anFinalEvents(board?.games??[],day),kick,first,second,ordered);
+  return matchFinal(anFinalEvents(board?.games??[],day),kick,first,second,ordered,strictTime);
 }
 export function settleSide(e:any,away:number,home:number) {
   const g=e.grade, [a,h]=String(e.matchup??"").split(" @ ");
