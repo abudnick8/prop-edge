@@ -3935,7 +3935,7 @@ function PropsTrackRecord() {
         </div>
       )}
       <div style={{ fontSize: 9.5, color: MUTED, marginTop: 6 }}>
-        Picks are logged before kickoff and graded automatically from box scores.{data.pending ? ` ${data.pending} pending.` : ""}
+        Picks are logged before kickoff and graded automatically from box scores. Each player, market and side counts once per game, at the first logged line.{data.pending ? ` ${data.pending} pending.` : ""}
       </div>
     </div>
   );

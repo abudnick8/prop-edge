@@ -12,6 +12,9 @@
  *   eligible; everything else is Tracking (still logged, not on the board) until it clears the bar.
  * - Anytime TD longer than +300 never shows as a single bet (it can still be a Parlay Check leg).
  * - At most one prop per game, and no prop in a game that already has a team card.
+ * - Records count each player, market and side once per game, at the first logged line. Every line
+ *   move is still logged; later lines just don't add extra results.
+ * - Rec Yds Over is held in Tracking until its recounted record is reviewed.
  */
 import { americanOf, unitsFor } from "./best-bets-v2";
 
@@ -26,6 +29,11 @@ export const PROP_EDGE_PASS = "model too far from the market, likely missing inf
 export const PROP_TD_PASS = "Anytime TD longer than +300 is a parlay leg only, not a single bet";
 export const PROP_TRACKING_PASS = "this market and side is in Tracking until it has 30+ graded picks at 55%+ and positive units (or 100+ at 55%+ before prices are logged)";
 
+/** Held in Tracking whatever the record says. Its old 175-128 record counted line moves as separate results.
+ *  Lifting a hold is a reviewed code change, not automatic. */
+export const PROP_HELD_TRACKING: readonly string[] = ["Rec Yds O/U|Over"];
+export const PROP_HELD_PASS = "receiving-yard Overs are in Tracking while their record is recounted";
+
 /** Market and side keys that may reach the board before they have priced records. */
 export const PROP_DEFAULT_ELIGIBLE = ["Receptions O/U|Over", "Receptions O/U|Under", "Rec Yds O/U|Under"] as const;
 
@@ -36,7 +44,36 @@ export const propSideLabel = (key: string) => {
   return `${m.replace(/\s*O\/U$/, "")} ${s}`;
 };
 
-export interface PropSideRec { key: string; market: string; side: string; label: string; w: number; l: number; p: number; pct: number | null; units: number | null; priced: number }
+export interface PropSideRec { key: string; market: string; side: string; label: string; w: number; l: number; p: number; pct: number | null; units: number | null; priced: number;
+  /** Win-loss over every logged line (line moves included), for audit. */
+  allLines?: { w: number; l: number } }
+
+const WEEK_MS = 7 * 86400_000;
+/** NFL week bucket that rolls over Tuesday 14:00 UTC, so a game keeps its bucket when it is flexed within the week. */
+const nflWeekBucket = (gameTime: unknown) => {
+  const t = Date.parse(String(gameTime ?? ""));
+  return Number.isFinite(t) ? Math.floor((t - Date.UTC(2020, 0, 7, 14)) / WEEK_MS) : null;
+};
+/** One result per player, market and side per game. Null when a row can't be identified (it then counts on its own). */
+export function propResultKey(p: any): string | null {
+  const wk = nflWeekBucket(p?.gameTime);
+  const player = String(p?.playerName ?? "").trim().toLowerCase();
+  if (wk == null || !player) return null;
+  return [player, String(p.team ?? "").toUpperCase(), propSideKey(p.market, p.pickSide), wk].join("|");
+}
+/** Rows that count toward a record: the first logged line (earliest loggedAt) per propResultKey.
+ *  Read-only: the input array and its rows are never changed. */
+export function firstLineRows<T>(rows: T[]): T[] {
+  const at = (p: any) => { const t = Date.parse(String(p?.loggedAt ?? "")); return Number.isFinite(t) ? t : Infinity; };
+  const first = new Map<string, T>();
+  for (const p of rows) {
+    const k = propResultKey(p);
+    if (k == null) continue;
+    const cur = first.get(k);
+    if (!cur || at(p) < at(cur)) first.set(k, p);
+  }
+  return rows.filter(p => { const k = propResultKey(p); return k == null || first.get(k) === p; });
+}
 
 /** Record for a list of logged prop picks. Units count only entries with a logged price. */
 export function propRec(list: Array<{ result?: string; priceAmerican?: unknown }>) {
@@ -53,7 +90,8 @@ export function byMarketSide(graded: Array<{ market?: string; pickSide?: string;
   for (const p of graded) { const k = propSideKey(p.market, p.pickSide); m.set(k, [...(m.get(k) ?? []), p]); }
   return Array.from(m.entries()).map(([key, list]) => {
     const [market, side] = key.split("|");
-    return { key, market, side, label: propSideLabel(key), ...propRec(list) };
+    const all = propRec(list);
+    return { key, market, side, label: propSideLabel(key), ...propRec(firstLineRows(list)), allLines: { w: all.w, l: all.l } };
   }).sort((a, b) => a.key.localeCompare(b.key));
 }
 
@@ -83,13 +121,19 @@ export function propShownUnits(rec: Pick<PropSideRec, "w" | "l" | "units" | "pri
   return est == null ? { units: rec.units, estimated: false } : { units: est, estimated: true };
 }
 /** A default-eligible market and side stays eligible unless its record proves it below the bar. */
-export function propSideFailed(rec: Pick<PropSideRec, "w" | "l" | "pct" | "units" | "priced"> | null | undefined): boolean {
+export function propSideFailed(rec: Pick<PropSideRec, "w" | "l" | "pct" | "units" | "priced" | "allLines"> | null | undefined): boolean {
+  // The recount must not put a losing default side back on the board through a small first-line sample.
+  if (rec && rec.w + rec.l < PROP_MIN_GRADED && rec.allLines) {
+    const n = rec.allLines.w + rec.allLines.l;
+    return n >= PROP_MIN_GRADED && (rec.allLines.w / n) * 100 < PROP_MIN_PCT;
+  }
   if (!rec || rec.w + rec.l < PROP_MIN_GRADED) return false;
   if ((rec.pct ?? 0) < PROP_MIN_PCT) return true;
   return rec.priced >= PROP_MIN_GRADED && (rec.units ?? 0) <= 0;
 }
 
 export function propSideEligible(key: string, sides: Record<string, PropSideRec> | PropSideRec[] | null | undefined): boolean {
+  if (PROP_HELD_TRACKING.includes(key)) return false;
   const map: Record<string, PropSideRec> = Array.isArray(sides) ? Object.fromEntries(sides.map(s => [s.key, s])) : sides ?? {};
   const rec = map[key];
   if ((PROP_DEFAULT_ELIGIBLE as readonly string[]).includes(key)) return !propSideFailed(rec);
@@ -115,6 +159,7 @@ export function propRowVerdict(r: any, sides?: Record<string, PropSideRec> | Pro
   if (!(e >= PROP_MIN_EDGE)) return { ok: false, reason: `edge fell to ${e.toFixed(1)}%, under 5%`, key };
   const price = americanOf(r.priceAmerican);
   if (r.market === "Anytime TD" && price != null && price > TD_MAX_SINGLE_PRICE) return { ok: false, reason: PROP_TD_PASS, key };
+  if (PROP_HELD_TRACKING.includes(key)) return { ok: false, reason: PROP_HELD_PASS, key };
   if (!propSideEligible(key, sides)) return { ok: false, reason: PROP_TRACKING_PASS, key };
   return { ok: true, key };
 }
@@ -226,4 +271,4 @@ export function seasonAverage(log: Array<{ date: string; stats: Record<string, n
 }
 
 /** Reasons that use the plan's pull wording on a held card (see statusText in shared/board-lock.ts). */
-export const PROP_RULE_REASONS: ReadonlySet<string> = new Set([PROP_EDGE_PASS, PROP_TD_PASS, PROP_TRACKING_PASS]);
+export const PROP_RULE_REASONS: ReadonlySet<string> = new Set([PROP_EDGE_PASS, PROP_TD_PASS, PROP_TRACKING_PASS, PROP_HELD_PASS]);

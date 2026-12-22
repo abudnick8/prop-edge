@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import { indexReplayData, loadSchedule, loadWeekly, runReplay } from "../server/nfl-prop-replay";
 import { projectV2, replaySummary, beforeKickoff, type ReplayItem } from "../shared/nfl-prop-model-v2";
+import { firstLineRows } from "../shared/nfl-prop-rules";
 
 const fetchFn = (u: string, i?: any) => fetch(u, i) as any;
 const file = process.argv[2];
@@ -16,7 +17,7 @@ const graded = file ? JSON.parse(readFileSync(file, "utf8"))
 const sched = await loadSchedule(fetchFn, [2025, 2026]);
 const weekly = [...await loadWeekly(fetchFn, 2025), ...await loadWeekly(fetchFn, 2026)];
 const data = indexReplayData(sched, weekly);
-const recent = await runReplay(graded.recent ?? [], data);
+const recent = await runReplay(firstLineRows(graded.recent ?? []), data);
 const fmt = (r: any) => r ? `${r.w}-${r.l}${r.p ? `-${r.p}` : ""} (${r.pct ?? "-"}%, ${r.units >= 0 ? "+" : ""}${r.units}u)` : "-";
 console.log(`\n== 1. Recent public rows: ${recent.counts.graded} graded, ${recent.counts.rebuilt} rebuilt, skipped ${JSON.stringify(recent.skipped)}`);
 console.log(`v1 ${fmt(recent.v1)} | v2 all ${fmt(recent.v2All)} | v2 plays (edge 5+) ${fmt(recent.v2Plays)}`);

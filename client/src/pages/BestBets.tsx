@@ -490,7 +490,7 @@ function PropModelReplay() {
     <div data-testid="prop-model-replay" style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 4 }}>
       <b>NFL prop model v2 replay (shadow, v1 still drives picks)</b>
       {!rp ? <span>{data?.status?.running ? "Replay running..." : data?.status?.lastError ? `Replay failed: ${data.status.lastError}` : "Replay not run yet (first run about 5 minutes after deploy, then daily)."}</span> : <>
-        <span>{rp.from} to {rp.through} · {rp.counts.rebuilt} of {rp.counts.graded} graded props rebuilt · run {new Date(rp.runAt).toLocaleString()}</span>
+        <span>{rp.from} to {rp.through} · {rp.counts.rebuilt} of {rp.counts.graded} graded props rebuilt{rp.loggedLines != null ? ` (from ${rp.loggedLines} logged lines, each prop counted once per game)` : ""} · run {new Date(rp.runAt).toLocaleString()}</span>
         <span>v1 as logged: {rec(rp.v1)} · v2 all: {rec(rp.v2All)} · v2 plays (edge 5+): {rec(rp.v2Plays)}</span>
         <div style={{ overflowX: "auto" }}>
           <table style={{ borderCollapse: "collapse", fontSize: 11 }}>

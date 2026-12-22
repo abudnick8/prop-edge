@@ -50,7 +50,7 @@ import { signJWT, verifyJWT, hashPIN, checkPIN, isValidPIN, isValidEmail, requir
 import { optionalAuth, requireAuth, requireBasic, requirePro, requireOwner } from "./middleware";
 import { createReplayJob, liveOppFactor } from "./nfl-prop-replay";
 import { projectV2, v2LogFields } from "../shared/nfl-prop-model-v2";
-import { byMarketSide, propLogEntry, propRec, propShownUnits, propSideEligible, propUnits, seasonAverage } from "../shared/nfl-prop-rules";
+import { byMarketSide, firstLineRows, propLogEntry, propRec, propShownUnits, propSideEligible, propUnits, seasonAverage } from "../shared/nfl-prop-rules";
 import { CATEGORY_LABEL, GOAL_PCT, STRONG_MIN_GRADED, TRACKING_CATEGORIES, cardCategory, recOf, returnsFromTracking, v2Enabled } from "../shared/best-bets-v2";
 import { ShadowLog } from "./best-bets-v2-server";
 import { modelFor as parlayModelFor } from "./parlay-check";
@@ -18216,7 +18216,10 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
 
   app.get("/api/nfl/props/graded", async (_req: Request, res: Response) => {
     const all = Object.values(nflPropPicks) as any[];
-    const graded = all.filter(p => p.result === "win" || p.result === "loss" || p.result === "push");
+    // Every logged line stays in the log. Records count each player, market and side once per game,
+    // at the first logged line, so line moves don't add extra results.
+    const allLines = all.filter(p => p.result === "win" || p.result === "loss" || p.result === "push");
+    const graded = firstLineRows(allLines);
     const rec = (list: any[]) => {
       const w = list.filter(p => p.result === "win").length, l = list.filter(p => p.result === "loss").length;
       const u = propRec(list); // units from priced entries only; null when none are priced
@@ -18234,9 +18237,11 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       byTier: group(p => p.tier ?? "Lean"),
       byMarket: group(p => p.market),
       bySide: group(p => p.pickSide ?? "?"),
-      byMarketSide: byMarketSide(graded),
-      pending: all.filter(p => p.result === "pending").length,
-      recent: graded.sort((a, b) => String(b.gameTime).localeCompare(String(a.gameTime))).slice(0, 60),
+      byMarketSide: byMarketSide(allLines), // dedupes internally and adds allLines for audit
+      countBasis: "first logged line, once per player, market and side per game",
+      allLines: rec(allLines),
+      pending: firstLineRows(all.filter(p => p.result === "pending")).length,
+      recent: [...graded].sort((a, b) => String(b.gameTime).localeCompare(String(a.gameTime))).slice(0, 60),
       updatedAt: new Date().toISOString(),
     });
   });
@@ -23786,8 +23791,9 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       key, label: CATEGORY_LABEL[key] ?? key, ...r, minimum: BB_TARGET, goal: GOAL_PCT, enough: r.w + r.l >= STRONG_MIN_GRADED,
       tracking: (TRACKING_CATEGORIES as readonly string[]).includes(key) && !returnsFromTracking(r),
     })).sort((a, b) => (b.w + b.l) - (a.w + a.l));
-    // NFL props by market and side (Prop Rules Phase 1, item 5). Every logged prop with a 5+ edge counts.
-    // Tracking = not eligible for the board yet.
+    // NFL props by market and side (Prop Rules Phase 1, item 5). Each logged prop with a 5+ edge counts once
+    // per player, market and side per game, at its first logged line (byMarketSide dedupes).
+    // Tracking = not eligible for the board yet (Rec Yds Over is held there while it is recounted).
     const propSides = byMarketSide((Object.values(nflPropPicks) as any[]).filter(p => p.result === "win" || p.result === "loss" || p.result === "push"));
     // Under 30 priced picks, units are estimated at an assumed -110 and flagged unitsEstimated.
     for (const r of propSides) { const shown = propShownUnits(r); goals.push({
