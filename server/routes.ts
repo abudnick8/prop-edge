@@ -2,6 +2,7 @@ import { finalGame, finalProp, settleSide, uniqueWeeklyRows } from "./final-sett
 import { buildTierRecords, hasSavedPrice, logUnits, headlineSplit, startBucket, tierRecord } from "../shared/best-bets-track";
 import { registerOfficialBoard } from "./official-board";
 import { PhaseB } from "./phase-b";
+import { registerNhlPaper } from "./nhl-paper";
 import { startTrial, enabled as trialEnabled } from "./ml-evidence";
 import { qualityJob, registerQuality, watchBoard } from "./pick-trial";
 import { startPropLine } from "./ml-propline";
@@ -23724,6 +23725,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       (sql, args) => db.query(sql, args), process.env.BEST_BETS_PHASE_B_SHADOW === "true"),
     process.env.DATABASE_URL ? db.query : undefined);
 
+  if (process.env.NHL_D2C_PAPER === "true" && process.env.DATABASE_URL)
+    registerNhlPaper(app,(sql,args)=>db.query(sql,args));
   let _bbGrading = false;
   async function gradeBestBets() {
     if (_bbGrading) return;
