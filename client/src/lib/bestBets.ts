@@ -1,3 +1,4 @@
+import type { HeadlineSplit } from "@shared/best-bets-track";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -132,7 +133,10 @@ export interface TrackRecord {
   /** BEST_BETS_V2 is on (units shown before win rate). */
   v2?: boolean;
   pending: number;
+  /** Headline: bets still recommended at game start with a real saved price. */
   total: TierRec;
+  /** The headline and the bets left out of it, each on its own line (display only). */
+  split?: HeadlineSplit;
 }
 export function useBestBetsTrackRecord() {
   return useJson<TrackRecord>(["/api/best-bets/track-record"], "/api/best-bets/track-record", 60_000);

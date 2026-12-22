@@ -1,5 +1,5 @@
 import { finalGame, finalProp, settleSide, uniqueWeeklyRows } from "./final-settlement";
-import { buildTierRecords, tierRecord } from "../shared/best-bets-track";
+import { buildTierRecords, hasSavedPrice, logUnits, headlineSplit, startBucket, tierRecord } from "../shared/best-bets-track";
 import { registerOfficialBoard } from "./official-board";
 import { startTrial, enabled as trialEnabled } from "./ml-evidence";
 import { qualityJob, registerQuality, watchBoard } from "./pick-trial";
@@ -23617,13 +23617,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     _bbSaveTimer = setTimeout(() => { _bbSaveTimer = null; mlSaveJSON(BB_LOG_FILE, bbLog); }, 5000);
   }
   const bbCtDate = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
-  const bbUnits = (odds: any, result: string) => {
-    const o = Number(String(odds ?? "-110").replace("+", ""));
-    const price = Number.isFinite(o) && o !== 0 ? o : -110;
-    if (result === "won") return price < 0 ? 100 / Math.abs(price) : price / 100;
-    if (result === "lost") return -1;
-    return 0;
-  };
+  const bbUnits = logUnits;
 
   // Old clients may still POST; only the trusted server publisher can create records.
   app.post("/api/best-bets/log", (_req, res) => res.json({ok:true, added:0, serverManaged:true}));
@@ -23803,7 +23797,13 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     const all = everything.filter(e => !e.privateTracking);
     const graded = all.filter(isGraded);
     const todayMs = Date.now();
-    const { byTier, shownByTier, shownFromOtherTier, within } = buildTierRecords(graded, BB_TIERS, todayMs, bbUnits);
+    // Auto-demotion (byTier) still reads every graded card, unchanged.
+    const { byTier, within } = buildTierRecords(graded, BB_TIERS, todayMs, bbUnits);
+    // Display only: the headline and the tier table count bets still recommended at game start with a
+    // real saved price. Everything else is shown on its own line (split). No row is changed or regraded.
+    const split = headlineSplit(graded, bbUnits);
+    const headlineRows = graded.filter(e => startBucket(e) === "recommended" && hasSavedPrice(e.odds));
+    const { shownByTier, shownFromOtherTier } = buildTierRecords(headlineRows, BB_TIERS, todayMs, bbUnits);
     const rec = (list: any[]) => tierRecord(list, bbUnits);
     const demote: Record<string, boolean> = {};
     for (const t of BB_TIERS) {
@@ -23813,7 +23813,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     }
     const sources = Array.from(new Set(graded.map(e => e.source)));
     const bySource = sources.map(s => ({ label: s, ...rec(graded.filter(e => e.source === s && within(e, 30))) }));
-    return { target: BB_TARGET, goal: GOAL_PCT, v2: v2Enabled(), byTier, shownByTier, shownFromOtherTier, demote, bySource, byCategory, goals, pending: all.filter(e => e.result === "pending").length, total: rec(graded), updatedAt: new Date().toISOString() };
+    return { target: BB_TARGET, goal: GOAL_PCT, v2: v2Enabled(), byTier, shownByTier, shownFromOtherTier, demote, bySource, byCategory, goals, pending: all.filter(e => e.result === "pending").length, total: split.headline, split, updatedAt: new Date().toISOString() };
   }
   app.get("/api/best-bets/track-record", (_req: Request, res: Response) => res.json(bbTrackRecord()));
   app.get("/api/best-bets/log", optionalAuth, (req: Request, res: Response) => {

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { TrackRecordChart } from "@/components/PickCharts";
 import { Link } from "wouter";
 import { Target, ChevronDown, ChevronUp } from "lucide-react";
+import { splitLines } from "@shared/best-bets-track";
 import { useBestBets, useBestBetsResults, useBestBetsTrackRecord, type BetTier, type ResultPick, type TierRec } from "@/lib/bestBets";
 import { EdgeCard, TIER_STYLE, BoardStatusLine, RED } from "@/components/EdgeCard";
 import { isRed } from "@shared/board-lock";
@@ -314,6 +315,16 @@ function TrackRecordSection() {
         <h2 style={{ fontSize: 14, fontWeight: 900, margin: 0 }}>Track Record by Tier</h2>
         <span data-testid="track-header-summary" style={{ fontSize: 10.5, color: "#64748b", fontWeight: 700 }}>{unitsFirst && data.total ? `${u(data.total)} · ${data.total.pct ?? "-"}% · ` : ""}Target {target}%{data.pending ? ` · ${data.pending} pending` : ""}</span>
       </div>
+      {data.split && (() => {
+        const t = splitLines(data.split);
+        return (
+          <div data-testid="track-headline" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <span data-testid="track-headline-record" style={{ fontSize: 12.5, fontWeight: 900, color: data.split.headline.units >= 0 ? "#15803D" : "#b91c1c", lineHeight: 1.3 }}>{t.headline}</span>
+            {t.lines.map(l => <span key={l} data-testid="track-headline-other" style={{ fontSize: 10.5, fontWeight: 700, color: "#64748b", lineHeight: 1.35 }}>{l}</span>)}
+            <span style={{ fontSize: 10, color: "#94a3b8", lineHeight: 1.35 }}>The record and the table below count only bets still recommended when the game started, at their saved price.</span>
+          </div>
+        );
+      })()}
       <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr 1fr 1fr", alignItems: "center", rowGap: 2 }}>
         <span style={{ fontSize: 10, color: "#64748b", fontWeight: 800 }}>TIER</span>
         {["7 DAYS", "30 DAYS", "SEASON"].map(h => <span key={h} style={{ fontSize: 10, color: "#64748b", fontWeight: 800, textAlign: "center" }}>{h}</span>)}

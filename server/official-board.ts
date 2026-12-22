@@ -36,7 +36,7 @@ export function legacyCard(o:{id:string}, legacy?:LegacyLookup):BestBet|undefine
 
 export async function publishBoard(data:Record<string,any>, store:EvidenceStore, lastStates=defaultStates, now=Date.now(), legacy?:LegacyLookup, policy:Policy|null=null, v2?:V2Context|null) {
   // BEST_BETS_V2 (Phase 3) changes cards built now only. Held originals keep their saved terms.
-  const built0 = buildBestBets(data,!!policy);
+  const built0 = buildBestBets(data,!!policy,now);
   const candidates = v2?applyV2(built0,v2):built0;
   const built = policy?qualify(candidates,policy,now):candidates;
   const current:CurrentCard[]=built.map(bet=>{

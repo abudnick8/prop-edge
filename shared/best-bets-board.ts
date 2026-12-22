@@ -1,6 +1,6 @@
 import { matchVerifiedStrategies } from "./verified-match";
 import { TRACKING_LABEL, VERIFIED_LABEL } from "./strategy-evidence";
-import type { BoardStatus } from "./board-lock";
+import { gameFinished, type BoardStatus } from "./board-lock";
 import { americanOf, cardCategory, hitRateFor, priceCheckFor, sourceBelowMinimum, stakeFor, strongEligible, type PriceCheck, type Rec } from "./best-bets-v2";
 import { selectBoardProps } from "./nfl-prop-rules";
 /**
@@ -269,7 +269,14 @@ export function spreadToMl(g: any, side: string): { pick: string; odds?: string;
 
 // Baseline is the issued board. The owner comparison and reviewed path use
 // strictMoneylines; neither is allowed to create fillers or cross-market bets.
-export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytics, track, propsGraded}: Record<string, any>, strictMoneylines=false): BestBet[] {
+/** Prop card record line from the live graded props feed. No feed, no count (never a stale saved one). */
+export function propsRecordText(propsGraded: any): string | undefined {
+  const pg = propsGraded?.total;
+  if (!pg || !Number.isFinite(pg.w) || !Number.isFinite(pg.l)) return undefined;
+  return pg.w + pg.l > 0 ? `Props graded ${pg.w}-${pg.l} (${pg.pct}%)` : "Props graded 0-0 so far";
+}
+
+export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytics, track, propsGraded}: Record<string, any>, strictMoneylines=false, now=Date.now()): BestBet[] {
     // Highest-confidence picks only:
     //   • every Verified Strategy hit (team bets)
     //   • NFL: Pick of the Week + Runner-Up (top 2)
@@ -341,6 +348,10 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
     const powPicks: Array<[any, "primary" | "runnerUp"]> = [[pow?.primary, "primary"], [pow?.runnerUp, "runnerUp"]];
     for (const [p, which] of powPicks) {
       if (!p?.pickTeam) continue;
+      // A finished game is never offered as a bet. The weekly pick itself stays frozen in its own history
+      // (/api/nfl/pick-of-week); only the Best Bets card is left off. Started games go through the lock
+      // (shared/board-lock.ts): held cards show as locked, unsaved cards are dropped.
+      if (gameFinished(p.gameTime ?? p.commenceTime, "NFL", now)) continue;
       const gradeTop = !strictMoneylines && /^A|^B\+/.test(p.grade ?? "");
       const heavyChalk = typeof p.pickML === "number" && p.pickML <= -400;
       const powReasons = (p.reasons ?? []).slice(0, 2);
@@ -369,7 +380,7 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
     // Props stay Lean until the graded record proves them: 30+ graded at 55%+.
     const pg = propsGraded?.total;
     const propsProven = !strictMoneylines && !!pg && pg.w + pg.l >= 30 && (pg.pct ?? 0) >= 55;
-    const propsRec = pg && pg.w + pg.l > 0 ? `Props graded ${pg.w}-${pg.l} (${pg.pct}%)` : "Props graded 0-0 so far";
+    const propsRec = propsRecordText(propsGraded);
     for (const r of topProps) {
       const e = Number(r.edge ?? 0);
       out.push({

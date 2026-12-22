@@ -1,4 +1,4 @@
-import { TIER_ORDER, fmtOdds, type BestBet } from "./best-bets-board";
+import { TIER_ORDER, fmtOdds, propsRecordText, type BestBet } from "./best-bets-board";
 import { PULL_TEXT } from "./best-bets-v2";
 import { PROP_RULE_REASONS, propRowVerdict, sameGame } from "./nfl-prop-rules";
 
@@ -53,6 +53,26 @@ export function gameOver(o: HeldOriginal, data: Record<string, any>, now: number
   if (g && (g.finalScore || String(g.status ?? "").toLowerCase() === "final")) return true;
   const start = Date.parse(o.gameTime);
   return !Number.isFinite(start) || now > start + (GAME_HOURS[o.sport] ?? 4) * HOUR;
+}
+
+/** Kickoff has passed (unknown start = not started). */
+export function gameStarted(gameTime: string | null | undefined, now: number): boolean {
+  const start = Date.parse(gameTime ?? "");
+  return Number.isFinite(start) && now >= start;
+}
+/** Past the usual game length after kickoff (unknown start = not finished). */
+export function gameFinished(gameTime: string | null | undefined, sport: string, now: number): boolean {
+  const start = Date.parse(gameTime ?? "");
+  return Number.isFinite(start) && now > start + (GAME_HOURS[sport] ?? 4) * HOUR;
+}
+/** An unsaved card for a game that has started, or is final in the line feed, is not a bet to take. */
+export function notActionable(b: BestBet, data: Record<string, any>, now: number): boolean {
+  if (gameStarted(b.gameTime, now)) return true;
+  const games: any[] = Array.isArray(data.lm) ? data.lm : data.lm?.games ?? [];
+  const id = (b.grade as any)?.gameId;
+  const g = (id != null ? games.find(x => x.id === id) : undefined)
+    ?? (b.matchup ? games.find(x => `${x.awayTeam} @ ${x.homeTeam}` === b.matchup && Date.parse(x.gameTime) === Date.parse(b.gameTime ?? "")) : undefined);
+  return !!g && (!!g.finalScore || String(g.status ?? "").toLowerCase() === "final");
 }
 
 /** Whether a held card that left the ranked list still qualifies, independent of rank. */
@@ -193,13 +213,17 @@ export function lockBoard(current: CurrentCard[], held: HeldOriginal[], data: Re
       // earlier tier keeps that tier while it is held.
       const savedTier = cur && o.card && cur.bet.tier === "Tracking" && o.card.tier !== "Tracking"
         ? { tier: o.card.tier, rawTier: o.card.rawTier ?? o.card.tier, displayTier: o.card.displayTier, stakeUnits: o.card.stakeUnits, stakeNote: o.card.stakeNote, priceGate: o.card.priceGate } : {};
-      out.push({ ...atSavedLine(base,o), ...savedTier, pick: o.pick, odds: fmtOdds(o.priceAmerican), gameTime: o.gameTime, permanentId: o.id, status,
+      // A held prop card's saved record line goes stale; show the live graded count (display only).
+      const liveRecord = !cur && base.source === "NFL Prop" ? { record: propsRecordText(data.propsGraded) } : {};
+      out.push({ ...atSavedLine(base,o), ...savedTier, ...liveRecord, pick: o.pick, odds: fmtOdds(o.priceAmerican), gameTime: o.gameTime, permanentId: o.id, status,
         grade: { ...base.grade, line: o.line } });
     }
     for (const c of allowed) {
       const o = saved.get(c);
       if (c.id && heldIds.has(c.id)) continue;
-      if (!o) { out.push(c.bet); continue; } // no identity (not capturable): shown as before, never held
+      // No identity (not capturable): shown as before, never held. Once its game has started or is final
+      // it is dropped: an unsaved card has no locked state, so it would still read as a bet to take.
+      if (!o) { if (!notActionable(c.bet, data, now)) out.push(c.bet); continue; }
       const old = replaces.get(c);
       out.push({ ...atSavedLine(c.bet,o), pick: o.pick, odds: fmtOdds(o.priceAmerican), gameTime: o.gameTime, permanentId: o.id,
         grade: { ...c.bet.grade, line: o.line },

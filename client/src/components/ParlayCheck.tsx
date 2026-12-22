@@ -24,7 +24,9 @@ const TONE: Record<Verdict, string> = {
   CLOSE: "border-amber-500/40 bg-amber-500/10 text-amber-700",
   PASS: "border-red-500/40 bg-red-500/10 text-red-700",
 };
-const STATUS_TEXT: Record<string, string> = { validated: "validated", market: "market check only", off: "off" };
+/** "validated" only means the model matches the closing market. It is not an edge, so the label says so. */
+export const CALIBRATED_LABEL = "Calibrated, not an edge";
+const STATUS_TEXT: Record<string, string> = { validated: CALIBRATED_LABEL, market: "market check only", off: "off" };
 const STATUS_TONE: Record<string, string> = { validated: "text-emerald-700", market: "text-amber-700", off: "text-muted-foreground" };
 const inputCls = "h-8 rounded-md border border-border bg-background px-2 text-xs";
 
@@ -351,7 +353,7 @@ function Result({ r }: { r: any }) {
         </div>
       )}
       {(r.warnings ?? []).map((w: string, i: number) => <p key={i} className="text-xs text-amber-700">{w}</p>)}
-      <p className="text-[11px] text-muted-foreground">Information only. This is never a Best Bet. BET needs an expected return above {r.band != null ? `${(r.band * 100).toFixed(0)}%` : "the cushion"}, and only validated game lines can reach it.</p>
+      <p className="text-[11px] text-muted-foreground">Information only. This is never a Best Bet. BET needs an expected return above {r.band != null ? `${(r.band * 100).toFixed(0)}%` : "the cushion"}, and only calibrated game lines can reach it. Calibrated means the model matches the closing market. It is not an edge.</p>
     </div>
   );
 }
@@ -391,7 +393,7 @@ function Backtest({ status }: { status: any }) {
       )}
       {s && s.nights === 0 && <p className="text-xs text-muted-foreground">No nights with enough {SPORT_LABEL[sport]} games in the last year.</p>}
       <LineChart series={series} yFmt={v => fmtMoney(v)} refY={0} refLabel="Even" xLabel="Night" testId="pc-bt-chart" />
-      <p className="text-[11px] text-muted-foreground">{SPORT_LABEL[sport]} {kind === "ml" ? "moneylines" : spreadLabel(sport).toLowerCase() + "s"} are {STATUS_TEXT[status?.[sport]?.[kind] ?? "off"]}.</p>
+      <p className="text-[11px] text-muted-foreground">{SPORT_LABEL[sport]} {kind === "ml" ? "moneylines" : spreadLabel(sport).toLowerCase() + "s"}: {STATUS_TEXT[status?.[sport]?.[kind] ?? "off"]}.</p>
     </div>
   );
 }
@@ -423,7 +425,7 @@ export function ParlayCheckBody({ data }: { data: any }) {
           <li>Legs from different games are multiplied. Legs from the same game use how often they won together in similar past games. Same-game legs with a player prop are multiplied as if unrelated and marked "correlation not measured".</li>
           <li>Break-even is the price's chance plus the fee per contract: Kalshi takers pay 7% x price x (1 - price), rounded up to the cent; Polymarket takers pay 5% (Polymarket US is editable); sportsbooks have no fee.</li>
           <li>Expected return = chance / break-even - 1. BET above +5%, PASS below -5%, CLOSE between. The cushion grows by 1 point per leg after 4 and by 2 points for thin data.</li>
-          <li>Only leg types that passed the out-of-sample validation can say BET. Everything else, and every player prop, stops at CLOSE.</li>
+          <li>Only calibrated leg types can say BET. Calibrated means the model matched the closing market out of sample. It is not an edge. Everything else, and every player prop, stops at CLOSE.</li>
         </ol>
         <p className="text-[11px] text-muted-foreground mt-2">Information only; never added to Best Bets. History: Action Network public scoreboard archive, ESPN odds and nflverse{data?.statusGeneratedAt ? `. Validation run ${data.statusGeneratedAt}` : ""}.</p>
       </details>

@@ -1077,9 +1077,9 @@ function buildLiveInsight(moduleId: AllBreakdownId, ctx: any): LiveInsight | nul
       headline: `Checks 1 to 10 leg parlays against ${Number(games).toLocaleString("en-US")} past games and the fees where you bet.`,
       fanTakeaway: "Every leg you add multiplies the chance down. A ticket that feels safe can still pay too little.",
       fantasyTakeaway: "Not a fantasy tool. Player props here are priced from the market, not from player history.",
-      bettingTakeaway: valid.length ? `Only validated leg types can say BET: ${valid.join(", ")}. The rest stop at CLOSE.` : "No leg type has passed validation yet, so every check stops at CLOSE.",
+      bettingTakeaway: valid.length ? `Only calibrated leg types can say BET: ${valid.join(", ")}. Calibrated means the model matches the closing market, not that it has an edge. The rest stop at CLOSE.` : "No leg type is calibrated yet, so every check stops at CLOSE.",
       keyStats: [
-        { label: "Validated leg types", value: String(valid.length) },
+        { label: "Calibrated, not an edge", value: String(valid.length) },
         { label: "Market check only", value: String(market.length + 4) },
         { label: "Games of history", value: Number(games).toLocaleString("en-US") },
         { label: "Max legs", value: String(d.maxLegs ?? 10) },
@@ -1714,7 +1714,7 @@ const GUIDES: Record<AllBreakdownId, GuideSection> = {
     title: "All Sports · Parlay Check",
     overview: "Prices any 1 to 10 leg parlay across the NFL, NBA, MLB and NHL: the chance it wins, the break-even price after Kalshi, Polymarket or sportsbook fees, and BET, CLOSE or PASS on the price you were offered. Information only; never added to Best Bets.",
     viewsAndFilters: [
-      { name: "Status boxes", whatItShows: "For each sport, whether moneylines, spreads and totals passed the out-of-sample validation. Player props are always a market check only." },
+      { name: "Status boxes", whatItShows: "For each sport, whether moneylines, spreads and totals are calibrated (the model matched the closing market out of sample; that is not an edge). Player props are always a market check only." },
       { name: "Check a parlay", whatItShows: "Pick tonight's games or type one by hand, add legs (moneyline, spread, total or player prop), type the ticket price in American, decimal or contract format, and pick where you bet." },
       { name: "Result", whatItShows: "Chance the ticket wins, fair price, break-even after fees, expected result per $100, and the verdict with one sentence why. Each leg shows its own chance and label." },
       { name: "History chart", whatItShows: "Running result of $100 a night on the night's biggest favorites at real closing prices over the last year." },
