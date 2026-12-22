@@ -23721,7 +23721,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     id=>Object.values(bbLog).find((e:any)=>e.permanentId===id),
     (raw,data,at)=>{if(trialEnabled())void observe(raw,data,at).catch(()=>console.warn("[Pick quality] Candidate capture delayed"));},
     bbShadow, process.env, new PhaseB(() => uniqueWeeklyRows(Object.values(bbLog)),
-      (sql, args) => db.query(sql, args), process.env.BEST_BETS_PHASE_B_SHADOW === "true"));
+      (sql, args) => db.query(sql, args), process.env.BEST_BETS_PHASE_B_SHADOW === "true"),
+    process.env.DATABASE_URL ? db.query : undefined);
 
   let _bbGrading = false;
   async function gradeBestBets() {

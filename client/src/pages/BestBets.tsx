@@ -10,6 +10,7 @@ import { EdgeCard, TIER_STYLE, BoardStatusLine, RED } from "@/components/EdgeCar
 import { isRed } from "@shared/board-lock";
 import { ARCHIVE_BANNER } from "@shared/strategy-evidence";
 import { ParlayCheckPanel } from "@/components/ParlayCheckPanel";
+import { RobinhoodJournal } from "@/components/RobinhoodJournal";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
 import { GOAL_PCT, STRONG_MIN_PCT, unitsFor } from "@shared/best-bets-v2";
@@ -497,6 +498,7 @@ function OwnerV2Panel({ v2 }: { v2: boolean }) {
   return (
     <section data-testid="best-bets-owner-v2" style={{ background: "#F8FAFC", border: "1px dashed rgba(19,35,58,0.25)", borderRadius: 12, padding: 10, display: "flex", flexDirection: "column", gap: 6, fontSize: 11.5 }}>
       <h2 style={{ fontSize: 13, fontWeight: 900, margin: 0 }}>Owner preview: Best Bets V2 {v2 ? "(on)" : "(off, BEST_BETS_V2 not set)"}</h2>
+      {data.phaseC && <RobinhoodJournal/>}
       {data.phaseB && <section data-testid="owner-phase-b" className="space-y-2 border-y border-slate-200 py-3">
         <h3 className="text-sm font-bold">Phase B · Paper comparison only</h3>
         <p>Sportsbook prices, not Robinhood. Requires 100 settled wins or losses, at least 70% wins, positive units, a win rate above historical break-even and at least 2 points above current break-even.</p>
