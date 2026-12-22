@@ -35,3 +35,61 @@ export function buildTierRecords(
   }
   return { byTier, shownByTier, shownFromOtherTier, within };
 }
+
+/** True when the saved odds are a real price (missing or zero odds are graded at an assumed -110). */
+export function hasSavedPrice(odds: unknown): boolean {
+  if (odds == null || odds === "") return false;
+  const n = Number(String(odds).replace("+", ""));
+  return Number.isFinite(n) && Math.abs(n) >= 100;
+}
+
+export type StartBucket = "recommended" | "not_recommended" | "switched" | "no_status";
+/** Board status the bet had at game start (the last pregame status saved on the log row). */
+export function startBucket(e: { boardStatus?: string | null }): StartBucket {
+  const s = e.boardStatus;
+  return s === "recommended" || s === "not_recommended" || s === "switched" ? s : "no_status";
+}
+
+/**
+ * Honest headline split of the graded log (display only, nothing is regraded):
+ *  - headline: still recommended at game start AND a real saved price.
+ *  - notRecommended / switched / noStatus: shown on their own lines, never in the headline.
+ *  - noPrice: recommended at start but no saved price (graded at an assumed -110), not in the headline.
+ *    noPriceCount counts every graded bet without a saved price, in any bucket.
+ */
+export function headlineSplit<T extends TrackEntry & { boardStatus?: string | null }>(graded: T[], units: (odds: any, result: string) => number) {
+  const by = (b: StartBucket) => graded.filter(e => startBucket(e) === b);
+  const rec = by("recommended");
+  return {
+    headline: tierRecord(rec.filter(e => hasSavedPrice(e.odds)), units),
+    notRecommended: tierRecord(by("not_recommended"), units),
+    switched: tierRecord(by("switched"), units),
+    noStatus: tierRecord(by("no_status"), units),
+    noPrice: tierRecord(rec.filter(e => !hasSavedPrice(e.odds)), units),
+    noPriceCount: graded.filter(e => !hasSavedPrice(e.odds)).length,
+    all: tierRecord(graded, units),
+  };
+}
+
+export type HeadlineSplit = ReturnType<typeof headlineSplit>;
+const wlp = (r: TierRec) => `${r.w}-${r.l}${r.p ? `-${r.p}` : ""}`;
+const un = (r: TierRec) => `${r.units >= 0 ? "+" : ""}${r.units.toFixed(2)}u`;
+const any = (r: TierRec) => r.w + r.l + r.p > 0;
+/** Text for the headline and the separate lines under it (display only). Empty buckets are left out. */
+export function splitLines(s: Omit<HeadlineSplit, "all"> & { all?: TierRec }): { headline: string; lines: string[] } {
+  const lines: string[] = [];
+  if (any(s.notRecommended)) lines.push(`Not recommended at start: ${wlp(s.notRecommended)}, ${un(s.notRecommended)}, not counted`);
+  if (any(s.switched)) lines.push(`Switched sides before start: ${wlp(s.switched)}, ${un(s.switched)}, not counted`);
+  if (any(s.noStatus)) lines.push(`Start status not saved: ${wlp(s.noStatus)}, ${un(s.noStatus)}, not counted`);
+  if (s.noPriceCount) lines.push(`No saved price: ${s.noPriceCount} graded, not counted`);
+  return { headline: `Recommended at game start: ${wlp(s.headline)}, ${un(s.headline)}`, lines };
+}
+
+/** Units for one graded log row at its saved price; a missing price is graded at an assumed -110. */
+export function logUnits(odds: any, result: string): number {
+  const o = Number(String(odds ?? "-110").replace("+", ""));
+  const price = Number.isFinite(o) && o !== 0 ? o : -110;
+  if (result === "won") return price < 0 ? 100 / Math.abs(price) : price / 100;
+  if (result === "lost") return -1;
+  return 0;
+}

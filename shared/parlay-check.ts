@@ -631,7 +631,7 @@ export function evaluateTicket(input: TicketInput, models: Partial<Record<Sport,
       if (pp.ok) {
         const be = breakEvenFor(pp.prob, { ...setup, combo: false });
         const b: string[] = [];
-        if (st !== "validated") b.push(st === "market" ? "this leg type is a market check only" : "this leg type is not validated");
+        if (st !== "validated") b.push(st === "market" ? "this leg type is a market check only" : "this leg type is not calibrated");
         if (est.thin && l.kind !== "prop") b.push("this leg has thin data");
         single = { ...verdictFor(est.chance, be.breakEven, 1, est.thin, b), breakEven: be.breakEven };
       } else err = err ?? `Leg price: ${pp.error}`;
