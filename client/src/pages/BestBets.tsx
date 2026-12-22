@@ -499,6 +499,25 @@ function OwnerV2Panel({ v2 }: { v2: boolean }) {
     <section data-testid="best-bets-owner-v2" style={{ background: "#F8FAFC", border: "1px dashed rgba(19,35,58,0.25)", borderRadius: 12, padding: 10, display: "flex", flexDirection: "column", gap: 6, fontSize: 11.5 }}>
       <h2 style={{ fontSize: 13, fontWeight: 900, margin: 0 }}>Owner preview: Best Bets V2 {v2 ? "(on)" : "(off, BEST_BETS_V2 not set)"}</h2>
       {data.phaseC && <RobinhoodJournal/>}
+      {data.phaseB?.study && <section data-testid="owner-edge-study" className="space-y-2 border-y border-slate-200 py-3">
+        <h3 className="text-sm font-bold">Strategy tests · Paper only</h3>
+        <p>First pregame observations, not live instructions. Robinhood requires a matched manual quote including fees. Sportsbook prices are separate comparisons.</p>
+        <p>{data.phaseB.study.saved} observations saved. No automatic promotion to Best Bets.</p>
+        {data.phaseB.study.delayed && <p role="status">Waiting for fresh data. Saved results may be incomplete.</p>}
+        {data.phaseB.study.groups.map((g:any)=><div key={g.key} className="rounded-lg border border-slate-200 bg-white p-2">
+          <strong>{g.key}</strong> · {g.label}
+          <p>{g.w} wins, {g.n-g.w} losses · {g.n ? (100*g.w/g.n).toFixed(1)+"%" : "No decisions"} · {g.units.toFixed(2)}u · worse prices {g.stress.toFixed(2)}u</p>
+        </div>)}
+        <details>
+          <summary className="cursor-pointer font-bold">Pregame checks ({data.phaseB.study.current.length})</summary>
+          {data.phaseB.study.current.map((d:any)=><article key={d.id} className="my-2 rounded-lg border border-slate-200 bg-white p-2">
+            <strong>{d.pick} · {d.action}</strong>
+            <p>{d.key} · {d.book} · {d.price}</p>
+            <p>Break-even {(100*d.cost).toFixed(1)}%{d.p!=null ? " · estimate "+(100*d.p).toFixed(1)+"% · edge "+(100*(d.p-d.cost)).toFixed(1)+" pts" : " · no probability estimate"}</p>
+            <p>{d.reason} · Saved {new Date(d.at).toLocaleString()}</p>
+          </article>)}
+        </details>
+      </section>}
       {data.phaseB && <section data-testid="owner-phase-b" className="space-y-2 border-y border-slate-200 py-3">
         <h3 className="text-sm font-bold">Phase B · Paper comparison only</h3>
         <p>Sportsbook prices, not Robinhood. Requires 100 settled wins or losses, at least 70% wins, positive units, a win rate above historical break-even and at least 2 points above current break-even.</p>

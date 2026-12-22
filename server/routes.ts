@@ -3,6 +3,7 @@ import { buildTierRecords, hasSavedPrice, logUnits, headlineSplit, startBucket, 
 import { registerOfficialBoard } from "./official-board";
 import { PhaseB } from "./phase-b";
 import { registerNhlPaper } from "./nhl-paper";
+import { EdgeStudy } from "./edge-study";
 import { startTrial, enabled as trialEnabled } from "./ml-evidence";
 import { qualityJob, registerQuality, watchBoard } from "./pick-trial";
 import { startPropLine } from "./ml-propline";
@@ -23718,14 +23719,17 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       if (Array.isArray(parsed) && parsed.length >= bbShadow.rows.length) bbShadow.load(parsed);
     } catch { /* DB optional */ }
   })();
+  const edgeShadow=!!process.env.DATABASE_URL && process.env.BEST_BETS_PHASE_B_SHADOW==="true" &&
+    process.env.BEST_BETS_EH_SHADOW!=="false";
   registerOfficialBoard(app,originals,bbTrackRecord,async cards=>{await bbHydrated;logPublishedBoard(cards);auditMoneylines(cards);},
     id=>Object.values(bbLog).find((e:any)=>e.permanentId===id),
     (raw,data,at)=>{if(trialEnabled())void observe(raw,data,at).catch(()=>console.warn("[Pick quality] Candidate capture delayed"));},
     bbShadow, process.env, new PhaseB(() => uniqueWeeklyRows(Object.values(bbLog)),
-      (sql, args) => db.query(sql, args), process.env.BEST_BETS_PHASE_B_SHADOW === "true"),
+      (sql, args) => db.query(sql, args), process.env.BEST_BETS_PHASE_B_SHADOW === "true",
+      edgeShadow?new EdgeStudy((sql,args)=>db.query(sql,args),process.env.BEST_BETS_PHASE_C_MANUAL==="true"):undefined),
     process.env.DATABASE_URL ? db.query : undefined);
 
-  if (process.env.NHL_D2C_PAPER === "true" && process.env.DATABASE_URL)
+  if ((process.env.NHL_D2C_PAPER === "true" || (edgeShadow && process.env.NHL_D2C_PAPER===undefined)) && process.env.DATABASE_URL)
     registerNhlPaper(app,(sql,args)=>db.query(sql,args));
   let _bbGrading = false;
   async function gradeBestBets() {

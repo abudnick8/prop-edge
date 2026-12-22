@@ -2,6 +2,7 @@ import type { BestBet } from "../shared/best-bets-board";
 import { americanOf, PASS_MARGIN, STRONG_MIN_PCT, unitsFor, recOf } from "../shared/best-bets-v2";
 import { originalPick } from "./pick-evidence";
 import { PROP_HELD_TRACKING } from "../shared/nfl-prop-rules";
+import type { EdgeStudy } from "./edge-study";
 
 // A parallel paper decision, never a selection input. No assumed prices.
 export const MIN_SAMPLE = 100;
@@ -114,11 +115,13 @@ export class PhaseB {
   private delayed = false;
   private current: Snapshot[] = [];
   private at = 0;
-  constructor(private rows:()=>Row[], private query:Query, private capture:boolean) {}
+  constructor(private rows:()=>Row[], private query:Query, private capture:boolean,private study?:EdgeStudy) {}
 
   async observe(bets:BestBet[], candidates:BestBet[], data:Record<string,any>, now:number) {
     try {
-      this.current = compare(bets,candidates,data,this.rows(),now);
+      const log=this.rows();
+      this.current = compare(bets,candidates,data,log,now);
+      if(this.capture&&this.study)void this.study.observe(bets,candidates,data,log,now);
       this.at = now;
       if (!this.capture || this.busy) return;
       this.busy = true;
@@ -153,7 +156,7 @@ export class PhaseB {
       return [{ ...c, result:r.result! }];
     });
     const stale = !this.at || now - this.at > 180_000;
-    return { capture:this.capture, delayed:this.delayed, stale, at:this.at, saved:this.first.size,
+    return { capture:this.capture, delayed:this.delayed, stale, at:this.at, saved:this.first.size,study:this.study?.preview(now),
       current:stale ? [] : this.current.filter(c=>Date.parse(c.gameTime)>now),
       baseline:recOf(settled.filter(c=>c.active && c.original).map(c=>({odds:c.original,result:c.result}))),
       paper:recOf(settled.filter(c=>c.verdict==="PAPER BET" && c.price).map(c=>({odds:c.price,result:c.result}))) };
