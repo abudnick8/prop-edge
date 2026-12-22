@@ -1,0 +1,8 @@
+# Phase D2B: NHL pregame goalie study
+
+Research only. Freeze before scoring. Never replace an original pick or activate a bet.
+
+1. Compare the shorter full-game ±1.5 price (D2 paired price checks, no ties, at most 70% implied) with at least one day off for that team. Require both starters explicitly announced by NHL or team, identified by NHL ID, game, team and date. Review the actual words, not projected lists. Record UTC observation and storage before a fresh paired quote and decision before scheduled start. First decision only. Keep subsequent changes in the grade, flag substitutions separately. Missing evidence means PASS.
+2. For each goalie use the current regular season's last ten appearances including relief, prior dates only, at least five appearances and 150 unblocked attempts. Compute 100 × sum(all-strength goals saved above expected) / sum(unblocked attempts). Require a strictly positive advantage over the opponent. Pin the data release before decision. No fitting or threshold search.
+3. Compare with the same eligible pool without the GSAx filter and D2 rule 9 (projected starter save percentage gap ≥ .010). Report overlap and disagreements on common coverage. Run a separate retrospective rotation forecast with dated appearances, never postgame identity. Untimed prices and a later model release cannot qualify as confirmed decisions.
+4. Keep [D2 gates](phase-d2-nhl.md): three nonoverlapping periods, each ≥100 plays, ≥70% wins (80% goal), ≥2 points over break-even, positive units even after two points of price stress and final-period uncertainty checks. For prospective data use consecutive NHL seasons beginning 2026-27. No promotion from exploratory results. Sportsbook research is not Robinhood pricing.

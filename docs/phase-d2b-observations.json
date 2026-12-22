@@ -1,0 +1,19 @@
+[
+  {
+    "id": 2026020591,
+    "date": "2026-12-22",
+    "start": "2026-12-23T00:00:00Z",
+    "schedule": "https://api-web.nhle.com/v1/gamecenter/2026020591/boxscore",
+    "observed": "2026-12-22T23:37:15Z",
+    "away": {
+      "team": "BOS", "player": 8480280, "name": "Jeremy Swayman",
+      "status": "confirmed",
+      "source": "https://www.nhl.com/bruins/news/need-to-know-bruins-at-islanders-x6211"
+    },
+    "home": {
+      "team": "NYI", "player": 8473575, "name": "Semyon Varlamov",
+      "status": "confirmed",
+      "source": "https://www.nhl.com/news/nhl-status-report-news-and-notes-december-22-2026"
+    }
+  }
+]
