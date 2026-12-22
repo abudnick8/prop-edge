@@ -6,6 +6,7 @@ import { labelLocked, publicPolicy, qualify, type Policy } from "./ml-promotion"
 import { americanOf, priceCheckFor, v2Enabled, type Rec } from "../shared/best-bets-v2";
 import { applyV2, pullCompare, trackingStatus, type ShadowLog, type V2Context } from "./best-bets-v2-server";
 import { requireOwner } from "./middleware";
+import type { PhaseB } from "./phase-b";
 import replayJson from "./data/best-bets-replay.json";
 const feeds = {fade:"/api/line-movement/fade-public?sport=all", lm:"/api/line-movement?day=today", pow:"/api/nfl/pick-of-week", props:"/api/nfl/props", bts:"/api/bts-picks", btsStreak:"/api/bts/ciq-streak", btsAnalytics:"/api/bts-analytics", propsGraded:"/api/nfl/props/graded"};
 // Published evidence refreshes every minute. Slow-moving historical summaries
@@ -64,7 +65,7 @@ export async function publishBoard(data:Record<string,any>, store:EvidenceStore,
 }
 
 export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()=>unknown, log:(bets:BestBet[])=>void|Promise<void>, legacy?:LegacyLookup,
-  observe?:(raw:BestBet[],data:Record<string,any>,at:number)=>void, shadow?:ShadowLog, env:Record<string,string|undefined>=process.env) {
+  observe?:(raw:BestBet[],data:Record<string,any>,at:number)=>void, shadow?:ShadowLog, env:Record<string,string|undefined>=process.env, phaseB?:PhaseB) {
   let latest:{bets:BestBet[];asOf:string;strictMoneylines?:boolean;v2?:boolean}|undefined;
   let owner:{asOf:string;v2:boolean;board:BestBet[];pull:ReturnType<typeof pullCompare>;byCategory:Record<string,Rec>}|undefined;
   const lastStates=new Map<string,Exclude<LockState,"started">>();
@@ -96,6 +97,8 @@ export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()
       // original selection, tier and terms in the permanent log. Private
       // Tracking cards (BEST_BETS_V2 only) are logged but not shown.
       latest={bets:bets.filter(b=>!b.privateTracking).map(displayCard),asOf:new Date().toISOString(),v2:on,...(policy?{strictMoneylines:true}:{})};
+      // No Phase B return value can enter the board, grading, or publication path.
+      if (phaseB) void phaseB.observe(latest.bets,candidates,data,Date.parse(latest.asOf));
       try{owner={asOf:latest.asOf,v2:on,board:bets,pull:pullCompare(bets,candidates,data),byCategory};}catch{/* owner preview is optional */}
       if(shadow)try{shadow.observe(data,buildBestBets(data,!!policy));}catch{console.warn("[Best Bets] shadow log skipped");}
       if(shadow)shadow.grade(data).catch(()=>console.warn("[Best Bets] shadow grading retry later"));
@@ -115,7 +118,7 @@ export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()
   });
   // Owner-only preview of the plan's Phase 2 and 3 rules (pull rules, private Tracking, shadow model, replay).
   app.get("/api/best-bets/owner/v2",requireOwner,(_req,res)=>{
-    res.json({v2Enabled:v2Enabled(env),asOf:owner?.asOf??null,
+    res.json({v2Enabled:v2Enabled(env),asOf:owner?.asOf??null,phaseB:phaseB?.preview(),
       privateTracking:(owner?.board??[]).filter(b=>b.privateTracking).map(displayCard),
       passGate:(owner?.board??[]).filter(b=>b.priceGate==="PASS").map(displayCard),
       pullRules:owner?.pull??[],tracking:trackingStatus(owner?.byCategory),

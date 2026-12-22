@@ -497,6 +497,28 @@ function OwnerV2Panel({ v2 }: { v2: boolean }) {
   return (
     <section data-testid="best-bets-owner-v2" style={{ background: "#F8FAFC", border: "1px dashed rgba(19,35,58,0.25)", borderRadius: 12, padding: 10, display: "flex", flexDirection: "column", gap: 6, fontSize: 11.5 }}>
       <h2 style={{ fontSize: 13, fontWeight: 900, margin: 0 }}>Owner preview: Best Bets V2 {v2 ? "(on)" : "(off, BEST_BETS_V2 not set)"}</h2>
+      {data.phaseB && <section data-testid="owner-phase-b" className="space-y-2 border-y border-slate-200 py-3">
+        <h3 className="text-sm font-bold">Phase B · Paper comparison only</h3>
+        <p>Sportsbook prices, not Robinhood. Requires 100 settled wins or losses, at least 70% wins, positive units, a win rate above historical break-even and at least 2 points above current break-even.</p>
+        <p>{data.phaseB.capture ? `First pregame checks saved: ${data.phaseB.saved}` : "Preview only. Saving is off."} Public picks are unchanged.</p>
+        {data.phaseB.delayed && <p role="status">Phase B update delayed. Saved totals may be incomplete.</p>}
+        {data.phaseB.capture && <div>
+          <p>Original active signals at saved prices: {rec(data.phaseB.baseline)}</p>
+          <p>Paper bets at first check: {rec(data.phaseB.paper)}</p>
+        </div>}
+        {data.phaseB.stale ? <p>Waiting for a fresh board.</p> : !data.phaseB.current.length && <p>No saved pregame cards.</p>}
+        {data.phaseB.current.map((c:any) => (
+          <article key={c.id} className="space-y-1 rounded-lg border border-slate-200 bg-white p-3">
+            <p className="font-bold">{c.sport} · {c.pick} · Original {c.original ?? "unpriced"}</p>
+            <p>Original signal: {c.active ? "active" : "inactive"} · Phase B: <strong>{c.verdict}</strong></p>
+            <p>{c.group ? (c.price ? "Current group: " : "Saved group: ") + c.group : "No matching price group"}</p>
+            <p>{c.live ? `Live: ${c.live.w}-${c.live.l} (${c.live.hit}%) · ${c.live.units}u · historical break-even ${c.live.breakEven}%` : "No qualifying live record for this group."}</p>
+            <p>{c.price ? `Current ${c.price} · ${c.priceSource} · break-even ${c.breakEven}%` : "Current price unavailable for these terms."}</p>
+            {!!c.reasons.length && <p className="text-red-800">{c.reasons.join(" · ")}</p>}
+            {c.archive && <p className="text-slate-500">Backtest, not verified: {c.archive}</p>}
+          </article>
+        ))}
+      </section>}
       <b>Pull rules, old vs new ({red.length} cards differ or are red)</b>
       {red.map((r: any) => (
         <div key={r.permanentId} style={{ display: "flex", flexDirection: "column" }}>

@@ -1,6 +1,7 @@
 import { finalGame, finalProp, settleSide, uniqueWeeklyRows } from "./final-settlement";
 import { buildTierRecords, hasSavedPrice, logUnits, headlineSplit, startBucket, tierRecord } from "../shared/best-bets-track";
 import { registerOfficialBoard } from "./official-board";
+import { PhaseB } from "./phase-b";
 import { startTrial, enabled as trialEnabled } from "./ml-evidence";
 import { qualityJob, registerQuality, watchBoard } from "./pick-trial";
 import { startPropLine } from "./ml-propline";
@@ -23719,7 +23720,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   registerOfficialBoard(app,originals,bbTrackRecord,async cards=>{await bbHydrated;logPublishedBoard(cards);auditMoneylines(cards);},
     id=>Object.values(bbLog).find((e:any)=>e.permanentId===id),
     (raw,data,at)=>{if(trialEnabled())void observe(raw,data,at).catch(()=>console.warn("[Pick quality] Candidate capture delayed"));},
-    bbShadow);
+    bbShadow, process.env, new PhaseB(() => uniqueWeeklyRows(Object.values(bbLog)),
+      (sql, args) => db.query(sql, args), process.env.BEST_BETS_PHASE_B_SHADOW === "true"));
 
   let _bbGrading = false;
   async function gradeBestBets() {
