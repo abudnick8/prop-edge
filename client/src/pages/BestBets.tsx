@@ -12,6 +12,7 @@ import { sections, recent, type Entry } from "@/lib/betSections";
 import { ARCHIVE_BANNER } from "@shared/strategy-evidence";
 import { ParlayCheckPanel } from "@/components/ParlayCheckPanel";
 import { RobinhoodJournal } from "@/components/RobinhoodJournal";
+import { SmartMoneyTrial } from "@/components/SmartMoneyTrial";
 import { LiveRules, useChecks } from "@/components/LiveRules";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
@@ -25,7 +26,8 @@ export default function BestBets() {
   const { bets: board, portfolio, isLoading, asOf, captureError, v2 } = useBestBets();
   const { isOwner } = useAuth();
   const [strategy,setStrategy]=useState("");
-  const [view, setView] = useState<"Today" | "Results" | "Parlay Check">(() => (hashParams().get("view") === "parlay" ? "Parlay Check" : "Today"));
+  const [view, setView] = useState<"Today" | "Results" | "Parlay Check" | "Smart Money">(() => (hashParams().get("view") === "parlay" ? "Parlay Check" : "Today"));
+  useEffect(()=>{if(!isOwner&&view==="Smart Money")setView("Today");},[isOwner,view]);
   const [parlayCard] = useState<"all" | "nhl">(() => (hashParams().get("card") === "nhl" ? "nhl" : "all"));
   const [sport, setSport] = useState<(typeof SPORTS)[number]>("All");
   const research=useChecks(view==="Today");
@@ -80,8 +82,8 @@ export default function BestBets() {
         </p>
       </header>
 
-      <div data-testid="best-bets-view" className="grid grid-cols-3 rounded-xl border border-[rgba(19,35,58,0.10)] bg-white p-1" role="group" aria-label="Best Bets view">
-        {(["Today", "Results", "Parlay Check"] as const).map(name => (
+      <div data-testid="best-bets-view" className={`grid ${isOwner?"grid-cols-2 sm:grid-cols-4":"grid-cols-3"} rounded-xl border border-[rgba(19,35,58,0.10)] bg-white p-1`} role="group" aria-label="Best Bets view">
+        {(["Today", "Results", "Parlay Check", "Smart Money"] as const).filter(n=>n!=="Smart Money"||isOwner).map(name => (
           <button key={name} aria-pressed={view === name} onClick={() => setView(name)}
             className={`min-h-10 rounded-lg text-sm font-bold transition-colors ${view === name ? "bg-[#131A24] text-white" : "text-slate-600 hover:text-slate-900"}`}>
             {name}
@@ -97,7 +99,7 @@ export default function BestBets() {
         ))}
       </div>}
 
-      {view === "Parlay Check" ? (
+      {view === "Smart Money" && isOwner ? <SmartMoneyTrial sport={sport}/> : view === "Parlay Check" ? (
         <ParlayCheckPanel initialCard={parlayCard} />
       ) : view === "Results" ? (
         <>

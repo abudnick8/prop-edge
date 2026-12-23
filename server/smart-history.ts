@@ -3,6 +3,9 @@ import { requireOwner } from "./middleware";
 import { iso, minute, validPrice } from "./ml-pricing";
 import { audits,timeline } from "./smart-signals";
 import { receipts,priceHistory,type Ticket } from "./smart-pricing";
+import { trialRow } from "./smart-trial";
+import { finalGame } from "./final-settlement";
+import type { TrialRow } from "../shared/smart-trial";
 
 export type Query = (sql:string,args:any[])=>Promise<{rows:any[]}>;
 export const smartDDL = `CREATE TABLE IF NOT EXISTS smart_history_v1 (
@@ -80,6 +83,43 @@ export async function history(q:Query,day:string) {
 export function registerSmartHistory(app:Express,q:Query) {
   let ready=false;
   async function init(){if(!ready){await q(smartDDL,[]);ready=true;}}
+  // Operational counters only. No market evidence, game IDs or owner data.
+  let health:{until:number;summary:unknown}|undefined;
+  app.get("/api/health/smart-money",async(_req,res)=>{
+    res.set("Cache-Control","no-store");
+    try{
+      if(!health||health.until<=Date.now()){
+        const {rows}=await q(`SELECT count(*)::int AS snapshots,count(DISTINCT game)::int AS games,
+          count(DISTINCT bucket)::int AS minutes,min(stored) AS first,max(stored) AS latest
+          FROM smart_history_v1 WHERE day=$1::date`,[ct(Date.now())]);
+        health={until:Date.now()+15000,summary:rows[0]};
+      }
+      res.json(health.summary);
+    }catch{res.status(503).json({status:"awaiting capture"});}
+  });
+  app.get("/api/best-bets/owner/smart-money/trial",requireOwner,async(req,res)=>{
+    res.set("Cache-Control","private, no-store");
+    const now=Date.now(),days=Number(req.query.days??1),sport=String(req.query.sport??"All");
+    if(![1,7,14].includes(days)||!["All","NHL","NFL","NBA","MLB"].includes(sport))
+      return void res.status(400).json({error:"Unsupported trial filter"});
+    try{
+      await init();
+      const games:TrialRow[]=[];
+      for(let i=0;i<days;i++){
+        const day=iso(Date.parse(ct(now)+"T12:00:00Z")-i*86400000).slice(0,10);
+        const rows=await history(q,day);
+        const batch=rows.filter(g=>sport==="All"||g.frames[0].sport===sport);
+        games.push(...await Promise.all(batch.map(async g=>{
+          const f=g.frames[0],initial=trialRow(g,null,now);
+          if(!initial.signals.length||Date.parse(f.start)>now)return initial;
+          const score=await finalGame(f.sport,f.start,f.away,f.home,true,false,true).catch(()=>null);
+          return score?trialRow(g,score,now):initial;
+        })));
+      }
+      games.sort((a,b)=>Number(!!b.signals.length)-Number(!!a.signals.length)||b.start.localeCompare(a.start));
+      res.json({paperOnly:true,games});
+    }catch{res.status(503).json({error:"Trial unavailable"});}
+  });
   app.get("/api/best-bets/owner/smart-money",requireOwner,async(req,res)=>{
     res.set("Cache-Control","private, no-store");
     const day=String(req.query.date??ct(Date.now()));
