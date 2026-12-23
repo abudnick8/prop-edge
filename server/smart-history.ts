@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { requireOwner } from "./middleware";
 import { iso, minute, validPrice } from "./ml-pricing";
 import { audits,timeline } from "./smart-signals";
+import { receipts,priceHistory,type Ticket } from "./smart-pricing";
 
 export type Query = (sql:string,args:any[])=>Promise<{rows:any[]}>;
 export const smartDDL = `CREATE TABLE IF NOT EXISTS smart_history_v1 (
@@ -55,19 +56,24 @@ export async function history(q:Query,day:string) {
     ORDER BY game,kickoff,bucket`,[day]);
   const originals=await q("SELECT evidence FROM best_bet_originals WHERE game_day=$1::date",[day]);
   const groups=new Map<string,Frame[]>();
-  for(const {evidence:f} of rows.rows){
+  const recorded=new Map<Frame,number>();
+  for(const {evidence:f,stored} of rows.rows){
+    recorded.set(f,new Date(stored).getTime());
     const key=JSON.stringify([f.game,f.sport,f.start,f.away,f.home]);
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key)!.push(f);
   }
   const samples=await audits(q,Array.from(groups.values(),g=>g[0]));
+  const quotes=await receipts(q,originals.rows.map(r=>r.evidence.id));
+  const now=Date.now();
   return Array.from(groups.values(),frames=>{
     const first=frames[0];
-    const picks=originals.rows.map(r=>r.evidence).filter(o=>o.event===first.game &&
-      o.sport===first.sport && o.gameTime===first.start && Date.parse(o.capturedAt)<Date.parse(first.start))
-      .map(({id,market,side,line,priceAmerican,ticketSplit,capturedAt})=>
+    const linked=originals.rows.map(r=>r.evidence).filter(o=>o.event===first.game &&
+      o.sport===first.sport && o.gameTime===first.start && Date.parse(o.capturedAt)<Date.parse(first.start));
+    const picks=linked.map(({id,market,side,line,priceAmerican,ticketSplit,capturedAt})=>
         ({id,market,side,line,priceAmerican,ticketSplit,capturedAt}));
     return {game:first.game,firstSeen:first.at,lastSeen:frames[frames.length-1].at,picks,frames,
+      pricing:linked.map((o:Ticket)=>priceHistory(o,frames,recorded,quotes,now)),
       signalVersion:"pressure-v1",timeline:timeline(frames,samples)};
   });
 }
