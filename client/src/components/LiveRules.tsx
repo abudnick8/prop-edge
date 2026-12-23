@@ -9,12 +9,13 @@ export function LiveRules({sport}:{sport:string}){
   });
   const show=(x:any)=>sport==="All"||x.sport===sport;
   const games=(data?.games??[]).filter(show);
+  const late=(data?.afterStart??[]).filter(show);
   const stale=isError||data?.delayed||Date.now()-Date.parse(data?.at)>180000;
   return <section data-testid="live-strategies" className="rounded-xl border border-slate-200 bg-white p-3 space-y-2 text-xs text-slate-700">
     <h2 className="font-bold text-sm text-slate-900">Live strategy signals</h2>
     <p>Tracking only, not verified bets. One game can match several rules. No Robinhood price is assumed.</p>
     {!data&&!isError?<p>Checking prices and starters…</p>:stale?<p role="status">PASS · Waiting for fresh checks.</p>:
-      !games.length?<p>No matching games yet today.</p>:null}
+      !games.length&&!late.length?<p>No matching games yet today.</p>:null}
     {games.map((g:any)=>{
       const closed=Date.parse(g.start)<=Date.now();
       const label=g.result?g.result.toUpperCase():closed?"CLOSED":stale?"PASS":g.status;
@@ -31,6 +32,16 @@ export function LiveRules({sport}:{sport:string}){
         </div>
       </details>;
     })}
+    {late.length>0&&<details data-testid="after-start" className="border-t border-slate-200 pt-2" open>
+      <summary className="cursor-pointer font-bold">After start · {late.length} games</summary>
+      <p className="my-2">Closed for entry. Replays use saved pregame prices, never live prices. Late checks do not count toward pregame records.</p>
+      {late.map((g:any)=><details key={g.id} className="border-t border-slate-100 py-2">
+        <summary className="cursor-pointer leading-5"><strong>{g.label}</strong> · {g.matchup}</summary>
+        <p>{g.note}</p>
+        {g.checks.map((c:any)=><p className="mt-1" key={c.name}><strong>{c.name}</strong> · {c.pick} {c.price} · {c.reason}</p>)}
+        {g.picks.map((p:any)=><p className="mt-1" key={p.id}>Original: {p.pick} {p.price} · {p.result}</p>)}
+      </details>)}
+    </details>}
     <details className="border-t border-slate-200 pt-2">
       <summary className="cursor-pointer font-bold">Live records and historical tests</summary>
       {(data?.rules??[]).filter(show).map((r:any)=><div key={r.name} className="py-2 border-b border-slate-100">
