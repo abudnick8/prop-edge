@@ -15,3 +15,9 @@ Replay in observation order. A gap of 8 points signals interest, not a known pro
 Measure half-point spread/total moves or two points of de-vigged moneyline probability at matched books. Reverse movement requires a majority of at least two measured books moving against 60% tickets since first seen. Steam proxy requires three distinct books moving together and none materially opposite over consecutive observations within five minutes. This is sampled movement, not timestamped order flow. Null means insufficient coverage.
 
 Moneyline split confirmation uses only already stored PropLine/DraftKings and Playbook audit evidence available at that time. Require both gaps >=8, ages <=30 minutes and identified nonoverlapping upstream books. Unknown overlap, opposing gaps and insufficient coverage remain separate. No extra provider calls. Never count a second publisher of the same data as a second vote.
+
+## Robinhood paper comparison v1
+
+Uses owner-confirmed Phase C quotes already saved against permanent game ticket IDs. Manual entry stays manual. Each quote is replayed only against frames stored by receipt time. The current comparison uses the latest receipt, never a best historical price. It expires at five minutes or scheduled start, and a subsequent spread or total line change requires a new quote. Historical entries are diagnostic, not independent graded bets.
+
+Require exact full-game moneylines or half-point spreads/totals, owner-confirmed settlement, three or more matching two-way retail books, and unanimous favorite direction. Remove vig per book and take the median. All units are cents per $1 contract. Maximum whole-cent ask rounds down the lesser of 70 and fair percentage minus 5, less the fee. Use unrounded edge for the 5 to 10 point screen. A larger gap needs manual mismatch review. This is a price test independent of pressure, not an approved bet, trade or exit signal.
