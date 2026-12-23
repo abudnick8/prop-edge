@@ -8,6 +8,34 @@ const books=[{book:"A",mlHome:-135,mlAway:120,awaySpread:3.5,awaySpreadOdds:-160
   {book:"B",mlHome:-210,mlAway:180},{book:"C",mlHome:-210,mlAway:180}];
 const game={id:"fx",sport:"NFL",awayTeam:"Away",homeTeam:"Home",gameTime:iso(30),currentInserted:iso(-1),
   status:"scheduled",spread:{current:2.5},sourceCheck:{books}};
+test("all four sports capture, restart, retain original terms and grade without opening a page",async()=>{
+  const db=new Map<string,any>();
+  const query=async(sql:string,args:any[])=>{
+    if(sql.startsWith("INSERT")){
+      const rows=JSON.parse(args[0]).filter((r:any)=>!db.has(r.id)).map((evidence:any)=>({id:evidence.id,evidence,result:null}));
+      for(const row of rows)db.set(row.id,row);
+      return {rows:structuredClone(rows)};
+    }
+    if(sql.startsWith("SELECT id,evidence,result"))return {rows:structuredClone([...db.values()])};
+    if(sql.startsWith("UPDATE")){
+      const row=db.get(args[0]);assert.equal(row.result,null);row.result=args[1];return {rows:[row]};
+    }
+    return {rows:[]};
+  };
+  const games=["NFL","NBA","NHL","MLB"].map(sport=>({...game,sport,id:"game-"+sport,
+    sourceCheck:{books:books.map(b=>({...b,awaySpread:undefined}))}}));
+  await new EdgeStudy(query,false).observe([],[],{lm:games},[],now);
+  assert.equal(db.size,4);
+  const restarted=new EdgeStudy(query,false);
+  await restarted.observe([],[],{lm:games.map(g=>({...g,sourceCheck:{books:g.sourceCheck.books.map(b=>({...b,mlHome:-145}))}}))},[],now+1000);
+  await restarted.observe([],[],{lm:games.map(g=>({...g,status:"final",finalScore:{home:4,away:2}}))},[],now+3600000);
+  assert.equal(db.size,4);
+  for(const {evidence:d,result} of db.values()){
+    assert.equal(d.price,"-135");assert.equal(d.rule,"E favorite");assert.equal(d.action,"PAPER");
+    assert.equal(d.at,new Date(now).toISOString());assert.equal(result,"won");
+  }
+  assert.equal(restarted.preview(now+3600000).groups.filter(g=>g.w===1).length,4);
+});
 test("strict paper settlement cannot borrow a later game between the same teams",()=>{
   const event={date:iso(210),competitions:[{status:{type:{name:"STATUS_FINAL",state:"post",completed:true}},
     competitors:[{homeAway:"away",team:{name:"Away"},score:"3"},{homeAway:"home",team:{name:"Home"},score:"2"}]}]};
