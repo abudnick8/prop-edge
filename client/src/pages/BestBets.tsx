@@ -6,7 +6,8 @@ import { Link } from "wouter";
 import { Target, ChevronDown, ChevronUp } from "lucide-react";
 import { splitLines } from "@shared/best-bets-track";
 import { useBestBets, useBestBetsResults, useBestBetsTrackRecord, type BetTier, type ResultPick, type TierRec } from "@/lib/bestBets";
-import { EdgeCard, TIER_STYLE, BoardStatusLine, RED } from "@/components/EdgeCard";
+import { EdgeCard, TIER_STYLE, BoardStatusLine, RED, cardAction } from "@/components/EdgeCard";
+import { strategyName, strategyGroups, ruleName } from "@/lib/strategyNames";
 import { isRed } from "@shared/board-lock";
 import { ARCHIVE_BANNER } from "@shared/strategy-evidence";
 import { ParlayCheckPanel } from "@/components/ParlayCheckPanel";
@@ -23,12 +24,11 @@ const SPORTS = ["All", "NFL", "NBA", "NHL", "MLB"] as const;
 export default function BestBets() {
   const { bets: board, portfolio, isLoading, btsInfo, captureError, v2 } = useBestBets();
   const { isOwner } = useAuth();
-  const [showTracking, setShowTracking] = useState(false);
+  const [strategy,setStrategy]=useState("");
   const [view, setView] = useState<"Today" | "Results" | "Parlay Check">(() => (hashParams().get("view") === "parlay" ? "Parlay Check" : "Today"));
   const [parlayCard] = useState<"all" | "nhl">(() => (hashParams().get("card") === "nhl" ? "nhl" : "all"));
   const [sport, setSport] = useState<(typeof SPORTS)[number]>("All");
   const [showUnverified, setShowUnverified] = useState(false);
-  const [showAllLeans, setShowAllLeans] = useState(false);
 
   const [now, setNow] = useState(Date.now);
   const log = useQuery<SavedLog>({
@@ -55,26 +55,18 @@ export default function BestBets() {
   const filtered = bets.filter(b => sport === "All" || b.sport === sport);
   const shown = cards.filter(({ p }) => sport === "All" || p.sport === sport);
   const byTier = (t: BetTier) => filtered.filter(b => b.tier === t);
-  const leans = byTier("Lean");
+  const groups=strategyGroups(filtered.filter(b=>b.tier!=="Unverified"&&b.grade?.kind!=="bts"))
+    .sort(([,a],[,b])=>Number(b.some(x=>cardAction(x)==="BET"))-Number(a.some(x=>cardAction(x)==="BET"))||
+      Math.min(...a.map(x=>Date.parse(x.gameTime??"")||Infinity))-Math.min(...b.map(x=>Date.parse(x.gameTime??"")||Infinity)));
+  const selected=groups.some(([k])=>k===strategy)?strategy:"";
+  const visible=groups.filter(([k])=>!selected||selected===k);
+  const actions=visible.flatMap(([,rows])=>rows.map(cardAction));
 
   const pill = (active: boolean): React.CSSProperties => ({
     padding: "5px 11px", borderRadius: 20, fontSize: 12, fontWeight: 700, cursor: "pointer",
     border: `1px solid ${active ? "#131A24" : "rgba(19,35,58,0.12)"}`, background: active ? "#131A24" : "#fff", color: active ? "#fff" : "#334155",
   });
 
-  const Section = ({ tier, children, extra }: { tier: BetTier; children: React.ReactNode; extra?: React.ReactNode }) => {
-    const t = TIER_STYLE[tier];
-    return (
-      <section data-testid={`best-bets-${tier.toLowerCase()}`} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
-          <h2 style={{ fontSize: 15, fontWeight: 900, color: t.color, margin: 0 }}>{t.label} <span style={{ color: "#64748b", fontWeight: 700 }}>({byTier(tier).length})</span></h2>
-          {extra}
-        </div>
-        <p style={{ fontSize: 11, color: "#64748b", margin: 0 }}>{t.hint}</p>
-        {children}
-      </section>
-    );
-  };
 
   return (
     <div data-testid="best-bets-page" style={{ background: "#F6F1E7", minHeight: "100vh", paddingBottom: 90, maxWidth: 720, margin: "0 auto", padding: "20px 16px 90px", color: "#131A24", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif", display: "flex", flexDirection: "column", gap: 14 }}>
@@ -96,8 +88,8 @@ export default function BestBets() {
 
       {view !== "Parlay Check" && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {SPORTS.map(s => (
-          <button key={s} data-testid={`best-bets-sport-${s}`} aria-pressed={sport === s} onClick={() => setSport(s)} style={pill(sport === s)}>
-            {s} {s !== "All" && <span style={{ opacity: 0.6 }}>{bets.filter(b => b.sport === s && b.tier !== "Unverified").length + cards.filter(({ p }) => p.sport === s).length}</span>}
+          <button key={s} data-testid={`best-bets-sport-${s}`} aria-pressed={sport === s} onClick={() => {setSport(s);setStrategy('');}} style={pill(sport === s)}>
+            {s}
           </button>
         ))}
       </div>}
@@ -128,45 +120,27 @@ export default function BestBets() {
               The board tracks line movement, weekly projections and player signals. NFL and NBA signals are not Strong without a separate review of their record and price. A likely winner can still be overpriced. Risk at most one unit across a game. PASS means no new ticket, not an instruction to sell.
             </p>
           </details>
-          <LiveRules sport={sport}/>
           {isLoading && <p style={{ fontSize: 12, color: "#64748b" }}>Loading today's bets…</p>}
           {captureError && <p role="status">Pregame capture is delayed. No new board has been confirmed.</p>}
-          {!isLoading && !captureError && byTier("Strong").length === 0 && (
-            <p role="status" className="text-sm text-slate-600">{!filtered.length && !shown.length?"PASS · No picks for this filter.":"No Strong picks for this filter. No bet is required."}</p>
-          )}
-          {byTier("Strong").length > 0 && (
-            <Section tier="Strong">
-              {byTier("Strong").map(b => <EdgeCard expandable key={b.id} bet={b} />)}
-            </Section>
-          )}
+          {!isLoading&&<section aria-label="Picks by strategy" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold">Picks by strategy</h2>
+              {groups.length>1&&<select aria-label="Filter original picks by strategy" className="max-w-full rounded-lg border border-slate-300 bg-white p-2 text-xs font-semibold" value={selected} onChange={e=>setStrategy(e.target.value)}>
+                <option value="">All strategies</option>
+                {groups.map(([name,rows])=><option key={name} value={name}>{name} ({rows.length})</option>)}
+              </select>}
+            </div>
+            <p role="status" className="text-sm text-slate-700">{captureError?"PASS · Waiting for a confirmed board.":actions.includes("BET")?
+              actions.filter(a=>a==="BET").length+" marked BET. Check the listed price before buying.":
+              actions.includes("SWITCH")?"Review the switch instructions on the original ticket.":
+              !actions.length?"No upcoming original picks in this view.":"No new BET entries. Follow each ticket’s hold or pass instructions."}</p>
+            {visible.map(([name,rows])=><section key={name} data-testid="strategy-group" className="space-y-2">
+              <h3 className="text-sm font-bold text-slate-800">{name} <span className="text-slate-500">({rows.length})</span></h3>
+              {rows.map(b=><EdgeCard expandable grouped key={b.permanentId??b.id} bet={b} compact={b.tier!=="Strong"&&b.tier!=="Verified"}/>)}
+            </section>)}
+          </section>}
 
-          {byTier("Verified").length > 0 && (
-            <Section tier="Verified">
-              {byTier("Verified").map(b => <EdgeCard expandable key={b.id} bet={b} />)}
-            </Section>
-          )}
-
-          {leans.length > 0 && (
-            <Section tier="Lean" extra={leans.length > 5 && (
-              <button data-testid="best-bets-leans-toggle" onClick={() => setShowAllLeans(v => !v)} style={{ fontSize: 11, fontWeight: 700, color: "#1d4ed8", background: "none", border: "none", cursor: "pointer" }}>
-                {showAllLeans ? "Show fewer" : `Show all ${leans.length}`}
-              </button>
-            )}>
-              {(showAllLeans ? leans : leans.slice(0, 5)).map(b => <EdgeCard expandable key={b.id} bet={b} compact />)}
-            </Section>
-          )}
-
-          {byTier("Tracking").length > 0 && (
-            <Section tier="Tracking" extra={byTier("Tracking").length > 3 && (
-              <button data-testid="best-bets-tracking-toggle" onClick={() => setShowTracking(v => !v)} style={{ fontSize: 11, fontWeight: 700, color: "#1d4ed8", background: "none", border: "none", cursor: "pointer" }}>
-                {showTracking ? "Show fewer" : `Show all ${byTier("Tracking").length}`}
-              </button>
-            )}>
-              {(showTracking ? byTier("Tracking") : byTier("Tracking").slice(0, 3)).map(b => <EdgeCard expandable key={b.id} bet={b} compact />)}
-            </Section>
-          )}
-
-          {(sport === "All" || sport === "MLB") && <BtsSection info={{ ...btsInfo, picks: bets.filter(b => b.grade?.kind === "bts") }} />}
+          {((sport === "All" && bets.some(b=>b.grade?.kind==="bts")) || sport === "MLB") && <BtsSection info={{ ...btsInfo, picks: bets.filter(b => b.grade?.kind === "bts") }} />}
 
           {byTier("Unverified").length > 0 && (
             <section data-testid="best-bets-unverified" style={{ background: "rgba(185,28,28,0.04)", border: "1px solid rgba(185,28,28,0.18)", borderRadius: 12, padding: 10, display: "flex", flexDirection: "column", gap: 8 }}>
@@ -183,7 +157,8 @@ export default function BestBets() {
 
           {log.isError && <p role="status">Saved game updates are delayed.</p>}
           <TodayResults cards={shown} />
-          {isOwner && <OwnerV2Panel v2={v2} />}
+          <LiveRules sport={sport} displayed={new Set(shown.map(c=>c.p.permanentId).filter((id):id is string=>!!id))}/>
+          {isOwner && <details><summary className="cursor-pointer text-sm font-bold">Owner tools and paper tests</summary><OwnerV2Panel v2={v2} /></details>}
         </>
       )}
 
@@ -200,7 +175,7 @@ function BtsSection({ info }: { info: { picks: any[]; note?: string; streak: any
   return (
     <section data-testid="best-bets-bts" style={{ display: "flex", flexDirection: "column", gap: 8, background: "#fff", border: "1px solid rgba(19,35,58,0.10)", borderRadius: 12, padding: "10px 12px" }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
-        <h2 style={{ fontSize: 14, fontWeight: 900, margin: 0 }}>⚾ Beat the Streak Picks</h2>
+        <h2 style={{ fontSize: 14, fontWeight: 900, margin: 0 }}>MLB · Beat the Streak</h2>
         <Link href="/bts"><span style={{ fontSize: 11, fontWeight: 700, color: "#3b82f6", cursor: "pointer" }}>BTS page →</span></Link>
       </div>
       {st && games > 0 && (
@@ -269,7 +244,7 @@ function ResultsSection({ sport }: { sport: string }) {
   return (
     <section data-testid="best-bets-results" style={{ background: "#fff", border: "1px solid rgba(19,35,58,0.12)", borderRadius: 14, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-        <h2 style={{ fontSize: 15, fontWeight: 900, margin: 0 }}>📋 Picks &amp; Results</h2>
+        <h2 style={{ fontSize: 15, fontWeight: 900, margin: 0 }}>Picks &amp; Results</h2>
         <span data-testid="best-bets-results-total" style={{ fontSize: 12, fontWeight: 800, color: pctColor(all.pct) }}>
           Last 6 days: {all.w}-{all.l}{all.pct != null ? ` (${all.pct}%)` : ""}
         </span>
@@ -311,7 +286,7 @@ function ResultsSection({ sport }: { sport: string }) {
                   {p.pick}{p.odds ? <span style={{ color: "#64748b", fontWeight: 700 }}> {p.odds}</span> : null}
                 </div>
                 <div style={{ fontSize: 10.5, color: "#64748b", overflowWrap: "anywhere" }}>
-                  {p.sport} · {p.source === "Favorite" ? "Favorite price band" : p.source}{p.matchup ? ` · ${p.matchup}` : ""}{p.score ? ` · ${p.score}` : ""}
+                  {p.sport} · {strategyName(p)}{p.matchup ? ` · ${p.matchup}` : ""}{p.score ? ` · ${p.score}` : ""}
                 </div>
                 {p.noLongerRecommended && <div data-testid="best-bets-result-not-recommended" style={{ fontSize: 10.5, fontWeight: 800, color: RED.color }}>Not recommended anymore before the game (graded at the original terms)</div>}
                 {p.permanentId && <a href={`/api/best-bets/originals/${p.permanentId}`} target="_blank" rel="noopener noreferrer" style={{fontSize:11}}>Original pregame record</a>}
@@ -428,7 +403,7 @@ function TodayResults({ cards }: { cards: ReturnType<typeof dayBoard>["cards"] }
           <article key={p.permanentId} data-testid="best-bets-today-result" data-status={label}
             className="space-y-1 rounded-lg border border-slate-200 p-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
-              <span className="text-slate-600">{p.sport} · {label}</span>
+              <span className="text-slate-600">{p.sport} · {strategyName(p)} · {label}</span>
               {graded && <span style={{ color: st.color }}>{result} · {fmtU(unitsFor(p.odds, p.result))}</span>}
               {label === "FINAL" && !graded && <span>Grade pending</span>}
             </div>
@@ -507,14 +482,14 @@ function OwnerV2Panel({ v2 }: { v2: boolean }) {
         <p>{data.phaseB.study.saved} observations saved. No automatic promotion to Best Bets.</p>
         {data.phaseB.study.delayed && <p role="status">Waiting for fresh data. Saved results may be incomplete.</p>}
         {data.phaseB.study.groups.map((g:any)=><div key={g.key} className="rounded-lg border border-slate-200 bg-white p-2">
-          <strong>{g.key}</strong> · {g.label}
+          <strong>{ruleName(g.key)}</strong> · {g.label}
           <p>{g.w} wins, {g.n-g.w} losses · {g.n ? (100*g.w/g.n).toFixed(1)+"%" : "No decisions"} · {g.units.toFixed(2)}u · worse prices {g.stress.toFixed(2)}u</p>
         </div>)}
         <details>
           <summary className="cursor-pointer font-bold">Pregame checks ({data.phaseB.study.current.length})</summary>
           {data.phaseB.study.current.map((d:any)=><article key={d.id} className="my-2 rounded-lg border border-slate-200 bg-white p-2">
             <strong>{d.pick} · {d.action}</strong>
-            <p>{d.key} · {d.book} · {d.price}</p>
+            <p>{ruleName(d.key)} · {d.book} · {d.price}</p>
             <p>Break-even {(100*d.cost).toFixed(1)}%{d.p!=null ? " · estimate "+(100*d.p).toFixed(1)+"% · edge "+(100*(d.p-d.cost)).toFixed(1)+" pts" : " · no probability estimate"}</p>
             <p>{d.reason} · Saved {new Date(d.at).toLocaleString()}</p>
           </article>)}

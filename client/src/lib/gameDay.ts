@@ -4,6 +4,8 @@ const central = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }
 export const gameDay = (ms: number) => central.format(ms);
 
 type SavedPick = PickFields & {
+  id?:string;
+  source?:string;
   result: "pending" | "won" | "lost" | "push" | "void";
   detail?: string;
   dropped?: boolean;
