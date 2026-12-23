@@ -22,6 +22,7 @@ async function load(url:string,ttl:number){
     .then(r=>r.data).catch(()=>{cache.delete(url);return null;})});
   return cache.get(url)!.data;
 }
+const missingReport="Goalie injury check unavailable";
 export async function goalieFeed(date:string){
   const score=(d:string)=>"https://api-web.nhle.com/v1/score/"+d;
   const [stats,schedule,yesterday,injuries]=await Promise.all([
@@ -30,9 +31,12 @@ export async function goalieFeed(date:string){
     load("https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/injuries",180000)]);
   if(!Array.isArray(stats?.data)||!Array.isArray(schedule?.games)||!Array.isArray(yesterday?.games)||
     schedule.currentDate!==date||yesterday.currentDate!==prev(date)||stats.part!=="goalie-games")return null;
-  return {stats,schedule,yesterday,injuries};
+  // A second public ESPN response can flag a conflict, never authorize a ticket.
+  const conflictReport=injuryVeto(injuries,[],Date.now())===missingReport?
+    await load("https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/injuries?limit=100",180000):null;
+  return {stats,schedule,yesterday,injuries,conflictReport};
 }
-type Feed=NonNullable<Awaited<ReturnType<typeof goalieFeed>>>;
+type Feed=Omit<NonNullable<Awaited<ReturnType<typeof goalieFeed>>>,"conflictReport">&{conflictReport?:any};
 const normalized=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z]/g,"");
 export function injuryVeto(report:any,players:string[],now:number){
   const stamped=Date.parse(report?.timestamp);
@@ -115,7 +119,9 @@ export function goalieScreens(g:any,feed:Feed,teams:Readonly<Record<string,strin
     "Goalie GSAx":gsax&&rested&&cap,"Control expensive":save&&rested&&!cap,
     "Control .910":a?.sv!=null&&a.sv>=.910
   };
-  const veto=!late&&a&&b?injuryVeto(feed.injuries,[a.name,b.name],now):null;
+  const primary=!late&&a&&b?injuryVeto(feed.injuries,[a.name,b.name],now):null;
+  const veto=primary===missingReport&&a&&b?
+    injuryVeto(feed.conflictReport,[a.name,b.name],now)??primary:primary;
   const proof={official:official.id,asOf:stats.dataAsOf,version:stats.model_version,us:a,them:b,rested,cap,
     veto,injuriesAt:late?null:feed.injuries?.timestamp??null,
     opposite:best.opposite,current:g.currentInserted};
@@ -140,9 +146,19 @@ export function liveBoard(saved:Stored[],at:number,now:number,delayed:boolean,cu
   }
   const games=Array.from(byGame.values(),list=>{
     const {evidence:d,result}=list[0],proof=d.proof as any;
-    const matches=list.filter(r=>r.evidence.action==="PAPER").map(r=>catalog.find(x=>x[1]===r.evidence.rule)![2]);
+    const matched=list.filter(({evidence:r})=>r.action==="PAPER"||
+      (r.sport==="NHL"&&(r.proof as any).screenMatched===true&&(r.proof as any).veto===missingReport));
+    const matches=matched.map(r=>catalog.find(x=>x[1]===r.evidence.rule)![2]);
     const refreshed=current.find(x=>x.id===d.id)?.proof as any;
-    const veto=proof.veto||refreshed?.veto;
+    const veto=proof.veto&&proof.veto!==missingReport?proof.veto:refreshed?.veto||proof.veto;
+    // This flag is display-only. Do not change frozen actions, performance or settlement.
+    const pendingVerification=d.sport==="NHL"&&veto===missingReport&&Date.parse(d.start)>now&&
+      !delayed&&now-at<=180000&&d.cost<=.70&&matched.some(({evidence:r})=>current.some(x=>{
+        const p=x.proof as any;
+        return x.id===r.id&&x.venue==="Sportsbook"&&x.start===r.start&&x.side===r.side&&x.line===r.line&&
+          x.cost<=r.cost+1e-10&&p.screenMatched===true&&(!p.veto||p.veto===missingReport)&&
+          !!p.us?.player&&!!p.them?.player&&p.us.player===proof.us?.player&&p.them.player===proof.them?.player;
+      }));
     const valid=!veto&&list.some(({evidence:r})=>r.action==="PAPER"&&current.some(x=>x.id===r.id&&x.action==="PAPER"&&
       x.start===r.start&&x.line===r.line&&x.side===r.side&&x.cost<=r.cost+1e-10&&
       (r.sport!=="NHL"||((x.proof as any).us?.player===proof.us?.player&&(x.proof as any).them?.player===proof.them?.player))));
@@ -150,7 +166,7 @@ export function liveBoard(saved:Stored[],at:number,now:number,delayed:boolean,cu
       "No qualifying goalie advantage"):d.cost>.70?"Above the 70% price cap":!valid?"Original conditions no longer available":"Tracking only. Not independently validated.");
     return {id:d.game,sport:d.sport,matchup:d.away+" @ "+d.home,start:d.start,pick:d.pick,at:d.at,book:d.book,
       cost:d.cost,price:d.price,status:Date.parse(d.start)<=now?"CLOSED":valid&&d.cost<=.70?"SIGNAL":"PASS",reason,matches,
-      result:matches.length?result:null,goalies:d.sport==="NHL"?[proof.us?.name??"Unknown",proof.them?.name??"Unknown"].join(" vs "):null};
+      pendingVerification,result:list.some(r=>r.evidence.action==="PAPER")?result:null,goalies:d.sport==="NHL"?[proof.us?.name??"Unknown",proof.them?.name??"Unknown"].join(" vs "):null};
   });
   return {at:new Date(at).toISOString(),delayed:delayed||now-at>180000,rules,
     games:games.sort((a,b)=>b.status.localeCompare(a.status)||a.start.localeCompare(b.start))};
