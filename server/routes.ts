@@ -46,7 +46,7 @@ import { registerOddsSnapshotRoutes, startOddsSnapshots } from "./odds-snapshots
 import { registerLeadTrackingRoutes, startLeadCaptureMlb } from "./lead-capture-mlb";
 import { registerNflLeadRoutes, startLeadCaptureNfl } from "./lead-capture-nfl";
 import { registerLeadGradingRoutes, startLeadGrading } from "./lead-grading";
-import { registerNhlLeadRoutes, startLeadCaptureNhl } from "./lead-capture-nhl";
+import { NHL_TEAMS, registerNhlLeadRoutes, startLeadCaptureNhl } from "./lead-capture-nhl";
 import { registerMlbAdvancedRoutes } from "./mlb-advanced";
 import { db } from "./db";
 import { signJWT, verifyJWT, hashPIN, checkPIN, isValidPIN, isValidEmail, requireSigningKey } from "./auth";
@@ -23721,12 +23721,19 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   })();
   const edgeShadow=!!process.env.DATABASE_URL && process.env.BEST_BETS_PHASE_B_SHADOW==="true" &&
     process.env.BEST_BETS_EH_SHADOW!=="false";
+  const ruleStudy=edgeShadow?new EdgeStudy((sql,args)=>db.query(sql,args),
+    process.env.BEST_BETS_PHASE_C_MANUAL==="true",NHL_TEAMS):undefined;
+  app.get("/api/best-bets/live-rules",(_req,res)=>{
+    res.set("Cache-Control","no-store");
+    if(!ruleStudy)return void res.status(503).json({delayed:true});
+    res.json(ruleStudy.live());
+  });
   registerOfficialBoard(app,originals,bbTrackRecord,async cards=>{await bbHydrated;logPublishedBoard(cards);auditMoneylines(cards);},
     id=>Object.values(bbLog).find((e:any)=>e.permanentId===id),
     (raw,data,at)=>{if(trialEnabled())void observe(raw,data,at).catch(()=>console.warn("[Pick quality] Candidate capture delayed"));},
     bbShadow, process.env, new PhaseB(() => uniqueWeeklyRows(Object.values(bbLog)),
       (sql, args) => db.query(sql, args), process.env.BEST_BETS_PHASE_B_SHADOW === "true",
-      edgeShadow?new EdgeStudy((sql,args)=>db.query(sql,args),process.env.BEST_BETS_PHASE_C_MANUAL==="true"):undefined),
+      ruleStudy),
     process.env.DATABASE_URL ? db.query : undefined);
 
   if ((process.env.NHL_D2C_PAPER === "true" || (edgeShadow && process.env.NHL_D2C_PAPER===undefined)) && process.env.DATABASE_URL)
