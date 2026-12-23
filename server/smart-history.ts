@@ -83,6 +83,20 @@ export async function history(q:Query,day:string) {
 export function registerSmartHistory(app:Express,q:Query) {
   let ready=false;
   async function init(){if(!ready){await q(smartDDL,[]);ready=true;}}
+  // Operational counters only. No market evidence, game IDs or owner data.
+  let health:{until:number;summary:unknown}|undefined;
+  app.get("/api/health/smart-money",async(_req,res)=>{
+    res.set("Cache-Control","no-store");
+    try{
+      if(!health||health.until<=Date.now()){
+        const {rows}=await q(`SELECT count(*)::int AS snapshots,count(DISTINCT game)::int AS games,
+          count(DISTINCT bucket)::int AS minutes,min(stored) AS first,max(stored) AS latest
+          FROM smart_history_v1 WHERE day=$1::date`,[ct(Date.now())]);
+        health={until:Date.now()+15000,summary:rows[0]};
+      }
+      res.json(health.summary);
+    }catch{res.status(503).json({status:"awaiting capture"});}
+  });
   app.get("/api/best-bets/owner/smart-money/trial",requireOwner,async(req,res)=>{
     res.set("Cache-Control","private, no-store");
     const now=Date.now(),days=Number(req.query.days??1),sport=String(req.query.sport??"All");

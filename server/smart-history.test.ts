@@ -24,7 +24,9 @@ test("no started, final or late row and no unguarded route",()=>{
   assert.equal(snapshot(game,now+300000),null);
   for(const status of ["in_progress","final","postponed"])assert.equal(snapshot({...game,status},now),null);
   let registered=false;
-  registerSmartHistory({get:(_:string,guard:unknown)=>{assert.equal(guard,requireOwner);registered=true;}} as any,
+  registerSmartHistory({get:(path:string,guard:unknown)=>{
+    if(path==="/api/health/smart-money")return;
+    assert.equal(guard,requireOwner);registered=true;}} as any,
     async()=>({rows:[]}));
   assert.ok(registered);
 });
@@ -47,5 +49,11 @@ test("postgres: insert once, reject delayed writes, link original without changi
     assert.equal(rows[0].frames.length,1);
     assert.equal(rows[0].frames[0].sample,null);
     assert.equal(rows[0].picks[0].id,"original");
+    let check:any;
+    registerSmartHistory({get:(path:string,fn:any)=>{if(path==="/api/health/smart-money")check=fn;}} as any,q);
+    let seen:any;
+    await check({}, {set:()=>{},json:(x:any)=>{seen=x;}});
+    assert.deepEqual(Object.keys(seen).sort(),["first","games","latest","minutes","snapshots"]);
+    assert.equal(seen.snapshots,f.day===new Date().toLocaleDateString("en-CA",{timeZone:"America/Chicago"})?1:0);
   }finally{await c.query("ROLLBACK");c.release();await pool.end();}
 });

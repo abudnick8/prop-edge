@@ -4,6 +4,10 @@ import { serveStatic } from "./static";
 import { createServer } from "http";
 import { initWebSocketServer } from "./ws";
 
+// Railway launch default for the approved owner-only trial. An explicit
+// SMART_MONEY_PAPER=false still disables both collection and trial routes.
+if(process.env.RAILWAY_DEPLOYMENT_ID && process.env.DATABASE_URL)
+  process.env.SMART_MONEY_PAPER ??= "true";
 const app = express();
 const httpServer = createServer(app);
 

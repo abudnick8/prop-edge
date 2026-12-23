@@ -26,7 +26,35 @@ test("pending and pushes excluded; no inferred outcomes from time or future reco
   const pending=trialRow(game,{away:2,home:0},start-1);
   assert.equal(totals([pending]).rate,null);
   const rows=[pending,...[1,2,3].map(away=>trialRow(game,{away,home:2},start+1))];
-  assert.deepEqual(totals(rows),{frames:12,won:1,lost:1,push:1,pending:1,rate:50});
+  const {net,roi,...record}=totals(rows);
+  assert.deepEqual(record,{frames:12,won:1,lost:1,push:1,pending:1,rate:50});
+  assert.ok(Math.abs(net-(100/180-1))<1e-8);
+  assert.equal(roi,100*net/2);
+});
+test("paper card keeps the first price and retires on stale reads, reversal and start",()=>{
+  const t=Date.parse(frames[2].at);
+  const card=trialRow(game,null,t).signals[0];
+  assert.equal(card.action,"PAPER PICK");
+  assert.equal(card.price,-180);
+  assert.equal(card.note,"No matching Robinhood quote");
+  const changed=structuredClone(game);
+  changed.timeline[2].signals[0].minority=false;
+  changed.frames[2].books[0].ml=[-170,150];
+  const later=trialRow(changed,null,t).signals[0];
+  assert.equal(later.id,card.id);
+  assert.equal(later.current,-170);
+  assert.equal(later.price,-180);
+  assert.equal(later.action,"PASS NOW");
+  assert.equal(trialRow(game,null,t+300000).signals[0].action,"PASS NOW");
+  assert.equal(trialRow(game,null,start).signals[0].action,"AWAITING FINAL");
+  assert.equal(trialRow(game,{away:0,home:1},start+1).signals[0].net,-1);
+});
+test("no false recommendation on the initial snapshot",()=>{
+  const one={...game,frames:frames.slice(0,1),timeline:game.timeline.slice(0,1)};
+  const row=trialRow(one,null,now);
+  assert.equal(row.signals.length,0);
+  assert.equal(row.markets[0].status,"Awaiting price support");
+  assert.equal(row.markets.length,6);
 });
 test("conflicting split blocks a price-supported candidate",()=>{
   const g=structuredClone(game);
