@@ -1,0 +1,7 @@
+# Live NHL and NFL strategy signals
+
+Release plan: run the nine profitable historical rows as seven distinct screens. The rested, price-capped rule has three historical windows, not three separate bets. Preserve public originals and results. Surface live unverified signals on Best Bets, not verified rankings or placed trades. The two losing controls are for measurement only.
+
+Use one shorter-priced paired ±1.5 sportsbook side per NHL game. Require exact scheduled matchup, pregame time, price and prior-date stats. Forecast by three of the last five team starts. Calculate save rate on the last ten starts (minimum five starts, 120 shots), GSAx per 100 unblocked attempts on the last ten appearances (minimum five, 150 attempts). Compare rest, a .010 save-rate gap and a positive GSAx gap under the [D2](phase-d2-nhl.md) and [D2B](phase-d2b.md) definitions. The matched GSAx screen also requires both save samples. Keep manual confirmations separate from projections. NFL uses the existing opening-price test. Retain CT-day games, settle the frozen side, separate Robinhood from sportsbook results, do not sum overlapping records.
+
+Source: [Puck Nightly](https://pucknightly.com/data-license), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [goalie game log](https://pucknightly.com/api/open?part=goalie-games). Rates and rule comparisons are calculated by Clubhouse IQ. [NHL schedule](https://api-web.nhle.com/v1/score/2026-12-22) verifies the game, start and prior-day rest. No paid feeds.

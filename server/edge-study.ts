@@ -3,11 +3,12 @@ import { finalGame } from "./final-settlement";
 import { PROP_HELD_TRACKING } from "../shared/nfl-prop-rules";
 import type { BestBet } from "../shared/best-bets-board";
 import { originalPick } from "./pick-evidence";
+import {goalieFeed,goalieScreens,liveBoard} from "./live-rules";
 
 export const targets:Record<string,number>={NBA:6.5,NFL:3.5,NHL:2.5,MLB:1.5};
 type Side="away"|"home";
 type Query=(sql:string,args:any[])=>Promise<{rows:any[]}>;
-type Signal={id:string,key:string,game:string,sport:string,start:string,at:string,away:string,home:string,
+export type Signal={id:string,key:string,game:string,sport:string,start:string,at:string,away:string,home:string,
   pick:string,side:string,line:number|null,book:string,price:string,cost:number,p:number|null,
   action:string,reason:string,split:unknown,proof:unknown,original?:string,venue:string,rule:string,ev?:number|null};
 type Result={win:boolean,net:number,stress:number,day:string};
@@ -157,7 +158,7 @@ export function gate(rows:(Result&{cost:number})[]){
   return {...total,label:!pass?"Tracking":total.hit>=.8?"Elite review only":"Strong review only"};
 }
 
-type Stored={id:string,evidence:Signal,result:string|null};
+export type Stored={id:string,evidence:Signal,result:string|null};
 const table="best_bets_eh_v1";
 export class EdgeStudy{
   private busy=false;
@@ -165,7 +166,11 @@ export class EdgeStudy{
   private loaded=false;
   private delayed=false;
   private at=0;
-  constructor(private query:Query,private manual:boolean){}
+  private current:Signal[]=[];
+  constructor(private query:Query,private manual:boolean,private teams?:Readonly<Record<string,string>>){}
+  live(now=Date.now()){
+    return liveBoard(Array.from(this.saved.values()),this.at,now,this.delayed,this.current);
+  }
   async observe(bets:BestBet[],candidates:BestBet[],data:any,log:any[],now:number){
     if(this.busy)return;
     this.busy=true;
@@ -179,13 +184,27 @@ export class EdgeStudy{
       }
       const games:any[]=Array.isArray(data.lm)?data.lm:data.lm?.games??[];
       const optional=async(sql:string)=>this.query(sql,[]).then(r=>r.rows).catch(()=>[]);
-      const [frames,rh]=await Promise.all([
+      const date=new Date(now).toLocaleDateString("en-CA",{timeZone:"America/Chicago"});
+      const [frames,rh,feed]=await Promise.all([
         optional("SELECT DISTINCT ON(fixture) id,fixture,evidence FROM ml_trial_events WHERE kind='decision' AND kickoff>now() AND observed>now()-interval '10 minutes' ORDER BY fixture,observed DESC,id"),
-        this.manual?optional("SELECT pick_id,reading,received FROM best_bet_rh_quotes WHERE received>now()-interval '2 minutes' ORDER BY received DESC"):[]]);
+        this.manual?optional("SELECT pick_id,reading,received FROM best_bet_rh_quotes WHERE received>now()-interval '2 minutes' ORDER BY received DESC"):[],
+        this.teams&&games.some(g=>g.sport==="NHL"&&Date.parse(g.gameTime)>now)?goalieFeed(date).catch(()=>null):null]);
       const fresh:Signal[]=[];
       for(const g of games){
         if(!g.id||!g.sport||!g.homeTeam||!g.awayTeam||!(Date.parse(g.gameTime)>now)||games.filter(x=>x.id===g.id).length!==1)continue;
         fresh.push(...markets(g,now,frames.find(f=>f.fixture===names(g))));
+        if(feed&&this.teams&&g.sport==="NHL"){
+          const checked=Date.now();
+          const match=goalieScreens(g,feed,this.teams,checked);
+          if(!match)continue;
+          const {best,proof,split,screens}=match;
+          for(const [rule,qualifies] of Object.entries(screens)){
+            fresh.push(signal({game:String(g.id),sport:g.sport,start:iso(Date.parse(g.gameTime)),at:iso(checked),
+              away:g.awayTeam,home:g.homeTeam,venue:"Sportsbook",rule,side:best.side,line:best.line,
+              pick:g[best.side+"Team"]+" "+(best.line>0?"+":"")+best.line,book:best.book,
+              price:String(best.price),cost:best.cost,p:null,split,proof},qualifies?null:"Goalie conditions not met"));
+          }
+        }
       }
       for(const b of bets){
         const p=prop(b,candidates,data,now);
@@ -204,6 +223,7 @@ export class EdgeStudy{
           ON CONFLICT DO NOTHING RETURNING id,evidence,result`,[JSON.stringify(pending)]);
         for(const r of inserted.rows)this.saved.set(r.id,r);
       }
+      this.current=fresh;
       this.at=now;
       let reads=0;
       const scores=new Map<string,any>();
