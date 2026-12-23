@@ -54,6 +54,7 @@ export function useBestBets() {
 // ─────────────────────────────────────────────────────────────────────────────
 export type PickResult = "won" | "lost" | "push" | "pending";
 export interface ResultPick {
+  strategyId?:string;
   permanentId?: string;
   id: string;
   date: string;          // YYYY-MM-DD (Central)
@@ -91,7 +92,7 @@ export function useBestBetsResults(daysBack = 5) {
       if (!e?.date || e.dropped || e.result === "void") continue;
       const r: PickResult = e.result === "won" || e.result === "lost" || e.result === "push" ? e.result : "pending";
       (logged.get(e.date) ?? logged.set(e.date, []).get(e.date)!).push({
-        id: `log-${e.key}`, permanentId:e.permanentId, date: e.date, sport: e.sport, source: e.source, pick: e.pick,
+        id: `log-${e.key}`, strategyId:e.id, permanentId:e.permanentId, date: e.date, sport: e.sport, source: e.source, pick: e.pick,
         odds: e.odds ?? undefined, matchup: e.matchup ?? undefined, gameTime: e.gameTime, score: e.detail, result: r,
         noLongerRecommended: e.boardStatus === "not_recommended" || e.boardStatus === "switched",
       });
