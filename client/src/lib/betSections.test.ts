@@ -23,11 +23,43 @@ test("paper checks never promote a ticket, repeat an overlap or override a withd
   const run=(bets:any[],checks=[signal],ok=true)=>sections(bets,checks,now,true,ok,()=>"BET");
   assert.deepEqual(run([],[signal,signal]).map(r=>r.bucket),["emerging"]);
   assert.equal(run([],undefined,false)[0].bucket,"pass");
-  assert.equal(run([ticket],[{...signal,status:"PASS"}])[0].bucket,"pass");
+  assert.equal(run([ticket],[{...signal,status:"PASS"}])[0].bucket,"recommended");
+  assert.equal(run([ticket],[signal],false)[0].bucket,"recommended");
+  assert.deepEqual(run([ticket],[signal,signal]).map(x=>x.bucket),["recommended","emerging"]);
   const withdrawn={...ticket,status:{state:"not_recommended"}};
   const rows=run([withdrawn,withdrawn]);
   assert.equal(rows.length,1);assert.equal(rows[0].bucket,"pass");
   assert.equal(rows[0].bet?.odds,"-150");assert.equal(rows[0].check?.price,"-155");
   assert.equal(run([ticket],[{...signal,pick:"Jets ML"}]).length,2);
   assert.equal(run([],[{...signal,start:new Date(now).toISOString()}]).length,0);
+});
+test("a positive price without validation is research across all four leagues, never a new ticket",()=>{
+  for(const sport of ["NFL","NBA","NHL","MLB"]){
+    const b={...ticket,sport,tier:"Lean",pregameVerified:false,
+      priceCheck:{...ticket.priceCheck,hitBasis:"model",margin:3.9}};
+    const run=(patch:any={})=>sections([{...b,...patch}],[],now,true,true,()=>"PASS")[0];
+    assert.equal(run().bucket,"emerging");
+    assert.match(run().reason,/3.9 pts/);
+    assert.equal(run({status:{state:"not_recommended"}}).bucket,"pass");
+    assert.equal(run({priceCheck:{...b.priceCheck,verdict:"PASS"}}).bucket,"pass");
+    assert.equal(run({priceGate:"PASS"}).bucket,"pass");
+    assert.equal(run({status:{state:"recommended",now:"Changed line"}}).bucket,"pass");
+    assert.equal(run({priceCheck:{...b.priceCheck,margin:-1}}).bucket,"pass");
+    assert.equal(run({tier:"Unverified"}).bucket,"pass");
+  }
+});
+test("only current, otherwise qualified matches with a pending check are watchable",()=>{
+  const pending={...signal,status:"PASS",pendingVerification:true};
+  const view=(patch:any={},fresh=true)=>sections([],[{...pending,...patch}],now,true,fresh,()=>"PASS")[0];
+  assert.equal(view().bucket,"emerging");assert.match(view().reason,/pending/);
+  assert.equal(view({pendingVerification:false}).bucket,"pass");
+  assert.equal(view({matches:[]}).bucket,"pass");
+  assert.equal(view({},false).bucket,"pass");
+});
+test("validated moneyline offers require a current quote inside the reviewed limit",()=>{
+  const q={id:"quote",price:-130,limit:-145,book:"Book",updated:new Date(now-2000).toISOString(),checked:new Date(now-1000).toISOString()};
+  const b={...ticket,sport:"NBA",reviewPR:1,howTo:"BET at -130",priceCheck:undefined,grade:{market:"ml"}};
+  const run=(changes:any)=>sections([{...b,mlQuote:{...q,...changes}}],[],now,true,true,()=>"BET")[0].bucket;
+  assert.equal(run({}),"recommended");assert.equal(run({price:-165}),"pass");
+  assert.equal(run({checked:new Date(now-601000).toISOString()}),"pass");
 });
