@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { requireOwner } from "./middleware";
 import { iso, minute, validPrice } from "./ml-pricing";
+import { audits,timeline } from "./smart-signals";
 
 export type Query = (sql:string,args:any[])=>Promise<{rows:any[]}>;
 export const smartDDL = `CREATE TABLE IF NOT EXISTS smart_history_v1 (
@@ -59,13 +60,15 @@ export async function history(q:Query,day:string) {
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key)!.push(f);
   }
+  const samples=await audits(q,Array.from(groups.values(),g=>g[0]));
   return Array.from(groups.values(),frames=>{
     const first=frames[0];
     const picks=originals.rows.map(r=>r.evidence).filter(o=>o.event===first.game &&
       o.sport===first.sport && o.gameTime===first.start && Date.parse(o.capturedAt)<Date.parse(first.start))
       .map(({id,market,side,line,priceAmerican,ticketSplit,capturedAt})=>
         ({id,market,side,line,priceAmerican,ticketSplit,capturedAt}));
-    return {game:first.game,firstSeen:first.at,lastSeen:frames[frames.length-1].at,picks,frames};
+    return {game:first.game,firstSeen:first.at,lastSeen:frames[frames.length-1].at,picks,frames,
+      signalVersion:"pressure-v1",timeline:timeline(frames,samples)};
   });
 }
 export function registerSmartHistory(app:Express,q:Query) {
