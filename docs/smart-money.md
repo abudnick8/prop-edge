@@ -24,6 +24,10 @@ Require exact full-game moneylines or half-point spreads/totals, owner-confirmed
 
 ## Best Bets / Smart Money trial
 
+Conflict veto (NFL, NBA, NHL, MLB): when a side has at least 55% of handle, fewer than 50% of tickets and a gap of at least 15 percentage points, PASS on both sides of that market if the opening-to-current move favors the other side. Use two-sided normalized moneyline probabilities, signed away spread or total points. Flat, missing or inconsistent data do not establish a conflict and never independently qualify an entry. The trial also rejects majority adverse movement among at least two comparable books. A price check cannot override the veto.
+
+Apply the trial veto to frames marked conflictRule=1 going forward. Earlier paper entries retain the first price and grade. On the official board a conflict prevents new saves and switches, marks pregame originals withdrawn, and leaves frozen results alone. Tracking-only and withdrawn entries stay in history, outside the headline.
+
 Owner-only tab and GET /api/best-bets/owner/smart-money/trial?days=7&sport=All. The server needs SMART_MONEY_PAPER=true in the Railway prop-edge service. Check the deployment, then verify increasing saved frame counts on two distinct pregame board refreshes. A 200 HTML app shell is not a successful API response. The client does not start collection. Do not backfill missed pregame observations.
 
 Today, 7 days and 14 days are inclusive Central calendar dates. The record is a replay of immutable pregame evidence. Take the first qualifying side per game/start/market with the minority-ticket screen, no conflicting audited splits, and either independent split confirmation or matched-book movement support. Require three or more valid two-way books unanimously favoring that side at the observed line. Never switch to a later side. Multiple markets on one game can be correlated.

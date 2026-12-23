@@ -56,6 +56,27 @@ test("no false recommendation on the initial snapshot",()=>{
   assert.equal(row.markets[0].status,"Awaiting price support");
   assert.equal(row.markets.length,6);
 });
+test("opening conflict vetoes independent support, without erasing earlier paper entries",()=>{
+  const g=structuredClone(game);
+  const t=Date.parse(frames[2].at);
+  const quote={...g,picks:[{id:"ticket",side:"away",market:"ml",line:null}],
+    pricing:[{id:"ticket",current:{action:"ELIGIBLE",reason:"Under limit",ask:45}}]} as unknown as Parameters<typeof trialRow>[0];
+  for(const i of [2,1]){
+    g.frames[i].ml.open=[-200,180];g.frames[i].ml.current=[-180,160];
+    g.timeline[i].signals[0].confirmation={dk:15,play:15,status:"split confirmed"};
+    const r=trialRow(g,null,t);
+    assert.equal(trialRow(quote,null,t).prices[0].action,"PASS");
+    if(i===2){
+      assert.equal(r.signals[0].action,"PASS NOW");
+      assert.equal(r.signals[0].price,-180);
+    }else{
+      assert.equal(r.signals.length,0);
+      assert.match(r.markets[0].status,/PASS: Conflicting/);
+    }
+  }
+  Reflect.deleteProperty(g.frames[1],"conflictRule");
+  assert.equal(trialRow(g,null,t).signals[0].at,frames[1].at);
+});
 test("conflicting split blocks a price-supported candidate",()=>{
   const g=structuredClone(game);
   for(const s of g.timeline)s.signals[0].confirmation={dk:15,play:-20,status:"conflicting"};

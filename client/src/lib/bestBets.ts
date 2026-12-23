@@ -1,3 +1,4 @@
+import { countedPick } from "@shared/best-bets-track";
 import type { HeadlineSplit } from "@shared/best-bets-track";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -54,6 +55,7 @@ export function useBestBets() {
 // ─────────────────────────────────────────────────────────────────────────────
 export type PickResult = "won" | "lost" | "push" | "pending";
 export interface ResultPick {
+  historyOnly?: boolean;
   strategyId?:string;
   permanentId?: string;
   id: string;
@@ -94,14 +96,16 @@ export function useBestBetsResults(daysBack = 5) {
       (logged.get(e.date) ?? logged.set(e.date, []).get(e.date)!).push({
         id: `log-${e.key}`, strategyId:e.id, permanentId:e.permanentId, date: e.date, sport: e.sport, source: e.source, pick: e.pick,
         odds: e.odds ?? undefined, matchup: e.matchup ?? undefined, gameTime: e.gameTime, score: e.detail, result: r,
+        historyOnly: !countedPick(e),
         noLongerRecommended: e.boardStatus === "not_recommended" || e.boardStatus === "switched",
       });
     }
     return allowed.map(ds => {
       const saved = logged.get(ds);
-      const list = (saved ?? []).sort((a, b) => String(a.gameTime ?? "").localeCompare(String(b.gameTime ?? "")));
+      const picks = (saved ?? []).sort((a, b) => String(a.gameTime ?? "").localeCompare(String(b.gameTime ?? "")));
+      const list=picks.filter(p=>!p.historyOnly);
       return {
-        date: ds, label: fmtLabel(ds), picks: list, basis: "logged" as const,
+        date: ds, label: fmtLabel(ds), picks, basis: "logged" as const,
         w: list.filter(p => p.result === "won").length,
         l: list.filter(p => p.result === "lost").length,
         p: list.filter(p => p.result === "push").length,

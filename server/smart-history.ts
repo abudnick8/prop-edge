@@ -36,7 +36,7 @@ export function snapshot(g:any,now:number) {
   const books=raw.filter(b=>b?.book && raw.filter(c=>c?.book===b.book).length===1).map(book);
   return {day:ct(start),game:String(g.id),sport:String(g.sport),start:iso(start),at:iso(now),
     home:String(g.homeTeam),away:String(g.awayTeam),bucket:Math.floor(now/minute),
-    source:"Action Network aggregate",providerUpdated:null,boardStamp:g.currentInserted??null,
+    source:"Action Network aggregate",conflictRule:1,providerUpdated:null,boardStamp:g.currentInserted??null,
     sample:num(g.numBets),books,
     checkpoints:[1440,360,90,60,30,5].filter(n=>start-now<=n*minute && start-now>(n-5)*minute),
     ml:{open:[price(ml?.awayOpen),price(ml?.homeOpen)],current:[price(ml?.awayCurrent),price(ml?.homeCurrent)],

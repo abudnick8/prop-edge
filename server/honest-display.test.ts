@@ -12,29 +12,30 @@ const fixture = JSON.parse(readFileSync(new URL("./data/best-bets-log-2026-12-22
 const isGraded = (e: any) => ["won", "lost", "push"].includes(e.result);
 const graded = fixture.filter(e => !e.dropped && isGraded(e));
 
-test("audit-time log reproduces the honest splits (recommended 34-25 -4.68u, not recommended 23-15 +0.91u)", () => {
+test("audit-time log separates tracking from the 34-25 recommended-status rows without regrading", () => {
   const s = headlineSplit(graded, logUnits);
   assert.deepEqual([s.all.w, s.all.l], [65, 46], "old headline (every graded bet) for reference");
   assert.equal(s.all.units, -3.99);
-  // Every recommended-at-start bet in this log has a saved price, so the headline equals the recommended split.
-  assert.deepEqual([s.headline.w, s.headline.l, s.headline.units], [34, 25, -4.68]);
+  assert.deepEqual([s.headline.w+s.trackingOnly.w,s.headline.l+s.trackingOnly.l],[34,25]);
+  assert.deepEqual([s.headline.w, s.headline.l, s.headline.units], [32, 24, -4.80]);
   assert.deepEqual([s.notRecommended.w, s.notRecommended.l, s.notRecommended.units], [23, 15, 0.91]);
   assert.deepEqual([s.switched.w, s.switched.l, s.switched.units], [0, 2, -2]);
   assert.deepEqual([s.noStatus.w, s.noStatus.l], [8, 4]);
   assert.equal(s.noPriceCount, 6);
   const t = splitLines(s);
-  assert.equal(t.headline, "Recommended at game start: 34-25, -4.68u");
+  assert.equal(t.headline, "Recommended at game start: 32-24, -4.80u");
   assert.deepEqual(t.lines, [
+    "Tracking only: 2-1, +0.13u, not counted",
     "Not recommended at start: 23-15, +0.91u, not counted",
     "Switched sides before start: 0-2, -2.00u, not counted",
     "Start status not saved: 8-4, +1.78u, not counted",
     "No saved price: 6 graded, not counted",
   ]);
   // The tier table (shown tier) counts the same set as the headline.
-  const rows = graded.filter(e => startBucket(e) === "recommended" && hasSavedPrice(e.odds));
+  const rows = graded.filter(e => e.tier!=="Tracking"&&startBucket(e) === "recommended" && hasSavedPrice(e.odds));
   const { shownByTier } = buildTierRecords(rows, ["Verified", "Strong", "Lean", "Tracking"], Date.parse("2026-12-22T18:00:00Z"), logUnits);
   const sum = Object.values(shownByTier).reduce((a, r) => [a[0] + r.season.w, a[1] + r.season.l], [0, 0]);
-  assert.deepEqual(sum, [34, 25]);
+  assert.deepEqual(sum, [32, 24]);
 });
 
 test("a recommended bet with no saved price is left out of the headline; a switched bet is its own line", () => {

@@ -1,5 +1,5 @@
 import { finalGame, finalProp, settleSide, uniqueWeeklyRows } from "./final-settlement";
-import { buildTierRecords, hasSavedPrice, logUnits, headlineSplit, startBucket, tierRecord } from "../shared/best-bets-track";
+import { buildTierRecords, countedPick, logUnits, headlineSplit, tierRecord } from "../shared/best-bets-track";
 import { registerOfficialBoard } from "./official-board";
 import { PhaseB } from "./phase-b";
 import { registerNhlPaper } from "./nhl-paper";
@@ -23825,7 +23825,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     // Display only: the headline and the tier table count bets still recommended at game start with a
     // real saved price. Everything else is shown on its own line (split). No row is changed or regraded.
     const split = headlineSplit(graded, bbUnits);
-    const headlineRows = graded.filter(e => startBucket(e) === "recommended" && hasSavedPrice(e.odds));
+    const headlineRows = graded.filter(countedPick);
     const { shownByTier, shownFromOtherTier } = buildTierRecords(headlineRows, BB_TIERS, todayMs, bbUnits);
     const rec = (list: any[]) => tierRecord(list, bbUnits);
     const demote: Record<string, boolean> = {};
@@ -23836,7 +23836,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     }
     const sources = Array.from(new Set(graded.map(e => e.source)));
     const bySource = sources.map(s => ({ label: s, ...rec(graded.filter(e => e.source === s && within(e, 30))) }));
-    return { target: BB_TARGET, goal: GOAL_PCT, v2: v2Enabled(), byTier, shownByTier, shownFromOtherTier, demote, bySource, byCategory, goals, pending: all.filter(e => e.result === "pending").length, total: split.headline, split, updatedAt: new Date().toISOString() };
+    return { target: BB_TARGET, goal: GOAL_PCT, v2: v2Enabled(), byTier, shownByTier, shownFromOtherTier, demote, bySource, byCategory, goals, pending: all.filter(e => e.result === "pending"&&countedPick(e)).length, total: split.headline, split, updatedAt: new Date().toISOString() };
   }
   app.get("/api/best-bets/track-record", (_req: Request, res: Response) => res.json(bbTrackRecord()));
   app.get("/api/best-bets/log", optionalAuth, (req: Request, res: Response) => {

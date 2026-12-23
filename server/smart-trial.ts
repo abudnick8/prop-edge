@@ -1,3 +1,4 @@
+import {conflict,CONFLICT} from "../shared/signal-conflict";
 import type {TrialRow} from "../shared/smart-trial";
 import type {history} from "./smart-history";
 import {fair,retail,type Market} from "./smart-signals";
@@ -5,6 +6,12 @@ import {settleSide} from "./final-settlement";
 import {decimal,minute} from "./ml-pricing";
 type Game=Awaited<ReturnType<typeof history>>[number];
 type Final={away:number;home:number};
+function veto(f:Game["frames"][number],x:Game["timeline"][number]["signals"][number]){
+  // Never retroactively remove an entry reconstructed from a pre-rule frame.
+  if(!f.conflictRule)return false;
+  const t=x.trend;
+  return conflict(f,x.market)||!!(x.minority&&t&&t.measured>=2&&t.against.length>t.measured/2);
+}
 
 export function trialRow(g:Game,score:Final|null,now:number):TrialRow{
   const f=g.frames[0],matchup=f.away+" @ "+f.home;
@@ -16,6 +23,8 @@ export function trialRow(g:Game,score:Final|null,now:number):TrialRow{
     const t=g.picks.find(o=>o.id===p.id);
     const pick=[t?.side,t?.market,t?.line].filter(v=>v!=null).join(" ");
     const {action,reason,ask,maxAsk,edge}:Omit<TrialRow["prices"][number],"pick">=p.current;
+    if(t&&currentStep.signals.some(x=>x.market===t.market&&veto(latest,x)))
+      return {pick,action:"PASS",reason:CONFLICT,ask,maxAsk,edge,id:p.id};
     return {pick,action,reason,ask,maxAsk,edge,id:p.id};
   });
   for(let n=0;n<g.timeline.length;n++){
@@ -24,7 +33,7 @@ export function trialRow(g:Game,score:Final|null,now:number):TrialRow{
     if(Date.parse(step.at)>now||Date.parse(step.at)>=Date.parse(f.start))continue;
     for(const x of step.signals){
       const m=x.market;
-      if(locked.has(m)||!x.minority||x.confirmation?.status==="conflicting")continue;
+      if(locked.has(m)||!x.minority||x.confirmation?.status==="conflicting"||veto(frame,x))continue;
       const confirmed=x.confirmation?.status==="split confirmed";
       if(!confirmed&&!x.priceSupported)continue;
       const i=x.side==="away"||x.side==="over"?0:1;
@@ -46,7 +55,7 @@ export function trialRow(g:Game,score:Final|null,now:number):TrialRow{
       const active=currentStep.signals.find(v=>v.market===m&&v.side===x.side);
       const matches=g.picks.filter(o=>o.side===x.side&&o.market===m&&o.line===line);
       const quote=matches.length===1?prices.find(p=>p.id===matches[0].id):undefined;
-      const caution=!fresh?"Snapshot over five minutes old":live.length<3||live.some(b=>b.p<=.5)?
+      const caution=!fresh?"Snapshot over five minutes old":active&&veto(latest,active)?CONFLICT:live.length<3||live.some(b=>b.p<=.5)?
         "Favorite or line no longer confirmed":!active?.minority||active.confirmation?.status==="conflicting"||
         (!active.priceSupported&&active.confirmation?.status!=="split confirmed")?"Pressure no longer confirmed":null;
       const s=frame[m].sides[i];
@@ -67,7 +76,7 @@ export function trialRow(g:Game,score:Final|null,now:number):TrialRow{
   const markets=currentStep.signals.filter(x=>!locked.has(x.market)).map(x=>{
     const side=x.side==="away"?f.away:x.side==="home"?f.home:x.side;
     return {name:x.market==="ml"?"ML":x.market,side,gap:x.gap,
-      status:x.gap===null?"Missing splits":!x.minority?"Below split threshold":
+      status:veto(latest,x)?"PASS: "+CONFLICT:x.gap===null?"Missing splits":!x.minority?"Below split threshold":
         x.confirmation?.status==="conflicting"?"Conflicting splits":
         !x.priceSupported&&x.confirmation?.status!=="split confirmed"?"Awaiting price support":"No three-book favorite"};
   });

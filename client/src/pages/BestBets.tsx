@@ -4,7 +4,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { TrackRecordChart } from "@/components/PickCharts";
 import { Link } from "wouter";
 import { Target } from "lucide-react";
-import { splitLines } from "@shared/best-bets-track";
+import { countedPick, splitLines } from "@shared/best-bets-track";
 import { useBestBets, useBestBetsResults, useBestBetsTrackRecord, type BetTier, type ResultPick, type TierRec } from "@/lib/bestBets";
 import { EdgeCard, TIER_STYLE, RED, cardAction } from "@/components/EdgeCard";
 import { strategyName, ruleName } from "@/lib/strategyNames";
@@ -196,13 +196,14 @@ const RESULT_STYLE: Record<ResultPick["result"], { label: string; color: string;
 function ResultsSection({ sport }: { sport: string }) {
   const { days, loading } = useBestBetsResults(5);
   const [sel, setSel] = useState(0);
-  const filt = (list: ResultPick[]) => list.filter(p => sport === "All" || p.sport === sport);
+  const filt = (list: ResultPick[]) => list.filter(p => !p.historyOnly&&(sport === "All" || p.sport === sport));
   const rec = (list: ResultPick[]) => {
     const w = list.filter(p => p.result === "won").length, l = list.filter(p => p.result === "lost").length;
     return { w, l, pct: w + l ? Math.round((w / (w + l)) * 100) : null, pending: list.filter(p => p.result === "pending").length };
   };
   const all = rec(days.flatMap(d => filt(d.picks)));
   const day = days[sel];
+  const history=day?.picks.filter(p=>p.historyOnly&&(sport==="All"||p.sport===sport))??[];
   const list = day ? filt(day.picks) : [];
   const dr = rec(list);
   const pctColor = (pct: number | null) => pct == null ? "#64748b" : pct >= 70 ? "#15803D" : pct >= 55 ? "#B45309" : "#B91C1C";
@@ -240,7 +241,15 @@ function ResultsSection({ sport }: { sport: string }) {
         </p>
       )}
       {loading && !list.length && <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>Loading graded picks…</p>}
-      {!loading && !list.length && <p style={{ fontSize: 12, color: "#94a3b8", margin: 0 }}>No picks for this day{sport !== "All" ? ` in ${sport}` : ""}.</p>}
+      {!loading && !list.length && <p className="text-xs text-slate-600">No qualifying picks for this day{sport !== "All" ? ` in ${sport}` : ""}.</p>}
+      {history.length>0&&<details className="text-xs text-slate-700">
+        <summary className="cursor-pointer font-semibold">Saved history ({history.length}) · Not counted</summary>
+        {history.map(p=><div key={p.id} className="mt-2 border-t pt-2">
+          <b>{p.pick} {p.odds}</b> · {p.matchup}
+          <p>{p.noLongerRecommended?"PASS · Withdrawn":"Tracking or unverified entry"} · {p.result==="pending"?"Awaiting score":p.result}</p>
+          {p.permanentId&&<a className="underline" href={"/api/best-bets/originals/"+p.permanentId}>Original pregame record</a>}
+        </div>)}
+      </details>}
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {list.map(p => {
           const st = RESULT_STYLE[p.result];
@@ -349,7 +358,7 @@ function TrackRecordSection() {
 
 /** Read-only, including games that have left the ranked pregame board. */
 function TodayResults({ cards, extraGames }: { cards: ReturnType<typeof dayBoard>["cards"];extraGames:{id:string;sport:string;matchup:string}[] }) {
-  const done = cards.filter(c => c.graded).map(c => c.p);
+  const done = cards.filter(c => c.graded&&countedPick(c.p)).map(c => c.p);
   const units = done.reduce((s, p) => s + unitsFor(p.odds, p.result), 0);
   const w = done.filter(p => p.result === "won").length, l = done.filter(p => p.result === "lost").length, pu = done.filter(p => p.result === "push").length;
   const fmtU = (n: number) => `${n >= 0 ? "+" : ""}${(Math.round(n * 100) / 100).toFixed(2)}u`;
