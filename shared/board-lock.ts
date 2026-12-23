@@ -1,3 +1,4 @@
+import { conflict, CONFLICT, gameFor } from "./signal-conflict";
 import { TIER_ORDER, fmtOdds, propsRecordText, type BestBet } from "./best-bets-board";
 import { PULL_TEXT } from "./best-bets-v2";
 import { PROP_RULE_REASONS, propRowVerdict, sameGame } from "./nfl-prop-rules";
@@ -146,6 +147,10 @@ function atSavedLine(b: BestBet, o: HeldOriginal): BestBet {
 export function lockBoard(current: CurrentCard[], held: HeldOriginal[], data: Record<string, any>, now: number,
   lastStates: Map<string, Exclude<LockState, "started">>) {
   const live = held.filter(o => !gameOver(o, data, now));
+  const games=Array.isArray(data.lm)?data.lm:data.lm?.games??[];
+  const blocked=current.filter(({bet:b})=>!notActionable(b,data,now)&&
+    conflict(gameFor(games,b.sport,b.grade?.gameId,b.matchup,b.gameTime),b.grade?.market));
+  current=current.filter(c=>!blocked.includes(c));
   const heldIds = new Set(live.map(o => o.id));
   const byId = new Map(current.filter(c => c.id).map(c => [c.id!, c]));
   const curByKey = new Map<string, CurrentCard[]>();
@@ -170,6 +175,9 @@ export function lockBoard(current: CurrentCard[], held: HeldOriginal[], data: Re
       else { state = "not_recommended"; reason = q.reason; }
     }
     const started = now >= Date.parse(o.gameTime);
+    if(!started&&conflict(gameFor(games,o.sport,o.card?.grade?.gameId??(kindOf(o)==="team"?o.event:undefined),o.matchup,o.gameTime),o.market)){
+      state="not_recommended";reason=CONFLICT;switchTo=undefined;nowTxt=undefined;
+    }
     if (started) {
       const last = lastStates.get(o.id) ?? state;
       heldStatus.set(o.id, mkStatus({ state: "started", lastState: last, since: o.capturedAt, reason: last === "not_recommended" ? reason : undefined, switchTo: last === "switched" ? switchTo : undefined }));
@@ -203,7 +211,7 @@ export function lockBoard(current: CurrentCard[], held: HeldOriginal[], data: Re
     const out: BestBet[] = [];
     for (const o of live) {
       const status = { ...heldStatus.get(o.id)! };
-      for (const [c, old] of Array.from(replaces)) if (old.id === o.id && !status.switchTo && status.state !== "started") {
+      for (const [c, old] of Array.from(replaces)) if (old.id === o.id && !status.switchTo && status.state !== "started" && status.reason!==CONFLICT) {
         status.switchTo = c.bet.pick; status.text = statusText(status);
       }
       const cur = byId.get(o.id);
@@ -216,7 +224,13 @@ export function lockBoard(current: CurrentCard[], held: HeldOriginal[], data: Re
       // A held prop card's saved record line goes stale; show the live graded count (display only).
       const liveRecord = !cur && base.source === "NFL Prop" ? { record: propsRecordText(data.propsGraded) } : {};
       out.push({ ...atSavedLine(base,o), ...savedTier, ...liveRecord, pick: o.pick, odds: fmtOdds(o.priceAmerican), gameTime: o.gameTime, permanentId: o.id, status,
+        ...(status.reason===CONFLICT?{priceGate:"PASS" as const,howTo:undefined,riskUnits:0,stakeUnits:0}:{}),
         grade: { ...base.grade, line: o.line } });
+    }
+    // Unsaved passes explain the veto but never become tickets or log entries.
+    for(const c of blocked)if(!heldIds.has(c.id??"")&&!live.some(o=>c.key===switchKey(o))){
+      out.push({...c.bet,permanentId:undefined,priceGate:"PASS",howTo:undefined,
+        status:mkStatus({state:"not_recommended",since:new Date(now).toISOString(),reason:CONFLICT})});
     }
     for (const c of allowed) {
       const o = saved.get(c);

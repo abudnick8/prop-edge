@@ -3,6 +3,7 @@ import { finalGame } from "./final-settlement";
 import { PROP_HELD_TRACKING } from "../shared/nfl-prop-rules";
 import type { BestBet } from "../shared/best-bets-board";
 import { originalPick } from "./pick-evidence";
+import {conflict,CONFLICT} from "../shared/signal-conflict";
 import {goalieFeed,goalieScreens,liveBoard,catalog} from "./live-rules";
 import archive from "./data/late-20261222.json";
 
@@ -255,6 +256,13 @@ export class EdgeStudy{
               pick:g[best.side+"Team"]+" "+(best.line>0?"+":"")+best.line,book:best.book,
               price:String(best.price),cost:best.cost,p:null,split,proof:{...proof,screenMatched:qualifies}},proof.veto||(qualifies?null:"Goalie conditions not met")));
           }
+        }
+      }
+      for(const d of fresh){
+        const g=games.find(x=>String(x.id)===d.game&&x.sport===d.sport);
+        if(conflict(g,d.line==null?"ml":"spread")){
+          d.action="PASS";d.reason=CONFLICT;
+          d.proof={...(d.proof as object),veto:CONFLICT};
         }
       }
       for(const b of bets){
