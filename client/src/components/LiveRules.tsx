@@ -4,13 +4,17 @@ import {ruleName} from "@/lib/strategyNames";
 import {apiRequest} from "@/lib/queryClient";
 
 const clock=(iso:string)=>new Date(iso).toLocaleTimeString("en-US",{timeZone:"America/Chicago",hour:"numeric",minute:"2-digit"})+" CT";
-export function LiveRules({sport,displayed}:{sport:string;displayed:Set<string>}){
-  const [choice,setChoice]=useState("");
-  const {data,isError}=useQuery({
+export function useChecks(enabled=true){
+  return useQuery({
+    enabled,
     queryKey:["/api/best-bets/live-rules"],
     queryFn:async()=>(await apiRequest("GET","/api/best-bets/live-rules")).json(),
     refetchInterval:60000,staleTime:30000
   });
+}
+export function LiveRules({sport,displayed}:{sport:string;displayed:Set<string>}){
+  const [choice,setChoice]=useState("");
+  const {data,isError}=useChecks();
   const show=(x:any)=>sport==="All"||x.sport===sport;
   const rules=(data?.rules??[]).filter(show);
   const selected=rules.some((r:any)=>r.name===choice)?choice:"";

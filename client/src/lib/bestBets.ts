@@ -24,7 +24,7 @@ export function useBestBets() {
   const btsStreak = useJson<any>(["/api/bts/ciq-streak"], "/api/bts/ciq-streak", 15 * 60 * 1000);
   const btsAnalytics = useJson<any>(["/api/bts-analytics"], "/api/bts-analytics", 30 * 60 * 1000);
 
-  const official = useJson<{bets: BestBet[];strictMoneylines?:boolean;v2?:boolean}>(["/api/best-bets/board"], "/api/best-bets/board", 60_000);
+  const official = useJson<{bets: BestBet[];asOf?:string;strictMoneylines?:boolean;v2?:boolean}>(["/api/best-bets/board"], "/api/best-bets/board", 60_000);
   const bets = useMemo(()=>(official.data?.bets ?? []).map(displayCard),[official.data]);
 
   const portfolio = fade.data?.verifiedStrategies?.portfolio;
@@ -46,7 +46,7 @@ export function useBestBets() {
     lock: ((btsAnalytics.data?.byLock ?? []) as any[]).find((x: any) => String(x.label).startsWith("Lock")) as { wins: number; total: number; pct: number } | undefined,
     isLoading: bts.isLoading,
   };
-  return { bets, counts, portfolio, isLoading, captureError: official.isError, fmtLine, short, btsInfo, strictMoneylines:official.data?.strictMoneylines===true, v2:official.data?.v2===true };
+  return { bets, counts, portfolio, isLoading, asOf:official.data?.asOf, captureError: official.isError, fmtLine, short, btsInfo, strictMoneylines:official.data?.strictMoneylines===true, v2:official.data?.v2===true };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
