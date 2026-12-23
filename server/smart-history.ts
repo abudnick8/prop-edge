@@ -3,6 +3,9 @@ import { requireOwner } from "./middleware";
 import { iso, minute, validPrice } from "./ml-pricing";
 import { audits,timeline } from "./smart-signals";
 import { receipts,priceHistory,type Ticket } from "./smart-pricing";
+import { trialRow } from "./smart-trial";
+import { finalGame } from "./final-settlement";
+import type { TrialRow } from "../shared/smart-trial";
 
 export type Query = (sql:string,args:any[])=>Promise<{rows:any[]}>;
 export const smartDDL = `CREATE TABLE IF NOT EXISTS smart_history_v1 (
@@ -80,6 +83,29 @@ export async function history(q:Query,day:string) {
 export function registerSmartHistory(app:Express,q:Query) {
   let ready=false;
   async function init(){if(!ready){await q(smartDDL,[]);ready=true;}}
+  app.get("/api/best-bets/owner/smart-money/trial",requireOwner,async(req,res)=>{
+    res.set("Cache-Control","private, no-store");
+    const now=Date.now(),days=Number(req.query.days??1),sport=String(req.query.sport??"All");
+    if(![1,7,14].includes(days)||!["All","NHL","NFL","NBA","MLB"].includes(sport))
+      return void res.status(400).json({error:"Unsupported trial filter"});
+    try{
+      await init();
+      const games:TrialRow[]=[];
+      for(let i=0;i<days;i++){
+        const day=iso(Date.parse(ct(now)+"T12:00:00Z")-i*86400000).slice(0,10);
+        const rows=await history(q,day);
+        const batch=rows.filter(g=>sport==="All"||g.frames[0].sport===sport);
+        games.push(...await Promise.all(batch.map(async g=>{
+          const f=g.frames[0],initial=trialRow(g,null,now);
+          if(!initial.signals.length||Date.parse(f.start)>now)return initial;
+          const score=await finalGame(f.sport,f.start,f.away,f.home,true,false,true).catch(()=>null);
+          return score?trialRow(g,score,now):initial;
+        })));
+      }
+      games.sort((a,b)=>Number(!!b.signals.length)-Number(!!a.signals.length)||b.start.localeCompare(a.start));
+      res.json({paperOnly:true,games});
+    }catch{res.status(503).json({error:"Trial unavailable"});}
+  });
   app.get("/api/best-bets/owner/smart-money",requireOwner,async(req,res)=>{
     res.set("Cache-Control","private, no-store");
     const day=String(req.query.date??ct(Date.now()));
