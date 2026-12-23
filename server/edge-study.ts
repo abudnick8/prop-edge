@@ -3,7 +3,8 @@ import { finalGame } from "./final-settlement";
 import { PROP_HELD_TRACKING } from "../shared/nfl-prop-rules";
 import type { BestBet } from "../shared/best-bets-board";
 import { originalPick } from "./pick-evidence";
-import {goalieFeed,goalieScreens,liveBoard} from "./live-rules";
+import {goalieFeed,goalieScreens,liveBoard,catalog} from "./live-rules";
+import archive from "./data/late-20261222.json";
 
 export const targets:Record<string,number>={NBA:6.5,NFL:3.5,NHL:2.5,MLB:1.5};
 type Side="away"|"home";
@@ -160,6 +161,40 @@ export function gate(rows:(Result&{cost:number})[]){
 
 export type Stored={id:string,evidence:Signal,result:string|null};
 const table="best_bets_eh_v1";
+const lateTable="best_bets_after_start_v1";
+const ct=(t:number)=>new Date(t).toLocaleDateString("en-CA",{timeZone:"America/Chicago"});
+const clock=(t:string)=>new Date(t).toLocaleTimeString("en-US",{timeZone:"America/Chicago",hour:"numeric",minute:"2-digit"})+" CT";
+export function closedGames(rows:Stored[],log:any[],games:any[],now:number){
+  const groups=new Map<string,any>();
+  function get(id:string,sport:string,start:string,matchup:string){
+    if(!id||!(Date.parse(start)<=now)||ct(Date.parse(start))!==ct(now))return;
+    if(!groups.has(id))groups.set(id,{id,start,sport,matchup,label:"CLOSED",checks:[],picks:[],note:"PASS · No saved qualifying evidence"});
+    const r=groups.get(id);
+    if(r.sport===sport&&r.matchup===matchup&&Date.parse(r.start)===Date.parse(start))return r;
+  }
+  for(const {evidence:d,result} of rows){
+    if(d.venue!=="Sportsbook"||!(d.rule==="E favorite"||d.rule==="Replay"||catalog.some(x=>x[1]===d.rule)))continue;
+    const r=get(d.game,d.sport,d.start,d.away+" @ "+d.home);
+    if(!r)continue;
+    const replay=d.rule==="Replay",proof=d.proof as any;
+    if(replay)r.label="AFTER START";
+    r.note=replay?"Retrospective only · Prior dates, projected goalies, no historical injury confirmation.":"Pregame record · Closed for entry";
+    const name=replay?"Goalie replay":d.rule==="E favorite"?"Favorite ML":catalog.find(x=>x[1]===d.rule)![2];
+    const status=replay?d.reason:d.action==="PASS"?"PASS: "+d.reason:"Pregame match";
+    r.checks.push({name,pick:d.pick,price:d.price,quoteAt:proof.current,at:d.at,
+      reason:[status,d.book,proof.current&&"quote "+clock(proof.current),"checked "+clock(d.at),result].filter(Boolean).join(" · ")});
+  }
+  for(const p of log){
+    if(!p.permanentId||p.privateTracking||!(Date.parse(p.loggedAt)<Date.parse(p.gameTime)))continue;
+    const r=get(p.grade?.gameId??p.permanentId,p.sport,p.gameTime,p.matchup);
+    if(!r)continue;
+    const withdrawn=p.dropped||["not_recommended","switched"].includes(p.boardStatus);
+    r.picks.push({id:p.permanentId,pick:p.pick,price:p.odds,at:p.loggedAt,
+      result:(withdrawn?"Withdrawn · ":"")+(p.result??"pending")+" · saved "+clock(p.loggedAt)});
+  }
+  for(const g of games)if(targets[g.sport])get(g.id,g.sport,g.gameTime,g.awayTeam+" @ "+g.homeTeam);
+  return Array.from(groups.values()).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
+}
 export class EdgeStudy{
   private busy=false;
   private saved=new Map<string,Stored>();
@@ -167,9 +202,15 @@ export class EdgeStudy{
   private delayed=false;
   private at=0;
   private current:Signal[]=[];
+  private late=new Map<string,Stored>();
+  private originals:any[]=[];
+  private fixtures:any[]=[];
   constructor(private query:Query,private manual:boolean,private teams?:Readonly<Record<string,string>>){}
   live(now=Date.now()){
-    return liveBoard(Array.from(this.saved.values()),this.at,now,this.delayed,this.current);
+    const saved=Array.from(this.saved.values());
+    const board=liveBoard(saved,this.at,now,this.delayed,this.current);
+    return {...board,games:board.games.filter(g=>Date.parse(g.start)>now),
+      afterStart:closedGames(saved.concat(Array.from(this.late.values())),this.originals,this.fixtures,now)};
   }
   async observe(bets:BestBet[],candidates:BestBet[],data:any,log:any[],now:number){
     if(this.busy)return;
@@ -180,15 +221,25 @@ export class EdgeStudy{
           stored TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),result TEXT,graded TIMESTAMPTZ,
           CHECK(stored<(evidence->>'start')::timestamptz))`,[]);
         for(const r of (await this.query(`SELECT id,evidence,result FROM ${table}`,[])).rows)this.saved.set(r.id,r);
+        if(this.teams){
+          await this.query(`CREATE TABLE IF NOT EXISTS ${lateTable}(id TEXT PRIMARY KEY,evidence JSONB NOT NULL,
+            stored TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),result TEXT,graded TIMESTAMPTZ,
+            CHECK((evidence->'proof'->>'current')::timestamptz <= (evidence->'proof'->>'observed')::timestamptz
+            AND (evidence->'proof'->>'observed')::timestamptz < (evidence->>'start')::timestamptz
+            AND (evidence->>'start')::timestamptz <= (evidence->>'at')::timestamptz AND (evidence->>'at')::timestamptz <= stored))`,[]);
+          for(const r of (await this.query(`SELECT id,evidence,result FROM ${lateTable}`,[])).rows)this.late.set(r.id,r);
+        }
         this.loaded=true;
       }
       const games:any[]=Array.isArray(data.lm)?data.lm:data.lm?.games??[];
+      this.originals=log;
+      this.fixtures=games.concat(archive.games);
       const optional=async(sql:string)=>this.query(sql,[]).then(r=>r.rows).catch(()=>[]);
       const date=new Date(now).toLocaleDateString("en-CA",{timeZone:"America/Chicago"});
       const [frames,rh,feed]=await Promise.all([
         optional("SELECT DISTINCT ON(fixture) id,fixture,evidence FROM ml_trial_events WHERE kind='decision' AND kickoff>now() AND observed>now()-interval '10 minutes' ORDER BY fixture,observed DESC,id"),
         this.manual?optional("SELECT pick_id,reading,received FROM best_bet_rh_quotes WHERE received>now()-interval '2 minutes' ORDER BY received DESC"):[],
-        this.teams&&games.some(g=>g.sport==="NHL"&&Date.parse(g.gameTime)>now)?goalieFeed(date).catch(()=>null):null]);
+        this.teams&&this.fixtures.some(g=>g.sport==="NHL"&&ct(Date.parse(g.gameTime))===date)?goalieFeed(date).catch(()=>null):null]);
       const fresh:Signal[]=[];
       for(const g of games){
         if(!g.id||!g.sport||!g.homeTeam||!g.awayTeam||!(Date.parse(g.gameTime)>now)||games.filter(x=>x.id===g.id).length!==1)continue;
@@ -202,7 +253,7 @@ export class EdgeStudy{
             fresh.push(signal({game:String(g.id),sport:g.sport,start:iso(Date.parse(g.gameTime)),at:iso(checked),
               away:g.awayTeam,home:g.homeTeam,venue:"Sportsbook",rule,side:best.side,line:best.line,
               pick:g[best.side+"Team"]+" "+(best.line>0?"+":"")+best.line,book:best.book,
-              price:String(best.price),cost:best.cost,p:null,split,proof},qualifies?null:"Goalie conditions not met"));
+              price:String(best.price),cost:best.cost,p:null,split,proof},proof.veto||(qualifies?null:"Goalie conditions not met")));
           }
         }
       }
@@ -225,9 +276,42 @@ export class EdgeStudy{
       }
       this.current=fresh;
       this.at=now;
+      if(feed&&this.teams)for(const g of archive.games){
+        const id="late:"+g.id;
+        if(g.sport!=="NHL"||this.late.has(id)||ct(Date.parse(g.gameTime))!==date||Date.parse(g.gameTime)>now||
+          Array.from(this.saved.values()).some(r=>r.evidence.game===g.id&&r.evidence.rule.startsWith("Goalie")))continue;
+        const checked=Date.now();
+        let match=goalieScreens(g,feed,this.teams,checked,archive.observed);
+        let original:string|undefined;
+        if(!match){
+          const p=log.find(x=>x.permanentId&&!x.privateTracking&&x.grade?.gameId===g.id&&x.grade.market==="spread"&&
+            x.sport===g.sport&&x.matchup===g.awayTeam+" @ "+g.homeTeam&&Date.parse(x.gameTime)===Date.parse(g.gameTime)&&
+            Date.parse(x.loggedAt)<Date.parse(g.gameTime)&&["home","away"].includes(x.grade.side)&&Math.abs(x.grade.line)===1.5);
+          if(!p)continue;
+          const home=p.grade.side==="home";
+          const books=g.sourceCheck.books.filter(b=>b.awaySpread===(home?-p.grade.line:p.grade.line)&&
+            (home?b.homeSpreadOdds:b.awaySpreadOdds)===Number(p.odds));
+          match=goalieScreens({...g,sourceCheck:{books}},feed,this.teams,checked,archive.observed);
+          if(match?.best.side!==p.grade.side)continue;
+          original=p.permanentId;
+        }
+        if(!match)continue;
+        const {best,proof,screens}=match;
+        const hits=catalog.filter(x=>screens[x[1]]).map(x=>x[2]);
+        const reason=original?"PASS: conflicting book lines, original terms only":!proof.us||!proof.them?"PASS: starter pair unavailable":!hits.length?"PASS: no rule matched":
+          (proof.cap?"Historical match only: ":"PASS: price above cap; ")+hits.join(", ");
+        const d:Signal={id,key:id,game:g.id,sport:g.sport,start:g.gameTime,at:iso(checked),away:g.awayTeam,home:g.homeTeam,
+          venue:"Sportsbook",rule:"Replay",side:best.side,line:best.line,book:best.book,price:String(best.price),cost:best.cost,
+          pick:(best.side==="home"?g.homeTeam:g.awayTeam)+" "+(best.line>0?"+":"")+best.line,
+          p:null,action:"CLOSED",reason,split:null,proof:{...proof,original,observed:archive.observed,source:archive.source,hits}};
+        const insert=await this.query(`INSERT INTO ${lateTable}(id,evidence) VALUES($1,$2::jsonb)
+          ON CONFLICT DO NOTHING RETURNING id,evidence,result`,[id,JSON.stringify(d)]);
+        const row=insert.rows[0]??(await this.query(`SELECT id,evidence,result FROM ${lateTable} WHERE id=$1`,[id])).rows[0];
+        if(row)this.late.set(id,row);
+      }
       let reads=0;
       const scores=new Map<string,any>();
-      for(const row of Array.from(this.saved.values())){
+      for(const row of Array.from(this.saved.values()).concat(Array.from(this.late.values()))){
         const d=row.evidence;
         if(row.result||Date.parse(d.start)>now)continue;
         let result;
@@ -248,7 +332,7 @@ export class EdgeStudy{
           result=delta===0?"push":delta>0?"won":"lost";
         }
         if(!["won","lost","push"].includes(result))continue;
-        const updated=await this.query(`UPDATE ${table} SET result=$2,graded=clock_timestamp()
+        const updated=await this.query(`UPDATE ${this.late.has(d.id)?lateTable:table} SET result=$2,graded=clock_timestamp()
           WHERE id=$1 AND result IS NULL AND clock_timestamp()>=(evidence->>'start')::timestamptz RETURNING result`,[d.id,result]);
         if(updated.rows.length)row.result=updated.rows[0].result;
       }

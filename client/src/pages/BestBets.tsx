@@ -128,7 +128,7 @@ export default function BestBets() {
               The board tracks line movement, weekly projections and player signals. NFL and NBA signals are not Strong without a separate review of their record and price. A likely winner can still be overpriced. Risk at most one unit across a game. PASS means no new ticket, not an instruction to sell.
             </p>
           </details>
-          {["All","NHL","NFL"].includes(sport)&&<LiveRules sport={sport}/>}
+          <LiveRules sport={sport}/>
           {isLoading && <p style={{ fontSize: 12, color: "#64748b" }}>Loading today's bets…</p>}
           {captureError && <p role="status">Pregame capture is delayed. No new board has been confirmed.</p>}
           {!isLoading && !captureError && byTier("Strong").length === 0 && (
