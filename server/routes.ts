@@ -49,6 +49,7 @@ import { registerLeadGradingRoutes, startLeadGrading } from "./lead-grading";
 import { NHL_TEAMS, registerNhlLeadRoutes, startLeadCaptureNhl } from "./lead-capture-nhl";
 import { registerMlbAdvancedRoutes } from "./mlb-advanced";
 import { db } from "./db";
+import { registerSmartHistory } from "./smart-history";
 import { signJWT, verifyJWT, hashPIN, checkPIN, isValidPIN, isValidEmail, requireSigningKey } from "./auth";
 import { optionalAuth, requireAuth, requireBasic, requirePro, requireOwner } from "./middleware";
 import { createReplayJob, liveOppFactor } from "./nfl-prop-replay";
@@ -6913,6 +6914,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
 
   // ── Line Movement: auto-pull opening vs current lines from ActionNetwork ───────────
   const LINE_MOVEMENT_CACHE = new Map<string, { data: any; ts: number }>();
+  const smartHistory = process.env.SMART_MONEY_PAPER === "true" && process.env.DATABASE_URL
+    ? registerSmartHistory(app, db.query) : undefined;
   const LM_TTL = 3 * 60 * 1000; // 3-min cache
 
   // ── SBR MLB Consensus cache (free public % data) ──────────────────────────
@@ -7657,6 +7660,9 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       }
     }));
 
+    // Copy the unblended observations before SBR fills missing MLB tickets.
+    if (!override && smartHistory) void smartHistory(results, Date.now())
+      .catch(() => console.warn("[Smart money] private capture skipped"));
     // ── Inject SBR MLB public pick % into MLB games ──────────────────────
     // If the SBR cache is stale, trigger a background refresh
     if (Date.now() - SBR_MLB_CACHE_TS > SBR_MLB_TTL) {
