@@ -253,7 +253,7 @@ export class EdgeStudy{
             fresh.push(signal({game:String(g.id),sport:g.sport,start:iso(Date.parse(g.gameTime)),at:iso(checked),
               away:g.awayTeam,home:g.homeTeam,venue:"Sportsbook",rule,side:best.side,line:best.line,
               pick:g[best.side+"Team"]+" "+(best.line>0?"+":"")+best.line,book:best.book,
-              price:String(best.price),cost:best.cost,p:null,split,proof},proof.veto||(qualifies?null:"Goalie conditions not met")));
+              price:String(best.price),cost:best.cost,p:null,split,proof:{...proof,screenMatched:qualifies}},proof.veto||(qualifies?null:"Goalie conditions not met")));
           }
         }
       }

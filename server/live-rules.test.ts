@@ -46,6 +46,25 @@ test("an injury or stale report stops a new signal, not the frozen grade",()=>{
   assert.equal(injuryVeto(report,["Juuse Saros"],now),null);
   assert.ok(injuryVeto(report,["Juuse Saros"],now+1800000));
 });
+test("a second report can identify an injury but never clear a missing primary report",()=>{
+  const missing={...feed,injuries:null,conflictReport:feed.injuries};
+  assert.equal(goalieScreens(g,missing,teams,now)?.proof.veto,"Goalie injury check unavailable");
+  const conflictReport={timestamp:iso(now-1000),injuries:[{injuries:[{athlete:{displayName:away[0].name},status:"Out"}]}]};
+  assert.match(goalieScreens(g,{...missing,conflictReport},teams,now)?.proof.veto??"",/listed on ESPN/);
+});
+test("pending research requires a current match, unchanged goalies and price, never a graded win",()=>{
+  const proof={us:{player:1},them:{player:2},screenMatched:true,veto:"Goalie injury check unavailable"};
+  const d:any={id:"screen",game:"fixture",sport:"NHL",rule:"Goalie both",start,side:"home",line:1.5,price:"-150",cost:.6,
+    venue:"Sportsbook",action:"PASS",proof};
+  const view=(changes:any={},delayed=false)=>liveBoard([{id:d.id,evidence:d,result:null}],now,now,delayed,[{...d,...changes}]);
+  assert.equal(view().games[0].pendingVerification,true);
+  assert.equal(view().games[0].status,"PASS");
+  assert.equal(view().rules.some(r=>r.w+r.l>0),false);
+  assert.equal(view({},true).games[0].pendingVerification,false);
+  for(const patch of [{cost:.65},{side:"away"},{proof:{...proof,screenMatched:false}},
+    {proof:{...proof,us:{player:3}}},{proof:{...proof,veto:"Goalie listed on ESPN injury report"}}])
+    assert.equal(view(patch).games[0].pendingVerification,false);
+});
 test("rotation uses earlier starts, GSAx includes relief, no actual starter leakage",()=>{
   const prior=project(away,"WPG",date)!;
   assert.equal(prior.sv,28/30);assert.equal(prior.rate,1.5);

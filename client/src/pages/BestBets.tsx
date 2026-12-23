@@ -145,7 +145,7 @@ export default function BestBets() {
 
 const panels=[
   {id:"recommended",title:"Recommended Bets",color:"#116346",hint:"Reviewed picks at the listed price.",empty:"No bets cleared for entry."},
-  {id:"emerging",title:"Emerging Edges",color:"#86510a",hint:"Tracking only. These strategies won over 65% in historical tests, not necessarily in live play.",empty:"No qualifying signals to watch."},
+  {id:"emerging",title:"Emerging Edges",color:"#86510a",hint:"Research only. Positive price checks and strategy matches are tracked here, not cleared for a new bet.",empty:"No qualifying signals to watch."},
   {id:"pass",title:"Pass / Avoid",color:"#983434",hint:"No new ticket. Expand a pick for details.",empty:"No passes in this view."}
 ] as const;
 
@@ -164,7 +164,7 @@ function DecisionPanel({panel,rows}:{panel:typeof panels[number];rows:Entry[]}){
           <strong className="text-sm">{b?.pick??c?.pick}</strong>
           {b?.odds?" · Saved "+b.odds:!b&&c?" · First price "+c.price:""}
           <span className="block text-slate-600">{strategy}{Number.isFinite(Date.parse(start))?" · "+new Date(start).toLocaleString("en-US",{weekday:"short",hour:"numeric",minute:"2-digit",timeZone:"America/Chicago"})+" CT":""}</span>
-          <span className="block"><strong style={{color:panel.color}}>{replacement?"SWITCH to "+replacement:panel.id==="pass"?"PASS":"WATCH"}</strong>
+          <span className="block"><strong style={{color:panel.color}}>{replacement?"SWITCH to "+replacement:panel.id==="pass"?"PASS":"WATCH ONLY"}</strong>
             {held&&!replacement?" · "+held+" if bought":""} · {reason}</span>
         </summary>
         <div className="mt-1 space-y-1 text-slate-700">
@@ -174,6 +174,7 @@ function DecisionPanel({panel,rows}:{panel:typeof panels[number];rows:Entry[]}){
           {b?.priceCheck&&<p>{b.priceCheck.text}</p>}
           {b?.grade?.kind==="bts"&&b.edge?.model!=null&&<p>Projected hit rate: {b.edge.model}%</p>}
           {c&&<p>{b?"Separate strategy check: "+c.reason+". ":""}{c.book} first price {c.price}. {c.matches.length} initial {c.matches.length===1?"match":"matches"}.</p>}
+          {c&&c.matches.length>0&&<p>{c.matches.join(" · ")}</p>}
           {c?.sport==="NHL"&&<p>Goalie data: <a className="underline" href="https://pucknightly.com/data-license">Puck Nightly</a> · <a className="underline" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>}
           {b?.permanentId&&<a className="block font-semibold text-blue-800" href={"/api/best-bets/originals/"+b.permanentId} target="_blank" rel="noopener noreferrer">Original pregame record</a>}
         </div>
