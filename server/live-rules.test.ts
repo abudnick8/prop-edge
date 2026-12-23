@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {goalieScreens,liveBoard,project} from "./live-rules";
+import {closedGames} from "./edge-study";
+import {goalieScreens,liveBoard,project,injuryVeto} from "./live-rules";
 const date="2026-12-22",now=Date.parse(date+"T21:00:00Z"),start="2026-12-23T01:00:00Z";
 const iso=(t:number)=>new Date(t).toISOString();
 const teams={NSH:"Nashville Predators",WPG:"Winnipeg Jets"};
@@ -14,8 +15,37 @@ const apps=(team:string,player_id:number,saves:number,gsax:number)=>Array.from({
 const away=apps("WPG",1234567,28,.6),home=apps("NSH",7654321,26,-.4);
 const fixture={gameDate:date,id:2026020596,gameType:2,season:20262027,gameState:"PRE",gameScheduleState:"OK",
   startTimeUTC:start,awayTeam:{abbrev:"WPG"},homeTeam:{abbrev:"NSH"}};
-const feed={stats:{dataAsOf:iso(now-1000),season:20262027,data:[...away,...home]},
+const feed={injuries:{timestamp:iso(now-1000),injuries:[{injuries:[]}]},stats:{dataAsOf:iso(now-1000),season:20262027,data:[...away,...home]},
   schedule:{currentDate:date,games:[fixture]},yesterday:{currentDate:"2026-12-21",games:[]}};
+test("late checks require a real prior observation and ignore target scores and starters",()=>{
+  const t=Date.parse(start)+60000;
+  for(const gameState of ["PRE","LIVE","FINAL","OFF"]){
+    const f={...feed,schedule:{...feed.schedule,games:[{...fixture,gameState,score:12}]},
+      stats:{...feed.stats,data:[...feed.stats.data,{...away[0],date,saves:0}]}};
+    assert.equal(goalieScreens(g,f,teams,t),null);
+    assert.equal(goalieScreens(g,f,teams,t,start),null);
+    assert.equal(goalieScreens({...g,currentInserted:start},f,teams,t,iso(now)),null);
+    const replay=goalieScreens(g,f,teams,t,iso(now))!;
+    assert.equal(replay.proof.us?.sv,28/30);
+    assert.equal(replay.proof.injuriesAt,null);
+  }
+});
+test("closed games preserve originals separately, exclude private records and expire at CT midnight",()=>{
+  const p={permanentId:"one",grade:{gameId:g.id},sport:g.sport,gameTime:start,loggedAt:iso(now),odds:"-190",
+    matchup:g.awayTeam+" @ "+g.homeTeam,boardStatus:"not_recommended",pick:"Winnipeg +1.5",result:"won"};
+  const logs=[p,{...p,privateTracking:true,odds:"secret"}];
+  const view=closedGames([],logs,[g],Date.parse(start));
+  assert.equal(view.length,1);assert.equal(view[0].picks.length,1);
+  assert.match(view[0].picks[0].result,/Withdrawn.*won/);
+  assert.doesNotMatch(JSON.stringify(view),/secret/);
+  assert.equal(closedGames([],logs,[g],Date.parse("2026-12-23T06:00Z")).length,0);
+});
+test("an injury or stale report stops a new signal, not the frozen grade",()=>{
+  const report={timestamp:iso(now-500),injuries:[{injuries:[{athlete:{displayName:"Yaroslav Askarov"},status:"Injured Reserve"}]}]};
+  assert.match(injuryVeto(report,["Yaroslav Askarov"],now)!,/ESPN/);
+  assert.equal(injuryVeto(report,["Juuse Saros"],now),null);
+  assert.ok(injuryVeto(report,["Juuse Saros"],now+1800000));
+});
 test("rotation uses earlier starts, GSAx includes relief, no actual starter leakage",()=>{
   const prior=project(away,"WPG",date)!;
   assert.equal(prior.sv,28/30);assert.equal(prior.rate,1.5);

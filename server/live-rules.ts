@@ -24,14 +24,32 @@ async function load(url:string,ttl:number){
 }
 export async function goalieFeed(date:string){
   const score=(d:string)=>"https://api-web.nhle.com/v1/score/"+d;
-  const [stats,schedule,yesterday]=await Promise.all([
+  const [stats,schedule,yesterday,injuries]=await Promise.all([
     load("https://pucknightly.com/api/open?part=goalie-games",900000),
-    load(score(date),90000),load(score(prev(date)),900000)]);
+    load(score(date),90000),load(score(prev(date)),900000),
+    load("https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/injuries",180000)]);
   if(!Array.isArray(stats?.data)||!Array.isArray(schedule?.games)||!Array.isArray(yesterday?.games)||
     schedule.currentDate!==date||yesterday.currentDate!==prev(date)||stats.part!=="goalie-games")return null;
-  return {stats,schedule,yesterday};
+  return {stats,schedule,yesterday,injuries};
 }
 type Feed=NonNullable<Awaited<ReturnType<typeof goalieFeed>>>;
+const normalized=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z]/g,"");
+export function injuryVeto(report:any,players:string[],now:number){
+  const stamped=Date.parse(report?.timestamp);
+  if(!Array.isArray(report?.injuries)||!report.injuries.length||!(stamped<=now&&now-stamped<1800000))
+    return "Goalie injury check unavailable";
+  // A league-wide absence is not a starter confirmation. Match by full player name
+  // so a trade or alternate team spelling cannot hide an unavailable goalie.
+  for(const team of report.injuries){
+    if(!Array.isArray(team.injuries))return "Goalie injury check unavailable";
+    for(const item of team.injuries){
+      const n=item.athlete?.displayName;
+      if(typeof n==="string"&&players.some(p=>normalized(p)===normalized(n))&&
+         !/^(active|available)$/i.test(item.status??""))return n+" listed on ESPN injury report";
+    }
+  }
+  return null;
+}
 export function project(rows:any[],team:string,date:string){
   const prior=rows.filter(r=>r.game_type===2&&r.date<date).sort((a,b)=>b.date.localeCompare(a.date));
   const last=prior.filter(r=>r.team===team&&r.started===true).slice(0,5);
@@ -51,16 +69,18 @@ export function project(rows:any[],team:string,date:string){
     appearances:apps.map(r=>r.game_id),through:personal[0].date};
 }
 
-export function goalieScreens(g:any,feed:Feed,teams:Readonly<Record<string,string>>,now:number){
+export function goalieScreens(g:any,feed:Feed,teams:Readonly<Record<string,string>>,now:number,observed?:string){
   const {stats,schedule,yesterday}=feed;
   const date=day(Date.parse(g.gameTime));
-  if(g.sport!=="NHL"||!g.id||g.finalScore||!["scheduled","pre","pregame","not_started"].includes(g.status)||
-    !(Date.parse(g.gameTime)>now&&Date.parse(g.currentInserted)<=now&&now-Date.parse(g.currentInserted)<=1800000)||
+  const late=observed!==undefined,stamp=late?Date.parse(observed):now,start=Date.parse(g.gameTime);
+  if(g.sport!=="NHL"||!g.id||g.finalScore||
+    (late?!(stamp<start&&start<=now&&date===day(now)):!(start>now&&["scheduled","pre","pregame","not_started"].includes(g.status)))||
+    !(Date.parse(g.currentInserted)<=stamp&&stamp-Date.parse(g.currentInserted)<=1800000)||
     date!==schedule.currentDate||yesterday.currentDate!==prev(date)||
     !(Date.parse(stats.dataAsOf)<=now&&now-Date.parse(stats.dataAsOf)<36*3600000))return null;
   const name=(code:string)=>teams[code==="UTA"?"ARI":code];
   const match=schedule.games.filter((r:any)=>r.gameType===2&&r.season===stats.season&&r.gameDate===date&&
-    ["FUT","PRE"].includes(r.gameState)&&r.gameScheduleState==="OK"&&Date.parse(r.startTimeUTC)===Date.parse(g.gameTime)&&
+    (late?["PRE","LIVE","CRIT","FINAL","OFF"]:["FUT","PRE"]).includes(r.gameState)&&r.gameScheduleState==="OK"&&Date.parse(r.startTimeUTC)===Date.parse(g.gameTime)&&
     name(r.awayTeam.abbrev)===g.awayTeam&&name(r.homeTeam.abbrev)===g.homeTeam);
   if(match.length!==1)return null;
   const official=match[0],home=official.homeTeam.abbrev,away=official.awayTeam.abbrev;
@@ -95,7 +115,9 @@ export function goalieScreens(g:any,feed:Feed,teams:Readonly<Record<string,strin
     "Goalie GSAx":gsax&&rested&&cap,"Control expensive":save&&rested&&!cap,
     "Control .910":a?.sv!=null&&a.sv>=.910
   };
+  const veto=!late&&a&&b?injuryVeto(feed.injuries,[a.name,b.name],now):null;
   const proof={official:official.id,asOf:stats.dataAsOf,version:stats.model_version,us:a,them:b,rested,cap,
+    veto,injuriesAt:late?null:feed.injuries?.timestamp??null,
     opposite:best.opposite,current:g.currentInserted};
   const split=g.spread?.current===(best.side==="away"?best.line:-best.line)?g.spread:null;
   return {best,proof,screens,split};
@@ -119,12 +141,15 @@ export function liveBoard(saved:Stored[],at:number,now:number,delayed:boolean,cu
   const games=Array.from(byGame.values(),list=>{
     const {evidence:d,result}=list[0],proof=d.proof as any;
     const matches=list.filter(r=>r.evidence.action==="PAPER").map(r=>catalog.find(x=>x[1]===r.evidence.rule)![2]);
-    const valid=list.some(({evidence:r})=>r.action==="PAPER"&&current.some(x=>x.id===r.id&&x.action==="PAPER"&&
-      x.start===r.start&&x.line===r.line&&x.side===r.side&&x.cost<=r.cost+1e-10));
-    const reason=!matches.length?(d.sport==="NFL"?d.reason:!proof.us||!proof.them?"No clear projected starter pair":
-      "No qualifying goalie advantage"):d.cost>.70?"Above the 70% price cap":!valid?"Original conditions no longer available":"Tracking only. Not independently validated.";
+    const refreshed=current.find(x=>x.id===d.id)?.proof as any;
+    const veto=proof.veto||refreshed?.veto;
+    const valid=!veto&&list.some(({evidence:r})=>r.action==="PAPER"&&current.some(x=>x.id===r.id&&x.action==="PAPER"&&
+      x.start===r.start&&x.line===r.line&&x.side===r.side&&x.cost<=r.cost+1e-10&&
+      (r.sport!=="NHL"||((x.proof as any).us?.player===proof.us?.player&&(x.proof as any).them?.player===proof.them?.player))));
+    const reason=veto||(!matches.length?(d.sport==="NFL"?d.reason:!proof.us||!proof.them?"No clear projected starter pair":
+      "No qualifying goalie advantage"):d.cost>.70?"Above the 70% price cap":!valid?"Original conditions no longer available":"Tracking only. Not independently validated.");
     return {id:d.game,sport:d.sport,matchup:d.away+" @ "+d.home,start:d.start,pick:d.pick,at:d.at,book:d.book,
-      cost:d.cost,price:d.price,status:valid&&d.cost<=.70?"SIGNAL":"PASS",reason,matches,
+      cost:d.cost,price:d.price,status:Date.parse(d.start)<=now?"CLOSED":valid&&d.cost<=.70?"SIGNAL":"PASS",reason,matches,
       result:matches.length?result:null,goalies:d.sport==="NHL"?[proof.us?.name??"Unknown",proof.them?.name??"Unknown"].join(" vs "):null};
   });
   return {at:new Date(at).toISOString(),delayed:delayed||now-at>180000,rules,
