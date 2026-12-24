@@ -9,7 +9,7 @@
       "multiple_picks_allowed": true,
       "player_id": "68e166d4-8006-4d63-b574-e6e314f28f89",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -23,
+      "sort_by": -29,
       "team_id": "5cdace81-efe8-4b20-ada3-e9ceb0d52048",
       "type": "Player"
     },
@@ -22,7 +22,7 @@
       "multiple_picks_allowed": true,
       "player_id": "5093cdf9-73ee-484f-91cb-3aaea2f75fb9",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -29,
+      "sort_by": -34,
       "team_id": "7c59e23f-bc41-4c3e-960b-9af829cec890",
       "type": "Player"
     },
@@ -35,7 +35,7 @@
       "multiple_picks_allowed": true,
       "player_id": "c452c682-6ed8-4bd3-b51a-b0cefe8bcb59",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -6,
+      "sort_by": -12,
       "team_id": "dc5264a9-6ed2-4a86-aeac-a8051c2e6c6d",
       "type": "Player"
     },
@@ -48,7 +48,7 @@
       "multiple_picks_allowed": true,
       "player_id": "ce1926eb-2d38-48bc-89dd-e56f7954e1e9",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -13,
+      "sort_by": -16,
       "team_id": "63281d2d-c1c7-4ce2-a0cc-6cc586651f96",
       "type": "Player"
     },
@@ -61,7 +61,7 @@
       "multiple_picks_allowed": true,
       "player_id": "d9163343-c495-420a-92e3-07403a6e769f",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -64,
+      "sort_by": -70,
       "team_id": "f6045934-74fa-4952-8cc7-4de08c851a8b",
       "type": "Player"
     },
@@ -74,7 +74,7 @@
       "multiple_picks_allowed": true,
       "player_id": "76eff508-5d3d-4980-88b9-532b3833b1ad",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -2,
+      "sort_by": -6,
       "team_id": "136743a3-19a2-4ee7-b696-bec470ef20d1",
       "type": "Player"
     },
@@ -87,7 +87,7 @@
       "multiple_picks_allowed": true,
       "player_id": "d26f76b0-16b5-48e7-a334-7e4ceff7743d",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -40,
+      "sort_by": -49,
       "team_id": "5cdace81-efe8-4b20-ada3-e9ceb0d52048",
       "type": "Player"
     },
@@ -100,7 +100,7 @@
       "multiple_picks_allowed": true,
       "player_id": "4971341e-75bb-4825-8a61-5bdbcc539734",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -3,
+      "sort_by": -8,
       "team_id": "3d90c616-020e-4d1c-81c7-b3a2ae66b222",
       "type": "Player"
     },
@@ -113,7 +113,7 @@
       "multiple_picks_allowed": true,
       "player_id": "ded6df7b-ffed-4144-98cf-75174eefcd20",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -40,
+      "sort_by": -48,
       "team_id": "e1a07af8-365d-4261-8b9b-3ccbc99e5e21",
       "type": "Player"
     },
@@ -126,7 +126,7 @@
       "multiple_picks_allowed": true,
       "player_id": "f1363354-9f41-47f7-a3ef-7bcf1db0b8f3",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -42,
+      "sort_by": -52,
       "team_id": "5cdace81-efe8-4b20-ada3-e9ceb0d52048",
       "type": "Player"
     },
@@ -152,7 +152,7 @@
       "multiple_picks_allowed": true,
       "player_id": "e403ca2c-e416-437b-9675-00a799992128",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -9,
+      "sort_by": -15,
       "team_id": "2904aaa7-ffcf-4717-a723-28521efcc8e0",
       "type": "Player"
     },
@@ -178,7 +178,7 @@
       "multiple_picks_allowed": true,
       "player_id": "7f5a0075-28f6-4d28-a8bb-82a3d72518bc",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -22,
+      "sort_by": -24,
       "team_id": "6ffb5a76-ee62-4902-a5aa-5af2859fb4b5",
       "type": "Player"
     },
@@ -191,7 +191,7 @@
       "multiple_picks_allowed": true,
       "player_id": "70502f8f-d4ec-4bc3-a417-bf2daf0272ac",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -5,
+      "sort_by": -8,
       "team_id": "2904aaa7-ffcf-4717-a723-28521efcc8e0",
       "type": "Player"
     },
@@ -204,7 +204,7 @@
       "multiple_picks_allowed": true,
       "player_id": "0f969764-d0c7-4ac9-9bc5-20b071edf83d",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -5,
+      "sort_by": -6,
       "team_id": "e1a07af8-365d-4261-8b9b-3ccbc99e5e21",
       "type": "Player"
     },
@@ -217,7 +217,7 @@
       "multiple_picks_allowed": true,
       "player_id": "fe6e9fb8-dbcd-4f92-a211-c8b1d0c36cf3",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -23,
+      "sort_by": -26,
       "team_id": "89137af7-f2e1-4d68-aa58-a6e152831cec",
       "type": "Player"
     },
@@ -230,7 +230,7 @@
       "multiple_picks_allowed": true,
       "player_id": "a5160575-c30c-49ec-b800-8f57b79321c4",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -8,
+      "sort_by": -9,
       "team_id": "e1a07af8-365d-4261-8b9b-3ccbc99e5e21",
       "type": "Player"
     },
@@ -256,7 +256,7 @@
       "multiple_picks_allowed": true,
       "player_id": "5ca1a296-9a94-482a-93f8-561315e37230",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -7,
+      "sort_by": -9,
       "team_id": "c44beb48-64a0-499e-ad49-61b519f27001",
       "type": "Player"
     },
@@ -282,7 +282,7 @@
       "multiple_picks_allowed": true,
       "player_id": "ee8164a7-6319-4e7a-a4f4-a488ed168b84",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -4,
+      "sort_by": -6,
       "team_id": "c44beb48-64a0-499e-ad49-61b519f27001",
       "type": "Player"
     },
@@ -308,7 +308,7 @@
       "multiple_picks_allowed": true,
       "player_id": "63b93747-9eda-4a58-a0f2-032895fe909b",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -10,
+      "sort_by": -13,
       "team_id": "e1a07af8-365d-4261-8b9b-3ccbc99e5e21",
       "type": "Player"
     },
@@ -347,7 +347,7 @@
       "multiple_picks_allowed": true,
       "player_id": "23a05599-ce93-409d-89e4-6ea46af4f216",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -8,
+      "sort_by": -11,
       "team_id": "e1a07af8-365d-4261-8b9b-3ccbc99e5e21",
       "type": "Player"
     },
@@ -373,7 +373,7 @@
       "multiple_picks_allowed": true,
       "player_id": "dfebb9ba-8d30-4853-98e6-0cbd3d988384",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -4,
+      "sort_by": -6,
       "team_id": "2904aaa7-ffcf-4717-a723-28521efcc8e0",
       "type": "Player"
     },
@@ -464,7 +464,7 @@
       "multiple_picks_allowed": true,
       "player_id": "e0ad01a2-fd07-4afa-bf40-e5464dbeb838",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -7,
+      "sort_by": -8,
       "team_id": "3b80ba1c-1c0c-4006-b8d2-dcf9fc57c760",
       "type": "Player"
     },
@@ -477,7 +477,7 @@
       "multiple_picks_allowed": true,
       "player_id": "46d51ad1-2ef7-4815-8db9-8cd4542f1b57",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": 17983395,
+      "sort_by": -1,
       "team_id": "63281d2d-c1c7-4ce2-a0cc-6cc586651f96",
       "type": "Player"
     },
@@ -490,7 +490,7 @@
       "multiple_picks_allowed": true,
       "player_id": "81b6d200-01ab-474e-b54c-1a944b04fea8",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -18,
+      "sort_by": -19,
       "team_id": "e6a0da7d-0c7b-4b59-811e-cdc953ecc483",
       "type": "Player"
     },
@@ -503,7 +503,7 @@
       "multiple_picks_allowed": true,
       "player_id": "5e45dfac-7cd7-409b-b1ab-b4bc44724217",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -37,
+      "sort_by": -43,
       "team_id": "e1a07af8-365d-4261-8b9b-3ccbc99e5e21",
       "type": "Player"
     },
@@ -516,7 +516,7 @@
       "multiple_picks_allowed": true,
       "player_id": "dd2805d8-e784-4ecb-a2b1-cda93b453ce2",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -1,
+      "sort_by": -3,
       "team_id": "f6045934-74fa-4952-8cc7-4de08c851a8b",
       "type": "Player"
     },
@@ -529,7 +529,7 @@
       "multiple_picks_allowed": true,
       "player_id": "fd9c5390-7cf1-4b18-8308-5271f8d21b13",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -8,
+      "sort_by": -10,
       "team_id": "c285294d-d222-4072-b965-9b2daec69679",
       "type": "Player"
     },
@@ -542,7 +542,7 @@
       "multiple_picks_allowed": true,
       "player_id": "595de850-b74d-4282-8c11-de9913cffa23",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -8,
+      "sort_by": -9,
       "team_id": "6ffb5a76-ee62-4902-a5aa-5af2859fb4b5",
       "type": "Player"
     },
@@ -568,7 +568,7 @@
       "multiple_picks_allowed": true,
       "player_id": "71a0ed38-d678-4df1-9ec4-60c3383f5fea",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": -81,
+      "sort_by": -92,
       "team_id": "e6fa00a2-55eb-45f3-b8de-2a7ad7329f30",
       "type": "Player"
     },
@@ -581,7 +581,7 @@
       "multiple_picks_allowed": true,
       "player_id": "40eecb9c-1f44-4ff7-a668-cdc5c8dfc6ec",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -70,
+      "sort_by": -80,
       "team_id": "6ffb5a76-ee62-4902-a5aa-5af2859fb4b5",
       "type": "Player"
     },
@@ -594,7 +594,7 @@
       "multiple_picks_allowed": true,
       "player_id": "f0e31ee7-6725-4a19-ae11-c0bc0b760f5f",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -2,
+      "sort_by": -4,
       "team_id": "e6fa00a2-55eb-45f3-b8de-2a7ad7329f30",
       "type": "Player"
     },
@@ -620,7 +620,7 @@
       "multiple_picks_allowed": true,
       "player_id": "39f10dc6-47bf-4cbd-aa91-4623f836d786",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -5,
+      "sort_by": -16,
       "team_id": "63281d2d-c1c7-4ce2-a0cc-6cc586651f96",
       "type": "Player"
     },
@@ -633,7 +633,7 @@
       "multiple_picks_allowed": true,
       "player_id": "6b7261e1-028b-45a8-a971-b66a7fb4790b",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": -6,
+      "sort_by": -7,
       "team_id": "f6045934-74fa-4952-8cc7-4de08c851a8b",
       "type": "Player"
     },
@@ -646,7 +646,7 @@
       "multiple_picks_allowed": true,
       "player_id": "a49a92f9-8ff8-485f-94a2-e33cb19cbb29",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -2,
+      "sort_by": -3,
       "team_id": "136743a3-19a2-4ee7-b696-bec470ef20d1",
       "type": "Player"
     },
@@ -659,7 +659,7 @@
       "multiple_picks_allowed": true,
       "player_id": "f789da62-e10c-4c02-ac97-628712fa4cbe",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -3,
+      "sort_by": -5,
       "team_id": "c285294d-d222-4072-b965-9b2daec69679",
       "type": "Player"
     },
@@ -698,7 +698,7 @@
       "multiple_picks_allowed": true,
       "player_id": "058eac10-809b-4a30-b7a5-fc77a5b48c8a",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -6,
+      "sort_by": -12,
       "team_id": "c44beb48-64a0-499e-ad49-61b519f27001",
       "type": "Player"
     },
@@ -711,7 +711,7 @@
       "multiple_picks_allowed": true,
       "player_id": "9f29ce63-0c1b-44ff-be3b-643466b0d7e8",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": -38,
+      "sort_by": -41,
       "team_id": "3b80ba1c-1c0c-4006-b8d2-dcf9fc57c760",
       "type": "Player"
     },
@@ -737,7 +737,7 @@
       "multiple_picks_allowed": true,
       "player_id": "9d49d9d9-897b-457a-8764-8c415d6ec09d",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": 17983395,
+      "sort_by": -1,
       "team_id": "63281d2d-c1c7-4ce2-a0cc-6cc586651f96",
       "type": "Player"
     },
@@ -750,7 +750,7 @@
       "multiple_picks_allowed": true,
       "player_id": "e77da6a7-852a-42e5-9323-49d3278b8a1f",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -9,
+      "sort_by": -12,
       "team_id": "21c32c27-2668-4d04-a209-497292923e36",
       "type": "Player"
     },
@@ -763,7 +763,7 @@
       "multiple_picks_allowed": true,
       "player_id": "5542f41c-2f7f-451b-9d04-1517e1684d9f",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": 17983395,
+      "sort_by": -1,
       "team_id": "136743a3-19a2-4ee7-b696-bec470ef20d1",
       "type": "Player"
     },
@@ -802,7 +802,7 @@
       "multiple_picks_allowed": true,
       "player_id": "b2404d6e-1756-4812-9d18-602e205cacb4",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -16,
+      "sort_by": -18,
       "team_id": "c285294d-d222-4072-b965-9b2daec69679",
       "type": "Player"
     },
@@ -815,7 +815,7 @@
       "multiple_picks_allowed": true,
       "player_id": "95f99b37-bbf1-4fea-b102-acbb3f0c71c2",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": -6,
+      "sort_by": -11,
       "team_id": "63281d2d-c1c7-4ce2-a0cc-6cc586651f96",
       "type": "Player"
     },
@@ -828,7 +828,7 @@
       "multiple_picks_allowed": true,
       "player_id": "e5ba5806-5e2b-4d69-95ce-0c1585a27c62",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -56,
+      "sort_by": -67,
       "team_id": "f6045934-74fa-4952-8cc7-4de08c851a8b",
       "type": "Player"
     },
@@ -854,7 +854,7 @@
       "multiple_picks_allowed": true,
       "player_id": "eb0c91bc-da12-4d27-bd0a-4e72bdcd7f75",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -5,
+      "sort_by": -7,
       "team_id": "1d0eee08-3650-4081-bae8-ac7bc3c3cec3",
       "type": "Player"
     },
@@ -893,7 +893,7 @@
       "multiple_picks_allowed": true,
       "player_id": "c230d888-d71c-4098-82df-3b1ac866de40",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -12,
+      "sort_by": -14,
       "team_id": "f6045934-74fa-4952-8cc7-4de08c851a8b",
       "type": "Player"
     },
@@ -945,7 +945,7 @@
       "multiple_picks_allowed": true,
       "player_id": "64c40bd4-6d88-419b-a030-73f4289ff62f",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -6,
+      "sort_by": -8,
       "team_id": "7c59e23f-bc41-4c3e-960b-9af829cec890",
       "type": "Player"
     },
@@ -1010,7 +1010,7 @@
       "multiple_picks_allowed": true,
       "player_id": "0b9402f2-d50b-4969-800c-1f94a2ec5dda",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -17,
+      "sort_by": -26,
       "team_id": "e6fa00a2-55eb-45f3-b8de-2a7ad7329f30",
       "type": "Player"
     },
@@ -1036,7 +1036,7 @@
       "multiple_picks_allowed": true,
       "player_id": "29e68754-8ffd-471e-8738-cf7d2577b349",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -7,
+      "sort_by": -9,
       "team_id": "3b80ba1c-1c0c-4006-b8d2-dcf9fc57c760",
       "type": "Player"
     },
@@ -1049,7 +1049,7 @@
       "multiple_picks_allowed": true,
       "player_id": "c9ee0e14-99d5-4e60-8e26-b70bfeba0434",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -2,
+      "sort_by": -3,
       "team_id": "c285294d-d222-4072-b965-9b2daec69679",
       "type": "Player"
     },
@@ -1114,7 +1114,7 @@
       "multiple_picks_allowed": true,
       "player_id": "bf67967e-b682-4b46-92ea-448c7e73cc5b",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": 17983359,
+      "sort_by": -1,
       "team_id": "e1a07af8-365d-4261-8b9b-3ccbc99e5e21",
       "type": "Player"
     },
@@ -1127,7 +1127,7 @@
       "multiple_picks_allowed": true,
       "player_id": "916198d4-8115-4d85-a38b-fa7130fe82f9",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": -78,
+      "sort_by": -97,
       "team_id": "e6a0da7d-0c7b-4b59-811e-cdc953ecc483",
       "type": "Player"
     },
@@ -1153,7 +1153,7 @@
       "multiple_picks_allowed": true,
       "player_id": "d1f3f18e-acab-46a0-9a27-f0de05e5b3a5",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": -7,
+      "sort_by": -13,
       "team_id": "21c32c27-2668-4d04-a209-497292923e36",
       "type": "Player"
     },
@@ -1166,7 +1166,7 @@
       "multiple_picks_allowed": true,
       "player_id": "731099ab-0324-4c54-b6fe-c42501597552",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": 17983503,
+      "sort_by": -2,
       "team_id": "21c32c27-2668-4d04-a209-497292923e36",
       "type": "Player"
     },
@@ -1179,7 +1179,7 @@
       "multiple_picks_allowed": true,
       "player_id": "b42eff68-68a2-46aa-bd1b-8edbf47730cd",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": -13,
+      "sort_by": -19,
       "team_id": "f6045934-74fa-4952-8cc7-4de08c851a8b",
       "type": "Player"
     },
@@ -1192,7 +1192,7 @@
       "multiple_picks_allowed": true,
       "player_id": "5fc21cd1-fd44-4093-8197-6a2bc0542c32",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": -9,
+      "sort_by": -13,
       "team_id": "2c4f17b2-8c69-4e44-a9d0-afa317137de7",
       "type": "Player"
     },
@@ -1218,7 +1218,7 @@
       "multiple_picks_allowed": true,
       "player_id": "281b4f04-f72e-477f-853b-66199a5be4fc",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -5,
+      "sort_by": -7,
       "team_id": "89137af7-f2e1-4d68-aa58-a6e152831cec",
       "type": "Player"
     },
@@ -1244,7 +1244,7 @@
       "multiple_picks_allowed": true,
       "player_id": "975ba52f-5e34-4ac5-a7ff-376165bcff11",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -3,
+      "sort_by": -4,
       "team_id": "d5586d47-9744-408f-b4dd-d11a3f861b10",
       "type": "Player"
     },
@@ -1257,7 +1257,7 @@
       "multiple_picks_allowed": true,
       "player_id": "ae94f275-29ee-455d-964e-15eead64ffdc",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -2,
+      "sort_by": -7,
       "team_id": "3d90c616-020e-4d1c-81c7-b3a2ae66b222",
       "type": "Player"
     },
@@ -1270,7 +1270,7 @@
       "multiple_picks_allowed": true,
       "player_id": "b194a4f1-1751-43fc-94aa-76f54987e003",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": -3,
+      "sort_by": -4,
       "team_id": "2c4b3f45-f4e6-4eb1-8841-83500a2a4d12",
       "type": "Player"
     },
@@ -1283,7 +1283,7 @@
       "multiple_picks_allowed": true,
       "player_id": "556cc956-ef69-4ef2-bb08-94a711017961",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -55,
+      "sort_by": -61,
       "team_id": "e6a0da7d-0c7b-4b59-811e-cdc953ecc483",
       "type": "Player"
     },
@@ -1309,7 +1309,7 @@
       "multiple_picks_allowed": true,
       "player_id": "3196cd89-8f47-40c9-b6a7-694bf13df57e",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -1,
+      "sort_by": -2,
       "team_id": "e6fa00a2-55eb-45f3-b8de-2a7ad7329f30",
       "type": "Player"
     },
@@ -1322,7 +1322,7 @@
       "multiple_picks_allowed": true,
       "player_id": "41249d77-7ba0-44ee-a7a2-4828cb9de0aa",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -3,
+      "sort_by": -5,
       "team_id": "c285294d-d222-4072-b965-9b2daec69679",
       "type": "Player"
     },
@@ -1387,7 +1387,7 @@
       "multiple_picks_allowed": true,
       "player_id": "4577ee6c-1c38-40a7-b39b-82383e50301d",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": -3,
+      "sort_by": -7,
       "team_id": "5cdace81-efe8-4b20-ada3-e9ceb0d52048",
       "type": "Player"
     },
@@ -1400,7 +1400,7 @@
       "multiple_picks_allowed": true,
       "player_id": "a21e7cce-c95f-40bd-bd22-6a0028965a2a",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -47,
+      "sort_by": -50,
       "team_id": "e1a07af8-365d-4261-8b9b-3ccbc99e5e21",
       "type": "Player"
     },
@@ -1426,7 +1426,7 @@
       "multiple_picks_allowed": true,
       "player_id": "f042a1ad-669e-456e-a7bf-1fe7116978ba",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": -1,
+      "sort_by": -2,
       "team_id": "c44beb48-64a0-499e-ad49-61b519f27001",
       "type": "Player"
     },
@@ -1439,7 +1439,7 @@
       "multiple_picks_allowed": true,
       "player_id": "739c21d6-3340-427d-9a76-8b933d0c8c6a",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -2,
+      "sort_by": -6,
       "team_id": "c44beb48-64a0-499e-ad49-61b519f27001",
       "type": "Player"
     },
@@ -1452,7 +1452,7 @@
       "multiple_picks_allowed": true,
       "player_id": "1c01ec65-1668-4605-a75f-28ca63dce477",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -6,
+      "sort_by": -11,
       "team_id": "f6045934-74fa-4952-8cc7-4de08c851a8b",
       "type": "Player"
     },
@@ -1465,7 +1465,7 @@
       "multiple_picks_allowed": true,
       "player_id": "740ce0c5-17b8-45de-b20a-4ea85bbcafbb",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -1,
+      "sort_by": -6,
       "team_id": "d5586d47-9744-408f-b4dd-d11a3f861b10",
       "type": "Player"
     },
@@ -1491,7 +1491,7 @@
       "multiple_picks_allowed": true,
       "player_id": "9a7411c4-4981-4f0e-a744-dee222554446",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": -8,
+      "sort_by": -14,
       "team_id": "d5586d47-9744-408f-b4dd-d11a3f861b10",
       "type": "Player"
     },
@@ -1504,7 +1504,7 @@
       "multiple_picks_allowed": true,
       "player_id": "5a4f86cc-690e-4e41-a4d1-ca962fdc28ad",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": -1,
+      "sort_by": -2,
       "team_id": "6ffb5a76-ee62-4902-a5aa-5af2859fb4b5",
       "type": "Player"
     },
@@ -1543,7 +1543,7 @@
       "multiple_picks_allowed": true,
       "player_id": "0743d8e2-e2ca-4b5d-9b9d-ab2e6842d55f",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -16,
+      "sort_by": -30,
       "team_id": "21c32c27-2668-4d04-a209-497292923e36",
       "type": "Player"
     },
@@ -1556,7 +1556,7 @@
       "multiple_picks_allowed": true,
       "player_id": "fbd627fb-ae99-41e4-83c7-bbabc051b495",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": -3,
+      "sort_by": -4,
       "team_id": "dc5264a9-6ed2-4a86-aeac-a8051c2e6c6d",
       "type": "Player"
     },
@@ -1595,7 +1595,7 @@
       "multiple_picks_allowed": true,
       "player_id": "b6608d33-c070-4d1d-84e4-6f9db4d34ced",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -107,
+      "sort_by": -136,
       "team_id": "7c59e23f-bc41-4c3e-960b-9af829cec890",
       "type": "Player"
     },
@@ -1660,7 +1660,7 @@
       "multiple_picks_allowed": true,
       "player_id": "184194ca-ae7b-4b9e-9915-88b2dda69dc6",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -5,
+      "sort_by": -6,
       "team_id": "6ffb5a76-ee62-4902-a5aa-5af2859fb4b5",
       "type": "Player"
     },
@@ -1738,7 +1738,7 @@
       "multiple_picks_allowed": true,
       "player_id": "5c44afcb-52fe-4c3b-a104-5b5cddf9d557",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -16,
+      "sort_by": -19,
       "team_id": "e6fa00a2-55eb-45f3-b8de-2a7ad7329f30",
       "type": "Player"
     },
@@ -1751,7 +1751,7 @@
       "multiple_picks_allowed": true,
       "player_id": "dc891149-b8c5-47e7-ba34-1433c6029c54",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": -2,
+      "sort_by": -4,
       "team_id": "3b80ba1c-1c0c-4006-b8d2-dcf9fc57c760",
       "type": "Player"
     },
@@ -1777,7 +1777,7 @@
       "multiple_picks_allowed": true,
       "player_id": "7ccaf376-280f-4f23-865d-725cdae2a61b",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": -152,
+      "sort_by": -206,
       "team_id": "e1a07af8-365d-4261-8b9b-3ccbc99e5e21",
       "type": "Player"
     },
@@ -1790,7 +1790,7 @@
       "multiple_picks_allowed": true,
       "player_id": "cb0ffb28-6745-4d70-8c88-76d2b8327ffc",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -8,
+      "sort_by": -11,
       "team_id": "e1a07af8-365d-4261-8b9b-3ccbc99e5e21",
       "type": "Player"
     },
@@ -1829,7 +1829,7 @@
       "multiple_picks_allowed": true,
       "player_id": "a33e4048-d91a-4393-b1b8-cbc1587a983d",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": -2,
+      "sort_by": -3,
       "team_id": "2c4b3f45-f4e6-4eb1-8841-83500a2a4d12",
       "type": "Player"
     },
@@ -1842,7 +1842,7 @@
       "multiple_picks_allowed": true,
       "player_id": "cacd007c-ab7b-4212-aa07-b0bbebf835db",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": -12,
+      "sort_by": -14,
       "team_id": "e6fa00a2-55eb-45f3-b8de-2a7ad7329f30",
       "type": "Player"
     },
@@ -1894,7 +1894,7 @@
       "multiple_picks_allowed": true,
       "player_id": "39a394ec-6dd8-43e5-94b7-1d2455879f59",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": -13,
+      "sort_by": -21,
       "team_id": "6ffb5a76-ee62-4902-a5aa-5af2859fb4b5",
       "type": "Player"
     },
@@ -1907,7 +1907,7 @@
       "multiple_picks_allowed": true,
       "player_id": "a1c4be9e-a07a-4692-9cbd-ed6b1b4410f6",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -10,
+      "sort_by": -11,
       "team_id": "e6a0da7d-0c7b-4b59-811e-cdc953ecc483",
       "type": "Player"
     },
@@ -1920,7 +1920,7 @@
       "multiple_picks_allowed": true,
       "player_id": "6414e950-cd1d-4858-8350-83d99240edcc",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": 17983395,
+      "sort_by": -3,
       "team_id": "c44beb48-64a0-499e-ad49-61b519f27001",
       "type": "Player"
     },
@@ -1933,7 +1933,7 @@
       "multiple_picks_allowed": true,
       "player_id": "d752de42-e07f-4251-a7f7-1fea877e28c8",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": 17983395,
+      "sort_by": -1,
       "team_id": "63281d2d-c1c7-4ce2-a0cc-6cc586651f96",
       "type": "Player"
     },
@@ -1998,7 +1998,7 @@
       "multiple_picks_allowed": true,
       "player_id": "e64d168c-5b11-4a4b-9a9b-3c55e115fc81",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -1,
+      "sort_by": -3,
       "team_id": "3b80ba1c-1c0c-4006-b8d2-dcf9fc57c760",
       "type": "Player"
     },
@@ -2076,7 +2076,7 @@
       "multiple_picks_allowed": true,
       "player_id": "ba699cfc-5f12-4fcb-bec9-7becc3f474aa",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": -2,
+      "sort_by": -3,
       "team_id": "7c59e23f-bc41-4c3e-960b-9af829cec890",
       "type": "Player"
     },
@@ -2154,7 +2154,7 @@
       "multiple_picks_allowed": true,
       "player_id": "056845d7-358b-4af5-a330-d43f58568115",
       "position_id": "621afa11-fd8d-4a35-a63e-ae8851878bcf",
-      "sort_by": 17983503,
+      "sort_by": -1,
       "team_id": "2904aaa7-ffcf-4717-a723-28521efcc8e0",
       "type": "Player"
     },
@@ -2622,7 +2622,7 @@
       "multiple_picks_allowed": true,
       "player_id": "adf62acf-077a-4425-8fbe-451a92123398",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": 17983359,
+      "sort_by": -1,
       "team_id": "5cdace81-efe8-4b20-ada3-e9ceb0d52048",
       "type": "Player"
     },
@@ -2804,7 +2804,7 @@
       "multiple_picks_allowed": true,
       "player_id": "87a6efc1-ca3d-45b7-8e41-6e2e475914ad",
       "position_id": "23949bdc-2485-4979-b846-05a20a062b06",
-      "sort_by": 17983395,
+      "sort_by": -1,
       "team_id": "136743a3-19a2-4ee7-b696-bec470ef20d1",
       "type": "Player"
     },
@@ -2973,7 +2973,7 @@
       "multiple_picks_allowed": true,
       "player_id": "132a2e42-3e9b-4f6d-beda-089df879f758",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": 17983503,
+      "sort_by": -1,
       "team_id": "2c4b3f45-f4e6-4eb1-8841-83500a2a4d12",
       "type": "Player"
     },
@@ -3636,7 +3636,7 @@
       "multiple_picks_allowed": true,
       "player_id": "29374544-9e67-4476-96ac-af2351e40a94",
       "position_id": "ac2151f7-c999-4ecb-9563-4f6e5a812c1d",
-      "sort_by": 17983395,
+      "sort_by": -1,
       "team_id": "136743a3-19a2-4ee7-b696-bec470ef20d1",
       "type": "Player"
     },
@@ -3844,7 +3844,7 @@
       "multiple_picks_allowed": true,
       "player_id": "bf882c6e-c0d8-4ae0-8f9a-edb02681f285",
       "position_id": "e18313fd-04ed-4174-b3b8-3b2c943fc4f1",
-      "sort_by": 17983395,
+      "sort_by": -1,
       "team_id": "c285294d-d222-4072-b965-9b2daec69679",
       "type": "Player"
     },
@@ -5855,7 +5855,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199101003004,
-      "sort_by": -13,
+      "sort_by": -18,
       "stable_id": "e2292330-eaa3-4e51-929e-8c5c814cbd36|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -5969,7 +5969,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199101003004,
-      "sort_by": -4,
+      "sort_by": -6,
       "stable_id": "5fbb3093-211c-47de-8731-0686631201db|balanced",
       "stat_value": "3.5",
       "status": "active",
@@ -6083,7 +6083,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199101003004,
-      "sort_by": -4,
+      "sort_by": -6,
       "stable_id": "3f0aec45-9a37-4e13-9c75-4ce6af33589c|balanced",
       "stat_value": "3.5",
       "status": "active",
@@ -6165,7 +6165,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199101004004,
-      "sort_by": -3,
+      "sort_by": -4,
       "stable_id": "4f99f514-2d1e-4c9b-884a-832768cab6fc|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -6247,7 +6247,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199101004004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "07183fd6-4697-4cd3-a8ed-083df8788b9c|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -6589,7 +6589,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199101006004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "c080463d-36fe-4496-8f0e-093e7c9de1a3|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -6671,7 +6671,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199101006004,
-      "sort_by": -5,
+      "sort_by": -6,
       "stable_id": "bc30ac6c-8eba-4905-b3ef-0e7117144b1f|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -6785,7 +6785,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199101007004,
-      "sort_by": 135199101007004,
+      "sort_by": -1,
       "stable_id": "e43f2f80-a45c-4ad2-8500-5d4d6ec8d2bd|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -7013,7 +7013,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199101007004,
-      "sort_by": -6,
+      "sort_by": -8,
       "stable_id": "78a83cc8-24f9-4a5c-a33f-aed923c821da|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -7355,7 +7355,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199101016004,
-      "sort_by": 135199101016004,
+      "sort_by": -1,
       "stable_id": "e4d1d17f-d3a3-4411-a552-5c2a27e440d3|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -7455,7 +7455,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "7ee4dfd1-75a3-49b9-8966-b35b1d32f67c",
+          "id": "ff2a3f46-d95a-4463-9bd9-a15b70340244",
           "american_price": "+186",
           "appearance_id": null,
           "choice": "higher",
@@ -7468,23 +7468,23 @@
           "lookup_id": "81b0ca1c-5f85-53fd-b854-a56bd3bc5957",
           "odds": {
             "fantasy": {
-              "american": "+133",
-              "decimal": "2.33",
-              "probability": "39",
+              "american": "+210",
+              "decimal": "3.1",
+              "probability": "32",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "64dfa469-3440-45e7-985f-91e52fe45a6a",
-          "payout_multiplier": "1.27",
+          "payout_multiplier": "1.55",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "David Pastrnak",
           "selection_subheader": "Over 1.5 1st Period Shots on Goal",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T19:30:07.368Z"
+          "updated_at": "2026-12-24T01:01:08.121Z"
         }
       ],
       "over_under": {
@@ -7523,7 +7523,7 @@
       "stable_id": "27fa0020-b0f5-4ce4-ae84-df7c7d0d5238|balanced",
       "stat_value": "1.5",
       "status": "active",
-      "updated_at": "2026-12-23T19:30:07.359Z"
+      "updated_at": "2026-12-24T01:01:08.127Z"
     },
     {
       "id": "0228c7fe-c649-4d6a-a083-76c4d438a9b0",
@@ -8075,7 +8075,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199102003004,
-      "sort_by": -18,
+      "sort_by": -20,
       "stable_id": "e8e4c9bc-bc5e-4dd1-a1d7-ceb6faf360f1|balanced",
       "stat_value": "3.5",
       "status": "active",
@@ -8189,7 +8189,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199102003004,
-      "sort_by": 135199102003004,
+      "sort_by": -1,
       "stable_id": "052c658d-b16f-4f53-97db-412b0e5e8bbd|balanced",
       "stat_value": "3.5",
       "status": "active",
@@ -8303,7 +8303,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199102003004,
-      "sort_by": -18,
+      "sort_by": -20,
       "stable_id": "ceb38e84-9678-45aa-8f4d-54916593c3fe|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -8549,7 +8549,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199102004004,
-      "sort_by": -28,
+      "sort_by": -29,
       "stable_id": "9cfc9ee1-6b02-4b44-8bab-04febcfdaa2a|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -8663,7 +8663,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199102004004,
-      "sort_by": -4,
+      "sort_by": -6,
       "stable_id": "197862d1-73f3-4153-bc4f-55cd11cd2dad|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -8745,7 +8745,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199102006004,
-      "sort_by": -6,
+      "sort_by": -7,
       "stable_id": "633b39ad-115f-4caf-8ec4-9958322276ab|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -8973,7 +8973,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199102006004,
-      "sort_by": -7,
+      "sort_by": -10,
       "stable_id": "80e525c7-945b-4e6e-a577-95586c18817a|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -9087,7 +9087,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199102006004,
-      "sort_by": -1,
+      "sort_by": -4,
       "stable_id": "c48d4f6e-e486-4d62-b654-b8b168ba35ad|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -9201,7 +9201,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199102007004,
-      "sort_by": -1,
+      "sort_by": -4,
       "stable_id": "2cd561d0-3a97-465f-af97-2c9a8b6254ae|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -9429,7 +9429,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199102007004,
-      "sort_by": -5,
+      "sort_by": -6,
       "stable_id": "af36f464-0491-42c2-a5fc-75c4e8543acc|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -9561,7 +9561,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "9f2f72a9-80bf-4860-b36d-b1150c0953e8",
+          "id": "eb650be5-7125-4db2-8b3d-fcd9d7c17958",
           "american_price": "+171",
           "appearance_id": null,
           "choice": "higher",
@@ -9574,23 +9574,23 @@
           "lookup_id": "91f36a83-d580-5c6a-949e-93fd3d4b4ead",
           "odds": {
             "fantasy": {
-              "american": "+121",
-              "decimal": "2.21",
-              "probability": "42",
+              "american": "+192",
+              "decimal": "2.92",
+              "probability": "34",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "40e9bc4e-56c6-4d91-a940-20245237daf9",
-          "payout_multiplier": "1.2",
+          "payout_multiplier": "1.46",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Jack Hughes",
           "selection_subheader": "Over 1.5 1st Period Shots on Goal",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:00:04.538Z"
+          "updated_at": "2026-12-24T00:57:07.560Z"
         }
       ],
       "over_under": {
@@ -9629,7 +9629,7 @@
       "stable_id": "d7301db9-8fbe-4230-9e54-13a560db9c8b|balanced",
       "stat_value": "1.5",
       "status": "active",
-      "updated_at": "2026-12-23T20:00:04.532Z"
+      "updated_at": "2026-12-24T00:57:07.568Z"
     },
     {
       "id": "17cc60c8-0c28-48d2-9f3f-2cf262a5d9cb",
@@ -9853,7 +9853,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199102016004,
-      "sort_by": -5,
+      "sort_by": -8,
       "stable_id": "0bef2a22-9cba-4378-9742-912c5ec5dd3c|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -10997,7 +10997,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199103003004,
-      "sort_by": 135199103003004,
+      "sort_by": -3,
       "stable_id": "a52e02f5-2a9e-48d2-b041-8fd484403850|balanced",
       "stat_value": "3.5",
       "status": "active",
@@ -11225,7 +11225,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199103003004,
-      "sort_by": -21,
+      "sort_by": -24,
       "stable_id": "3d3da808-820e-4079-bebc-5da168cf981f|balanced",
       "stat_value": "3.5",
       "status": "active",
@@ -11307,7 +11307,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199103004004,
-      "sort_by": -3,
+      "sort_by": -4,
       "stable_id": "a20ef25b-2d42-49ce-89f0-905b31831cd3|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -11389,7 +11389,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199103004004,
-      "sort_by": 135199103004004,
+      "sort_by": -1,
       "stable_id": "3c911e1e-38ab-40bf-9d6a-61ef7ec020bf|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -11503,7 +11503,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199103004004,
-      "sort_by": -9,
+      "sort_by": -13,
       "stable_id": "51ac11b3-5a6f-476a-8a2b-dc0f00f38df1|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -11813,7 +11813,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199103006004,
-      "sort_by": -5,
+      "sort_by": -6,
       "stable_id": "50253427-bb43-424b-974f-96894c49ff75|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -11927,7 +11927,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199103007004,
-      "sort_by": -2,
+      "sort_by": -3,
       "stable_id": "8bf5ea4b-be35-41bc-8f25-33959d4a08b2|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -12547,7 +12547,7 @@
       "provider_id": "auto_mover",
       "provider_type": "probability",
       "rank": 135199103016004,
-      "sort_by": 135199103016004,
+      "sort_by": -2,
       "stable_id": "80dcc4aa-2491-433d-b971-885a41fa71ef|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -12989,7 +12989,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199103018304,
-      "sort_by": -1,
+      "sort_by": -8,
       "stable_id": "01a74a20-8a9f-4f3d-aa88-560187c74abb|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -13217,7 +13217,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199104003004,
-      "sort_by": -8,
+      "sort_by": -13,
       "stable_id": "ef47832b-3f1f-49a9-9ec7-7654dd67b341|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -13445,7 +13445,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199104003004,
-      "sort_by": -5,
+      "sort_by": -6,
       "stable_id": "66f319cd-9d9d-414d-b859-1ac6bce39671|balanced",
       "stat_value": "3.5",
       "status": "active",
@@ -13463,68 +13463,68 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "e2510091-dafa-43df-90bd-374cf222db12",
-          "american_price": "-150",
+          "id": "a08f6a24-cd3f-49f5-b181-3901871aaebf",
+          "american_price": "-107",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "3+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "1.67",
+          "decimal_price": "1.94",
           "grouping_id": null,
           "lookup_id": "7d76f373-c7f4-5109-addd-53ab75164ce9",
           "odds": {
             "fantasy": {
-              "american": "-170",
-              "decimal": "1.59",
-              "probability": "60",
+              "american": "-115",
+              "decimal": "1.87",
+              "probability": "50",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "75448c51-0eb1-4fbe-aef7-8f7671186e3c",
-          "payout_multiplier": "0.84",
+          "payout_multiplier": "1.0",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Artemi Panarin",
           "selection_subheader": "Over 2.5 Shots on Goal",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T19:28:57.154Z"
+          "updated_at": "2026-12-24T04:46:29.847Z"
         },
         {
-          "id": "ae09fd5e-5e67-404b-b102-23d6a0410251",
-          "american_price": "+124",
+          "id": "afcfc6c7-e749-42d8-8efc-2a6f5322e6a4",
+          "american_price": "-115",
           "appearance_id": null,
           "choice": "lower",
           "choice_display": "Under",
           "choice_display_name_shorter": "2-",
           "choice_display_short": "Under",
           "choice_id": "under__",
-          "decimal_price": "2.24",
+          "decimal_price": "1.87",
           "grouping_id": null,
           "lookup_id": "bb51531d-cb70-5bdb-8889-851981a028c6",
           "odds": {
             "fantasy": {
-              "american": "+106",
-              "decimal": "2.06",
-              "probability": "45",
+              "american": "-115",
+              "decimal": "1.87",
+              "probability": "50",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "75448c51-0eb1-4fbe-aef7-8f7671186e3c",
-          "payout_multiplier": "1.11",
+          "payout_multiplier": "1.0",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Artemi Panarin",
           "selection_subheader": "Under 2.5 Shots on Goal",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T22:01:05.777Z"
+          "updated_at": "2026-12-24T04:46:29.847Z"
         }
       ],
       "over_under": {
@@ -13556,14 +13556,14 @@
         "title": "Artemi Panarin Shots on Goal O/U"
       },
       "over_under_id": "301e20c7-b999-4a73-9246-4ac7744ef3af",
-      "provider_id": "swish",
+      "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199104003004,
-      "sort_by": -5,
+      "sort_by": -8,
       "stable_id": "301e20c7-b999-4a73-9246-4ac7744ef3af|balanced",
       "stat_value": "2.5",
       "status": "active",
-      "updated_at": "2026-12-23T22:01:05.779Z"
+      "updated_at": "2026-12-24T04:47:05.164Z"
     },
     {
       "id": "f5b0e83c-d834-4636-8e46-eb4c07a737bd",
@@ -13577,7 +13577,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "e47439c3-20a8-4349-850b-069fc75bfa8d",
+          "id": "f0386d8f-c116-498f-a136-a5809e2cfacc",
           "american_price": "-118",
           "appearance_id": null,
           "choice": "higher",
@@ -13606,7 +13606,7 @@
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T21:21:08.006Z"
+          "updated_at": "2026-12-24T01:01:07.591Z"
         }
       ],
       "over_under": {
@@ -13645,7 +13645,7 @@
       "stable_id": "70b68d2c-d423-4a29-9dbc-e9d1c58dd747|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T22:00:13.805Z"
+      "updated_at": "2026-12-24T01:01:07.601Z"
     },
     {
       "id": "e877bec7-de08-44ad-ac4f-748e8f3561cd",
@@ -14571,7 +14571,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199104006004,
-      "sort_by": -7,
+      "sort_by": -8,
       "stable_id": "05f0d6a6-3734-44b0-a3f7-8bad0a8677eb|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -15501,7 +15501,7 @@
       "provider_id": "auto_mover",
       "provider_type": "probability",
       "rank": 135199104016004,
-      "sort_by": 135199104016004,
+      "sort_by": -1,
       "stable_id": "82e3a06c-da90-4dbd-811b-8bc7e580cd93|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -16645,7 +16645,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199105003004,
-      "sort_by": -2,
+      "sort_by": -3,
       "stable_id": "c62e1216-f574-4695-ac2f-d375e1b4b0c3|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -16759,7 +16759,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199105003004,
-      "sort_by": -6,
+      "sort_by": -7,
       "stable_id": "75a41aaa-3772-4b8a-a8ab-af20082e5f18|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -17347,7 +17347,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199105006004,
-      "sort_by": -1,
+      "sort_by": -3,
       "stable_id": "f834e967-e3fb-4467-a3e5-9a12cb0193ca|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -17461,7 +17461,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199105007004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "97099b39-4e8e-422e-975f-485cb9e8a409|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -17675,36 +17675,36 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "83468f8a-3105-4f27-ae99-9cf4659010f4",
-          "american_price": "-112",
+          "id": "3e4c072e-0a82-4112-af3d-aa4bd757624c",
+          "american_price": "-113",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "1+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "1.9",
+          "decimal_price": "1.89",
           "grouping_id": null,
           "lookup_id": "19987b83-2415-5f33-9840-1bf7e957f071",
           "odds": {
             "fantasy": {
-              "american": "-115",
-              "decimal": "1.87",
-              "probability": "50",
+              "american": "-103",
+              "decimal": "1.98",
+              "probability": "51",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "983d100d-73eb-49ae-804e-e95202b6efc1",
-          "payout_multiplier": "1.0",
+          "payout_multiplier": "0.99",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Sidney Crosby",
           "selection_subheader": "Over 0.5 1st Period Shots on Goal",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:30:03.333Z"
+          "updated_at": "2026-12-24T01:01:08.154Z"
         }
       ],
       "over_under": {
@@ -17743,7 +17743,7 @@
       "stable_id": "acb342a2-7239-4554-aa38-618ad24ae07e|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T20:30:03.322Z"
+      "updated_at": "2026-12-24T01:01:08.166Z"
     },
     {
       "id": "3149b8ac-0faf-416f-acd3-79b4f3213dc2",
@@ -18377,7 +18377,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199106003004,
-      "sort_by": 135199106003004,
+      "sort_by": -1,
       "stable_id": "0fd0b84b-c57f-491e-8fa3-4bd76000eb7a|balanced",
       "stat_value": "3.5",
       "status": "active",
@@ -18605,7 +18605,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199106003004,
-      "sort_by": -3,
+      "sort_by": -5,
       "stable_id": "b7804d29-fd52-4c90-a1df-7fdc83b90f82|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -18623,7 +18623,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "7c26c225-1935-4e1f-a6ed-fe487c403553",
+          "id": "a91dba75-1719-4a77-b126-669fc3a703a3",
           "american_price": "-209",
           "appearance_id": null,
           "choice": "higher",
@@ -18652,7 +18652,7 @@
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T21:12:07.150Z"
+          "updated_at": "2026-12-24T01:01:07.456Z"
         }
       ],
       "over_under": {
@@ -18691,7 +18691,7 @@
       "stable_id": "8492e8e9-0bbf-4903-8c06-40e7297bb2de|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T22:00:15.747Z"
+      "updated_at": "2026-12-24T01:01:07.466Z"
     },
     {
       "id": "402f10eb-8e8d-4f62-953a-e9ef03354b76",
@@ -19047,7 +19047,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "9e44b9ae-15fb-4c9d-81a1-bba1e4ba979f",
+          "id": "c90625b7-c817-4a0b-9059-0a342bff604a",
           "american_price": "+143",
           "appearance_id": null,
           "choice": "higher",
@@ -19076,7 +19076,7 @@
           "selection_subheader": "Over 0.5 Anytime Goalscorer",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T21:12:07.410Z"
+          "updated_at": "2026-12-24T01:01:07.755Z"
         }
       ],
       "over_under": {
@@ -19115,7 +19115,7 @@
       "stable_id": "e3eb7380-83d2-45df-bec5-2b9df8e7029f|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T21:12:07.419Z"
+      "updated_at": "2026-12-24T01:01:07.763Z"
     },
     {
       "id": "7bb6fc36-2b07-4e3f-8902-470f2c6e238d",
@@ -19193,7 +19193,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199106006004,
-      "sort_by": -2,
+      "sort_by": -3,
       "stable_id": "c78ae43d-c7af-486a-8089-3d2b46d7c44c|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -21217,7 +21217,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199107003004,
-      "sort_by": -10,
+      "sort_by": -13,
       "stable_id": "470e4ec1-df90-4f42-a8d9-e5c5e4ff61d0|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -22101,7 +22101,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "81e89d2e-cf3d-40c6-9166-2c271651cac3",
+          "id": "b393f633-169b-4bf7-8ee7-5ddf4f241d3e",
           "american_price": "-105",
           "appearance_id": null,
           "choice": "higher",
@@ -22114,23 +22114,23 @@
           "lookup_id": "5753f0ef-faff-523c-a5a7-90054b4d09a3",
           "odds": {
             "fantasy": {
-              "american": "-115",
-              "decimal": "1.87",
-              "probability": "50",
+              "american": "+106",
+              "decimal": "2.06",
+              "probability": "49",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "df278bcd-417c-492f-9c9a-45766ccb4239",
-          "payout_multiplier": "1.0",
+          "payout_multiplier": "1.03",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Evgeni Malkin",
           "selection_subheader": "Over 0.5 1st Period Shots on Goal",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:30:03.489Z"
+          "updated_at": "2026-12-24T01:01:08.361Z"
         }
       ],
       "over_under": {
@@ -22169,7 +22169,7 @@
       "stable_id": "3e17be72-dd8d-4dfd-875c-d8e9dbdbf8c3|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T20:30:03.474Z"
+      "updated_at": "2026-12-24T01:01:08.371Z"
     },
     {
       "id": "8e35ee43-ad67-463f-8d6e-76ad42345f67",
@@ -22279,7 +22279,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199109003004,
-      "sort_by": -6,
+      "sort_by": -9,
       "stable_id": "6763dd5d-2655-4c4b-b448-2c4204c33ff8|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -23195,36 +23195,36 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "e24e7799-d251-4b5f-9261-9a4b78e71c95",
-          "american_price": "-150",
+          "id": "e34ff155-3a59-48a6-bf55-78b94df1cc89",
+          "american_price": "-176",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "1+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "1.67",
+          "decimal_price": "1.57",
           "grouping_id": null,
           "lookup_id": "70586aa2-c172-5057-9ff9-730217ab5a44",
           "odds": {
             "fantasy": {
-              "american": "-136",
-              "decimal": "1.74",
-              "probability": "57",
+              "american": "-157",
+              "decimal": "1.64",
+              "probability": "61",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "29ed070b-ceb9-43c8-bbdb-6396dcf8a132",
-          "payout_multiplier": "0.87",
+          "payout_multiplier": "0.82",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Alex Laferriere",
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:42:06.194Z"
+          "updated_at": "2026-12-24T06:24:05.140Z"
         }
       ],
       "over_under": {
@@ -23263,7 +23263,7 @@
       "stable_id": "0296bec7-3a44-45da-832b-d5d5e5eb9587|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T21:18:40.825Z"
+      "updated_at": "2026-12-24T06:24:05.146Z"
     },
     {
       "id": "135e7c43-79e7-4778-9930-2ae4f901da4c",
@@ -23373,7 +23373,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199110006004,
-      "sort_by": 135199110006004,
+      "sort_by": -1,
       "stable_id": "98f878e0-0ae6-4627-8f8a-fdebf4343c02|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -24043,7 +24043,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199110018304,
-      "sort_by": -2,
+      "sort_by": -3,
       "stable_id": "a32cec32-7854-46b9-ac67-66da0f36e99d|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -25579,7 +25579,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": 135199199003004,
+      "sort_by": -1,
       "stable_id": "d0a21f9b-d367-4b5e-9454-19e3403b0e72|balanced",
       "stat_value": "3.5",
       "status": "active",
@@ -25807,7 +25807,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -29,
+      "sort_by": -31,
       "stable_id": "b518f086-a0ce-455d-94ff-ad1a22cc7b68|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -25921,7 +25921,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": 135199199003004,
+      "sort_by": -1,
       "stable_id": "c20c1391-28d2-4a8f-912c-4d348f479eb6|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -26149,7 +26149,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -2,
+      "sort_by": -3,
       "stable_id": "5341e6e3-4be6-4bf2-b6b6-fc4ab0408b2e|balanced",
       "stat_value": "3.5",
       "status": "active",
@@ -26281,68 +26281,68 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "40c4c259-59d8-4771-8116-7eb1c6596aa5",
-          "american_price": "-154",
+          "id": "5ee6a0b3-593a-4530-bc73-5a0b2d519282",
+          "american_price": "-106",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "3+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "1.65",
+          "decimal_price": "1.95",
           "grouping_id": null,
           "lookup_id": "aeb5765f-bb07-52c9-88af-04c981ecb87b",
           "odds": {
             "fantasy": {
-              "american": "-176",
-              "decimal": "1.57",
-              "probability": "60",
+              "american": "-115",
+              "decimal": "1.87",
+              "probability": "50",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "184363ee-aeff-49a6-9485-e555e83913e2",
-          "payout_multiplier": "0.83",
+          "payout_multiplier": "1.0",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Roman Josi",
           "selection_subheader": "Over 2.5 Shots on Goal",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T22:00:45.410Z"
+          "updated_at": "2026-12-24T04:46:04.940Z"
         },
         {
-          "id": "5873a5a2-5373-48d4-8872-cd37e2bc55db",
-          "american_price": "+125",
+          "id": "1dba00e9-1eef-4bde-8f51-6064bc0cfcf2",
+          "american_price": "-117",
           "appearance_id": null,
           "choice": "lower",
           "choice_display": "Under",
           "choice_display_name_shorter": "2-",
           "choice_display_short": "Under",
           "choice_id": "under__",
-          "decimal_price": "2.25",
+          "decimal_price": "1.86",
           "grouping_id": null,
           "lookup_id": "df790225-be17-5630-94db-0e323477299c",
           "odds": {
             "fantasy": {
-              "american": "+106",
-              "decimal": "2.06",
-              "probability": "45",
+              "american": "-115",
+              "decimal": "1.87",
+              "probability": "50",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "184363ee-aeff-49a6-9485-e555e83913e2",
-          "payout_multiplier": "1.11",
+          "payout_multiplier": "1.0",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Roman Josi",
           "selection_subheader": "Under 2.5 Shots on Goal",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T22:00:45.415Z"
+          "updated_at": "2026-12-24T04:46:04.940Z"
         }
       ],
       "over_under": {
@@ -26374,14 +26374,14 @@
         "title": "Roman Josi Shots on Goal O/U"
       },
       "over_under_id": "527c790b-39e1-4d49-8033-26480cf3ec5d",
-      "provider_id": "swish",
+      "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -61,
+      "sort_by": -68,
       "stable_id": "527c790b-39e1-4d49-8033-26480cf3ec5d|balanced",
       "stat_value": "2.5",
       "status": "active",
-      "updated_at": "2026-12-23T22:00:45.418Z"
+      "updated_at": "2026-12-24T05:55:58.143Z"
     },
     {
       "id": "c42092b1-71ee-4108-bcf3-644a6ed1e65c",
@@ -26491,7 +26491,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -63,
+      "sort_by": -72,
       "stable_id": "d71ffed1-33e4-46d7-aa4f-e4494e9a1795|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -26605,7 +26605,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "3a43cdbf-de43-4951-9548-524a7c6a548c|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -26833,7 +26833,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": 135199199003004,
+      "sort_by": -3,
       "stable_id": "67a02240-f2ea-4676-9308-295a874d6ce1|balanced",
       "stat_value": "3.5",
       "status": "active",
@@ -26947,7 +26947,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -4,
+      "sort_by": -5,
       "stable_id": "8df416dc-3a0d-4868-86b7-c0c217faf3f4|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -27061,7 +27061,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": 135199199003004,
+      "sort_by": -1,
       "stable_id": "8046ee67-644b-4eed-a5a2-68c844d84a75|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -27175,7 +27175,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -1,
+      "sort_by": -3,
       "stable_id": "671c3aba-6c1f-4c88-8f6f-861e1ed77f16|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -27517,7 +27517,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -2,
+      "sort_by": -3,
       "stable_id": "a40a6f3b-10b1-48a2-bf88-3f331a9e927a|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -27631,7 +27631,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -32,
+      "sort_by": -34,
       "stable_id": "aaee75de-8b52-4d1b-901f-4016e822d7f0|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -27859,7 +27859,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": 135199199003004,
+      "sort_by": -1,
       "stable_id": "c8c50755-c765-40ec-a73a-ad5cfdbd1359|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -27973,7 +27973,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -8,
+      "sort_by": -11,
       "stable_id": "d98ae3e1-3a3c-4945-933e-54de69091ff5|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -28087,7 +28087,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": 135199199003004,
+      "sort_by": -1,
       "stable_id": "48ea748e-d582-43cb-b2c4-aadfc3f435c0|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -28429,7 +28429,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -8,
+      "sort_by": -9,
       "stable_id": "859342f9-573c-476e-9e3a-9d01ce29bbc5|balanced",
       "stat_value": "3.5",
       "status": "active",
@@ -28625,7 +28625,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -53,
+      "sort_by": -64,
       "stable_id": "6fa8541e-89f3-4678-b07f-b9e03dbcfa7b|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -28853,7 +28853,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -4,
+      "sort_by": -6,
       "stable_id": "cdc435c9-6a54-4ea3-9dd6-5316ce6ad32d|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -29195,7 +29195,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -4,
+      "sort_by": -6,
       "stable_id": "cbb6ad07-6804-48e3-8265-9a54884a4401|balanced",
       "stat_value": "3.5",
       "status": "active",
@@ -29651,7 +29651,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "62c16efe-1201-468a-a12e-855c28c8cf36|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -30221,7 +30221,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -4,
+      "sort_by": -7,
       "stable_id": "d9fd5ff4-3f96-4183-8aed-23a3b64e92b9|balanced",
       "stat_value": "3.5",
       "status": "active",
@@ -31133,7 +31133,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": 135199199003004,
+      "sort_by": -1,
       "stable_id": "db077a45-e941-4e3c-9907-66c12e504920|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -31247,7 +31247,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -54,
+      "sort_by": -68,
       "stable_id": "7e282f49-2afd-4d7c-a7a9-f460411ca5ce|balanced",
       "stat_value": "3.5",
       "status": "active",
@@ -31475,7 +31475,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -6,
+      "sort_by": -11,
       "stable_id": "d2c92d60-5a21-4e70-bb50-6847f8b4fcce|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -31589,7 +31589,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": 135199199003004,
+      "sort_by": -2,
       "stable_id": "bd5a61b6-3f70-4ac1-9d8a-d0466cffe4cf|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -31703,7 +31703,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -12,
+      "sort_by": -16,
       "stable_id": "95c335b2-c518-4c26-9fae-143f61fd4371|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -31817,7 +31817,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -6,
+      "sort_by": -9,
       "stable_id": "d74d5870-3bbb-4032-b4c7-8db510080010|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -31949,68 +31949,68 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "f62dddfc-6de7-4d05-ac12-971896763283",
-          "american_price": "-141",
+          "id": "c7f738db-eea7-4df6-bb43-9dad2dae7a45",
+          "american_price": "-110",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "2+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "1.71",
+          "decimal_price": "1.91",
           "grouping_id": null,
           "lookup_id": "a16427be-0acd-5284-ab19-be6a9633902d",
           "odds": {
             "fantasy": {
-              "american": "-162",
-              "decimal": "1.62",
-              "probability": "58",
+              "american": "-115",
+              "decimal": "1.87",
+              "probability": "50",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "8f4b79c2-4366-4ed7-baab-bcf3574e5ecd",
-          "payout_multiplier": "0.86",
+          "payout_multiplier": "1.0",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Tommy Novak",
           "selection_subheader": "Over 1.5 Shots on Goal",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T08:11:00.253Z"
+          "updated_at": "2026-12-24T04:46:56.640Z"
         },
         {
-          "id": "010f37cc-c50c-44d2-a881-069425ac50d9",
-          "american_price": "+115",
+          "id": "a2d9792c-90ec-4ff7-a0ae-58a9edf29f9b",
+          "american_price": "-112",
           "appearance_id": null,
           "choice": "lower",
           "choice_display": "Under",
           "choice_display_name_shorter": "1-",
           "choice_display_short": "Under",
           "choice_id": "under__",
-          "decimal_price": "2.15",
+          "decimal_price": "1.9",
           "grouping_id": null,
           "lookup_id": "d1089847-d6a8-5e52-b3ac-8469acb7b611",
           "odds": {
             "fantasy": {
-              "american": "+104",
-              "decimal": "2.04",
-              "probability": "45",
+              "american": "-115",
+              "decimal": "1.87",
+              "probability": "50",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "8f4b79c2-4366-4ed7-baab-bcf3574e5ecd",
-          "payout_multiplier": "1.1",
+          "payout_multiplier": "1.0",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Tommy Novak",
           "selection_subheader": "Under 1.5 Shots on Goal",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T08:11:00.256Z"
+          "updated_at": "2026-12-24T04:46:56.640Z"
         }
       ],
       "over_under": {
@@ -32042,14 +32042,14 @@
         "title": "Tommy Novak Shots on Goal O/U"
       },
       "over_under_id": "d24746f2-6192-45e1-b4da-883b6fd11433",
-      "provider_id": "swish",
+      "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -5,
+      "sort_by": -7,
       "stable_id": "d24746f2-6192-45e1-b4da-883b6fd11433|balanced",
       "stat_value": "1.5",
       "status": "active",
-      "updated_at": "2026-12-23T08:11:00.259Z"
+      "updated_at": "2026-12-24T06:33:40.624Z"
     },
     {
       "id": "206c0d54-83b6-461d-90eb-779891dfae56",
@@ -32615,7 +32615,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -52,
+      "sort_by": -57,
       "stable_id": "addae7ed-76d0-4f2a-801d-e531ff70d2b6|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -32957,7 +32957,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -3,
+      "sort_by": -5,
       "stable_id": "26f360b1-3957-44e5-bd2e-5f38d19b1ff5|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -33527,7 +33527,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -2,
+      "sort_by": -6,
       "stable_id": "bb651916-7cff-4ed0-8ee2-c84bc38ad656|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -33641,7 +33641,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -24,
+      "sort_by": -26,
       "stable_id": "ac0c8ccb-efd4-4338-a097-ac70dc6a77ab|balanced",
       "stat_value": "3.5",
       "status": "active",
@@ -33983,7 +33983,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -2,
+      "sort_by": -3,
       "stable_id": "2a01623b-54fe-4715-8105-933d3bad2153|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -34097,7 +34097,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": 135199199003004,
+      "sort_by": -1,
       "stable_id": "c6aca29b-3e7c-4b94-8053-04c866aa0fde|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -34211,7 +34211,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -1,
+      "sort_by": -6,
       "stable_id": "592b34aa-6b39-4c3a-b3ff-69e188b74243|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -34439,7 +34439,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -2,
+      "sort_by": -5,
       "stable_id": "58e151b0-5d98-4b68-9f62-77f941205f6d|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -34553,7 +34553,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "2b5adbae-859d-468d-9a71-4068be004817|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -34895,7 +34895,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -7,
+      "sort_by": -13,
       "stable_id": "e9a5dce4-515e-45a8-a557-891aa79d5ca4|balanced",
       "stat_value": "3.5",
       "status": "active",
@@ -35009,7 +35009,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "d5f3de0a-4400-4933-ad1b-54c3086781ab|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -35351,7 +35351,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -96,
+      "sort_by": -122,
       "stable_id": "585505ad-e1e5-4ed4-b2a6-f2b0ee5ef29a|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -36605,7 +36605,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -11,
+      "sort_by": -13,
       "stable_id": "3d3c7e3c-cabb-4149-827a-cd1e32f1a581|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -36947,7 +36947,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -143,
+      "sort_by": -193,
       "stable_id": "740d4f35-02cc-4a63-91ae-f588ba42346f|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -37517,7 +37517,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -2,
+      "sort_by": -3,
       "stable_id": "fdc039d0-00e3-4e86-88d3-4135091ed86a|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -37973,7 +37973,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -5,
+      "sort_by": -6,
       "stable_id": "3baaf06b-a280-4cb7-b6b3-d7190f0d04df|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -38087,7 +38087,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": -5,
+      "sort_by": -6,
       "stable_id": "e2f9f606-8133-423c-9ce7-197853fc0f2e|balanced",
       "stat_value": "2.5",
       "status": "active",
@@ -38201,7 +38201,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": 135199199003004,
+      "sort_by": -1,
       "stable_id": "34ed813e-ec8e-4b2a-9e06-ec14a0b4de77|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -38315,7 +38315,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199003004,
-      "sort_by": 135199199003004,
+      "sort_by": -1,
       "stable_id": "502dfbf7-6aab-4224-b19c-b23214a33d46|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -38561,7 +38561,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "e6c495a8-1c89-4f63-aaf6-212c7302d2bc",
+          "id": "a31f74d5-e1f0-471e-93fd-02195c1fa49a",
           "american_price": "-179",
           "appearance_id": null,
           "choice": "higher",
@@ -38590,7 +38590,7 @@
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T19:26:09.708Z"
+          "updated_at": "2026-12-24T01:01:07.462Z"
         }
       ],
       "over_under": {
@@ -38629,7 +38629,7 @@
       "stable_id": "c458144f-07bc-40c4-ba10-c04dc309d51f|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T19:34:39.158Z"
+      "updated_at": "2026-12-24T01:01:07.467Z"
     },
     {
       "id": "683bfbbc-61a5-4d44-ab52-e35bb279444d",
@@ -38853,7 +38853,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "d439e769-2917-4775-8ebd-eed065cc2682|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -39377,7 +39377,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "066269cb-47a0-4b1c-84cc-decf1e32a9dd",
+          "id": "5e51e6e0-bd78-49ac-9f7e-1c67465551ed",
           "american_price": "-125",
           "appearance_id": null,
           "choice": "higher",
@@ -39406,7 +39406,7 @@
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T19:48:07.524Z"
+          "updated_at": "2026-12-24T01:01:07.504Z"
         }
       ],
       "over_under": {
@@ -39445,7 +39445,7 @@
       "stable_id": "d1616ef3-bdac-4fa7-95f6-4683e803e0e8|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T21:12:33.824Z"
+      "updated_at": "2026-12-24T01:10:01.715Z"
     },
     {
       "id": "ef167eac-826e-4fcf-be91-700bbacc4e19",
@@ -39637,7 +39637,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": 135199199004004,
+      "sort_by": -1,
       "stable_id": "a9eb11f4-1d26-4d5a-a90b-419ca9c41249|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -39833,7 +39833,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": -4,
+      "sort_by": -6,
       "stable_id": "7bc75edb-6944-459c-aabf-ff76e45d420d|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -39965,7 +39965,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "2b904f8b-3b55-4a9c-ba23-40c0b5c94867",
+          "id": "0117c912-f819-4315-a1a7-887837e78cbb",
           "american_price": "-176",
           "appearance_id": null,
           "choice": "higher",
@@ -39978,55 +39978,23 @@
           "lookup_id": "3c2fafae-aa7e-5c22-9194-c065dac061fd",
           "odds": {
             "fantasy": {
-              "american": "-193",
-              "decimal": "1.52",
-              "probability": "63",
+              "american": "-162",
+              "decimal": "1.62",
+              "probability": "62",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "8b759cda-7753-47dc-8d70-c10495ac620f",
-          "payout_multiplier": "0.8",
+          "payout_multiplier": "0.81",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Dylan Larkin",
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T19:03:17.811Z"
-        },
-        {
-          "id": "9022effe-3d08-4e26-ba3c-79dd60e6f55d",
-          "american_price": "+139",
-          "appearance_id": null,
-          "choice": "lower",
-          "choice_display": "Under",
-          "choice_display_name_shorter": "0-",
-          "choice_display_short": "Under",
-          "choice_id": "under__",
-          "decimal_price": "2.39",
-          "grouping_id": null,
-          "lookup_id": "d9ed983d-94cb-5807-a49b-28857b8d8e76",
-          "odds": {
-            "fantasy": {
-              "american": "-105",
-              "decimal": "1.96",
-              "probability": "48",
-              "type": "precision"
-            },
-            "prediction": null,
-            "sportsbook": null
-          },
-          "over_under_line_id": "8b759cda-7753-47dc-8d70-c10495ac620f",
-          "payout_multiplier": "1.05",
-          "raw_probability": null,
-          "rfq_combinable": true,
-          "selection_header": "Dylan Larkin",
-          "selection_subheader": "Under 0.5 Points",
-          "status": "active",
-          "type": "OverUnderOption",
-          "updated_at": "2026-12-23T19:02:43.862Z"
+          "updated_at": "2026-12-24T01:01:07.436Z"
         }
       ],
       "over_under": {
@@ -40058,14 +40026,14 @@
         "title": "Dylan Larkin Points O/U"
       },
       "over_under_id": "bf1683f1-6756-4a49-a6f4-c0c23aab8974",
-      "provider_id": "swish",
+      "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "bf1683f1-6756-4a49-a6f4-c0c23aab8974|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T19:03:17.813Z"
+      "updated_at": "2026-12-24T04:43:32.147Z"
     },
     {
       "id": "85107b61-32e7-4144-9b04-96965f885b3e",
@@ -41579,7 +41547,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": 135199199004004,
+      "sort_by": -1,
       "stable_id": "be9285aa-89f3-4635-b483-0f7608c22d52|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -41597,21 +41565,21 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "1b278e38-7eca-46f6-87be-be6580b0a718",
-          "american_price": "-134",
+          "id": "0a2bc997-46a2-4d5a-9bf6-621ee79656c8",
+          "american_price": "-139",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "1+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "1.75",
+          "decimal_price": "1.72",
           "grouping_id": null,
           "lookup_id": "5788e993-640a-5651-b53f-5d38095f1481",
           "odds": {
             "fantasy": {
-              "american": "-148",
-              "decimal": "1.68",
+              "american": "-125",
+              "decimal": "1.8",
               "probability": "56",
               "type": "precision"
             },
@@ -41619,46 +41587,14 @@
             "sportsbook": null
           },
           "over_under_line_id": "f35d5fca-a4fd-4f54-8d15-54ff5a19a7b8",
-          "payout_multiplier": "0.89",
+          "payout_multiplier": "0.9",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Timo Meier",
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T19:42:56.590Z"
-        },
-        {
-          "id": "98678d42-ef41-4b14-ba8d-bdebb312c9d5",
-          "american_price": "+108",
-          "appearance_id": null,
-          "choice": "lower",
-          "choice_display": "Under",
-          "choice_display_name_shorter": "0-",
-          "choice_display_short": "Under",
-          "choice_id": "under__",
-          "decimal_price": "2.08",
-          "grouping_id": null,
-          "lookup_id": "48022185-9ed8-52cf-ad7d-f9e874f6b36b",
-          "odds": {
-            "fantasy": {
-              "american": "-102",
-              "decimal": "1.99",
-              "probability": "47",
-              "type": "precision"
-            },
-            "prediction": null,
-            "sportsbook": null
-          },
-          "over_under_line_id": "f35d5fca-a4fd-4f54-8d15-54ff5a19a7b8",
-          "payout_multiplier": "1.07",
-          "raw_probability": null,
-          "rfq_combinable": true,
-          "selection_header": "Timo Meier",
-          "selection_subheader": "Under 0.5 Points",
-          "status": "active",
-          "type": "OverUnderOption",
-          "updated_at": "2026-12-23T22:00:13.991Z"
+          "updated_at": "2026-12-24T01:01:07.599Z"
         }
       ],
       "over_under": {
@@ -41690,14 +41626,14 @@
         "title": "Timo Meier Points O/U"
       },
       "over_under_id": "a2f717f8-8643-48e6-aba0-a41ddb544b70",
-      "provider_id": "swish",
+      "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199004004,
       "sort_by": -1,
       "stable_id": "a2f717f8-8643-48e6-aba0-a41ddb544b70|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T22:00:13.994Z"
+      "updated_at": "2026-12-24T01:10:00.945Z"
     },
     {
       "id": "e1f2f4ab-ae50-4bc6-96e0-f8a58225ae95",
@@ -41889,7 +41825,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": -1,
+      "sort_by": -4,
       "stable_id": "0467536a-d67b-4b1b-b25a-d2113c87dbfd|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -42003,7 +41939,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "a78f5a8c-943f-4213-add8-9ab728aa8475|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -42313,7 +42249,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": -2,
+      "sort_by": -3,
       "stable_id": "9f3e8bda-66d8-463e-b6b1-8af4b770fa9f|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -42559,7 +42495,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "a6810187-7c39-45a8-bb84-3431286e7b79",
+          "id": "77b4e4d7-ec76-4d0a-8385-c25569959df2",
           "american_price": "+101",
           "appearance_id": null,
           "choice": "higher",
@@ -42588,7 +42524,7 @@
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T21:21:08.108Z"
+          "updated_at": "2026-12-24T01:01:07.443Z"
         }
       ],
       "over_under": {
@@ -42627,7 +42563,7 @@
       "stable_id": "b149fa1a-c4de-4395-bfbe-84f07520a9cb|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T21:30:32.168Z"
+      "updated_at": "2026-12-24T01:01:07.448Z"
     },
     {
       "id": "fd98178d-f197-4e55-8923-70086e616500",
@@ -42837,7 +42773,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "e79f237e-c598-4bff-adb1-9c1f57447d36",
+          "id": "26581110-e32e-4111-bdd6-f49bf9e9d998",
           "american_price": "-223",
           "appearance_id": null,
           "choice": "higher",
@@ -42866,7 +42802,7 @@
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:46:07.065Z"
+          "updated_at": "2026-12-24T01:01:07.535Z"
         }
       ],
       "over_under": {
@@ -42901,11 +42837,11 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": 135199199004004,
+      "sort_by": -1,
       "stable_id": "2730966f-bcd4-4caa-a2ee-baf887531f6f|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T21:18:51.784Z"
+      "updated_at": "2026-12-24T01:01:07.541Z"
     },
     {
       "id": "18b97832-639b-4788-b564-14de01387906",
@@ -43489,7 +43425,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "68901ba6-eaf3-41c7-85d9-61c0b613d15b",
+          "id": "6ac1cc46-c237-4cb1-8c52-8e527e88c237",
           "american_price": "-154",
           "appearance_id": null,
           "choice": "higher",
@@ -43518,7 +43454,7 @@
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:27:07.635Z"
+          "updated_at": "2026-12-24T01:01:07.468Z"
         }
       ],
       "over_under": {
@@ -43557,7 +43493,7 @@
       "stable_id": "2d50f611-89ae-4e7e-97d0-fcc9b44b9879|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T20:29:35.186Z"
+      "updated_at": "2026-12-24T01:01:07.478Z"
     },
     {
       "id": "7cf91bb8-c29b-4339-8c4d-6696e05f9f70",
@@ -43635,7 +43571,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": -6,
+      "sort_by": -7,
       "stable_id": "9c66d3f6-35c6-4910-aca2-194c2f3ef3a7|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -45235,68 +45171,36 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "634ffc54-8b43-42ee-b7a8-90bd261d3ee6",
-          "american_price": "-179",
+          "id": "bdc873ab-7e93-42cd-9b35-70a3da63d9c1",
+          "american_price": "-197",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "1+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "1.56",
+          "decimal_price": "1.51",
           "grouping_id": null,
           "lookup_id": "f9a6a00a-cd4f-5e0c-8847-a367ff8b7dd0",
           "odds": {
             "fantasy": {
-              "american": "-200",
-              "decimal": "1.5",
-              "probability": "63",
+              "american": "-179",
+              "decimal": "1.56",
+              "probability": "64",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "8a566566-9ff2-4dcd-9e75-c609df72a2c2",
-          "payout_multiplier": "0.79",
+          "payout_multiplier": "0.78",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Zach Benson",
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T19:14:21.332Z"
-        },
-        {
-          "id": "90635300-e0aa-4b77-9017-2aa29f9b95aa",
-          "american_price": "+145",
-          "appearance_id": null,
-          "choice": "lower",
-          "choice_display": "Under",
-          "choice_display_name_shorter": "0-",
-          "choice_display_short": "Under",
-          "choice_id": "under__",
-          "decimal_price": "2.45",
-          "grouping_id": null,
-          "lookup_id": "29c0f0ab-1cfa-5308-98d4-91e19ca11879",
-          "odds": {
-            "fantasy": {
-              "american": "+101",
-              "decimal": "2.01",
-              "probability": "46",
-              "type": "precision"
-            },
-            "prediction": null,
-            "sportsbook": null
-          },
-          "over_under_line_id": "8a566566-9ff2-4dcd-9e75-c609df72a2c2",
-          "payout_multiplier": "1.08",
-          "raw_probability": null,
-          "rfq_combinable": true,
-          "selection_header": "Zach Benson",
-          "selection_subheader": "Under 0.5 Points",
-          "status": "active",
-          "type": "OverUnderOption",
-          "updated_at": "2026-12-23T19:14:21.335Z"
+          "updated_at": "2026-12-24T01:01:07.459Z"
         }
       ],
       "over_under": {
@@ -45328,14 +45232,14 @@
         "title": "Zach Benson Points O/U"
       },
       "over_under_id": "38f114c5-5f49-441d-ac72-844774690fb2",
-      "provider_id": "swish",
+      "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199004004,
       "sort_by": 135199199004004,
       "stable_id": "38f114c5-5f49-441d-ac72-844774690fb2|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T19:14:21.337Z"
+      "updated_at": "2026-12-24T02:50:49.401Z"
     },
     {
       "id": "e258606b-d9f1-47fe-9ccf-ed32ebaed818",
@@ -45413,7 +45317,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "9957a8a3-79df-4953-b239-54fda7481ed9|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -45659,7 +45563,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "afa13acc-164b-406a-bbe0-6a7d0ed885ac",
+          "id": "1ec8e9c2-570d-4294-891e-f878928e845e",
           "american_price": "-193",
           "appearance_id": null,
           "choice": "higher",
@@ -45688,7 +45592,7 @@
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:46:06.811Z"
+          "updated_at": "2026-12-24T01:01:07.418Z"
         }
       ],
       "over_under": {
@@ -45727,7 +45631,7 @@
       "stable_id": "ea28043d-ff28-44d6-8f2f-b42a5420c90e|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T21:18:53.213Z"
+      "updated_at": "2026-12-24T01:01:07.422Z"
     },
     {
       "id": "da160e63-954d-42c9-8afb-3e0c17623c5a",
@@ -47173,7 +47077,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": -2,
+      "sort_by": -3,
       "stable_id": "06f65ed3-f591-4dae-969e-5849e5241ae8|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -47647,7 +47551,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "d5ad73a8-2182-4cf5-b367-ea712b9b8c3a",
+          "id": "9b066849-ef1b-4780-96ba-98b9c7cd6ce0",
           "american_price": "-162",
           "appearance_id": null,
           "choice": "higher",
@@ -47676,7 +47580,7 @@
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:46:06.974Z"
+          "updated_at": "2026-12-24T01:01:07.410Z"
         }
       ],
       "over_under": {
@@ -47715,7 +47619,7 @@
       "stable_id": "4a219cb9-1167-4c4b-b39f-d1a6b2dfd95d|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T20:55:12.756Z"
+      "updated_at": "2026-12-24T01:06:26.039Z"
     },
     {
       "id": "88b28a77-8d79-4cdd-9000-51186e63f780",
@@ -48071,7 +47975,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "9ada531f-19d6-47db-9796-4cf6069a82ad",
+          "id": "b5468c3e-34fd-4a85-ad97-461bd7de1bcf",
           "american_price": "-209",
           "appearance_id": null,
           "choice": "higher",
@@ -48100,7 +48004,7 @@
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T19:57:08.131Z"
+          "updated_at": "2026-12-24T01:01:07.547Z"
         }
       ],
       "over_under": {
@@ -48135,11 +48039,11 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": -2,
+      "sort_by": -4,
       "stable_id": "9572053e-da14-4784-b428-717c3e3ad83f|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T21:12:31.974Z"
+      "updated_at": "2026-12-24T01:10:01.115Z"
     },
     {
       "id": "8e123cd6-77f3-4419-a728-366d74b75224",
@@ -48331,7 +48235,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": -5,
+      "sort_by": -10,
       "stable_id": "e2257321-bbf2-4336-b922-26f9b71ff9a0|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -48349,7 +48253,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "0b2cdaf0-fa5a-4d7e-972b-b7e707fdd59e",
+          "id": "0dd1dc80-31af-4182-b381-07eab6e7d332",
           "american_price": "-102",
           "appearance_id": null,
           "choice": "higher",
@@ -48378,7 +48282,7 @@
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:13:06.259Z"
+          "updated_at": "2026-12-24T01:01:07.761Z"
         }
       ],
       "over_under": {
@@ -48417,7 +48321,7 @@
       "stable_id": "0746e99c-cc91-4c1a-8393-aacdf6dd2452|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T20:18:09.470Z"
+      "updated_at": "2026-12-24T01:01:07.772Z"
     },
     {
       "id": "b7ed889f-9f61-44fc-83cc-53ee9edf1faa",
@@ -49051,36 +48955,36 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "d38d2d45-6f15-46ff-b046-aae1f3e20c28",
-          "american_price": "-112",
+          "id": "944d3fc6-4db3-419f-8c37-293daf9e8c3d",
+          "american_price": "-102",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "1+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "1.9",
+          "decimal_price": "1.99",
           "grouping_id": null,
           "lookup_id": "4667fb19-e1d4-5e03-a278-25a0711150ed",
           "odds": {
             "fantasy": {
-              "american": "+100",
-              "decimal": "2.0",
-              "probability": "50",
+              "american": "+110",
+              "decimal": "2.1",
+              "probability": "48",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "2e4f1652-982f-4214-91a6-f35b294d2592",
-          "payout_multiplier": "1.0",
+          "payout_multiplier": "1.05",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Bryan Rust",
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:31:07.812Z"
+          "updated_at": "2026-12-24T01:01:07.617Z"
         }
       ],
       "over_under": {
@@ -49119,7 +49023,7 @@
       "stable_id": "55f63947-f4f0-46c0-bdbb-946870dee1a4|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T21:06:42.270Z"
+      "updated_at": "2026-12-24T01:01:07.630Z"
     },
     {
       "id": "e1b360ef-af34-4d13-9246-bdfd6573a3ca",
@@ -49329,7 +49233,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "e652c668-9dec-404b-9c47-ead54378de07",
+          "id": "b8fbac07-0ef2-4053-8337-33b60072c498",
           "american_price": "-115",
           "appearance_id": null,
           "choice": "higher",
@@ -49358,7 +49262,7 @@
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T19:59:06.084Z"
+          "updated_at": "2026-12-24T01:01:07.445Z"
         }
       ],
       "over_under": {
@@ -49397,7 +49301,7 @@
       "stable_id": "57dedf3c-7d85-4f4f-9e36-11188e0739c2|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T21:12:34.473Z"
+      "updated_at": "2026-12-24T01:01:07.450Z"
     },
     {
       "id": "c55b4f3d-e185-45d1-953d-8a029bcaf503",
@@ -49885,7 +49789,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "771fe368-3ba7-4553-9af0-7a98017142e0",
+          "id": "b9e60aeb-8332-497e-b571-de1b7017ce1e",
           "american_price": "-233",
           "appearance_id": null,
           "choice": "higher",
@@ -49914,7 +49818,7 @@
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T19:48:06.672Z"
+          "updated_at": "2026-12-24T01:01:07.651Z"
         }
       ],
       "over_under": {
@@ -49949,11 +49853,11 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": -4,
+      "sort_by": -9,
       "stable_id": "152371ea-1074-47dd-ab16-9c6d68e8d4e0|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T21:12:32.251Z"
+      "updated_at": "2026-12-24T01:01:07.661Z"
     },
     {
       "id": "bb67f610-d851-4714-93b0-40d9f1f28fbe",
@@ -50177,7 +50081,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": 135199199004004,
+      "sort_by": -1,
       "stable_id": "f8a6b6e2-f48a-4bc4-bd79-9bad7d51a76c|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -50195,7 +50099,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "83afb99e-e956-4504-b07d-d59dff3aa72d",
+          "id": "cb6cb552-9f8e-4e01-b33a-7675a902f835",
           "american_price": "-143",
           "appearance_id": null,
           "choice": "higher",
@@ -50224,7 +50128,7 @@
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T19:57:07.846Z"
+          "updated_at": "2026-12-24T01:01:07.407Z"
         }
       ],
       "over_under": {
@@ -50263,7 +50167,7 @@
       "stable_id": "fb3b7ff1-5fd9-4a82-9f38-335ae7e47c77|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T19:58:02.194Z"
+      "updated_at": "2026-12-24T01:10:01.566Z"
     },
     {
       "id": "0e60de11-2aed-4383-9408-d2d53c82cb9e",
@@ -50373,7 +50277,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "92283764-6428-4e82-8d2f-1b2fc210cbe4|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -50391,7 +50295,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "38d6ecc4-d2c5-4b4d-8128-69f821a741c7",
+          "id": "c2b407e1-301e-4710-bb88-b55fbeedc104",
           "american_price": "-154",
           "appearance_id": null,
           "choice": "higher",
@@ -50420,7 +50324,7 @@
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T19:59:06.023Z"
+          "updated_at": "2026-12-24T01:01:07.438Z"
         }
       ],
       "over_under": {
@@ -50459,7 +50363,7 @@
       "stable_id": "62cd6882-0275-48b6-ac99-1dc43ae58419|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T21:12:44.665Z"
+      "updated_at": "2026-12-24T01:01:07.445Z"
     },
     {
       "id": "d5223a17-d441-4f45-a05d-606b58a0d131",
@@ -51025,7 +50929,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": -3,
+      "sort_by": -4,
       "stable_id": "6941d080-5d21-4db2-8860-6408a0388414|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -51253,7 +51157,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": -4,
+      "sort_by": -7,
       "stable_id": "69ec8403-214a-4366-b4c3-c8ab960d1b14|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -51367,7 +51271,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "d725a2e3-9777-4418-8868-17960ab672ec|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -51663,36 +51567,36 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "17676012-3d51-4a7a-bf84-b6ff5b265998",
-          "american_price": "-205",
+          "id": "4bb2fbf1-741b-418a-b3dc-9719090814c6",
+          "american_price": "-218",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "1+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "1.49",
+          "decimal_price": "1.46",
           "grouping_id": null,
           "lookup_id": "5b236000-f9a3-505b-b334-cd10be9dbaac",
           "odds": {
             "fantasy": {
-              "american": "-186",
-              "decimal": "1.54",
-              "probability": "65",
+              "american": "-193",
+              "decimal": "1.52",
+              "probability": "66",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "02b57474-1444-451b-b9b9-cc3b29049d36",
-          "payout_multiplier": "0.77",
+          "payout_multiplier": "0.76",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Seth Jarvis",
           "selection_subheader": "Over 0.5 Points",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:27:07.170Z"
+          "updated_at": "2026-12-24T01:01:07.443Z"
         }
       ],
       "over_under": {
@@ -51731,7 +51635,7 @@
       "stable_id": "6f434622-2e6e-4862-a4d4-6f4b6b5d7499|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T21:06:44.420Z"
+      "updated_at": "2026-12-24T01:01:07.456Z"
     },
     {
       "id": "633d2f72-d20e-40cf-816e-9f014563a8e9",
@@ -51891,7 +51795,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199004004,
-      "sort_by": -1,
+      "sort_by": -3,
       "stable_id": "702aa4ad-8571-4a66-89f0-670dd2177969|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -52511,7 +52415,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -3,
+      "sort_by": -4,
       "stable_id": "7dccae8b-385d-400f-8a52-e2aacece3990|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -52921,7 +52825,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "4c81c572-32c7-4df9-8c6b-476235dcaa19",
+          "id": "726238d8-6645-4a6e-b4ed-26400c1d7da3",
           "american_price": "+283",
           "appearance_id": null,
           "choice": "higher",
@@ -52950,7 +52854,7 @@
           "selection_subheader": "Over 0.5 Anytime Goalscorer",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:51:07.407Z"
+          "updated_at": "2026-12-24T01:01:07.749Z"
         }
       ],
       "over_under": {
@@ -52989,7 +52893,7 @@
       "stable_id": "b4241966-adbd-4f01-849b-05cf052520f2|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T21:06:28.558Z"
+      "updated_at": "2026-12-24T01:01:07.759Z"
     },
     {
       "id": "fb5e97a3-e98e-4d58-a2c7-1597dfd1f5be",
@@ -54325,7 +54229,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "31c84089-21ae-44c5-836a-545cb598420b|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -54635,7 +54539,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": 135199199006004,
+      "sort_by": -1,
       "stable_id": "7c193a23-065e-4563-ac95-fd4c957fbe59|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -55947,68 +55851,36 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "dc801382-16d1-4e25-9c3e-5fdf84bc8ce6",
-          "american_price": "+346",
+          "id": "8b46afc0-3312-4ceb-9149-b452457c0a7e",
+          "american_price": "+314",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "1+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "4.46",
+          "decimal_price": "4.14",
           "grouping_id": null,
           "lookup_id": "5f67ac03-848b-5ef3-9dd0-04529aef0050",
           "odds": {
             "fantasy": {
-              "american": "+239",
-              "decimal": "3.39",
-              "probability": "26",
+              "american": "+370",
+              "decimal": "4.7",
+              "probability": "21",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "903d55c5-2695-4308-b657-cf81f1410747",
-          "payout_multiplier": "1.91",
+          "payout_multiplier": "2.35",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Roman Josi",
           "selection_subheader": "Over 0.5 Anytime Goalscorer",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T18:44:18.005Z"
-        },
-        {
-          "id": "20a8be71-73cb-42a3-b18f-39ee3a6e6613",
-          "american_price": "-477",
-          "appearance_id": null,
-          "choice": "lower",
-          "choice_display": "Under",
-          "choice_display_name_shorter": "0-",
-          "choice_display_short": "Under",
-          "choice_id": "under__",
-          "decimal_price": "1.21",
-          "grouping_id": null,
-          "lookup_id": "a25338fe-269c-5112-bd74-acd24d79a3c1",
-          "odds": {
-            "fantasy": {
-              "american": "-625",
-              "decimal": "1.16",
-              "probability": "82",
-              "type": "precision"
-            },
-            "prediction": null,
-            "sportsbook": null
-          },
-          "over_under_line_id": "903d55c5-2695-4308-b657-cf81f1410747",
-          "payout_multiplier": "0.61",
-          "raw_probability": null,
-          "rfq_combinable": true,
-          "selection_header": "Roman Josi",
-          "selection_subheader": "Under 0.5 Anytime Goalscorer",
-          "status": "active",
-          "type": "OverUnderOption",
-          "updated_at": "2026-12-23T18:44:18.007Z"
+          "updated_at": "2026-12-24T03:33:21.557Z"
         }
       ],
       "over_under": {
@@ -56040,14 +55912,14 @@
         "title": "Roman Josi Anytime Goalscorer O/U"
       },
       "over_under_id": "77e83f1d-7ff6-4028-959a-7b9934704ccb",
-      "provider_id": "swish",
+      "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -6,
+      "sort_by": -7,
       "stable_id": "77e83f1d-7ff6-4028-959a-7b9934704ccb|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T18:44:18.009Z"
+      "updated_at": "2026-12-24T04:06:44.126Z"
     },
     {
       "id": "231847dc-6ba2-439d-bfba-f9d3063d8766",
@@ -56321,7 +56193,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": 135199199006004,
+      "sort_by": -1,
       "stable_id": "b29523e9-904b-4dc2-96a2-f4b8a88a2fd3|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -56435,7 +56307,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -7,
+      "sort_by": -8,
       "stable_id": "12e5a9d0-28e6-42c2-88f9-692f77e7a976|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -56631,7 +56503,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": 135199199006004,
+      "sort_by": -1,
       "stable_id": "2b4aed68-1c19-4faa-a7c7-1cde4d4097d9|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -58445,7 +58317,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -5,
+      "sort_by": -6,
       "stable_id": "f1e3fb6a-4136-424c-bd3a-55a5592e08f4|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -58723,7 +58595,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -5,
+      "sort_by": -6,
       "stable_id": "77082fa6-d046-4078-af7f-cf612e9e81e0|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -58805,7 +58677,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -4,
+      "sort_by": -5,
       "stable_id": "93363a26-78c8-48b8-a62a-3950f498145a|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -59197,7 +59069,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -7,
+      "sort_by": -8,
       "stable_id": "f33e205c-66ca-478f-9dc0-d01949268f2a|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -60145,7 +60017,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -4,
+      "sort_by": -5,
       "stable_id": "f9f14327-389f-490d-9e71-8169025a4984|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -60537,7 +60409,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -3,
+      "sort_by": -4,
       "stable_id": "a7cbcce5-30bf-46e2-af0b-ced108be756f|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -60651,7 +60523,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -2,
+      "sort_by": -3,
       "stable_id": "2039a66c-6380-48ab-a3e5-b853bbc6ceb0|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -60751,68 +60623,36 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "c86f556c-d12e-4ad5-a2e4-c533d2fde5a3",
-          "american_price": "+312",
+          "id": "60517350-b89c-4111-8471-d7648da4c6ad",
+          "american_price": "+314",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "1+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "4.12",
+          "decimal_price": "4.14",
           "grouping_id": null,
           "lookup_id": "389e4241-d2be-55d9-95a9-3a515bef33a2",
           "odds": {
             "fantasy": {
-              "american": "+211",
-              "decimal": "3.11",
-              "probability": "29",
+              "american": "+370",
+              "decimal": "4.7",
+              "probability": "21",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "1a52220d-4488-4cc1-9255-d202dc06156d",
-          "payout_multiplier": "1.74",
+          "payout_multiplier": "2.35",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Anthony Cirelli",
           "selection_subheader": "Over 0.5 Anytime Goalscorer",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T22:00:14.822Z"
-        },
-        {
-          "id": "ed703a1e-c123-4e5b-a90c-0204f5d63e32",
-          "american_price": "-435",
-          "appearance_id": null,
-          "choice": "lower",
-          "choice_display": "Under",
-          "choice_display_name_shorter": "0-",
-          "choice_display_short": "Under",
-          "choice_id": "under__",
-          "decimal_price": "1.23",
-          "grouping_id": null,
-          "lookup_id": "c92688c8-eb6a-5302-a347-404f6d85a360",
-          "odds": {
-            "fantasy": {
-              "american": "-556",
-              "decimal": "1.18",
-              "probability": "81",
-              "type": "precision"
-            },
-            "prediction": null,
-            "sportsbook": null
-          },
-          "over_under_line_id": "1a52220d-4488-4cc1-9255-d202dc06156d",
-          "payout_multiplier": "0.62",
-          "raw_probability": null,
-          "rfq_combinable": true,
-          "selection_header": "Anthony Cirelli",
-          "selection_subheader": "Under 0.5 Anytime Goalscorer",
-          "status": "active",
-          "type": "OverUnderOption",
-          "updated_at": "2026-12-23T18:58:37.428Z"
+          "updated_at": "2026-12-24T02:56:26.416Z"
         }
       ],
       "over_under": {
@@ -60844,14 +60684,14 @@
         "title": "Anthony Cirelli Anytime Goalscorer O/U"
       },
       "over_under_id": "6247390a-ffeb-4a53-8b60-7eaa2794e586",
-      "provider_id": "swish",
+      "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": 135199199006004,
+      "sort_by": -1,
       "stable_id": "6247390a-ffeb-4a53-8b60-7eaa2794e586|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T22:00:14.825Z"
+      "updated_at": "2026-12-24T05:02:55.437Z"
     },
     {
       "id": "3a153783-e180-421a-aaa5-23e5e30e9178",
@@ -61728,14 +61568,14 @@
         "title": "Morgan Geekie Anytime Goalscorer O/U"
       },
       "over_under_id": "1e5442c1-c8b3-4693-afcf-95e2388d424c",
-      "provider_id": "swish",
+      "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "1e5442c1-c8b3-4693-afcf-95e2388d424c|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-24T00:02:07.170Z"
+      "updated_at": "2026-12-24T03:04:40.120Z"
     },
     {
       "id": "c0e47c16-3878-4946-9821-88a98717ba97",
@@ -62237,7 +62077,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": 135199199006004,
+      "sort_by": -1,
       "stable_id": "f4ab1fe7-81a7-4821-84a9-6286f4e0b736|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -62825,7 +62665,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "8da1f9ee-f0d4-4619-8129-1d08d9c8fbde|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -62989,7 +62829,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -1,
+      "sort_by": -3,
       "stable_id": "1d1e42a2-1813-476c-82b4-01d150827806|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -64607,7 +64447,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "e7ddf248-6ef5-4480-88ca-b2aeb1a87182|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -64789,68 +64629,36 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "25149db0-ba56-4a2f-9dd5-f4c651e7ffcd",
-          "american_price": "+308",
+          "id": "80d54238-7d86-4a6f-bf82-1c8c0280aacf",
+          "american_price": "+275",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "1+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "4.08",
+          "decimal_price": "3.75",
           "grouping_id": null,
           "lookup_id": "ee3b07c7-04d2-54bf-9e7f-64e1b4a23688",
           "odds": {
             "fantasy": {
-              "american": "+208",
-              "decimal": "3.08",
-              "probability": "29",
+              "american": "+320",
+              "decimal": "4.2",
+              "probability": "24",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "4d928fa8-3c50-4159-a9e9-8ea5a658a090",
-          "payout_multiplier": "1.72",
+          "payout_multiplier": "2.1",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "John Tavares",
           "selection_subheader": "Over 0.5 Anytime Goalscorer",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T18:36:00.482Z"
-        },
-        {
-          "id": "9ac6d490-2115-40b5-9747-35a42931ed83",
-          "american_price": "-435",
-          "appearance_id": null,
-          "choice": "lower",
-          "choice_display": "Under",
-          "choice_display_name_shorter": "0-",
-          "choice_display_short": "Under",
-          "choice_id": "under__",
-          "decimal_price": "1.23",
-          "grouping_id": null,
-          "lookup_id": "37a068ac-1cd0-57f6-a315-ddf7978dda6c",
-          "odds": {
-            "fantasy": {
-              "american": "-556",
-              "decimal": "1.18",
-              "probability": "81",
-              "type": "precision"
-            },
-            "prediction": null,
-            "sportsbook": null
-          },
-          "over_under_line_id": "4d928fa8-3c50-4159-a9e9-8ea5a658a090",
-          "payout_multiplier": "0.62",
-          "raw_probability": null,
-          "rfq_combinable": true,
-          "selection_header": "John Tavares",
-          "selection_subheader": "Under 0.5 Anytime Goalscorer",
-          "status": "active",
-          "type": "OverUnderOption",
-          "updated_at": "2026-12-23T19:03:16.686Z"
+          "updated_at": "2026-12-24T01:01:07.767Z"
         }
       ],
       "over_under": {
@@ -64882,14 +64690,14 @@
         "title": "John Tavares Anytime Goalscorer O/U"
       },
       "over_under_id": "e82a99bc-baa2-42a3-afe8-806fa209a247",
-      "provider_id": "swish",
+      "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199006004,
       "sort_by": 135199199006004,
       "stable_id": "e82a99bc-baa2-42a3-afe8-806fa209a247|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T19:03:16.688Z"
+      "updated_at": "2026-12-24T04:43:30.906Z"
     },
     {
       "id": "c52a3717-3b16-4187-9b11-d86a45429708",
@@ -65327,68 +65135,36 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "a664c671-e280-4841-956f-56ab3116ae64",
-          "american_price": "+309",
+          "id": "17afb8b3-57bf-48d8-a6c5-68469b34cedc",
+          "american_price": "+283",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "1+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "4.09",
+          "decimal_price": "3.83",
           "grouping_id": null,
           "lookup_id": "7d51ed84-e5a2-5019-ac51-9d38e24045b1",
           "odds": {
             "fantasy": {
-              "american": "+210",
-              "decimal": "3.1",
-              "probability": "29",
+              "american": "+330",
+              "decimal": "4.3",
+              "probability": "23",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "fa8f1768-ee8a-4c59-95c2-0aa87b4acad5",
-          "payout_multiplier": "1.73",
+          "payout_multiplier": "2.15",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Alex Newhook",
           "selection_subheader": "Over 0.5 Anytime Goalscorer",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T22:00:15.816Z"
-        },
-        {
-          "id": "4d72c8f7-d649-45e6-b057-46be646d9685",
-          "american_price": "-417",
-          "appearance_id": null,
-          "choice": "lower",
-          "choice_display": "Under",
-          "choice_display_name_shorter": "0-",
-          "choice_display_short": "Under",
-          "choice_id": "under__",
-          "decimal_price": "1.24",
-          "grouping_id": null,
-          "lookup_id": "acc7643b-966f-57e7-b512-fd9906823090",
-          "odds": {
-            "fantasy": {
-              "american": "-500",
-              "decimal": "1.2",
-              "probability": "79",
-              "type": "precision"
-            },
-            "prediction": null,
-            "sportsbook": null
-          },
-          "over_under_line_id": "fa8f1768-ee8a-4c59-95c2-0aa87b4acad5",
-          "payout_multiplier": "0.63",
-          "raw_probability": null,
-          "rfq_combinable": true,
-          "selection_header": "Alex Newhook",
-          "selection_subheader": "Under 0.5 Anytime Goalscorer",
-          "status": "active",
-          "type": "OverUnderOption",
-          "updated_at": "2026-12-23T19:02:22.646Z"
+          "updated_at": "2026-12-24T01:01:07.733Z"
         }
       ],
       "over_under": {
@@ -65420,14 +65196,14 @@
         "title": "Alex Newhook Anytime Goalscorer O/U"
       },
       "over_under_id": "4d039048-ec9d-4f96-90fd-de1a8987cc9a",
-      "provider_id": "swish",
+      "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199006004,
       "sort_by": 135199199006004,
       "stable_id": "4d039048-ec9d-4f96-90fd-de1a8987cc9a|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T22:00:15.827Z"
+      "updated_at": "2026-12-24T04:43:33.644Z"
     },
     {
       "id": "dcee531c-08c6-4dd7-ab96-7ed027ee2197",
@@ -65929,7 +65705,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": 135199199006004,
+      "sort_by": -1,
       "stable_id": "18408733-3a6a-44e7-ad8d-0041f1091a9c|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -66535,7 +66311,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "0149b1a1-4d5a-405e-8743-acaec469c6c3",
+          "id": "da88a391-746f-4125-a69e-284b6812525c",
           "american_price": "+166",
           "appearance_id": null,
           "choice": "higher",
@@ -66564,10 +66340,10 @@
           "selection_subheader": "Over 0.5 Anytime Goalscorer",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:01:07.283Z"
+          "updated_at": "2026-12-24T01:01:07.724Z"
         },
         {
-          "id": "568f53f9-4fb5-444d-a712-6fc73f8471b2",
+          "id": "83010cd7-ee09-4abd-8a76-e4c52801a51e",
           "american_price": "-209",
           "appearance_id": null,
           "choice": "lower",
@@ -66596,7 +66372,7 @@
           "selection_subheader": "Under 0.5 Anytime Goalscorer",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:01:07.283Z"
+          "updated_at": "2026-12-24T01:01:07.724Z"
         }
       ],
       "over_under": {
@@ -66631,11 +66407,11 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -3,
+      "sort_by": -4,
       "stable_id": "1c4c4b20-c10a-46d1-a5af-b88d88569915|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T21:12:31.827Z"
+      "updated_at": "2026-12-24T01:01:07.728Z"
     },
     {
       "id": "d57d969c-15fb-4ec1-bb00-bdf69d1ab4f0",
@@ -66959,7 +66735,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "623ad23c-77d6-4a11-a14d-78149fa46606",
+          "id": "c1109d7a-b124-4802-84e1-07edfffef706",
           "american_price": "+152",
           "appearance_id": null,
           "choice": "higher",
@@ -66988,7 +66764,7 @@
           "selection_subheader": "Over 0.5 Anytime Goalscorer",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T21:12:07.508Z"
+          "updated_at": "2026-12-24T01:01:07.882Z"
         }
       ],
       "over_under": {
@@ -67023,11 +66799,11 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -2,
+      "sort_by": -3,
       "stable_id": "e2c18442-0165-46ed-9401-feece845eb3f|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T21:20:27.373Z"
+      "updated_at": "2026-12-24T01:01:07.891Z"
     },
     {
       "id": "16650b66-a052-4c77-905f-193e52a72f9d",
@@ -67137,7 +66913,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -6,
+      "sort_by": -8,
       "stable_id": "bb9c4e63-d688-4315-b054-dccca1cdbddc|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -67579,7 +67355,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": 135199199006004,
+      "sort_by": -1,
       "stable_id": "94588f77-7ccb-46bd-9745-d8b1999eb3c8|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -67775,7 +67551,7 @@
       "provider_id": "manual",
       "provider_type": "probability",
       "rank": 135199199006004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "38f737a3-40c7-4b30-a10a-9b9110845768|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -74891,7 +74667,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199006304,
-      "sort_by": 135199199006304,
+      "sort_by": -1,
       "stable_id": "4632948e-0833-41ca-902f-35dfb42eb738|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -83337,7 +83113,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199006304,
-      "sort_by": -4,
+      "sort_by": -5,
       "stable_id": "a74de543-146b-4c0b-ab22-43e457f547a1|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -84235,7 +84011,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": -3,
+      "sort_by": -4,
       "stable_id": "d9b46583-b227-4376-aca1-8a3e1154d378|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -84349,7 +84125,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": -1,
+      "sort_by": -3,
       "stable_id": "60f52030-92b4-4770-b7e6-6f7b8b866075|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -85033,7 +84809,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "5d8a0815-1483-4873-943d-c448d33ff08a|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -85147,7 +84923,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": 135199199007004,
+      "sort_by": -1,
       "stable_id": "15e35e07-0b1b-439a-987a-be13c3ddbd8b|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -85489,7 +85265,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": 135199199007004,
+      "sort_by": -2,
       "stable_id": "550715c2-d418-490b-847f-a2e2b5fc748a|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -86173,7 +85949,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": -5,
+      "sort_by": -6,
       "stable_id": "4fd108c1-aaf6-4aee-a225-a9ca3c5a4040|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -86401,7 +86177,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": -2,
+      "sort_by": -3,
       "stable_id": "4c2a330c-93bc-45f5-aa54-b5b8abc72995|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -87313,7 +87089,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": 135199199007004,
+      "sort_by": -2,
       "stable_id": "42550bd8-f1ee-49e1-a550-a3a760022f12|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -87541,7 +87317,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": 135199199007004,
+      "sort_by": -1,
       "stable_id": "a940049c-be8b-42df-bffa-a3bf9bfa0d13|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -88111,7 +87887,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": -2,
+      "sort_by": -5,
       "stable_id": "f9b2b552-2565-47a9-9930-ed895e425743|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -89137,7 +88913,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": 135199199007004,
+      "sort_by": -1,
       "stable_id": "a5994acd-369d-4609-a5f9-4d1f1072d41f|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -89821,7 +89597,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": -1,
+      "sort_by": -3,
       "stable_id": "efb84c5f-42a1-4040-8f6c-f5160e1cb3f3|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -93241,7 +93017,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": 135199199007004,
+      "sort_by": -2,
       "stable_id": "9f75b6fd-f1a2-408f-bb64-d4a063cf03d6|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -94495,7 +94271,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": 135199199007004,
+      "sort_by": -1,
       "stable_id": "ad9c9ca4-2880-4bf4-a415-dcb5cf8883e2|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -94837,7 +94613,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": -2,
+      "sort_by": -4,
       "stable_id": "f3dc556e-3c76-4aad-9258-faba96013f52|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -95179,7 +94955,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "042a6f14-880f-473f-8df7-666656733b49|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -97459,7 +97235,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": 135199199007004,
+      "sort_by": -1,
       "stable_id": "d01e51c6-de10-41bb-a4d6-51579e31132a|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -97801,7 +97577,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": 135199199007004,
+      "sort_by": -1,
       "stable_id": "d0a844b3-7f37-4ffd-a9b8-1604be5b8fcc|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -98029,7 +97805,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": 135199199007004,
+      "sort_by": -1,
       "stable_id": "79d97105-64af-4dba-a939-ec54f2fe6bb7|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -98143,7 +97919,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199007004,
-      "sort_by": -5,
+      "sort_by": -6,
       "stable_id": "c0e46b10-db1c-4f0b-aaa1-fb5fc8690632|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -98977,7 +98753,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199015304,
-      "sort_by": 135199199015304,
+      "sort_by": -1,
       "stable_id": "a73e1fac-b325-4a8b-9296-a825da7b436f|balanced",
       "stat_value": "1.5",
       "status": "active",
@@ -99583,36 +99359,36 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "a72c72d9-2645-4894-a834-58ad0580d62e",
-          "american_price": "-145",
+          "id": "1c028dc2-b8cc-4303-9fbb-062bd07f1006",
+          "american_price": "-143",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "1+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "1.69",
+          "decimal_price": "1.7",
           "grouping_id": null,
           "lookup_id": "75a38a6a-6d91-5ad3-8e4d-faa6a09e30d9",
           "odds": {
             "fantasy": {
-              "american": "-164",
-              "decimal": "1.61",
-              "probability": "59",
+              "american": "-132",
+              "decimal": "1.76",
+              "probability": "57",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "f87f9f91-af37-4415-a6e7-14fdde4356f3",
-          "payout_multiplier": "0.85",
+          "payout_multiplier": "0.88",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Seth Jarvis",
           "selection_subheader": "Over 0.5 1st Period Shots on Goal",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:30:03.160Z"
+          "updated_at": "2026-12-24T01:01:08.221Z"
         }
       ],
       "over_under": {
@@ -99651,7 +99427,7 @@
       "stable_id": "06a0395a-37f1-40be-a906-f4bc3a38ac9c|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T20:30:03.144Z"
+      "updated_at": "2026-12-24T01:01:08.230Z"
     },
     {
       "id": "c1fc6537-febe-47aa-ad4a-9c3b86d3158c",
@@ -99861,36 +99637,36 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "d0c1a8fd-62d6-4e78-b295-db94784a34ac",
-          "american_price": "-127",
+          "id": "dd867c84-b1e8-4f6c-ad6f-ac91fd519eaf",
+          "american_price": "-143",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "1+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "1.79",
+          "decimal_price": "1.7",
           "grouping_id": null,
           "lookup_id": "023665c8-19ac-53fe-9ace-7e84d15fd25a",
           "odds": {
             "fantasy": {
-              "american": "-141",
-              "decimal": "1.71",
-              "probability": "55",
+              "american": "-132",
+              "decimal": "1.76",
+              "probability": "57",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "f5b086f8-cb65-4dd2-8b01-2be7b7109b6f",
-          "payout_multiplier": "0.91",
+          "payout_multiplier": "0.88",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Will Smith",
           "selection_subheader": "Over 0.5 1st Period Shots on Goal",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:00:03.053Z"
+          "updated_at": "2026-12-24T06:22:06.386Z"
         }
       ],
       "over_under": {
@@ -99929,7 +99705,7 @@
       "stable_id": "0d3d692e-16d9-4d51-8ca9-e7c43395eb12|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T20:00:03.045Z"
+      "updated_at": "2026-12-24T06:22:06.390Z"
     },
     {
       "id": "e3887ba5-0006-4702-8c35-2f13c8016390",
@@ -100513,7 +100289,7 @@
       "provider_id": "auto_mover",
       "provider_type": "probability",
       "rank": 135199199016004,
-      "sort_by": 135199199016004,
+      "sort_by": -1,
       "stable_id": "19eaecdc-701c-44ba-90d2-33b63ed0fa20|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -100613,36 +100389,36 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "7e5fbb4b-06a8-4f96-ac07-a8eb323ff20f",
-          "american_price": "-152",
+          "id": "5fa1cc8e-6984-4456-b2a4-8f7521b3c78e",
+          "american_price": "-143",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "1+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "1.66",
+          "decimal_price": "1.7",
           "grouping_id": null,
           "lookup_id": "635e96df-8cb5-59fa-8c7c-16c5cc36c5eb",
           "odds": {
             "fantasy": {
-              "american": "-170",
-              "decimal": "1.59",
-              "probability": "60",
+              "american": "-132",
+              "decimal": "1.76",
+              "probability": "57",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "c86b0db8-d2e3-4f71-9a0f-5b384fc9475d",
-          "payout_multiplier": "0.84",
+          "payout_multiplier": "0.88",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Nikolaj Ehlers",
           "selection_subheader": "Over 0.5 1st Period Shots on Goal",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:30:03.843Z"
+          "updated_at": "2026-12-24T01:01:08.473Z"
         }
       ],
       "over_under": {
@@ -100681,7 +100457,7 @@
       "stable_id": "1eedc1ae-55a7-4789-9915-0aae5977ab18|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T20:30:03.829Z"
+      "updated_at": "2026-12-24T01:01:08.482Z"
     },
     {
       "id": "ae749591-c651-4558-9f6b-3f3145a28487",
@@ -101315,7 +101091,7 @@
       "provider_id": "auto_mover",
       "provider_type": "probability",
       "rank": 135199199016004,
-      "sort_by": 135199199016004,
+      "sort_by": -1,
       "stable_id": "23f40286-540b-486e-a50d-e05cab709d4e|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -105171,21 +104947,21 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "64549e35-be9c-45da-b216-24199fd82345",
-          "american_price": "-173",
+          "id": "b86c1a89-b8d8-42e6-bd24-1a0cd278494b",
+          "american_price": "-182",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "1+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "1.58",
+          "decimal_price": "1.55",
           "grouping_id": null,
           "lookup_id": "618bd934-3694-53b2-a6d4-9a17fd718431",
           "odds": {
             "fantasy": {
-              "american": "-193",
-              "decimal": "1.52",
+              "american": "-167",
+              "decimal": "1.6",
               "probability": "63",
               "type": "precision"
             },
@@ -105200,7 +104976,7 @@
           "selection_subheader": "Over 0.5 1st Period Shots on Goal",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:00:04.408Z"
+          "updated_at": "2026-12-24T00:57:07.367Z"
         }
       ],
       "over_under": {
@@ -105239,7 +105015,7 @@
       "stable_id": "7212139f-2780-4d82-8dd7-235140038fc7|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T20:00:04.401Z"
+      "updated_at": "2026-12-24T00:57:07.371Z"
     },
     {
       "id": "78594661-234a-4f5f-be9d-bd7371950864",
@@ -108371,7 +108147,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199016004,
-      "sort_by": -6,
+      "sort_by": -9,
       "stable_id": "b5aa83d3-d656-440e-961a-396984b67199|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -108813,36 +108589,36 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "e857b637-aa9e-4f22-96e9-52453cb63ba6",
-          "american_price": "-102",
+          "id": "0313bfa6-f6f2-4113-b1e4-5a120d29e1aa",
+          "american_price": "-103",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "1+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "1.99",
+          "decimal_price": "1.98",
           "grouping_id": null,
           "lookup_id": "b2df2a47-2632-5e55-8f3c-7b8776eea099",
           "odds": {
             "fantasy": {
-              "american": "-115",
-              "decimal": "1.87",
-              "probability": "50",
+              "american": "+108",
+              "decimal": "2.08",
+              "probability": "48",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "9474c899-ed76-4ccf-930b-c8bab2f7df9a",
-          "payout_multiplier": "1.0",
+          "payout_multiplier": "1.04",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Ben Kindel",
           "selection_subheader": "Over 0.5 1st Period Shots on Goal",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:30:03.407Z"
+          "updated_at": "2026-12-24T01:01:08.226Z"
         }
       ],
       "over_under": {
@@ -108881,7 +108657,7 @@
       "stable_id": "be168723-abd0-4832-899f-de5c1dbeeebc|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T20:30:03.397Z"
+      "updated_at": "2026-12-24T01:01:08.233Z"
     },
     {
       "id": "28fcbb39-1728-4921-9f0a-928e136eb073",
@@ -110071,7 +109847,7 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "303b8367-5a04-4054-9c81-42ff80854218",
+          "id": "31566c4f-94e8-4e78-9496-ffa3276badfa",
           "american_price": "-143",
           "appearance_id": null,
           "choice": "higher",
@@ -110084,23 +109860,23 @@
           "lookup_id": "d1213b68-4a22-5246-9444-9c0db1028a1a",
           "odds": {
             "fantasy": {
-              "american": "-162",
-              "decimal": "1.62",
-              "probability": "58",
+              "american": "-132",
+              "decimal": "1.76",
+              "probability": "57",
               "type": "precision"
             },
             "prediction": null,
             "sportsbook": null
           },
           "over_under_line_id": "ffe32b4f-825e-4255-89c7-ac9f753ba15f",
-          "payout_multiplier": "0.86",
+          "payout_multiplier": "0.88",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Josh Doan",
           "selection_subheader": "Over 0.5 1st Period Shots on Goal",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:00:04.343Z"
+          "updated_at": "2026-12-24T00:57:07.435Z"
         }
       ],
       "over_under": {
@@ -110139,7 +109915,7 @@
       "stable_id": "cfc3de55-c5d5-43a1-8d89-184ca802c15c|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T20:00:04.337Z"
+      "updated_at": "2026-12-24T00:57:07.441Z"
     },
     {
       "id": "33d44354-f3a3-4f54-b377-0d1dc9305667",
@@ -110153,21 +109929,21 @@
       "non_discounted_stat_value": null,
       "options": [
         {
-          "id": "83ac8988-3ee9-4971-bc9a-b2670a1880ad",
-          "american_price": "-113",
+          "id": "a723010d-da8e-4f18-9cfd-c107a9af9058",
+          "american_price": "-109",
           "appearance_id": null,
           "choice": "higher",
           "choice_display": "Over",
           "choice_display_name_shorter": "1+",
           "choice_display_short": "Over",
           "choice_id": "over__",
-          "decimal_price": "1.89",
+          "decimal_price": "1.92",
           "grouping_id": null,
           "lookup_id": "b1394da0-bdde-5e79-a252-a083899f8a7c",
           "odds": {
             "fantasy": {
-              "american": "-115",
-              "decimal": "1.87",
+              "american": "+102",
+              "decimal": "2.02",
               "probability": "50",
               "type": "precision"
             },
@@ -110175,14 +109951,14 @@
             "sportsbook": null
           },
           "over_under_line_id": "33d44354-f3a3-4f54-b377-0d1dc9305667",
-          "payout_multiplier": "1.0",
+          "payout_multiplier": "1.01",
           "raw_probability": null,
           "rfq_combinable": true,
           "selection_header": "Bryan Rust",
           "selection_subheader": "Over 0.5 1st Period Shots on Goal",
           "status": "active",
           "type": "OverUnderOption",
-          "updated_at": "2026-12-23T20:30:02.952Z"
+          "updated_at": "2026-12-24T01:01:08.106Z"
         }
       ],
       "over_under": {
@@ -110221,7 +109997,7 @@
       "stable_id": "d0692409-97dd-4171-bc80-ff72962d6c46|balanced",
       "stat_value": "0.5",
       "status": "active",
-      "updated_at": "2026-12-23T20:30:02.940Z"
+      "updated_at": "2026-12-24T01:01:08.112Z"
     },
     {
       "id": "4d895b5d-b60a-4d9c-b3e5-d04f036409bc",
@@ -111001,7 +110777,7 @@
       "provider_id": "auto_mover",
       "provider_type": "probability",
       "rank": 135199199016004,
-      "sort_by": -1,
+      "sort_by": -2,
       "stable_id": "db6531a8-82f0-4913-ac49-5e9df7eb0512|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -116123,7 +115899,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199018304,
-      "sort_by": 135199199018304,
+      "sort_by": -1,
       "stable_id": "a705226c-5a24-43ae-b237-2ca8539c1648|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -118419,7 +118195,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199018304,
-      "sort_by": 135199199018304,
+      "sort_by": -2,
       "stable_id": "7b369ac4-bf30-4a88-9417-449a30a73fdb|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -123175,7 +122951,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199018304,
-      "sort_by": -1,
+      "sort_by": -3,
       "stable_id": "e3cc256d-bdea-4421-b174-7e16711ea790|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -125471,7 +125247,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199018304,
-      "sort_by": 135199199018304,
+      "sort_by": -1,
       "stable_id": "fea92787-e2e1-4513-80a1-2a8cd5da519c|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -125963,7 +125739,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199018304,
-      "sort_by": -3,
+      "sort_by": -10,
       "stable_id": "eeaec8d5-ed4b-4a8a-a9db-2791556e7af1|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -130637,7 +130413,7 @@
       "provider_id": "swish",
       "provider_type": "probability",
       "rank": 135199199018304,
-      "sort_by": -1,
+      "sort_by": -4,
       "stable_id": "c105f305-7069-499f-b333-ceb529e68690|balanced",
       "stat_value": "0.5",
       "status": "active",
@@ -158899,6 +158675,6 @@
     }
   ],
   "solo_games": [],
-  "cached_at": "2026-12-24T00:35:13Z",
+  "cached_at": "2026-12-24T06:56:11Z",
   "sport": "NHL"
 }
