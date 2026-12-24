@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { sharpSchedule, type ScheduledGame } from "@shared/sharp-schedule";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw, BarChart2, AlertTriangle, DollarSign, Zap, ChevronDown, ChevronUp, Share2 } from "lucide-react";
@@ -683,35 +684,21 @@ function GameCard({ game }: { game: SharpGameData }) {
 }
 
 // ── Main panel ─────────────────────────────────────────────────────────────────
-// ET calendar-day string for a game's ISO start time — mirrors the backend's
-// etDateStr() so "today"/"next" here line up with the day switcher on the page.
-function gameEtDate(iso: string | null): string | null {
-  if (!iso) return null;
-  try {
-    const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(iso));
-    const y  = parts.find(p => p.type === "year")?.value;
-    const m  = parts.find(p => p.type === "month")?.value;
-    const dd = parts.find(p => p.type === "day")?.value;
-    if (!y || !m || !dd) return null;
-    return `${y}-${m}-${dd}`;
-  } catch {
-    return null;
-  }
-}
-function etDateStrToday(offsetDays = 0): string {
-  const d = new Date(Date.now() + offsetDays * 86400000);
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d);
-  const y = parts.find(p => p.type === "year")?.value;
-  const m = parts.find(p => p.type === "month")?.value;
-  const dd = parts.find(p => p.type === "day")?.value;
-  return `${y}-${m}-${dd}`;
-}
-
-export function SharpMoneyPanel({ day = "today" }: { day?: "today" | "next" }) {
+export function SharpMoneyPanel({ day, date, schedule, scheduleLoading, scheduleFailed, refreshSchedule }: {
+  day: "today" | "next"; date: string; schedule: ScheduledGame[];
+  scheduleLoading: boolean; scheduleFailed: boolean; refreshSchedule: () => void;
+}) {
+  const [,setTick] = useState(0);
+  useEffect(() => {
+    const tick = () => setTick(n => n + 1);
+    const timer = window.setInterval(tick, 15000);
+    document.addEventListener("visibilitychange", tick);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
+  }, []);
   const [sportFilter, setSportFilter] = useState<string>("ALL");
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ["sharp-money"],
+    queryKey: ["sharp-money", date],
     queryFn: async () => {
       const res = await fetch("/api/sharp-money");
       if (!res.ok) throw new Error(await res.text());
@@ -721,11 +708,11 @@ export function SharpMoneyPanel({ day = "today" }: { day?: "today" | "next" }) {
     staleTime:       14 * 60 * 1000,
   });
 
-  const targetET  = day === "next" ? etDateStrToday(1) : etDateStrToday(0);
-  const allGames  = (data?.games || []).filter(g => gameEtDate(g.startTime) === targetET);
-  const games     = allGames.filter(g => sportFilter === "ALL" || g.sport === sportFilter);
-  const sharpCount = allGames.filter(g => g.sharpScore >= 60).length;
-  const rlmCount   = allGames.filter(g => g.rlmDetected).length;
+  const allGames = sharpSchedule(schedule, isError ? [] : data?.games ?? [], date, Date.now());
+  const games = allGames.filter(({game}) => sportFilter === "ALL" || game.sport === sportFilter);
+  const sharpCount = games.filter(({market}) => market && market.sharpScore >= 60).length;
+  const rlmCount = games.filter(({market}) => market?.rlmDetected).length;
+  const refresh = () => { refreshSchedule(); void refetch(); };
 
   const updatedAt = data?.updatedAt
     ? new Date(data.updatedAt).toLocaleTimeString("en-US", {
@@ -734,7 +721,7 @@ export function SharpMoneyPanel({ day = "today" }: { day?: "today" | "next" }) {
     : null;
 
   const sportCounts = ["NBA", "MLB", "NHL", "NFL"].reduce((acc, s) => {
-    acc[s] = allGames.filter(g => g.sport === s).length;
+    acc[s] = allGames.filter(({game}) => game.sport === s).length;
     return acc;
   }, {} as Record<string, number>);
 
@@ -753,7 +740,7 @@ export function SharpMoneyPanel({ day = "today" }: { day?: "today" | "next" }) {
           </p>
         </div>
         <button
-          onClick={() => refetch()}
+          onClick={refresh}
           disabled={isFetching}
           style={{
             display: "flex", alignItems: "center", gap: 5,
@@ -771,7 +758,7 @@ export function SharpMoneyPanel({ day = "today" }: { day?: "today" | "next" }) {
       {allGames.length > 0 && (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginBottom: 12 }}>
           {[
-            { label: "Games", value: allGames.length, color: FG    },
+            { label: "Games", value: games.length, color: FG    },
             { label: "Sharp", value: sharpCount,      color: GREEN },
             { label: "RLM",   value: rlmCount,        color: AMBER },
           ].map(stat => (
@@ -831,7 +818,7 @@ export function SharpMoneyPanel({ day = "today" }: { day?: "today" | "next" }) {
       )}
 
       {/* Loading */}
-      {isLoading && (
+      {scheduleLoading && (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {[1, 2, 3].map(i => (
             <div key={i} style={{ height: 72, borderRadius: 14, background: `${NAV}10`, animation: "pulse 1.5s ease-in-out infinite" }} />
@@ -840,15 +827,15 @@ export function SharpMoneyPanel({ day = "today" }: { day?: "today" | "next" }) {
       )}
 
       {/* Error */}
-      {isError && (
+      {(isError || scheduleFailed) && (
         <div style={{ borderRadius: 10, padding: 16, textAlign: "center", background: "#dc262610", border: "1px solid #dc262630" }}>
-          <p style={{ fontSize: 13, fontWeight: 700, color: RED, margin: 0 }}>Failed to load sharp data</p>
-          <button onClick={() => refetch()} style={{ fontSize: 11, color: RED, background: "none", border: "none", textDecoration: "underline", cursor: "pointer", marginTop: 4 }}>Retry</button>
+          <p style={{ fontSize: 13, fontWeight: 700, color: RED, margin: 0 }}>{scheduleFailed ? "Could not refresh the schedule" : "Sharp comparisons unavailable"}</p>
+          <button onClick={refresh} style={{ fontSize: 11, color: RED, background: "none", border: "none", textDecoration: "underline", cursor: "pointer", marginTop: 4 }}>Retry</button>
         </div>
       )}
 
       {/* Empty */}
-      {!isLoading && !isError && games.length === 0 && (
+      {!scheduleLoading && !scheduleFailed && games.length === 0 && (
         <div style={{ textAlign: "center", padding: "32px 0" }}>
           <p style={{ fontSize: 13, fontWeight: 700, color: FG, margin: 0 }}>No games found</p>
           <p style={{ fontSize: 11, color: MUTED, marginTop: 4 }}>
@@ -860,9 +847,19 @@ export function SharpMoneyPanel({ day = "today" }: { day?: "today" | "next" }) {
       )}
 
       {/* Game cards */}
-      {!isLoading && games.length > 0 && (
+      {games.length > 0 && (
         <div>
-          {games.map(g => <GameCard key={g.gameId} game={g} />)}
+          {games.map(({game, market, label, closed}) => market
+            ? <GameCard key={game.id} game={market} />
+            : <article key={game.id} style={{background:"#fff", border:`1px solid ${BORDER}`, borderRadius:14, padding:14, marginBottom:10}}>
+                <div style={{display:"flex", justifyContent:"space-between", gap:8, color:MUTED, fontSize:12}}>
+                  <span>{game.sport}</span><strong>{label}</strong>
+                </div>
+                <p style={{fontSize:14, fontWeight:700, color:FG, margin:"6px 0"}}>{game.awayTeam} @ {game.homeTeam}</p>
+                <p style={{fontSize:12, color:MUTED, margin:0}}>
+                  {closed ? "Pregame comparison closed" : isLoading ? "Checking sharp lines…" : "Sharp comparison unavailable"}
+                </p>
+              </article>)}
         </div>
       )}
 

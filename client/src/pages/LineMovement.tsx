@@ -3058,7 +3058,9 @@ export default function LineMovement() {
             <div className="mt-2">
               {day === "week"
                 ? <WeekSharpTable games={games} week={weekInfo?.week ?? null} />
-                : <SharpMoneyPanel day={day} />}
+                : <SharpMoneyPanel day={day} schedule={games} scheduleLoading={isLoading}
+                    scheduleFailed={linesFailed} refreshSchedule={() => refetch()}
+                    date={day === "today" ? today : lineDay(Date.parse(today + "T12:00:00Z"), 1)} />}
             </div>
           )}
           {day === "previous" && (
