@@ -4,7 +4,19 @@ import {strategyName} from "./strategyNames";
 export type Check={id:string;sport:string;start:string;pick:string;price:string;status:string;pendingVerification?:boolean;
   reason:string;matches:string[];matchup:string;result?:string|null;book:string};
 export type Bucket="recommended"|"emerging"|"pass";
-export type Entry={key:string;bucket:Bucket;strategy:string;reason:string;start:string;bet?:BestBet;check?:Check;replacement?:string};
+export type Entry={key:string;bucket:Bucket;strategy:string;reason:string;start:string;bet?:BestBet;check?:Check;replacement?:string;priceOnly?:boolean};
+// A model lean is a display group, never a new entry decision. A failed
+// price can appear here only when it was the sole blocker on a saved lean.
+export function displayGroup(row:Entry):Bucket|"lean" {
+  const b=row.bet;
+  if(b?.tier!=="Lean"||row.bucket==="recommended")return row.bucket;
+  if(row.bucket==="emerging")return "lean";
+  const p=b.priceCheck;
+  if(row.priceOnly && p?.verdict==="PASS" && !p.assumedPrice && p.price!=null &&
+    p.price===americanOf(b.odds) && p.margin!=null && Number.isFinite(p.margin) && p.margin<=0)
+    return "lean";
+  return row.bucket;
+}
 export function recent(stamp:string|undefined,now:number){
   const t=Date.parse(stamp??"");
   return t<=now+5000&&now-t<=180000;
@@ -19,14 +31,15 @@ function reviewedQuote(b:BestBet,now:number){
     americanOf(q.price)!==null&&americanOf(q.limit)!==null&&q.price>=q.limit;
 }
 
-function classify(b:BestBet,now:number,boardOK:boolean,decision:string):Pick<Entry,"bucket"|"reason"|"replacement">{
+function classify(b:BestBet,now:number,boardOK:boolean,decision:string):Pick<Entry,"bucket"|"reason"|"replacement"|"priceOnly">{
   const pass=(reason:string)=>({bucket:"pass" as const,reason});
   if(!boardOK)return pass("Board refresh pending");
   if(decision==="SWITCH")return {...pass("Review the replacement below"),replacement:b.status?.switchTo};
   if(b.status?.state!=="recommended")return pass(b.status?.reason||"Original signal is not active");
   if(b.tier==="Unverified"||b.source==="Daily Minimum")return pass("Unverified model estimate");
   if(!b.permanentId||!(Date.parse(b.gameTime??"")>now))return pass("No confirmed pregame record");
-  if(b.priceGate==="PASS"||b.priceCheck?.verdict==="PASS")return pass("Price fails the entry check");
+  if(b.priceGate==="PASS"||b.priceCheck?.verdict==="PASS")
+    return {...pass("Price fails the entry check"),priceOnly:!b.status.now&&!b.mlQuote&&b.priceGate!=="PASS"};
   const approved=b.pregameVerified===true||!!b.reviewPR;
   const cleared=approved&&decision==="BET";
   if(b.mlQuote){

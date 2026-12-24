@@ -8,7 +8,7 @@ import { countedPick, splitLines } from "@shared/best-bets-track";
 import { useBestBets, useBestBetsResults, useBestBetsTrackRecord, type BetTier, type ResultPick, type TierRec } from "@/lib/bestBets";
 import { EdgeCard, TIER_STYLE, RED, cardAction } from "@/components/EdgeCard";
 import { strategyName, ruleName } from "@/lib/strategyNames";
-import { sections, recent, type Entry } from "@/lib/betSections";
+import { sections, recent, displayGroup, type Entry } from "@/lib/betSections";
 import { ARCHIVE_BANNER } from "@shared/strategy-evidence";
 import { ParlayCheckPanel } from "@/components/ParlayCheckPanel";
 import { RobinhoodJournal } from "@/components/RobinhoodJournal";
@@ -26,6 +26,7 @@ export default function BestBets() {
   const { bets: board, portfolio, isLoading, asOf, captureError, v2 } = useBestBets();
   const { isOwner } = useAuth();
   const [strategy,setStrategy]=useState("");
+  const [leansOnly,setLeansOnly]=useState(false);
   const [view, setView] = useState<"Today" | "Results" | "Parlay Check" | "Smart Money">(() => (hashParams().get("view") === "parlay" ? "Parlay Check" : "Today"));
   useEffect(()=>{if(!isOwner&&view==="Smart Money")setView("Today");},[isOwner,view]);
   const [parlayCard] = useState<"all" | "nhl">(() => (hashParams().get("card") === "nhl" ? "nhl" : "all"));
@@ -64,6 +65,7 @@ export default function BestBets() {
   const options=Array.from(new Set(rows.map(r=>r.strategy)));
   const selected=options.includes(strategy)?strategy:"";
   const visible=rows.filter(r=>!selected||r.strategy===selected);
+  const leanCount=visible.filter(r=>displayGroup(r)==="lean").length;
   const extraGames=(research.data?.afterStart??[]).filter(inSport).filter((g:any)=>
     !shown.some(({p})=>p.grade?.gameId===g.id||g.picks.some((x:any)=>x.id===p.permanentId)));
 
@@ -126,12 +128,16 @@ export default function BestBets() {
           {isLoading?<p role="status">Loading picks…</p>:<>
             {!boardOK&&<p role="status">Board refresh pending. No new entries.</p>}
             {boardOK&&!checksOK&&<p role="status" className="text-xs">Waiting for fresh strategy checks.</p>}
-            {panels.map(panel=><DecisionPanel key={panel.id} panel={panel} rows={visible.filter(r=>r.bucket===panel.id)} />)}
+            <div role="group" aria-label="Filter plays" className="flex flex-wrap gap-2">
+              <button style={pill(!leansOnly)} aria-pressed={!leansOnly} onClick={()=>setLeansOnly(false)}>All plays ({visible.length})</button>
+              <button style={pill(leansOnly)} aria-pressed={leansOnly} onClick={()=>setLeansOnly(true)}>Lean Plays ({leanCount})</button>
+            </div>
+            {panels.filter(p=>!leansOnly||p.id==="lean").map(panel=><DecisionPanel key={panel.id} panel={panel} rows={visible.filter(r=>displayGroup(r)===panel.id)} />)}
           </>}
           {sport==="MLB"&&<Link href="/bts" className="text-xs font-semibold text-blue-800">Beat the Streak · Player hit projections and results</Link>}
 
           {log.isError && <p role="status">Saved game updates are delayed.</p>}
-          {(shown.length>0||extraGames.length>0)&&<TodayResults cards={shown} extraGames={extraGames}/>}
+          {!leansOnly&&(shown.length>0||extraGames.length>0)&&<TodayResults cards={shown} extraGames={extraGames}/>}
           {isOwner&&<details>
             <summary className="cursor-pointer text-sm font-bold">Owner tools and paper tests</summary>
             <LiveRules sport={sport} displayed={new Set(shown.map(c=>c.p.permanentId).filter((id):id is string=>!!id))}/>
@@ -147,9 +153,41 @@ export default function BestBets() {
 
 const panels=[
   {id:"recommended",title:"Recommended Bets",color:"#116346",hint:"Reviewed picks at the listed price.",empty:"No bets cleared for entry."},
+  {id:"lean",title:"Lean Plays",color:"#24538a",hint:"Active signals, not cleared bets. Odds are saved prices, not live quotes.",empty:"No active leans for these filters. Withdrawn picks stay in Pass / Avoid under All plays."},
   {id:"emerging",title:"Emerging Edges",color:"#86510a",hint:"Research only. Positive price checks and strategy matches are tracked here, not cleared for a new bet.",empty:"No qualifying signals to watch."},
   {id:"pass",title:"Pass / Avoid",color:"#983434",hint:"No new ticket. Expand a pick for details.",empty:"No passes in this view."}
 ] as const;
+
+export function LeanCard({row,held}:{row:Entry;held?:string}){
+  const {bet:b,check,strategy,start,bucket}=row;
+  if(!b||displayGroup(row)!=="lean")return null;
+  const p=b.priceCheck;
+  const pass=bucket==="pass";
+  const pct=(v?:number|null)=>v!=null&&Number.isFinite(v)?v.toFixed(1)+"%":"Unavailable";
+  const at=new Date(start).toLocaleString("en-US",{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZone:"America/Chicago"});
+  return <article data-testid="lean-card" className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-700">
+    <div className="flex flex-wrap items-center justify-between gap-1">
+      <span>{strategy}</span><span>{at} CT</span>
+    </div>
+    <h3 className="mt-1 break-words text-base font-bold text-slate-900">{b.pick}</h3>
+    <p>{b.matchup}</p>
+    <dl className="my-2 grid grid-cols-3 gap-1 rounded-lg bg-white p-2">
+      {[["Saved odds",b.odds],[p?.hitBasis==="model"?"Model":"Historical",pct(p?.hit)],["Break-even",pct(p?.breakEven)]].map(([name,value])=>
+        <div key={name}><dt>{name}</dt><dd className="font-bold tabular-nums text-slate-900">{value}</dd></div>)}
+    </dl>
+    <p><strong style={{color:pass?"#983434":"#24538a"}}>{pass?"PASS at saved price":"WATCH ONLY"}</strong>
+      {held?" · "+held+" if bought":""}</p>
+    <p>{p?.margin!=null&&Number.isFinite(p.margin)?(p.margin>0?"+":"")+p.margin.toFixed(1)+" pts vs. break-even. ":""}
+      {pass?"The saved price does not qualify.":"Not yet validated for entry."}</p>
+    <details className="mt-2 border-t border-slate-200 pt-2">
+      <summary className="cursor-pointer font-semibold text-blue-900">Why this lean? View details</summary>
+      {b.reasons?.map((reason,i)=><p className="mt-1" key={i}>{reason}</p>)}
+      {b.record&&<p>{b.record}</p>}
+      {check&&<p>Separate strategy check: {check.reason} · {check.book} first price {check.price}</p>}
+      {b.permanentId&&<a className="block text-blue-900 underline" href={"/api/best-bets/originals/"+b.permanentId} target="_blank" rel="noopener noreferrer">Original pregame record</a>}
+    </details>
+  </article>;
+}
 
 function DecisionPanel({panel,rows}:{panel:typeof panels[number];rows:Entry[]}){
   return <section data-testid={"bets-"+panel.id} className="rounded-xl border border-slate-200 bg-white p-3">
@@ -158,12 +196,15 @@ function DecisionPanel({panel,rows}:{panel:typeof panels[number];rows:Entry[]}){
       <span className="text-sm font-bold tabular-nums">{rows.length}</span>
     </div>
     <p className="mt-1 text-xs leading-5 text-slate-600">{rows.length?panel.hint:panel.empty}</p>
-    {rows.map(({key,bet:b,check:c,reason,strategy,start,replacement})=>{
+    {rows.map(row=>{
+      const {key,bet:b,check:c,reason,strategy,start,replacement}=row;
       if(b&&panel.id==="recommended")return <div key={key} className="mt-2"><EdgeCard expandable bet={b}/></div>;
       const held=b?.status?.text.match(/if (?:already )?(?:bought|bet)[:,]?\s+(hold|sell)\b/i)?.[1]?.toUpperCase();
+      if(panel.id==="lean")return <LeanCard key={key} row={row} held={held}/>;
       return <details key={key} data-testid="decision-row" className="mt-2 border-t border-slate-100 pt-2 text-xs leading-5">
         <summary className="cursor-pointer break-words">
           <strong className="text-sm">{b?.pick??c?.pick}</strong>
+          {b?.tier==="Lean"&&<span className="text-slate-600"> · Original lean</span>}
           {b?.odds?" · Saved "+b.odds:!b&&c?" · First price "+c.price:""}
           <span className="block text-slate-600">{strategy}{Number.isFinite(Date.parse(start))?" · "+new Date(start).toLocaleString("en-US",{weekday:"short",hour:"numeric",minute:"2-digit",timeZone:"America/Chicago"})+" CT":""}</span>
           <span className="block"><strong style={{color:panel.color}}>{replacement?"SWITCH to "+replacement:panel.id==="pass"?"PASS":"WATCH ONLY"}</strong>
