@@ -55,6 +55,7 @@ export function useBestBets() {
 // ─────────────────────────────────────────────────────────────────────────────
 export type PickResult = "won" | "lost" | "push" | "pending";
 export interface ResultPick {
+  trackingOnly?:boolean;
   historyOnly?: boolean;
   strategyId?:string;
   permanentId?: string;
@@ -97,6 +98,7 @@ export function useBestBetsResults(daysBack = 5) {
         id: `log-${e.key}`, strategyId:e.id, permanentId:e.permanentId, date: e.date, sport: e.sport, source: e.source, pick: e.pick,
         odds: e.odds ?? undefined, matchup: e.matchup ?? undefined, gameTime: e.gameTime, score: e.detail, result: r,
         historyOnly: !countedPick(e),
+        trackingOnly: e.tier==="Tracking",
         noLongerRecommended: e.boardStatus === "not_recommended" || e.boardStatus === "switched",
       });
     }

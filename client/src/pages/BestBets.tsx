@@ -204,6 +204,10 @@ function ResultsSection({ sport }: { sport: string }) {
   const all = rec(days.flatMap(d => filt(d.picks)));
   const day = days[sel];
   const history=day?.picks.filter(p=>p.historyOnly&&(sport==="All"||p.sport===sport))??[];
+  const tracked=history.filter(p=>p.trackingOnly);
+  const paper=rec(tracked);
+  const pushes=tracked.filter(p=>p.result==="push").length;
+  const withdrawn=tracked.filter(p=>p.noLongerRecommended).length;
   const list = day ? filt(day.picks) : [];
   const dr = rec(list);
   const pctColor = (pct: number | null) => pct == null ? "#64748b" : pct >= 70 ? "#15803D" : pct >= 55 ? "#B45309" : "#B91C1C";
@@ -212,7 +216,7 @@ function ResultsSection({ sport }: { sport: string }) {
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
         <h2 style={{ fontSize: 15, fontWeight: 900, margin: 0 }}>Picks &amp; Results</h2>
         <span data-testid="best-bets-results-total" style={{ fontSize: 12, fontWeight: 800, color: pctColor(all.pct) }}>
-          Last 6 days: {all.w}-{all.l}{all.pct != null ? ` (${all.pct}%)` : ""}
+          Official · 6 days: {all.w}-{all.l}{all.pct != null ? ` (${all.pct}%)` : ""}
         </span>
       </div>
       <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
@@ -225,14 +229,14 @@ function ResultsSection({ sport }: { sport: string }) {
               border: `1px solid ${active ? "#131A24" : "rgba(19,35,58,0.12)"}`, background: active ? "#131A24" : "#FAF8F3", color: active ? "#fff" : "#334155",
             }}>
               <div style={{ fontSize: 11, fontWeight: 800 }}>{d.label}</div>
-              <div style={{ fontSize: 10.5, fontWeight: 700, opacity: 0.85 }}>{r.w + r.l ? `${r.w}-${r.l}` : r.pending ? `${r.pending} live` : "—"}</div>
+              <div style={{ fontSize: 10.5, fontWeight: 700, opacity: 0.85 }}>{r.w + r.l ? `${r.w}-${r.l}` : r.pending ? `${r.pending} pending` : "—"}</div>
             </button>
           );
         })}
       </div>
-      {day && (
+      {day && !loading && (
         <p style={{ fontSize: 11.5, margin: 0, color: "#334155" }}>
-          <b>{day.label}:</b> {list.length} pick{list.length === 1 ? "" : "s"}{list.some(p => p.noLongerRecommended) ? ` (${list.filter(p => p.noLongerRecommended).length} no longer recommended)` : ""} · <b style={{ color: pctColor(dr.pct) }}>{dr.w}-{dr.l}{dr.pct != null ? ` (${dr.pct}%)` : ""}</b>{dr.pending ? ` · ${dr.pending} pending` : ""}
+          <b>{day.label}:</b> {list.length ? `${list.length} official pick${list.length===1?"":"s"}` : "No official picks"}{dr.w+dr.l>0&&<b style={{color:pctColor(dr.pct)}}> · {dr.w}-{dr.l} ({dr.pct}%)</b>}{dr.pending ? ` · ${dr.pending} pending` : ""}
         </p>
       )}
       {day && list.length>0 && (
@@ -241,12 +245,16 @@ function ResultsSection({ sport }: { sport: string }) {
         </p>
       )}
       {loading && !list.length && <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>Loading graded picks…</p>}
-      {!loading && !list.length && <p className="text-xs text-slate-600">No qualifying picks for this day{sport !== "All" ? ` in ${sport}` : ""}.</p>}
+      {tracked.length>0&&<div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
+        <b>Tracking only · {tracked.length} saved</b>
+        <p className="mt-1">{paper.w} won · {paper.l} lost{pushes>0&&` · ${pushes} pushed`}{paper.pending>0&&` · ${paper.pending} pending`}</p>
+        <p className="mt-1">{withdrawn>0&&`${withdrawn} withdrawn before game time. `}These results don’t count toward the official record.</p>
+      </div>}
       {history.length>0&&<details className="text-xs text-slate-700">
         <summary className="cursor-pointer font-semibold">Saved history ({history.length}) · Not counted</summary>
         {history.map(p=><div key={p.id} className="mt-2 border-t pt-2">
           <b>{p.pick} {p.odds}</b> · {p.matchup}
-          <p>{p.noLongerRecommended?"PASS · Withdrawn":"Tracking or unverified entry"} · {p.result==="pending"?"Awaiting score":p.result}</p>
+          <p>{p.noLongerRecommended?"PASS · Withdrawn":p.trackingOnly?"Tracking only":"Unverified entry"} · {p.result==="pending"?"Awaiting score":p.result}</p>
           {p.permanentId&&<a className="underline" href={"/api/best-bets/originals/"+p.permanentId}>Original pregame record</a>}
         </div>)}
       </details>}
@@ -291,8 +299,9 @@ function TrackRecordSection() {
     <section data-testid="best-bets-track-record" style={{ background: "#fff", border: "1px solid rgba(19,35,58,0.12)", borderRadius: 12, padding: 10, display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
         <h2 style={{ fontSize: 14, fontWeight: 900, margin: 0 }}>Track Record by Tier</h2>
-        <span data-testid="track-header-summary" style={{ fontSize: 10.5, color: "#64748b", fontWeight: 700 }}>{unitsFirst && data.total ? `${u(data.total)} · ${data.total.pct ?? "-"}% · ` : ""}Target {target}%{data.pending ? ` · ${data.pending} pending` : ""}</span>
+        <span data-testid="track-header-summary" style={{ fontSize: 10.5, color: "#64748b", fontWeight: 700 }}>{unitsFirst && data.total ? `${u(data.total)} · ${data.total.pct ?? "-"}% · ` : ""}Target {target}%</span>
       </div>
+      {data.pending>0&&<p className="text-xs text-slate-600">All sports and dates: {data.pending} pending, including upcoming games.</p>}
       {data.split && (() => {
         const t = splitLines(data.split);
         return (
