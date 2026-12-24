@@ -1,12 +1,38 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {sections,recent} from "./betSections";
+import {sections,recent,displayGroup} from "./betSections";
 const now=Date.now(),start=new Date(now+3600000).toISOString();
 const ticket:any={id:"original",permanentId:"one",sport:"NHL",source:"Verified Strategy",pick:"Jets +1.5",
   gameTime:start,grade:{gameId:"fx"},pregameVerified:true,odds:"-150",status:{state:"recommended"},
   priceCheck:{price:-150,verdict:"BET",assumedPrice:false}};
 const signal={id:"fx",sport:"NHL",start,pick:"Jets +1.5",status:"SIGNAL",reason:"Tracking",
   matches:["Save-rate advantage","GSAx advantage"],price:"-155",book:"Book",matchup:"Away @ Home"};
+test("Lean Plays changes visibility, not ticket decisions, across all four leagues",()=>{
+  for(const sport of ["NFL","NBA","NHL","MLB"]){
+    const price={...ticket.priceCheck,verdict:"PASS",margin:-3};
+    const lean={...ticket,sport,tier:"Lean",pregameVerified:false,priceCheck:price};
+    const run=(patch:any={},fresh=true,action="PASS")=>sections([{...lean,...patch}],[],now,fresh,true,()=>action)[0];
+    assert.equal(run().bucket,"pass");
+    assert.equal(displayGroup(run()),"lean");
+    const positive=run({priceCheck:{...price,verdict:"BET",margin:3}});
+    assert.equal(positive.bucket,"emerging");
+    assert.equal(displayGroup(positive),"lean");
+    assert.equal(displayGroup(run({},false)),"pass");
+    assert.equal(displayGroup(run({status:{state:"switched",switchTo:"Other"}} ,true,"SWITCH")),"pass");
+    for(const patch of [{status:{state:"not_recommended"}},{status:{state:"recommended",now:"New terms"}},
+      {permanentId:null},{priceGate:"PASS"},{priceCheck:{...price,assumedPrice:true}},
+      {priceCheck:{...price,price:-190}},{tier:"Tracking"},{source:"Daily Minimum"}])
+      assert.equal(displayGroup(run(patch)),"pass");
+    for(const patch of [{privateTracking:true},{status:{state:"started"}},{gameTime:new Date(now).toISOString()}])
+      assert.equal(run(patch),undefined);
+    assert.equal(displayGroup(run({...ticket,tier:"Lean"},true,"BET")),"recommended");
+    const rows=sections([lean,lean],[{...signal,sport}],now,true,true,()=>"PASS");
+    assert.deepEqual(rows.map(displayGroup),["lean"]);
+    assert.equal(rows[0].check?.price,"-155");
+    assert.equal(rows[0].bet?.odds,"-150");
+  }
+  assert.deepEqual(sections([],[signal],now,true,true,()=>"PASS").map(displayGroup),["emerging"]);
+});
 test("recommended requires actual saved, reviewed and fresh terms",()=>{
   const bucket=(b:any,ok=true)=>sections([b],[],now,ok,true,()=>"BET")[0]?.bucket;
   assert.equal(bucket(ticket),"recommended");
