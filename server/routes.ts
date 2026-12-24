@@ -1,3 +1,4 @@
+import {lineDay,lineDates,sameLineDay} from "../shared/line-day";
 import { finalGame, finalProp, settleSide, uniqueWeeklyRows } from "./final-settlement";
 import { buildTierRecords, countedPick, logUnits, headlineSplit, tierRecord } from "../shared/best-bets-track";
 import { registerOfficialBoard } from "./official-board";
@@ -7042,8 +7043,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   refreshGameTimeLookup().catch(() => {});
 
   // ── Day-bucketing helpers shared by /api/line-movement (previous/today/next) ──
-  const ET_DATE_FMT = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
-  const etDateStr = (d: Date): string => ET_DATE_FMT.format(d);
+  const onLineDay=(start:Date,target:string)=>Number.isFinite(start.getTime())&&lineDay(start.getTime())===target;
 
   const LM_ALT_MIN_TOTAL: Record<string, number> = { MLB: 6, NBA: 180, NHL: 4.5, NFL: 30 };
   const LM_ALT_MAX_TOTAL: Record<string, number> = { MLB: 16, NBA: 260, NHL: 9,   NFL: 65 };
@@ -7075,12 +7075,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     daysBack = 1,
   ): Promise<any[]> {
     const safeDaysBack = Math.max(1, Math.min(7, Math.floor(daysBack) || 1));
-    const nowUtc = new Date();
-    const targetET = etDateStr(new Date(nowUtc.getTime() - safeDaysBack * 86400000));
-    const centerUtc = new Date(nowUtc.getTime() - safeDaysBack * 86400000);
-    const datesToCheck = [-1, 0, 1].map(off =>
-      new Date(centerUtc.getTime() + off * 86400000).toISOString().slice(0, 10).replace(/-/g, "")
-    );
+    const targetDay=lineDay(Date.now(),-safeDaysBack);
+    const datesToCheck=lineDates(targetDay);
 
     const sports = override ? [{ slug: override.slug, label: override.label }] : [
       { slug: "nba", label: "NBA" },
@@ -7115,7 +7111,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           if (status !== "complete" && status !== "closed" && status !== "final") return false;
           const st = g.start_time ? new Date(g.start_time) : null;
           if (!st) return false;
-          return override ? true : etDateStr(st) === targetET;
+          return override ? true : onLineDay(st,targetDay);
         });
 
         for (const game of games) {
@@ -7270,15 +7266,14 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     });
   }
 
-  async function enrichLmGames(games: any[], day: "previous" | "today" | "next" | "week", opts: { nflWeek?: number; season?: number } = {}): Promise<any[]> {
+  async function enrichLmGames(games: any[], day: "previous" | "today" | "next" | "week", opts: { nflWeek?: number; season?: number; daysBack?:number } = {}): Promise<any[]> {
     const now = Date.now();
-    const target = day === "previous" ? now - 86400000 : day === "next" ? now + 86400000 : now;
-    const etYmd = etDateStr(new Date(target)).replace(/-/g, "");
+    const ymd = lineDay(now,day==="previous"?-(opts.daysBack??1):day==="next"?1:0).replace(/-/g,"");
     const sportsPresent = Array.from(new Set(games.map(g => g.sport)));
     const ext: Record<string, { espn: any[]; pin: any[] }> = {};
     await Promise.all(sportsPresent.map(async sp => {
       const [espn, pin] = await Promise.all([
-        (day === "week" && sp === "NFL" ? espnLines("NFL", { week: opts.nflWeek, season: opts.season }) : espnLines(sp, { dates: [etYmd] })).catch(() => []),
+        (day === "week" && sp === "NFL" ? espnLines("NFL", { week: opts.nflWeek, season: opts.season }) : espnLines(sp, { dates: [ymd] })).catch(() => []),
         day === "previous" ? Promise.resolve([]) : pinnacleLines(sp).catch(() => []),
       ]);
       ext[sp] = { espn, pin };
@@ -7372,13 +7367,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
 
   async function buildLiveLines(day: "today" | "next", override?: { slug: string; label: string; games: any[] }): Promise<any[]> {
     const nowUtc = new Date();
-    // Check yesterday + today + tomorrow UTC to catch all timezone windows
-    const yesterdayUtc = new Date(nowUtc.getTime() - 86400000).toISOString().slice(0, 10).replace(/-/g, "");
-    const todayUtc     = nowUtc.toISOString().slice(0, 10).replace(/-/g, "");
-    const tomorrowUtc  = new Date(nowUtc.getTime() + 86400000).toISOString().slice(0, 10).replace(/-/g, "");
-    const datesToCheck = [yesterdayUtc, todayUtc, tomorrowUtc];
-
-    const targetET = day === "next" ? etDateStr(new Date(nowUtc.getTime() + 86400000)) : etDateStr(nowUtc);
+    const targetDay=lineDay(nowUtc.getTime(),day==="next"?1:0);
+    const datesToCheck=lineDates(targetDay);
 
     const sports = override ? [{ slug: override.slug, label: override.label }] : [
       { slug: "nba", label: "NBA" },
@@ -7410,7 +7400,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           }
         }
 
-        // Collect completed games from today's ET calendar day so Today's view
+        // Collect completed games from today's Central calendar day so Today's view
         // shows BOTH upcoming/live games AND finished games with final scores + hit highlights.
         if (day === "today" && !override) {
           const completedToday = allGames.filter((g: any) => {
@@ -7418,7 +7408,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
             if (status !== "complete" && status !== "closed" && status !== "final") return false;
             const st = g.start_time ? new Date(g.start_time) : null;
             if (!st) return false;
-            return etDateStr(st) === targetET;
+            return onLineDay(st,targetDay);
           });
           if (completedToday.length > 0) {
             const gradedToday = await buildPreviousDayLines({ slug, label, games: completedToday }, 0);
@@ -7426,13 +7416,13 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           }
         }
 
-        // Only games on the target ET calendar day (or already in-progress); exclude completed (handled above for today)
+        // Match scheduled and in-progress games by Central start date.
         const games = allGames.filter((g: any) => {
           const status = (g.status ?? "").toLowerCase();
           if (status === "complete" || status === "closed" || status === "final") return false;
           const st = g.start_time ? new Date(g.start_time) : null;
           if (!st) return true;
-          return override ? true : etDateStr(st) === targetET;
+          return override ? true : onLineDay(st,targetDay);
         });
 
         // ── Step 2: For each game, build the LM entry ──
@@ -7718,15 +7708,16 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           Math.max(1, Math.min(22, parseInt(wq, 10) || cur));
       }
       const cacheKey = day === "week" ? `lm:week:${weekParam}` : day === "previous" ? `lm:previous:${daysBack}` : `lm:${day}`;
+      const requestedAt=Date.now();
       const cached = LINE_MOVEMENT_CACHE.get(cacheKey);
       const ttl = day === "previous" && daysBack > 1 ? 30 * 60 * 1000 : LM_TTL;
-      if (cached && Date.now() - cached.ts < ttl) {
+      if (cached && sameLineDay(cached.ts,requestedAt) && requestedAt - cached.ts < ttl) {
         return res.json(cached.data);
       }
 
       if (day === "previous") {
-        const data = await enrichLmGames(await buildPreviousDayLines(undefined, daysBack), day);
-        LINE_MOVEMENT_CACHE.set(cacheKey, { data, ts: Date.now() });
+        const data = await enrichLmGames(await buildPreviousDayLines(undefined, daysBack), day,{daysBack});
+        LINE_MOVEMENT_CACHE.set(cacheKey, { data, ts: requestedAt });
         return res.json(data);
       }
 
@@ -7737,7 +7728,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       }
 
       const results = await enrichLmGames(await buildLiveLines(day), day);
-      LINE_MOVEMENT_CACHE.set(cacheKey, { data: results, ts: Date.now() });
+      LINE_MOVEMENT_CACHE.set(cacheKey, { data: results, ts: requestedAt });
       res.json(results);
     } catch (e: any) {
       res.status(500).json({ error: e.message });
@@ -7824,7 +7815,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       const days = Math.max(1, Math.min(7, parseInt(String(req.query.days ?? "7"), 10) || 7));
       const cacheKey = `lm:analytics:${days}`;
       const cached = LINE_MOVEMENT_CACHE.get(cacheKey);
-      if (cached && Date.now() - cached.ts < 20 * 60 * 1000) {
+      const requestedAt=Date.now();
+      if (cached && sameLineDay(cached.ts,requestedAt) && requestedAt - cached.ts < 20 * 60 * 1000) {
         return res.json(cached.data);
       }
 
@@ -7832,9 +7824,9 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         Array.from({ length: days }, (_, idx) => idx + 1).map(async (d) => {
           const dk = `lm:previous:${d}`;
           const hit = LINE_MOVEMENT_CACHE.get(dk);
-          if (hit && Date.now() - hit.ts < 30 * 60 * 1000) return hit.data as any[];
+          if (hit && sameLineDay(hit.ts,requestedAt) && requestedAt - hit.ts < 30 * 60 * 1000) return hit.data as any[];
           const rows = await buildPreviousDayLines(undefined, d).catch(() => [] as any[]);
-          LINE_MOVEMENT_CACHE.set(dk, { data: rows, ts: Date.now() });
+          LINE_MOVEMENT_CACHE.set(dk, { data: rows, ts: requestedAt });
           return rows;
         }),
       );
@@ -7860,7 +7852,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         updatedAt: new Date().toISOString(),
         games,
       };
-      LINE_MOVEMENT_CACHE.set(cacheKey, { data: payload, ts: Date.now() });
+      LINE_MOVEMENT_CACHE.set(cacheKey, { data: payload, ts: requestedAt });
       res.json(payload);
     } catch (e: any) {
       res.status(500).json({ error: e.message });
@@ -9018,14 +9010,14 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     try {
       const cacheKey = "lm-errors";
       const cached = LM_ERRORS_CACHE.get(cacheKey);
-      if (cached && Date.now() - cached.ts < LM_ERRORS_TTL) {
+      if (cached && sameLineDay(cached.ts) && Date.now() - cached.ts < LM_ERRORS_TTL) {
         return res.json(cached.data);
       }
 
       // Pull games from the line movement cache (or fetch fresh if needed)
       let games: any[] = [];
       const lmCache = LINE_MOVEMENT_CACHE.get("lm:today");
-      if (lmCache && Date.now() - lmCache.ts < LM_TTL) {
+      if (lmCache && sameLineDay(lmCache.ts) && Date.now() - lmCache.ts < LM_TTL) {
         games = lmCache.data;
       } else {
         // Trigger a fresh fetch by calling the LM endpoint logic inline (light version)
