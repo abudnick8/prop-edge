@@ -71,7 +71,7 @@ const fmtVol = (v: number) =>
 const scoreColor = (n: number) => n >= 85 ? "#22c55e" : n >= 70 ? "#D4A843" : "#94a3b8";
 const scoreBg    = (n: number) => n >= 85 ? "rgba(34,197,94,0.12)" : n >= 70 ? "rgba(212,168,67,0.12)" : "rgba(148,163,184,0.10)";
 
-const fmtDate = () => new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+const fmtDate = () => new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone:"America/Chicago" });
 const fmtTime = (s?: string) => {
   if (!s) return "";
   const d = new Date(s);

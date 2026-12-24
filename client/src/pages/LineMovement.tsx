@@ -1,4 +1,5 @@
-import { useState, useMemo, useRef, useCallback } from "react";
+import { useState, useMemo, useRef, useCallback, useEffect } from "react";
+import { lineDay } from "@shared/line-day";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import {
@@ -2467,10 +2468,10 @@ function isCompletedGame(g: GameLine): boolean {
   return s === "final" || s === "complete" || s === "closed" || g.finalScore != null;
 }
 
-function getPastDayOption(daysBack: number): { daysBack: number; shortLabel: string; dateLabel: string } {
-  const d = new Date(Date.now() - daysBack * 86400000);
-  const dateLabel = d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
-  const weekday = d.toLocaleDateString("en-US", { weekday: "short", timeZone: "America/New_York" });
+function getPastDayOption(daysBack: number, today:string): { daysBack: number; shortLabel: string; dateLabel: string } {
+  const d = new Date(Date.parse(today+"T12:00:00Z") - daysBack * 86400000);
+  const dateLabel = d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" });
+  const weekday = d.toLocaleDateString("en-US", { weekday: "short", timeZone: "America/Chicago" });
   const shortLabel = daysBack === 1 ? "Yesterday" : `${weekday} (${daysBack}d ago)`;
   return { daysBack, shortLabel, dateLabel };
 }
@@ -2662,9 +2663,16 @@ export default function LineMovement() {
   const [showMovedOnly, setShowMovedOnly] = useState(false);
   const [showErrorsOnly, setShowErrorsOnly] = useState(false);
 
+  const [today,setToday]=useState(()=>lineDay(Date.now()));
+  useEffect(()=>{
+    const refresh=()=>setToday(lineDay(Date.now()));
+    const timer=window.setInterval(refresh,15000);
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",refresh);};
+  },[]);
   const historyDays = useMemo(
-    () => [1, 2, 3, 4, 5, 6, 7].map(getPastDayOption),
-    [],
+    () => [1, 2, 3, 4, 5, 6, 7].map(n=>getPastDayOption(n,today)),
+    [today],
   );
   const selectedHistoryDay = historyDays.find(d => d.daysBack === historyDaysBack) ?? historyDays[0];
 
@@ -2687,11 +2695,12 @@ export default function LineMovement() {
     requestAnimationFrame(() => triggerListRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
-  const { data: lmData, isLoading, dataUpdatedAt, refetch, isFetching } = useQuery<any>({
+  const { data: lmData, isLoading, isError:linesFailed, dataUpdatedAt, refetch, isFetching } = useQuery<any>({
     queryKey: [
       "/api/line-movement",
       day,
       day === "week" ? nflWeek : day === "previous" ? String(historyDaysBack) : "",
+      today,
     ],
     queryFn: () => {
       const url =
@@ -3196,6 +3205,11 @@ export default function LineMovement() {
           {isLoading ? (
             <div className="space-y-3">
               {[0,1,2,3,4].map(i => <Skeleton key={i} className="h-[68px] rounded-xl" />)}
+            </div>
+          ) : linesFailed && !lmData ? (
+            <div role="alert" className="text-center py-8">
+              <p>Game lines couldn’t load. Please try again.</p>
+              <button className="mt-2 underline" disabled={isFetching} onClick={()=>void refetch()}>{isFetching?"Retrying…":"Retry"}</button>
             </div>
           ) : filtered.length === 0 ? (
             <div className="text-center py-16 border border-dashed border-border rounded-xl">
