@@ -1,7 +1,10 @@
 import {useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {Link} from "wouter";
-import {BrainCircuit,RefreshCw,ArrowUpRight,Database} from "lucide-react";
+import {BrainCircuit,RefreshCw,ArrowUpRight,Database,ChevronDown,History,FlaskConical} from "lucide-react";
+import {flowGroups,actions,type Action} from "@/lib/flowGroups";
+import {previewAction} from "@/lib/brainDecision";
+import type {dayBoard} from "@/lib/gameDay";
 import {NeuralMap,regions} from "@/components/NeuralMap";
 import {BrainBaseball} from "@/components/BrainBaseball";
 import {Explorer,Inspector} from "@/components/BrainExplorer";
@@ -127,7 +130,7 @@ function Decisions({rows,feed}:{rows:Entry[];feed:PriceFeed}){
     <p>{r.strategy} · {stamp(r.start)}</p>
     {b&&<>
     <h3 className="cb-decision">{b.pick}</h3><p>{b.matchup} · Saved {b.odds??"price unavailable"}</p>
-    <div className="cb-note"><strong>{brainAction(r)} · {displayGroup(r)==="lean"?"Lean Plays":b.tier}</strong><p>{r.reason==="Price fails the entry check"&&updatedOdds(b)?"Saved price failed. The changed price has not been approved.":r.reason}</p>
+    <div className="cb-note"><strong className="flow-verdict">{brainAction(r)} · {displayGroup(r)==="lean"?"Lean Plays":b.tier}</strong><p>{r.reason==="Price fails the entry check"&&updatedOdds(b)?"Saved price failed. The changed price has not been approved.":r.reason}</p>
       {b.status?.now&&(r.bucket==="recommended"||!b.status.text?.includes(b.status.now))&&<p>{b.status.now}</p>}
       {b.status?.text&&r.bucket!=="recommended"&&<p>{b.status.text}</p>}</div>
     {b.priceCheck&&!validShare(b.priceCheck.hit)&&<p>{b.priceCheck.text}</p>}
@@ -190,26 +193,69 @@ function Memory({rows}:{rows:MemoryPick[]}){
     </details>)}
   </>;
 }
-function Flow({inputs,asOf,ready,rows,locked,open}:{inputs?:BoardInput[];asOf?:string;ready:boolean;rows:Entry[];locked:number;open:(i:number)=>void}){
-  const issued=rows.filter(r=>r.bet);
-  const paper=rows.filter(r=>r.check);
-  return <section className="cb-panel cb-pipeline">
-    <h2>How picks reach the board</h2>
-    <small role="status">{ready?"Board updated":"Waiting for verification · No new entries"} · {stamp(asOf)}</small>
-    <details open><summary>1. Board inputs · {inputs?.length??"Unavailable"}</summary>
-      <p>Last successful server reads, not sportsbook quote times. Not every input is used for every pick.</p>
-      {inputs?.map(x=><div key={x.key} className="cb-input"><b>{x.label}</b><small>{x.cached?"Cached":"Read"} · {stamp(x.readAt)}</small></div>)}
-      {!inputs?.length&&<small>Input times unavailable for this refresh.</small>}
-    </details>
-    <button onClick={()=>open(1)}><b>2. Decision checks · {issued.length} upcoming picks</b>
-      <span>Review status, saved price, changed terms and kickoff.</span>
-      <span>{(["recommended","lean","emerging","pass"] as const).map(k=>issued.filter(r=>displayGroup(r)===k).length+" "+k).join(" · ")}</span></button>
-    <button onClick={()=>open(2)}><b>3. Separate research · {paper.length} pregame checks</b>
-      <span>Paper signals are not extra tickets. Fantasy and market research do not override saved picks.</span></button>
-    <button onClick={()=>open(3)}><b>4. Results · {locked} locked today</b>
-      <span>See original terms and recorded outcomes in Memory.</span></button>
-    <Link href="/brain/tool/results">Full results and grading <ArrowUpRight size={16}/></Link>
-  </section>;
+function Flow({inputs,feed,rows,locked,checks,stale,open,loading,hasBoard}:{
+  inputs?:BoardInput[];feed:PriceFeed;rows:Entry[];locked:ReturnType<typeof dayBoard>["cards"];
+  checks:Check[];stale:boolean;open:(i:number)=>void;loading:boolean;hasBoard:boolean;
+}){
+  const [filter,setFilter]=useState<Action|"All">("All");
+  const {groups,all}=flowGroups(rows);
+  const selected=filter==="All"||groups[filter].length?filter:"All";
+  const shown=selected==="All"?all:groups[selected];
+  const labels={All:"All",BET:"Bet",SWITCH:"Switch","WATCH ONLY":"Watch",PASS:"Pass"};
+  const title=loading?"Reading the board…":!feed.fresh?"Waiting for verification":
+    !all.length?"No upcoming picks":groups.BET.length?groups.BET.length+" recommended "+(groups.BET.length===1?"bet":"bets"):
+    groups.SWITCH.length?"Review suggested switches":groups["WATCH ONLY"].length?"Watch only. No new bets.":all.length===1?"Pass on this pick":"Pass on all "+all.length+" picks";
+  return <div className="flow-layout">
+    <section className="flow-main" aria-label="Upcoming picks">
+      <div className="flow-head" role="status">
+        <div>UPCOMING PICKS {hasBoard&&" · "+all.length}</div>
+        <h2>{title}</h2>
+        <span>{!loading&&!feed.fresh?"No new entries. ":""}{feed.asOf?"Updated "+stamp(feed.asOf):"Awaiting board update"}</span>
+      </div>
+      {!!all.length&&<div role="group" className="flow-filter" aria-label="Filter by decision">
+        {(["All",...actions] as const).map(k=>k==="SWITCH"&&!groups.SWITCH.length?null:
+          <button key={k} disabled={k!=="All"&&!groups[k].length} aria-pressed={selected===k} onClick={()=>setFilter(k)}>
+            {labels[k]} <b>{k==="All"?all.length:groups[k].length}</b></button>)}
+      </div>}
+      {shown.map(r=>{
+        const b=r.bet,action=previewAction(r);
+        return <article key={r.key} className="flow-pick" data-action={action}>
+          <div className="flow-meta"><b>{action}</b><small>{b.sport} · {stamp(r.start)}</small></div>
+          <h3>{b.pick}</h3>
+          <div className="flow-price">{b.matchup} · Saved <b>{b.odds??"price unavailable"}</b></div>
+          {r.replacement&&<strong>Switch to {r.replacement}</strong>}
+          <p>{r.reason==="Price fails the entry check"?"The saved price did not clear the entry check.":r.reason}</p>
+          {b.status?.state!=="recommended"&&b.status?.text&&<p>{b.status.text}</p>}
+          <details><summary>Why this decision?<ChevronDown size={16}/></summary>
+            <strong>{r.strategy}{displayGroup(r)==="lean"?" · Lean Play":""}</strong>
+            {b.status?.state==="recommended"&&b.status.text&&<p>{b.status.text}</p>}
+            {b.reasons.length>0&&<ul>{b.reasons.map((s,i)=><li key={i}>{s}</li>)}</ul>}
+            {b.permanentId&&<a href={"/api/best-bets/originals/"+b.permanentId} target="_blank" rel="noreferrer">Original record <ArrowUpRight size={15}/></a>}
+          </details>
+        </article>;
+      })}
+      <Link href="/brain/tool/best-bets">Open Best Bets <ArrowUpRight size={15}/></Link>
+    </section>
+    <aside className="flow-side" aria-label="Results, research and sources">
+      <h3>Beyond upcoming picks</h3>
+      <details><summary><History size={18}/>Locked today <b>{locked.length}</b><ChevronDown size={16}/></summary>
+        {!locked.length&&<p>No locked picks to show.</p>}
+        {locked.map(({p,label,score})=><div key={p.permanentId} className="flow-line"><strong>{p.pick}</strong>
+          <small>{label} · {score??p.result} · Saved {p.odds??"price unavailable"}</small></div>)}
+        <Link href="/brain/tool/results">Results and grading <ArrowUpRight size={15}/></Link>
+      </details>
+      <details><summary><FlaskConical size={18}/>Paper research <b>{stale?"Delayed":checks.length}</b><ChevronDown size={16}/></summary>
+        <p>Tracked separately. These checks are not recommendations.</p>
+        {checks.map(c=><div key={c.id} className="flow-line"><strong>{c.pick}</strong><small>{c.reason}</small></div>)}
+        <button onClick={()=>open(2)}>Explore research <ArrowUpRight size={15}/></button>
+      </details>
+      <details><summary><Database size={18}/>Data sources <b>{inputs?.length??"N/A"}</b><ChevronDown size={16}/></summary>
+        <p>Board-wide read times, not sportsbook quote times. Not every source applies to every pick.</p>
+        {inputs?.map(x=><div key={x.key} className="flow-line"><strong>{x.label}</strong><small>{x.cached?"Cached":"Read"} · {stamp(x.readAt)}</small></div>)}
+        {!inputs?.length&&<p>Source times unavailable.</p>}
+      </details>
+    </aside>
+  </div>;
 }
 export default function ClubhouseBrain({flags}:{flags:Flag[]|null}){
   const {isOwner}=useAuth();
@@ -229,7 +275,7 @@ export default function ClubhouseBrain({flags}:{flags:Flag[]|null}){
     });
   }
   const [active,choose]=useState(0),[sport,setSport]=useState("All");
-  const {board,paper,log,scores,now,rows:allRows,cards,boardOK,checksOK}=useBrainBoard();
+  const {board,paper,log,scores,now,rows:allRows,cards,boardOK,checksOK,isLoading}=useBrainBoard();
   const day=gameDay(now);
   const lines=useFeed<Game[]>(0,day,Array.isArray);
   const feeds=[lines,board,paper,log,scores],q=feeds[active];
@@ -252,13 +298,15 @@ export default function ClubhouseBrain({flags}:{flags:Flag[]|null}){
     </header>
     <nav className="cb-navigation" aria-label="Brain views">
       <button aria-pressed={map} onClick={()=>change("Map")}>Signal map</button>
-      <button aria-pressed={view==="Flow"} onClick={()=>open("Flow")}>Flow</button>
+      <button aria-pressed={view==="Flow"} onClick={()=>change("Flow")}>Flow</button>
       <button aria-pressed={!!tool?.lab||view==="Paused"} onClick={()=>open(baseball?"Beat the Streak":"Paused")}>MLB Lab</button>
       <button aria-pressed={view==="Explore"||!!tool?.feed} onClick={()=>open("Explore")}>All tools</button>
     </nav>
     {(map||view==="Flow")&&<div className="cb-tabs" role="group" aria-label="League">{["All","NFL","NBA","NHL","MLB"].map(s=>
       <button key={s} aria-pressed={sport===s} onClick={()=>setSport(s)}>{s}</button>)}</div>}
-    <div className="cb-layout">
+    {view==="Flow"?<Flow key={sport} inputs={board.data?.inputs} feed={{asOf:board.data?.asOf,fresh:boardOK,busy,refresh}}
+      loading={isLoading} hasBoard={!!board.data} rows={rows} checks={checks} stale={stale}
+      locked={cards.filter(c=>inSport(c.p))} open={i=>{choose(i);open("Map")}}/>:<div className="cb-layout">
       <section className={"cb-map"+(map?"":" cb-secondary")}>
         <div className="cb-kicker">SIGNAL MAP <span>{sport==="All"?"ALL LEAGUES":sport}</span></div>
         <NeuralMap counts={counts} choose={i=>{choose(i);open("Map")}} active={active}/>
@@ -271,8 +319,7 @@ export default function ClubhouseBrain({flags}:{flags:Flag[]|null}){
       </section>
       {!map?<div className="cb-work">
         {tool&&<button className="cb-back" onClick={()=>open("Explore")}>‹ All tools</button>}
-        {view==="Flow"?<Flow inputs={board.data?.inputs} asOf={board.data?.asOf} ready={boardOK} rows={rows}
-          locked={cards.filter(c=>inSport(c.p)).length} open={i=>{choose(i);open("Map")}}/>:view==="Paused"&&!baseball?<section className="cb-panel"><h2>MLB Lab</h2>
+        {view==="Paused"&&!baseball?<section className="cb-panel"><h2>MLB Lab</h2>
           <p>{flags?"Beat the Streak is disabled in Feature Access Control. BTS, Moneyball, streaks and team picks are paused.":"Waiting for feature access settings."}</p>
           <Link href="/data-breakdown">Open inning breakdown <ArrowUpRight size={16}/></Link>
         </section>:tool?.lab||view==="Paused"?<BrainBaseball day={day} initial={tool?.lab??"bts"}/>:tool?.feed?<Inspector tool={tool} now={now} key={view}/>:<Explorer list={tools} open={open}/>}
@@ -290,6 +337,6 @@ export default function ClubhouseBrain({flags}:{flags:Flag[]|null}){
           <p>Times show the last successful read, not when a sportsbook updated its lines. Checks refresh every minute while open.</p>
         </details>
       </section>}
-    </div>
+    </div>}
   </main>;
 }
