@@ -1,4 +1,5 @@
 import {useMemo, useState} from "react";
+import {playerHistory} from "../lib/brainBaseball";
 import {useQuery} from "@tanstack/react-query";
 import {apiRequest} from "../lib/queryClient";
 import {baseballDays, baseballSource, labs, recordOf, type BaseballFeed, type Card, type Lab} from "../lib/brainBaseball";
@@ -53,6 +54,12 @@ function LabPanel({day,start}:{day:string;start:Lab}) {
   const [archive,setArchive] = useState(false);
   const [date,setDate] = useState("");
   const [choice,setChoice] = useState("");
+  const [search,setSearch] = useState("");
+  const [player,setPlayer] = useState("");
+  const [limit,setLimit] = useState(5);
+  function filter(text:string,key="") {
+    setSearch(text); setPlayer(key); setDate(""); setChoice(""); setLimit(5);
+  }
   const url = baseballSource(lab, archive);
   const {data,isFetching,isError,refetch,dataUpdatedAt} = useQuery<BaseballFeed>({
     queryKey:["brain-baseball",url,day],
@@ -63,7 +70,9 @@ function LabPanel({day,start}:{day:string;start:Lab}) {
     },
     staleTime: 120000, retry:false, refetchOnWindowFocus:false,
   });
-  const days = useMemo(() => data ? baseballDays(data,lab,day,archive) : [],[data,lab,day,archive]);
+  const source = useMemo(() => data ? baseballDays(data,lab,day,archive) : [],[data,lab,day,archive]);
+  const {days,players}=useMemo(()=>playerHistory(source,search,player),[source,search,player]);
+  const searching=!!search.trim();
   const selected = days.find(d => d.date === date) ?? days[0];
   const rows = selected?.rows ?? [];
   const id = (p:Card) => [selected?.date,p.playerId,label(p),p.lockedAt].join("|");
@@ -71,9 +80,11 @@ function LabPanel({day,start}:{day:string;start:Lab}) {
   const team = lab === "teams" || lab === "pod";
   const streak = lab === "streak";
   const record = recordOf(rows);
-  const total = useMemo(()=>recordOf(days.flatMap(d=>d.rows)),[days]);
+  const all = useMemo(()=>days.flatMap(d=>d.rows),[days]);
+  const total = useMemo(()=>recordOf(all),[all]);
+  const pending=all.filter(p=>p.result==="pending").length;
   function switchTo(mode:Lab, past:boolean) {
-    setLab(mode); setArchive(past); setDate(""); setChoice("");
+    setLab(mode); setArchive(past); filter("");
   }
   return <section className="cb-panel" aria-label="MLB Lab">
     <h2>MLB Lab</h2>
@@ -87,16 +98,36 @@ function LabPanel({day,start}:{day:string;start:Lab}) {
     </div>
     <small aria-live="polite">{archive ? "Archive · Saved picks only" : "Today · " + day + " CT"} · {labs[lab]}</small>
     {isError && <p role="alert">Could not refresh this feed. {data ? "Showing cached results." : "Try Refresh."}</p>}
+    {archive&&!team&&<>
+      <div className="cb-search-row">
+        <label>Search player history
+          <input type="search" placeholder="Name across all saved dates" autoComplete="off"
+            value={search} onChange={e=>filter(e.target.value)}/>
+        </label>
+        {search&&<button className="cb-refresh" onClick={()=>filter("")}>Clear</button>}
+      </div>
+      {(players.size>1||player)&&<label>Matching players
+        <select value={player} onChange={e=>filter(search,e.target.value)}>
+          <option value="">All {players.size} matches</option>
+          {Array.from(players,([key,name])=><option value={key} key={key}>{name}</option>)}
+        </select>
+      </label>}
+      {searching&&data&&<div role="status" className="cb-archive">
+        {days.length?<><strong>{player||players.size===1?all[0].name:players.size+" players"} · {all.length} {all.length===1?"pick":"picks"} on {days.length} {days.length===1?"date":"dates"}</strong>
+          <span>{total.wins} W · {total.losses} L · {pending} pending · {total.rate==null?"No graded decisions":pct(total.rate)+" graded win rate"}</span>
+        </>:"No matching player in this archive. Try a shorter name or clear the search."}
+      </div>}
+    </>}
     {streak && data && !archive && <div className="cb-read">
       <span>Current<b>{data.currentStreak ?? "N/A"}</b></span>
       <span>Best<b>{data.bestStreak ?? "N/A"}</b></span>
       <span>Goal<b>{data.goal ?? "N/A"}</b></span>
     </div>}
-    {!selected && data && <div className="cb-note">{archive ? "No earlier picks returned for this model." :
+    {!selected && data && !searching && <div className="cb-note">{archive ? "No earlier picks returned for this model." :
       data.error==="No MLB games scheduled" ? "No MLB games scheduled today. Open Archive to replay saved picks." :
       "No picks returned for today. Open Archive to inspect saved dates."}</div>}
     {selected && card && <>
-      {archive&&!streak&&<div className="cb-archive">
+      {archive&&!streak&&!searching&&<div className="cb-archive">
         <strong>{days.length} saved dates</strong>
         <span>{total.wins} W · {total.losses} L · {total.rate==null?"No decisions":pct(total.rate)+" graded win rate"}</span>
       </div>}
@@ -107,13 +138,26 @@ function LabPanel({day,start}:{day:string;start:Lab}) {
       </label>}
       {streak ? <p>{selected.entry.isDouble ? "Double · Both must hit" : "Single"} · Day: {result(selected.entry)}
         <br/>Streak before: {selected.entry.streakBefore ?? "N/A"} · After: {selected.entry.streakAfter ?? "Unrecorded"}</p>
-        : <small>Day record · {record.wins} W / {record.losses} L · {record.rate == null ? "No decisions" : pct(record.rate) + " of decisions won"}</small>}
+        : <small>{searching?"Matching picks this day":"Day record"} · {record.wins} W / {record.losses} L · {record.rate == null ? "No decisions" : pct(record.rate) + " of decisions won"}</small>}
       <label>{team ? "Team selection" : "Player"}
         <select value={id(card)} onChange={e => setChoice(e.target.value)}>
           {rows.map(p => <option key={id(p)} value={id(p)}>{label(p)} · {result(p)}</option>)}
         </select>
       </label>
       <Evidence p={card} lab={lab}/>
+      {searching&&<div className="cb-history">
+        <h3>Matching dates</h3>
+        <small>Choose a date to update the matchup above.</small>
+        {days.slice(0,limit).map(d=><button key={d.date} aria-pressed={d.date===selected.date}
+          onClick={e=>{
+            setDate(d.date);setChoice("");
+            e.currentTarget.closest(".cb-panel")?.querySelector(".cb-archive")?.scrollIntoView({block:"center"});
+          }}>
+          <b>{d.date}</b><span>{d.rows.length===1?d.rows[0].name:d.rows.length+" picks"}</span>
+          <strong>{d.rows.length===1?result(d.rows[0]):"View"}</strong>
+        </button>)}
+        {days.length>limit&&<button onClick={()=>setLimit(limit+10)}>Show more dates</button>}
+      </div>}
     </>}
     <details className="cb-sources">
       <summary>Source &amp; grading</summary>
