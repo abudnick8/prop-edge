@@ -1,0 +1,76 @@
+/* All motion is opt-in after resolving the system and stored preferences. */
+.signal-buttons{display:flex;gap:6px;align-items:center}
+.signal-control{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:38px;min-width:85px;
+  border:1px solid #c9d5df;border-radius:9px;font-size:12px;font-weight:700;color:#17364a;background:white}
+.signal-control:hover:not(:disabled){background:#e5f7f3}
+.signal-control:disabled{background:#edf2f5;color:#485e70}
+.signal-control:focus-visible,.signal-detail-toggle:focus-visible,.signal-panel:focus{outline:3px solid #298ea6;outline-offset:3px}
+.signal-strip{background:linear-gradient(115deg,#11273f,#183e54);border:1px solid #244963;
+  padding:14px 16px;border-radius:15px;color:#fff;font-variant-numeric:tabular-nums}
+.ciq-scan .signal-strip{margin:12px 0}
+.signal-strip-head{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px;line-height:1.4;font-weight:700}
+.signal-strip-head span:last-child{color:#c3e5ef;font-size:12px}
+.signal-all{margin:-7px 0;min-height:36px}
+.signal-all[aria-pressed=false]{color:#7ce4d3;text-decoration:underline;text-underline-offset:3px}
+.signal-all[aria-pressed=true]+span{opacity:.9}
+.signal-track{margin:12px 0;position:relative;height:10px;display:flex;border-radius:6px;overflow:hidden;background:#ffffff1c}
+.signal-track span{height:100%;box-shadow:inset -1px 0 #13233a}
+.signal-options{display:flex;gap:6px}
+.signal-options button{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:4px;
+  background:#ffffff0a;border:1px solid #ffffff26;border-radius:8px;padding:9px 10px;min-height:44px;color:white}
+.signal-options button span{display:flex;align-items:center;gap:5px;font-weight:700;font-size:12px}
+.signal-options button i{height:6px;width:6px;border-radius:50%}
+.signal-options button b{font-size:17px;line-height:1.2}
+.signal-options button:is(:hover,:focus-visible,[aria-pressed=true]){background:#ffffff24}
+.signal-options button:focus-visible{outline:2px solid white;outline-offset:2px}
+.signal-panel{scroll-margin-top:calc(var(--ciq-topbar, 64px) + 110px)}
+.signal-detail-toggle{display:grid;place-items:center;min-width:38px;min-height:38px;margin:-7px;border-radius:8px}
+.signal-detail-toggle:hover{background:#13233a12}
+.signal-score-track{height:4px;margin:0 16px 12px;overflow:hidden;border-radius:3px;background:#486fba}
+.signal-score-track span{display:block;height:100%;background:#14978c;border-right:2px solid white}
+.signal-reading{display:inline-block;font-variant-numeric:tabular-nums;border-radius:5px}
+.signal-edge{isolation:isolate}
+.flow-head.signal-edge{position:relative}
+.signal-path,.signal-halo{display:none;pointer-events:none}
+.signal-scores .animate-pulse,html[data-ciq-motion]:not([data-ciq-motion=on]) .animate-ping{animation:none}
+html:not([data-ciq-motion=on]) :is(.ciq-zone,.signal-scores .transition-transform){transition:none;transform:none}
+@media(max-width:760px){
+  .signal-strip{padding:11px}
+  .signal-options{gap:4px}
+  .signal-options button{flex-direction:column;justify-content:center;gap:5px;padding:7px 0}
+  .signal-options button span{font-size:11px;gap:3px}
+  .signal-options button i{width:5px;height:5px}
+}
+@media(max-width:480px){
+  .signal-buttons .cb-refresh span,.signal-options button i{display:none}
+  .signal-buttons .cb-refresh{min-width:38px;justify-content:center}
+  .signal-control{min-width:76px}
+  .signal-options button{box-shadow:inset 0 2px var(--signal-tone)}
+  .signal-options button span{font-size:10px}
+}
+@media(max-width:350px){
+  .signal-options{flex-wrap:wrap}
+  .signal-options button{flex-basis:29%}
+}
+@media(prefers-reduced-motion:no-preference){
+  [data-ciq-motion=on] .signal-path{display:inline;stroke-linecap:round;stroke-dasharray:7 100;animation:ciq-trace 5s ease-in-out infinite}
+  [data-ciq-motion=on] .signal-halo{display:inline;transform-origin:center;transform-box:fill-box;animation:ciq-ripple 5s ease-out infinite}
+  [data-ciq-motion=on] .signal-track span{transition:opacity .2s ease}
+  [data-ciq-motion=on] .signal-options button{transition:background .18s,border-color .18s}
+  [data-ciq-motion=on] .signal-sweep:after,[data-ciq-motion=on] .signal-edge:after{
+    content:"";position:absolute;pointer-events:none;inset:0 auto 0 0;width:24%;
+    background:linear-gradient(90deg,transparent,#fff9,transparent);animation:ciq-drift 7s ease-in-out infinite}
+  [data-ciq-motion=on] .signal-edge:after{top:auto;height:3px;background:linear-gradient(90deg,transparent,#62f1d5,transparent)}
+  [data-ciq-motion=on] .signal-changed{animation:ciq-highlight 1.8s ease-out}
+  [data-ciq-motion=on] .signal-score-track span{transition:width .45s ease}
+  [data-ciq-motion=on] :is(.signal-detail,.cb-panel,.signal-panel,.ciq-scan details[open] article:nth-of-type(-n+5)){
+    animation:ciq-appear .3s both}
+  [data-ciq-motion=on] :is(.signal-panel,.ciq-scan article):nth-of-type(2){animation-delay:45ms}
+  [data-ciq-motion=on] :is(.signal-panel,.ciq-scan article):nth-of-type(3){animation-delay:90ms}
+  [data-ciq-motion=on] :is(.signal-panel,.ciq-scan article):nth-of-type(4){animation-delay:135ms}
+}
+@keyframes ciq-appear{from{opacity:.4;transform:translateY(3px)}to{opacity:1;transform:none}}
+@keyframes ciq-highlight{from{background:#8be4cd;box-shadow:0 0 0 4px #8be4cd}to{background:transparent;box-shadow:0 0 0 4px transparent}}
+@keyframes ciq-drift{0%{opacity:0;transform:translateX(0)}10%,45%{opacity:1}60%,100%{opacity:0;transform:translateX(315%)}}
+@keyframes ciq-trace{0%{stroke-dashoffset:8;opacity:0}8%,40%{opacity:1}53%,100%{stroke-dashoffset:-100;opacity:0}}
+@keyframes ciq-ripple{0%,22%{transform:scale(.72);opacity:0}24%{opacity:.95}58%,100%{transform:scale(2.4);opacity:0}}

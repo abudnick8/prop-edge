@@ -1,4 +1,4 @@
-import {memo} from "react";
+import {memo,useState} from "react";
 import {Activity, FlaskConical, History, ScanEye} from "lucide-react";
 
 export const regions=[
@@ -30,7 +30,7 @@ function geometry(){
   </g>);
 }
 const mesh=geometry();
-const Cortex=memo(({active,choose}:{active:number;choose:(i:number)=>void})=><svg viewBox="0 0 460 334" aria-hidden="true" className="ciq-cortex">
+const Cortex=memo(({active,choose,mask}:{active:number;choose:(i:number)=>void;mask:number})=><svg viewBox="0 0 460 334" aria-hidden="true" className="ciq-cortex">
   <defs>
     <clipPath id="ciq-lobe"><path d={shape}/></clipPath>
     {regions.map(({ink},i)=><radialGradient key={i} id={"ciq-pulse"+i}><stop stopColor="white" stopOpacity=".95"/><stop offset=".18" stopColor={ink} stopOpacity=".8"/><stop offset="1" stopColor={ink} stopOpacity="0"/></radialGradient>)}
@@ -51,8 +51,15 @@ const Cortex=memo(({active,choose}:{active:number;choose:(i:number)=>void})=><sv
   </g>)}
   {regions.map(({ink},i)=>{
     const x=i%2?303:157,y=i<2?111:222;
+    const lit=!!(mask&(1<<i));
+    const route="M230 167 Q"+x+" 167 "+x+" "+y+" L"+(i%2?362:98)+" "+(i<2?64:270)+" H"+(i%2?430:30);
     return <g key={i} color={ink} opacity={active===i?1:.6}>
-      <path d={"M"+x+" "+y+" L"+(i%2?362:98)+" "+(i<2?64:270)+" H"+(i%2?430:30)} stroke={ink} fill="none" strokeDasharray="4 4" className={i===active?"ciq-flow":""}/>
+      <path d={route} stroke={ink} fill="none" strokeDasharray="4 4" opacity=".65" className={lit&&i===active?"ciq-flow":""}/>
+      {lit&&<g className="signal-path" style={{animationDelay:-1.25*i+"s"}}>
+        <path d={route} pathLength="100" stroke={ink} strokeWidth="7" opacity=".35" fill="none"/>
+        <path d={route} pathLength="100" stroke="white" strokeWidth="2" fill="none"/>
+      </g>}
+      {lit&&<circle className="signal-halo" style={{animationDelay:-1.25*i+"s"}} cx={x} cy={y} r="15" stroke={ink} fill="none"/>}
       <circle cx={x} cy={y} r={active===i?44:17} fill={"url(#ciq-pulse"+i+")"}/>
       <circle cx={x} cy={y} r="10" stroke={ink} fill="none"/>
       <circle cx={x} cy={y} r="4" fill="white"/>
@@ -62,11 +69,14 @@ const Cortex=memo(({active,choose}:{active:number;choose:(i:number)=>void})=><sv
     </g>;
   })}
 </svg>);
-export function NeuralMap({active,counts,choose}:{active:number;counts:(number|null)[];choose:(i:number)=>void}){
+export function NeuralMap({active,counts,choose,fresh}:{active:number;counts:(number|null)[];choose:(i:number)=>void;fresh:boolean[]}){
+  const [peek,preview]=useState<number|null>(null);
+  const mask=fresh.reduce((bits,on,i)=>bits|(on?1<<i:0),0);
   return <div className="ciq-neural" role="group" aria-label="Explore the Brain">
-    <Cortex active={active} choose={choose}/>
+    <Cortex active={peek??active} choose={choose} mask={mask}/>
     {regions.map(({name,icon:Icon,ink,unit},i)=><button key={name} aria-pressed={active===i}
-      style={{color:ink}} onClick={()=>choose(i)} className={"ciq-zone z"+i}>
+      onMouseEnter={()=>preview(i)} onMouseLeave={()=>preview(null)} onFocus={()=>preview(i)} onBlur={()=>preview(null)}
+      style={{color:ink}} onClick={()=>{preview(null);choose(i)}} className={"ciq-zone z"+i}>
       <Icon size={18}/><strong>{name}</strong>
       <span>{counts[i]==null?"No reading":counts[i]+" "+(counts[i]===1?unit.slice(0,-1):unit)}</span>
     </button>)}

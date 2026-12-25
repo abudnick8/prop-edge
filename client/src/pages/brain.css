@@ -30,7 +30,7 @@
 .ciq-zone.z1,.ciq-zone.z3{right:4%}
 .ciq-zone.z0,.ciq-zone.z1{top:6%}
 .ciq-zone.z2,.ciq-zone.z3{bottom:6%}
-.ciq-flow{animation:ciqFlow 2s linear infinite}
+[data-ciq-motion=on] .ciq-flow{animation:ciqFlow 4s linear infinite}
 @keyframes ciqFlow{to{stroke-dashoffset:-40}}
 @media(prefers-reduced-motion:reduce){.ciq-flow{animation:none}.ciq-zone{transition:none}}
 .cb-panel{border:1px solid #d8dfe4;border-radius:18px;background:white;padding:clamp(15px,2vw,24px);display:grid;grid-template-columns:minmax(0,1fr);gap:13px;overflow-wrap:anywhere}

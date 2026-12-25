@@ -1,8 +1,9 @@
-import {useState} from "react";
+import {useMemo,useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import type {Coverage,ScanRow} from "@shared/coverage";
 import {gameDay} from "@/lib/gameDay";
 import "./coverage.css";
+import {Reading,SignalStrip} from "./SignalMotion";
 
 export function useCoverage(enabled:boolean){
   return useQuery<Coverage>({queryKey:["/api/brain/coverage"],enabled,retry:1,
@@ -13,6 +14,7 @@ const ct=(s:string)=>clock.format(Date.parse(s))+" CT";
 const signed=(n:number)=>n>0?"+"+n:String(n);
 const percent=(p:number)=>(p*100).toFixed(1)+"%";
 const actions=["LEAN","WATCH","PASS","WAITING","LOCKED"];
+const colors=["#56e3c1","#fbc16c","#ff958c","#9ec9ff","#c2aff6"];
 function Decision({r}:{r:ScanRow}){
   const side=r.side==="away"||r.side==="home"?r[r.side]:r.side==="over"?"Over":"Under";
   return <article>
@@ -23,11 +25,12 @@ function Decision({r}:{r:ScanRow}){
         r.money!=null?r.money+"% money":null,r.model!=null?"Model "+percent(r.model):null,
         r.required!=null?"Break-even "+percent(r.required):null,r.ev!=null?"Return "+percent(r.ev):null,
         r.sources.join(", ")].filter(Boolean).join(" · ")}</small>
-    </div><b>{r.price!=null?signed(r.price):"No price"}</b>
+    </div><b><Reading id={r.id} value={r.price==null?"":String(r.price)}>{r.price!=null?signed(r.price):"No price"}</Reading></b>
   </article>;
 }
 function GameGroup({rows}:{rows:ScanRow[]}){
   const [expanded,set]=useState(false);
+  const [limit,show]=useState(50);
   const first=rows[0];
   const counts=actions.map(action=>({action,n:rows.filter(r=>r.action===action).length})).filter(x=>x.n);
   return <details onToggle={e=>set(e.currentTarget.open)}>
@@ -35,28 +38,40 @@ function GameGroup({rows}:{rows:ScanRow[]}){
       <h3>{first.away} @ {first.home}</h3>
       {counts.map(({action,n})=><strong key={action} data-state={action}>{n} {action}</strong>)}
     </summary>
-    {expanded&&rows.map(r=><Decision r={r} key={r.id}/>)}
+    {expanded&&rows.slice(0,limit).map(r=><Decision r={r} key={r.id}/>)}
+    {expanded&&rows.length>limit&&<button type="button" className="cb-refresh" style={{margin:12}}
+      onClick={()=>show(n=>n+50)}>Show {Math.min(50,rows.length-limit)} more · {rows.length-limit} remaining</button>}
   </details>;
 }
 export function CoveragePanel({data,failed,sport,now,learning}:{
   data?:Coverage;failed:boolean;sport:string;now:number;learning:boolean
 }){
   const [text,search]=useState(""),[market,setMarket]=useState(""),[action,setAction]=useState(""),[day,setDay]=useState("");
+  // Several thousand sides may share one start. Format it once per snapshot,
+  // not once per row on every keystroke or parent clock tick.
+  const starts=useMemo(()=>{
+    const index=new Map<string,{date:string;ms:number}>();
+    for(const r of data?.rows??[])if(!index.has(r.start)){
+      const ms=Date.parse(r.start);
+      index.set(r.start,{ms,date:gameDay(ms)});
+    }
+    return index;
+  },[data?.rows]);
   if(!data)return <p role="status">{failed?"Game scan unavailable. Try Refresh.":"Loading game scan…"}</p>;
   const stale=failed||data.stale||!data.at||now-Date.parse(data.at)>360000;
   const selected=(r:{sport:string})=>sport==="All"||r.sport===sport;
   const games=new Map<string,ScanRow[]>();
   const dates=new Set<string>();
   const counts:Record<string,number>={};
+  const needle=text.trim().toLowerCase();
   let total=0;
   for(const r of stale?[]:data.rows){
     if(!selected(r))continue;
-    const date=gameDay(Date.parse(r.start));
+    const {date,ms}=starts.get(r.start)!;
     dates.add(date);
-    const locked=now>=Date.parse(r.start);
-    const row:ScanRow=locked?{...r,action:"LOCKED",reason:"Start reached. No new entries."}:r;
+    const row:ScanRow=now>=ms&&r.action!=="LOCKED"?{...r,action:"LOCKED",reason:"Start reached. No new entries."}:r;
     if(day&&date!==day||market&&market!==r.market||
-      ![r.prop,r.away,r.home,row.reason,r.side].join(" ").toLowerCase().includes(text.trim().toLowerCase()))continue;
+      needle&&![r.prop,r.away,r.home,row.reason,r.side].join(" ").toLowerCase().includes(needle))continue;
     counts[row.action]=(counts[row.action]??0)+1;
     if(action&&action!==row.action)continue;
     const list=games.get(r.fixture)??[];
@@ -89,12 +104,11 @@ export function CoveragePanel({data,failed,sport,now,learning}:{
           {day&&!dates.has(day)&&<option>{day}</option>}</select>
         <select aria-label="Market" value={market} onChange={e=>setMarket(e.target.value)}>
           <option value="">All markets</option>{["moneyline","spread","total","prop"].map(m=><option key={m} value={m}>{m}</option>)}</select>
-        {(text||day||market||action)&&<button className="cb-refresh" onClick={()=>{search("");setDay("");setMarket("");setAction("")}}>Reset</button>}
+        {(text||day||market)&&<button className="cb-refresh" onClick={()=>{search("");setDay("");setMarket("");setAction("")}}>Reset</button>}
       </div>
-      <div className="cb-tabs" role="group" aria-label="Decision" style={{marginTop:10}}>
-        {["",...actions].map(a=><button key={a} style={{textTransform:"none"}} aria-pressed={action===a}
-          onClick={()=>setAction(a===action?"":a)}>{a?a+" "+(counts[a]??0):"All decisions"}</button>)}
-      </div>
+      {!stale&&<SignalStrip title="Decision mix" selected={action} enabled={!data.partial}
+        items={actions.map((label,i)=>({label,color:colors[i],count:counts[label]??0}))}
+        onChoose={a=>setAction(a===action?"":a)}/>}
       <p>{games.size} {games.size===1?"game":"games"} · {total} {total===1?"side":"sides"}</p>
       {!games.size&&<p role="status">{stale?"Decisions hidden until a fresh scan arrives.":data.rows.length?"No games match these filters.":"No games received yet."}</p>}
       {Array.from(games,([id,rows])=><GameGroup rows={rows} key={id}/>)}

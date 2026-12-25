@@ -3,6 +3,7 @@ import type { dayBoard } from "@/lib/gameDay";
 import { TrackRecordChart } from "@/components/PickCharts";
 import { Link } from "wouter";
 import { Target } from "lucide-react";
+import { MotionControl,SignalStrip } from "@/components/SignalMotion";
 import { countedPick, splitLines } from "@shared/best-bets-track";
 import { useBestBets, useBestBetsResults, useBestBetsTrackRecord, type BetTier, type ResultPick, type TierRec } from "@/lib/bestBets";
 import { EdgeCard, TIER_STYLE, RED } from "@/components/EdgeCard";
@@ -57,7 +58,10 @@ export default function BestBets() {
   return (
     <div data-testid="best-bets-page" style={{ background: "#F6F1E7", minHeight: "100vh", paddingBottom: 90, maxWidth: 720, margin: "0 auto", padding: "20px 16px 90px", color: "#131A24", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif", display: "flex", flexDirection: "column", gap: 14 }}>
       <header style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-        <h1 style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 22, fontWeight: 900, margin: 0 }}><Target size={20} /> Best Bets</h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 22, fontWeight: 900, margin: 0 }}><Target size={20} /> Best Bets</h1>
+          <MotionControl/>
+        </div>
         <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>
           Only Recommended Bets are cleared for a new ticket. Saved picks keep their original price.
         </p>
@@ -111,6 +115,14 @@ export default function BestBets() {
               <button style={pill(!leansOnly)} aria-pressed={!leansOnly} onClick={()=>setLeansOnly(false)}>All plays ({visible.length})</button>
               <button style={pill(leansOnly)} aria-pressed={leansOnly} onClick={()=>setLeansOnly(true)}>Lean Plays ({leanCount})</button>
             </div>
+            {!leansOnly&&!!visible.length&&<SignalStrip title="Jump to section" enabled={boardOK&&checksOK}
+              items={panels.map((panel,i)=>({label:shortNames[i],color:["#56e3c1","#9ec9ff","#fbc16c","#ff958c"][i],
+                count:visible.filter(row=>displayGroup(row)===panel.id).length}))}
+              onChoose={name=>{
+                const dest=document.getElementById("signal-"+panels[shortNames.indexOf(name)].id);
+                dest?.focus({preventScroll:true});
+                dest?.scrollIntoView({block:"start"});
+              }}/>}
             {panels.filter(p=>!leansOnly||p.id==="lean").map(panel=><DecisionPanel key={panel.id} panel={panel} rows={visible.filter(r=>displayGroup(r)===panel.id)} />)}
           </>}
           {sport==="MLB"&&<Link href="/bts" className="text-xs font-semibold text-blue-800">Beat the Streak · Player hit projections and results</Link>}
@@ -130,6 +142,7 @@ export default function BestBets() {
   );
 }
 
+const shortNames=["Bets","Leans","Emerging","Pass"];
 const panels=[
   {id:"recommended",title:"Recommended Bets",color:"#116346",hint:"Reviewed picks at the listed price.",empty:"No bets cleared for entry."},
   {id:"lean",title:"Lean Plays",color:"#24538a",hint:"Active signals, not cleared bets. Odds are saved prices, not live quotes.",empty:"No active leans for these filters. Withdrawn picks stay in Pass / Avoid under All plays."},
@@ -169,7 +182,8 @@ export function LeanCard({row,held}:{row:Entry;held?:string}){
 }
 
 function DecisionPanel({panel,rows}:{panel:typeof panels[number];rows:Entry[]}){
-  return <section data-testid={"bets-"+panel.id} className="rounded-xl border border-slate-200 bg-white p-3">
+  return <section id={"signal-"+panel.id} tabIndex={-1} aria-label={panel.title}
+    data-testid={"bets-"+panel.id} className="signal-panel rounded-xl border border-slate-200 bg-white p-3">
     <div className="flex items-center justify-between gap-2" style={{color:panel.color}}>
       <h2 className="text-base font-bold">{panel.title}</h2>
       <span className="text-sm font-bold tabular-nums">{rows.length}</span>

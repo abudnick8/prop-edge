@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { scoreboardGroups } from "@/lib/researchNavigation";
+import {MotionControl,Reading} from "@/components/SignalMotion";
 import { apiRequest } from "@/lib/queryClient";
 import React, { useState, useEffect, useRef } from "react";
 import { Wifi, WifiOff, RefreshCw, Clock, Tv2, MapPin, ChevronRight, TrendingUp, Loader2, DollarSign, Users } from "lucide-react";
@@ -464,7 +465,10 @@ function GameCard({ game, expanded, onToggle }: { game: LiveGame; expanded: bool
               <span className="text-[10px] text-[#3D4B58]">{game.broadcasts[0]}</span>
             </div>
           )}
-          <ChevronRight size={14} className={`text-[#3D4B58] transition-transform ${expanded ? "rotate-90" : ""}`} />
+          <button type="button" aria-expanded={expanded} aria-label={"Game details: "+game.name}
+            className="signal-detail-toggle" onClick={e=>{e.stopPropagation();onToggle()}}>
+            <ChevronRight size={16} className={`text-[#3D4B58] transition-transform ${expanded ? "rotate-90" : ""}`} />
+          </button>
         </div>
       </div>
 
@@ -481,7 +485,8 @@ function GameCard({ game, expanded, onToggle }: { game: LiveGame; expanded: bool
             <div className="text-[10px] text-[#3D4B58]">{away?.records[0] ?? ""}</div>
           </div>
           <div className={`ml-auto font-black text-2xl ${awayWin ? "text-[#131A24]" : "text-[#3D4B58]"}`}>
-            {game.status.state === "pre" ? <span className="text-lg text-[#3D4B58]/40">–</span> : away?.score}
+            {game.status.state === "pre" ? <span className="text-lg text-[#3D4B58]/40">–</span> :
+              <Reading id={game.id+":"+away?.id} value={away?.score??""}>{away?.score}</Reading>}
           </div>
         </div>
 
@@ -508,14 +513,19 @@ function GameCard({ game, expanded, onToggle }: { game: LiveGame; expanded: bool
             <div className="text-[10px] text-[#3D4B58]">{home?.records[0] ?? ""}</div>
           </div>
           <div className={`mr-auto font-black text-2xl ${homeWin ? "text-[#131A24]" : "text-[#3D4B58]"}`}>
-            {game.status.state === "pre" ? <span className="text-lg text-[#3D4B58]/40">–</span> : home?.score}
+            {game.status.state === "pre" ? <span className="text-lg text-[#3D4B58]/40">–</span> :
+              <Reading id={game.id+":"+home?.id} value={home?.score??""}>{home?.score}</Reading>}
           </div>
         </div>
       </div>
 
+      {game.status.state!=="pre"&&awayScore>=0&&homeScore>=0&&awayScore+homeScore>0&&
+        <div className="signal-score-track" aria-hidden="true">
+          <span style={{width:100*awayScore/(awayScore+homeScore)+"%"}}/>
+        </div>}
       {/* Expanded detail */}
       {expanded && (
-        <div className="border-t border-[#13233A]/08 px-4 py-3 space-y-4 bg-[#F6F1E7]/60">
+        <div className="signal-detail border-t border-[#13233A]/08 px-4 py-3 space-y-4 bg-[#F6F1E7]/60">
           {/* Linescore */}
           {game.teams.some(t => t.linescores.length > 0) && (
             <LinescoreTable teams={game.teams} sport={game.sport} />
@@ -686,9 +696,10 @@ export default function LiveScores() {
   const toggleExpand = (id: string) => setExpandedId(prev => (prev === id ? null : id));
 
   return (
-    <div className="min-h-screen bg-[#F6F1E7]">
+    <div className="signal-scores min-h-screen bg-[#F6F1E7]">
       {/* Top bar */}
-      <div className="sticky z-20 bg-[#13233A] text-[#F6F1E7] shadow-lg" style={{ top: "var(--ciq-topbar, 0px)" }}>
+      <div className={"sticky z-20 bg-[#13233A] text-[#F6F1E7] shadow-lg"+
+        (hasLive&&!error&&Date.now()-Date.parse(data?.updatedAt??"")<90000?" signal-edge":"")} style={{ top: "var(--ciq-topbar, 0px)" }}>
         <div className="px-4 pt-3 pb-2">
           <div className="flex items-center justify-between mb-2">
             <div>
@@ -704,10 +715,11 @@ export default function LiveScores() {
                   </span>
                 )}
                 {totalGames > 0 && (
-                  <span className="text-[10px] text-[#F6F1E7]/50">· {totalGames} games today</span>
+                  <span className="text-[10px] text-[#F6F1E7]/50">· {totalGames} {totalGames===1?"game":"games"} today</span>
                 )}
               </div>
             </div>
+            <div className="signal-buttons"><MotionControl/>
             <button
               onClick={() => refetch()}
               className="p-2 rounded-lg hover:bg-white/10 transition-colors"
@@ -715,6 +727,7 @@ export default function LiveScores() {
             >
               <RefreshCw size={15} className="text-[#F6F1E7]/70" />
             </button>
+            </div>
           </div>
 
           {/* Sport tabs */}
