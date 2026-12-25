@@ -2,7 +2,7 @@ import { Link } from "wouter";
 import { useState, useEffect } from "react";
 import { useHashLocation } from "wouter/use-hash-location";
 import chLogoSrc from "@assets/ch-logo.jpg";
-import { LogOut } from "lucide-react";
+import { BrainCircuit, LogOut } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 
 // ── Emoji icon component ─────────────────────────────────────────────────────
@@ -37,6 +37,7 @@ function makeEmoji(emoji: string) {
 // Primary destinations — kept short so the bets and edges are easy to find.
 const navItems = [
   { href: "/",               label: "Dashboard",       mobileLabel: "Home",      icon: makeEmoji("🏠") },
+  { href: "/brain", label: "Brain", mobileLabel: "Brain", icon: BrainCircuit },
   { href: "/best-bets",      label: "Best Bets",       mobileLabel: "Bets",      icon: makeEmoji("🎯") },
   { href: "/line-movement",  label: "Line Movement",   mobileLabel: "Lines",     icon: makeEmoji("📈") },
   { href: "/endzone",        label: "End Zone",        mobileLabel: "NFL",       icon: makeEmoji("🏈") },

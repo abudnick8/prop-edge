@@ -8,6 +8,7 @@ import Login from "@/pages/Login";
 import ResetPIN from "@/pages/ResetPIN";
 import OwnerLogin from "@/pages/OwnerLogin";
 import Dashboard from "@/pages/Dashboard";
+import ClubhouseBrain from "@/pages/ClubhouseBrain";
 import AllBets from "@/pages/AllBets";
 import BetDetail from "@/pages/BetDetail";
 import Settings from "@/pages/Settings";
@@ -347,6 +348,7 @@ function OwnerGuard({ children }: { children: React.ReactNode }) {
 function RouteScores()      { return <FeatureGuard flagKey="live_scores"><LiveScores /></FeatureGuard>; }
 function RouteFantasy()     { return <FeatureGuard flagKey="fantasy"><Fantasy /></FeatureGuard>; }
 function RouteDashboard()   { return <FeatureGuard flagKey="dashboard"><Dashboard /></FeatureGuard>; }
+function RouteBrain() { return <FeatureGuard flagKey="line_movement"><ClubhouseBrain /></FeatureGuard>; }
 function RouteLinemate()    { return <><BetsTabs /><FeatureGuard flagKey="props_hub"><LinemateProps /></FeatureGuard></>; }
 function RouteLotto()       { return <><BetsTabs /><FeatureGuard flagKey="lotto"><Lotto /></FeatureGuard></>; }
 function RouteAllBets()     { return <><BetsTabs /><FeatureGuard flagKey="all_picks"><AllBets /></FeatureGuard></>; }
@@ -427,6 +429,7 @@ function AppInner() {
               <Route path="/settings"      component={Settings} />
               <Route path="/ask"           component={Ask} />
               <Route path="/"             component={RouteDashboard} />
+              <Route path="/brain" component={RouteBrain} />
               <Route path={/^\/best-bets(?:\?.*)?$/} component={RouteBestBets} />
               <Route path="/linemate"      component={RouteLinemate} />
               <Route path="/lotto"         component={RouteLotto} />

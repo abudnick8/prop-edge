@@ -1,0 +1,215 @@
+import {useState,useEffect} from "react";
+import {useQuery} from "@tanstack/react-query";
+import {Link} from "wouter";
+import {BrainCircuit,RefreshCw,ArrowUpRight,Database} from "lucide-react";
+import {NeuralMap,regions} from "@/components/NeuralMap";
+import {apiRequest} from "@/lib/queryClient";
+import {sections,displayGroup,recent,type Entry,type Check} from "@/lib/betSections";
+import {cardAction} from "@/components/EdgeCard";
+import {dayBoard,gameDay,type ScoreFeed} from "@/lib/gameDay";
+import {brainAction,experiment,memoryLabel,memoryRows,movement,validShare,matchesGame,type MemoryPick} from "@/lib/brain";
+import {ruleName} from "@/lib/strategyNames";
+import {displayCard,type BestBet} from "@shared/best-bets-board";
+import "./brain.css";
+
+type Market="spread"|"moneyline"|"total";
+type Line=Record<string,number|null>;
+type Game={id:string;sport:string;awayTeam:string;homeTeam:string;gameTime:string;status:string;
+  spread?:Line;moneyline?:Line;total?:Line;sharp?:Partial<Record<Market,{reason?:string;rlm?:boolean}>>;
+  finalScore?:{away:number;home:number}};
+type Rule={sport:string;name:string;history:string;w:number;l:number;units:number};
+type Replay={id:string;sport:string;matchup:string;start:string;note:string;checks:{name:string;price:string;pick:string;reason:string}[]};
+type Study={rules:Rule[];games:Check[];at:string;delayed:boolean;afterStart?:Replay[]};
+const paths=["/api/line-movement?day=today","/api/best-bets/board","/api/best-bets/live-rules","/api/best-bets/log?days=7","/api/live-scores"];
+function useFeed<T,>(i:number,day:string,valid:(data:T)=>boolean){
+  return useQuery<T>({queryKey:["brain",paths[i],day],refetchInterval:60000,retry:1,
+    queryFn:async()=>{
+      const data=await (await apiRequest("GET",paths[i])).json();
+      if(!data||!valid(data))throw Error("No reading");
+      return data;
+    }});
+}
+function stamp(value?:string|number){
+  const d=new Date(value??NaN);
+  return Number.isFinite(+d)?d.toLocaleString("en-US",{timeZone:"America/Chicago",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+" CT":"Time unavailable";
+}
+const signed=(n:number)=>n>0?"+"+n:String(n);
+function Selector({label,value,items,onChange}:{label:string;value:string;items:[string,string][];onChange:(s:string)=>void}){
+  return <label className="cb-select">{label}<select value={value} onChange={e=>onChange(e.target.value)}>
+    {items.map(([k,t])=><option value={k} key={k}>{t}</option>)}
+  </select></label>;
+}
+function Markets({games,now,saved,study}:{games:Game[];now:number;saved:MemoryPick[];study?:Study}){
+  const [id,set]=useState("");
+  const [m,market]=useState<Market>("spread");
+  const g=games.find(x=>x.id===id)??games[0];
+  if(!g)return <p>No games on today’s Central schedule for this filter.</p>;
+  const line=g[m], sides=m==="total"?["over","under"]:["away","home"];
+  const closed=!!g.finalScore||!(Date.parse(g.gameTime)>now)||/live|progress|final|cancel|postpon/i.test(g.status);
+  const first=line?.[m==="moneyline"?"awayOpen":"open"],last=line?.[m==="moneyline"?"awayCurrent":"current"];
+  const delta=movement(first,last);
+  const originals=saved.filter(p=>matchesGame(g,p));
+  const same=(x:Replay|Check)=>x.sport===g.sport&&x.id===g.id&&Date.parse(x.start)===Date.parse(g.gameTime);
+  const replay=study?.afterStart?.find(same);
+  const pre=study?.games.find(same);
+  const fmt=(x?:number|null)=>x==null?"N/A":m==="total"?String(x):signed(x);
+  return <>
+    <Selector label="Today’s games" value={g.id} onChange={set} items={games.map(x=>[x.id,x.awayTeam+" @ "+x.homeTeam])}/>
+    <p><strong className="sm:hidden">{g.awayTeam} @ {g.homeTeam}<br/></strong>{g.sport} · {stamp(g.gameTime)} · {g.finalScore?"Final "+g.finalScore.away+"–"+g.finalScore.home:closed?"Pregame closed":g.status}</p>
+    <div className="cb-tabs">{(["spread","moneyline","total"] as const).map(k=><button key={k} aria-pressed={m===k} onClick={()=>market(k)}>{k}</button>)}</div>
+    <strong>{m==="total"?"Game total":g.awayTeam}</strong>
+    <div className="cb-read"><div>Opening<b>{fmt(first)}</b></div><div>{closed?"Last line":"Current"}<b>{fmt(last)}</b></div><div>Move<b>{delta==null?"N/A":signed(delta)}</b></div></div>
+    {sides.map((s,i)=>{
+      const t=line?.[s+"Public"],h=line?.[s+"Money"];
+      return <div key={s} className="cb-side">
+        <strong>{m==="total"?(i?"Under":"Over"):i?g.homeTeam:g.awayTeam}</strong>
+        {m==="moneyline"&&" · "+fmt(line?.[s+"Current"])}
+        {([["Tickets",t],["Money",h]] as const).map(([label,v])=><div className="cb-bar" key={label}>
+          {label}<span>{validShare(v)&&<i style={{width:v+"%"}}/>}</span><b>{validShare(v)?v+"%":"N/A"}</b></div>)}
+      </div>;
+    })}
+    <div className="cb-note"><p>{g.sharp?.[m]?.reason||"No published sharp signal for this market."}</p><p className="mt-1 font-semibold">Market reading only, not a bet.</p></div>
+    <details key={g.id}><summary>Trace this game · All markets</summary>
+      <p>{closed?"Entry closed. These are saved readings, not live offers.":"Saved prices are not new entry instructions."}</p>
+      {originals.map(p=><p key={p.permanentId}><strong>Original · {p.pick} {p.odds}</strong><br/>{memoryLabel(p)}{memoryLabel(p)==="Pending"?" · Awaiting final score":" · "+p.result}</p>)}
+      {!originals.length&&<p>No matching original in the loaded records.</p>}
+      {pre&&<p>First strategy check · {pre.pick} {pre.price} · {pre.reason}</p>}
+      {replay&&<><p>{replay.note}</p>{replay.checks.map(c=><p key={c.name}><strong>{ruleName(c.name)}</strong> · {c.pick} {c.price}<br/>{c.reason}</p>)}</>}
+      {!pre&&!replay&&<p>No matching strategy check available.</p>}
+    </details>
+    <Link href="/line-movement">Open Line Movement <ArrowUpRight size={16}/></Link>
+  </>;
+}
+function Simulator({bet}:{bet:BestBet}){
+  const [input,change]=useState(bet.odds??"");
+  const rate=bet.priceCheck?.hit;
+  if(!validShare(rate))return <p>No saved hit rate for a price comparison.</p>;
+  const result=experiment(input,rate);
+  return <div className="cb-lab"><h3>What if the price changes?</h3>
+    <p>{bet.priceCheck?.hitBasis==="model"?"Model":"Historical rate"}: {rate}% · Saved price: {bet.odds??"N/A"}</p>
+    <label>Hypothetical American odds<input value={input} onChange={e=>change(e.target.value)} placeholder="-110"/></label>
+    <div className="cb-tabs">{["-150","-110","+100","+150"].map(p=><button key={p} aria-pressed={input===p} onClick={()=>change(p)}>{p}</button>)}
+      <button onClick={()=>change(bet.odds??"")}>Reset</button></div>
+    <p aria-live="polite">{result?"Break-even "+result.required.toFixed(1)+"% · Gap "+signed(Number(result.gap.toFixed(1)))+" pts":"Enter whole odds of −100 or lower, or +100 or higher."}</p>
+    <small>Hypothetical only. No live quote or change to the pick.</small>
+  </div>;
+}
+function Decisions({rows}:{rows:Entry[]}){
+  const [key,set]=useState("");
+  const r=rows.find(x=>x.key===key)??rows[0],b=r?.bet;
+  if(!b)return <p>No upcoming saved picks for this filter. Check Memory for locked games.</p>;
+  return <>
+    <Selector label="Upcoming saved picks" value={r.key} items={rows.map(x=>[x.key,x.bet!.pick+" · "+brainAction(x)])} onChange={set}/>
+    <p>{r.strategy} · {stamp(r.start)}</p>
+    <h3>{b.pick} · {b.odds??"No price"}</h3><p>{b.matchup}</p>
+    <div className="cb-note"><strong>{brainAction(r)} · {displayGroup(r)==="lean"?"Lean Plays":b.tier}</strong><p>{r.reason}</p>
+      {b.status?.now&&(r.bucket==="recommended"||!b.status.text?.includes(b.status.now))&&<p>{b.status.now}</p>}
+      {b.status?.text&&r.bucket!=="recommended"&&<p>{b.status.text}</p>}</div>
+    {b.priceCheck&&<p>{b.priceCheck.text}</p>}
+    <details><summary>Evidence behind this pick</summary>
+      {b.reasons.map((s,i)=><p key={i}>{s}</p>)}
+      {b.permanentId&&<a href={"/api/best-bets/originals/"+b.permanentId} target="_blank" rel="noreferrer">Original record <ArrowUpRight size={15}/></a>}
+    </details>
+    <Simulator key={r.key} bet={b}/>
+    <Link href="/best-bets">Open Best Bets <ArrowUpRight size={16}/></Link>
+  </>;
+}
+function Research({rules,checks,stale,late}:{rules:Rule[];checks:Check[];stale:boolean;late:Replay[]}){
+  const [id,set]=useState("");
+  const key=(r:Rule)=>r.sport+":"+r.name;
+  const rule=rules.find(r=>key(r)===id)??rules[0];
+  const games=rule?checks.filter(g=>g.sport===rule.sport):checks;
+  const closed=late.filter(g=>!rule||g.sport===rule.sport);
+  return <>
+    {rule?<><Selector label="Strategy under study" value={key(rule)} onChange={set} items={rules.map(r=>[key(r),r.sport+" · "+ruleName(r.name)])}/>
+      <h3>{ruleName(rule.name)}</h3>
+      <p>Historical study · {rule.history||"No baseline"}</p>
+      <div className="cb-read"><div>Paper wins<b>{rule.w}</b></div><div>Losses<b>{rule.l}</b></div><div>Units<b>{rule.units?.toFixed(2)??"N/A"}</b></div></div>
+      <p>Forward results are paper only. Historical performance is not a forecast.</p></>:<p>No published strategies for this filter.</p>}
+    <h3>{rule?.sport} pregame checks</h3>
+    {!games.length&&<p>No upcoming checks in this league.</p>}
+    {closed.map(g=><details key={g.id}><summary>Closed · {g.matchup}</summary><p>{g.note}</p>
+      {g.checks.map(c=><p key={c.name}><strong>{ruleName(c.name)}</strong> · {c.pick} {c.price}<br/>{c.reason}</p>)}</details>)}
+    {rule?.sport==="NHL"&&<a href="https://pucknightly.com/data-license" target="_blank" rel="noreferrer">Goalie rates: Puck Nightly · CC BY 4.0</a>}
+    {games.map(g=><div className="cb-note" key={g.id}>
+      <strong>{g.pick} · {g.price}</strong><p>{g.matchup} · {stamp(g.start)}</p>
+      <p>{stale?"Refresh pending":g.status==="PASS"?"PASS · "+g.reason:
+        rule&&g.matches.some(s=>ruleName(s)===ruleName(rule.name))?"Paper match":"No confirmed match for this rule"}</p>
+      <small>First price · {g.book}</small>
+    </div>)}
+  </>;
+}
+function Memory({rows}:{rows:MemoryPick[]}){
+  const [date,setDate]=useState(""),[result,setResult]=useState("");
+  const dates=Array.from(new Set(rows.map(p=>p.date).filter((s):s is string=>!!s))).sort().reverse();
+  const selected=dates.includes(date)?date:"";
+  const list=rows.filter(p=>(!selected||p.date===selected)&&(!result||p.result===result));
+  return <>
+    <div className="cb-pair">
+      <Selector label="Game date" value={selected} onChange={setDate} items={[["","All dates"],...dates.map(d=>[d,d] as [string,string])]}/>
+      <Selector label="Outcome" value={result} onChange={setResult} items={[["","All outcomes"],["won","Won"],["lost","Lost"],["push","Push"],["pending","Pending"],["void","Void"]]}/>
+    </div>
+    <p>{list.length} saved records · Seven-day log, including upcoming picks. Expand a record to see its original terms.</p>
+    {list.map(p=><details key={p.permanentId}><summary>{p.pick} · {p.result.toUpperCase()}</summary>
+      <strong>{memoryLabel(p)} · {p.sport}</strong><p>{p.matchup} · {stamp(p.gameTime??undefined)}</p>
+      <p>Saved odds {p.odds??"N/A"} · {p.tier} · {p.detail}</p>
+      <a href={"/api/best-bets/originals/"+p.permanentId} target="_blank" rel="noreferrer">Original record <ArrowUpRight size={15}/></a>
+    </details>)}
+  </>;
+}
+export default function ClubhouseBrain(){
+  const [active,choose]=useState(0),[sport,setSport]=useState("All"),[now,tick]=useState(Date.now);
+  useEffect(()=>{
+    const refresh=()=>tick(Date.now());
+    const timer=setInterval(refresh,10000);
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{clearInterval(timer);document.removeEventListener("visibilitychange",refresh);};
+  },[]);
+  const day=gameDay(now);
+  const lines=useFeed<Game[]>(0,day,Array.isArray);
+  const board=useFeed<{bets:BestBet[];asOf:string}>(1,day,d=>Array.isArray(d.bets));
+  const paper=useFeed<Study>(2,day,d=>Array.isArray(d.rules)&&Array.isArray(d.games));
+  const log=useFeed<{rows:MemoryPick[]}>(3,day,d=>Array.isArray(d.rows));
+  const scores=useFeed<ScoreFeed>(4,day,d=>!!d.sports);
+  const feeds=[lines,board,paper,log,scores],q=feeds[active];
+  const inSport=(x:{sport:string})=>sport==="All"||x.sport===sport;
+  const games=(lines.data??[]).filter(inSport);
+  const saved=memoryRows(log.data?.rows??[]).filter(inSport);
+  const upcoming=dayBoard((board.data?.bets??[]).map(displayCard),saved,scores.data,now).upcoming.filter(inSport);
+  const boardOK=!board.isError&&recent(board.data?.asOf,now)&&!scores.isError&&!log.isError&&!!scores.data&&!!log.data;
+  const stale=paper.isError||!!paper.data?.delayed||!recent(paper.data?.at,now);
+  const rows=sections(upcoming,[],now,boardOK,false,cardAction);
+  const rules=(paper.data?.rules??[]).filter(inSport);
+  const checks=(paper.data?.games??[]).filter(g=>inSport(g)&&!g.result&&Date.parse(g.start)>now);
+  const counts=[games.length,rows.length,rules.length,saved.length].map((n,i)=>feeds[i].data?n:null);
+  const busy=feeds.some(f=>f.isFetching);
+  const delayed=q.isError||(active===1&&!boardOK)||(active===2&&stale)||now-q.dataUpdatedAt>180000;
+  const Region=regions[active].icon;
+  return <main className="cb-brain">
+    <header><div><h1><BrainCircuit size={30}/>Clubhouse Brain</h1><p>Explore the signals behind the board.</p></div>
+      <button className="cb-refresh" disabled={busy} onClick={()=>{tick(Date.now());feeds.forEach(f=>void f.refetch());}}><RefreshCw size={15}/>{busy?"Updating":"Refresh"}</button>
+    </header>
+    <div className="cb-tabs" role="group" aria-label="League">{["All","NFL","NBA","NHL","MLB"].map(s=>
+      <button key={s} aria-pressed={sport===s} onClick={()=>setSport(s)}>{s}</button>)}</div>
+    <div className="cb-layout">
+      <section className="cb-map">
+        <div className="cb-kicker">SIGNAL MAP <span>{sport==="All"?"ALL LEAGUES":sport}</span></div>
+        <NeuralMap counts={counts} choose={choose} active={active}/>
+        <div className="cb-caption">Select a region to inspect its evidence.</div>
+      </section>
+      <section className="cb-panel" key={active+sport}>
+        <h2><Region size={22}/>{regions[active].name}</h2>
+        <small role="status">{q.isLoading?"Reading feed…":!q.data?"Feed unavailable":(delayed?"Delayed · Last read ":"Read ")+stamp(q.dataUpdatedAt)}</small>
+        {q.data&&<>{active===0&&<Markets games={games} now={now} saved={saved} study={paper.data}/>}
+          {active===1&&<Decisions rows={rows}/>}
+          {active===2&&<Research rules={rules} checks={checks} stale={stale} late={(paper.data?.afterStart??[]).filter(inSport)}/>}
+          {active===3&&<Memory rows={saved}/>}</>}
+        {q.isError&&<button className="cb-refresh" onClick={()=>q.refetch()}>Retry feed</button>}
+        <details className="cb-sources"><summary><Database size={14}/> Data sources</summary>
+          {(active===1?[1,3,4]:active===0?[0,2,3]:[active]).map(i=><p key={i}>GET {paths[i]}<br/>{feeds[i].isError?"Unavailable":feeds[i].dataUpdatedAt?stamp(feeds[i].dataUpdatedAt):"Waiting"}</p>)}
+          <p>Times show the last successful read, not when a sportsbook updated its lines. Checks refresh every minute while open.</p>
+        </details>
+      </section>
+    </div>
+  </main>;
+}
