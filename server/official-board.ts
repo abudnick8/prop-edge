@@ -9,10 +9,7 @@ import { requireOwner } from "./middleware";
 import type { PhaseB } from "./phase-b";
 import { registerPhaseC } from "./phase-c";
 import replayJson from "./data/best-bets-replay.json";
-const feeds = {fade:"/api/line-movement/fade-public?sport=all", lm:"/api/line-movement?day=today", pow:"/api/nfl/pick-of-week", props:"/api/nfl/props", bts:"/api/bts-picks", btsStreak:"/api/bts/ciq-streak", btsAnalytics:"/api/bts-analytics", propsGraded:"/api/nfl/props/graded"};
-// Published evidence refreshes every minute. Slow-moving historical summaries
-// need not be rebuilt on every tick; never substitute an empty failed feed.
-const referenceTTL:Record<string,number>={fade:300_000,btsStreak:900_000,btsAnalytics:1_800_000,propsGraded:1_800_000};
+import { createBoardBrain, type BrainInput } from "./brain-board";
 
 const DAY=86_400_000;
 const ctDay=(ms:number)=>new Date(ms).toLocaleDateString("en-CA",{timeZone:"America/Chicago"});
@@ -70,26 +67,15 @@ export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()
   query?:Parameters<typeof registerPhaseC>[2]) {
   const phaseC = env.BEST_BETS_PHASE_C_MANUAL==="true" && query && legacy
     ? registerPhaseC(app,store,query,legacy) : undefined;
-  let latest:{bets:BestBet[];asOf:string;strictMoneylines?:boolean;v2?:boolean}|undefined;
+  let latest:{bets:BestBet[];asOf:string;inputs:BrainInput[];strictMoneylines?:boolean;v2?:boolean}|undefined;
   let owner:{asOf:string;v2:boolean;board:BestBet[];pull:ReturnType<typeof pullCompare>;byCategory:Record<string,Rec>}|undefined;
   const lastStates=new Map<string,Exclude<LockState,"started">>();
-  const cached=new Map<string,{data:unknown;until:number}>();
+  const readBoardInputs=createBoardBrain(track);
   let flight:Promise<void>|undefined;
   async function refresh() {
     if(flight) return flight;
     flight=(async()=>{
-      const readStarted=Date.now();
-      const base="http://127.0.0.1:"+Number(process.env.PORT||5000);
-      const entries=await Promise.all(Object.entries(feeds).map(async([key,url])=>{
-        const prev=cached.get(key);
-        if(prev && Date.now()<prev.until) return [key,prev.data];
-        const res=await fetch(base+url,{signal:AbortSignal.timeout(90_000)});
-        if(!res.ok) throw Error(key+" returned "+res.status);
-        const data=await res.json();
-        if(referenceTTL[key])cached.set(key,{data,until:Date.now()+referenceTTL[key]});
-        return [key,data];
-      }));
-      const data={...Object.fromEntries(entries),track:track()};
+      const {data,inputs,readStarted}=await readBoardInputs();
       // No change to the issued selections without a separately approved
       // rollout. The independent comparison cannot populate the public log.
       const policy=await publicPolicy(Date.now());
@@ -101,7 +87,7 @@ export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()
       // Apply confidence and entry labels to the response only. Keep the
       // original selection, tier and terms in the permanent log. Private
       // Tracking cards (BEST_BETS_V2 only) are logged but not shown.
-      latest={bets:bets.filter(b=>!b.privateTracking).map(displayCard),asOf:new Date().toISOString(),v2:on,...(policy?{strictMoneylines:true}:{})};
+      latest={bets:bets.filter(b=>!b.privateTracking).map(displayCard),asOf:new Date().toISOString(),inputs,v2:on,...(policy?{strictMoneylines:true}:{})};
       // No Phase B return value can enter the board, grading, or publication path.
       if (phaseB) void phaseB.observe(latest.bets,candidates,data,Date.parse(latest.asOf));
       phaseC?.(latest.bets,candidates,data,readStarted);

@@ -2,7 +2,9 @@ import { Link } from "wouter";
 import { ShieldCheck, Zap, TrendingUp, AlertTriangle, ChevronRight, Hourglass } from "lucide-react";
 import { TRACKING_LABEL, VERIFIED_LABEL } from "@shared/strategy-evidence";
 import type { BestBet, BetTier } from "@/lib/bestBets";
-import { canSwitch, isRed } from "@shared/board-lock";
+import { isRed } from "@shared/board-lock";
+import {cardAction} from "@/lib/brainDecision";
+export {cardAction};
 import { priceCheck } from "@shared/ticket-guidance";
 import { PickReasoning } from "@/components/PickCharts";
 import { strategyName } from "@/lib/strategyNames";
@@ -55,17 +57,7 @@ function fmtTime(iso?: string | null) {
   return d.toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit",timeZone:"America/Chicago" })+" CT";
 }
 
-export function cardAction(bet:BestBet){
-  if(bet.status?.state==="started")return "LOCKED";
-  if(canSwitch(bet.status))return "SWITCH";
-  if(isRed(bet.status)||bet.tier==="Unverified"||bet.priceGate==="PASS"||
-    (["NBA","NFL"].includes(bet.sport)&&!bet.reviewPR))return "PASS";
-  if(bet.tier==="Tracking"||(bet.tier==="Verified"&&bet.displayTier!==VERIFIED_LABEL))return "TRACKING";
-  if(!bet.permanentId)return "NOT OPEN FOR CAPTURE";
-  return bet.tier==="Lean"?"LEAN":"BET";
-}
-
-export function EdgeCard({ bet, compact = false, expandable = false, grouped=false }: { bet: BestBet; compact?: boolean; expandable?: boolean; grouped?: boolean }) {
+export function EdgeCard({ bet, decision, compact = false, expandable = false, grouped=false }: { bet: BestBet; decision?:string; compact?: boolean; expandable?: boolean; grouped?: boolean }) {
   const base = tierStyle(bet.tier, bet);
   const red = isRed(bet.status);
   const t = red ? { ...base, ...RED } : base;
@@ -83,7 +75,7 @@ export function EdgeCard({ bet, compact = false, expandable = false, grouped=fal
     e?.label ?? null,
   ].filter(Boolean).join(" · ");
   const time = fmtTime(bet.gameTime);
-  const action=cardAction(bet);
+  const action=decision??cardAction(bet);
 
   return (
     <div data-testid="edge-card" data-tier={bet.tier} data-status={bet.status?.state} style={{ background: red ? "#FEF6F6" : "#fff", border: `1px solid ${t.border}`, borderLeft: `4px solid ${t.color}`, borderRadius: 12, padding: compact ? "8px 10px" : "10px 12px", display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>

@@ -1,4 +1,4 @@
-import {useState,useEffect} from "react";
+import {useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {Link} from "wouter";
 import {BrainCircuit,RefreshCw,ArrowUpRight,Database} from "lucide-react";
@@ -10,12 +10,13 @@ import {useAuth} from "@/context/AuthContext";
 import {updatedOdds} from "@/lib/brain";
 import {PASS_MARGIN} from "@shared/best-bets-v2";
 import {apiRequest} from "@/lib/queryClient";
-import {sections,displayGroup,recent,type Entry,type Check} from "@/lib/betSections";
-import {cardAction} from "@/components/EdgeCard";
-import {dayBoard,gameDay,type ScoreFeed} from "@/lib/gameDay";
+import {displayGroup,type Entry,type Check} from "@/lib/betSections";
+import {gameDay} from "@/lib/gameDay";
+import {useBrainBoard,boardPaths} from "@/lib/useBrainBoard";
+import type {BoardInput} from "@/lib/brainDecision";
 import {brainAction,experiment,memoryLabel,memoryRows,movement,validShare,matchesGame,type MemoryPick} from "@/lib/brain";
 import {ruleName} from "@/lib/strategyNames";
-import {displayCard,type BestBet} from "@shared/best-bets-board";
+import type {BestBet} from "@shared/best-bets-board";
 import "./brain.css";
 
 type Market="spread"|"moneyline"|"total";
@@ -26,7 +27,7 @@ type Game={id:string;sport:string;awayTeam:string;homeTeam:string;gameTime:strin
 type Rule={sport:string;name:string;history:string;w:number;l:number;units:number};
 type Replay={id:string;sport:string;matchup:string;start:string;note:string;checks:{name:string;price:string;pick:string;reason:string}[]};
 type Study={rules:Rule[];games:Check[];at:string;delayed:boolean;afterStart?:Replay[]};
-const paths=["/api/line-movement?day=today","/api/best-bets/board","/api/best-bets/live-rules","/api/best-bets/log?days=7","/api/live-scores"];
+const paths=["/api/line-movement?day=today",...boardPaths];
 function useFeed<T,>(i:number,day:string,valid:(data:T)=>boolean){
   return useQuery<T>({queryKey:["brain",paths[i],day],refetchInterval:60000,retry:1,
     queryFn:async()=>{
@@ -83,7 +84,7 @@ function Markets({games,now,saved,study}:{games:Game[];now:number;saved:MemoryPi
       {replay&&<><p>{replay.note}</p>{replay.checks.map(c=><p key={c.name}><strong>{ruleName(c.name)}</strong> · {c.pick} {c.price}<br/>{c.reason}</p>)}</>}
       {!pre&&!replay&&<p>No matching strategy check available.</p>}
     </details>
-    <Link href="/line-movement">Open Line Movement <ArrowUpRight size={16}/></Link>
+    <Link href="/brain/tool/line-movement">Open Line Movement <ArrowUpRight size={16}/></Link>
   </>;
 }
 type PriceFeed={asOf?:string;fresh:boolean;refresh:()=>void;busy:boolean};
@@ -120,10 +121,11 @@ function Simulator({bet,feed}:{bet:BestBet;feed:PriceFeed}){
 function Decisions({rows,feed}:{rows:Entry[];feed:PriceFeed}){
   const [key,set]=useState("");
   const r=rows.find(x=>x.key===key)??rows[0],b=r?.bet;
-  if(!b)return <p>No upcoming saved picks for this filter. Check Memory for locked games.</p>;
+  if(!r)return <p>No upcoming picks or paper checks for this filter. Check Memory for locked games.</p>;
   return <>
-    <Selector label="Upcoming saved picks" value={r.key} items={rows.map(x=>[x.key,x.bet!.pick+" · "+brainAction(x)])} onChange={set}/>
+    <Selector label="Upcoming picks and paper checks" value={r.key} items={rows.map(x=>[x.key,(x.bet?.pick??"Paper · "+x.check?.pick)+" · "+brainAction(x)])} onChange={set}/>
     <p>{r.strategy} · {stamp(r.start)}</p>
+    {b&&<>
     <h3 className="cb-decision">{b.pick}</h3><p>{b.matchup} · Saved {b.odds??"price unavailable"}</p>
     <div className="cb-note"><strong>{brainAction(r)} · {displayGroup(r)==="lean"?"Lean Plays":b.tier}</strong><p>{r.reason==="Price fails the entry check"&&updatedOdds(b)?"Saved price failed. The changed price has not been approved.":r.reason}</p>
       {b.status?.now&&(r.bucket==="recommended"||!b.status.text?.includes(b.status.now))&&<p>{b.status.now}</p>}
@@ -134,7 +136,15 @@ function Decisions({rows,feed}:{rows:Entry[];feed:PriceFeed}){
       {b.permanentId&&<a href={"/api/best-bets/originals/"+b.permanentId} target="_blank" rel="noreferrer">Original record <ArrowUpRight size={15}/></a>}
     </details>
     <Simulator key={b.permanentId??r.key} bet={b} feed={feed}/>
-    <Link href="/best-bets">Open Best Bets <ArrowUpRight size={16}/></Link>
+    </>}
+    {r.check&&<div className="cb-lab">
+      <strong>{b?"Separate strategy check":"Paper only · "+brainAction(r)}</strong>
+      <h3>{r.check.pick} · {r.check.price}</h3>
+      <p>{r.check.matchup} · {r.check.book}</p>
+      <p>{b?r.check.reason:r.reason}</p>
+      <small>Research only. This check cannot create or reopen a ticket.</small>
+    </div>}
+    <Link href="/brain/tool/best-bets">Open Best Bets <ArrowUpRight size={16}/></Link>
   </>;
 }
 function Research({rules,checks,stale,late}:{rules:Rule[];checks:Check[];stale:boolean;late:Replay[]}){
@@ -180,10 +190,31 @@ function Memory({rows}:{rows:MemoryPick[]}){
     </details>)}
   </>;
 }
+function Flow({inputs,asOf,ready,rows,locked,open}:{inputs?:BoardInput[];asOf?:string;ready:boolean;rows:Entry[];locked:number;open:(i:number)=>void}){
+  const issued=rows.filter(r=>r.bet);
+  const paper=rows.filter(r=>r.check);
+  return <section className="cb-panel cb-pipeline">
+    <h2>How picks reach the board</h2>
+    <small role="status">{ready?"Board updated":"Waiting for verification · No new entries"} · {stamp(asOf)}</small>
+    <details open><summary>1. Board inputs · {inputs?.length??"Unavailable"}</summary>
+      <p>Last successful server reads, not sportsbook quote times. Not every input is used for every pick.</p>
+      {inputs?.map(x=><div key={x.key} className="cb-input"><b>{x.label}</b><small>{x.cached?"Cached":"Read"} · {stamp(x.readAt)}</small></div>)}
+      {!inputs?.length&&<small>Input times unavailable for this refresh.</small>}
+    </details>
+    <button onClick={()=>open(1)}><b>2. Decision checks · {issued.length} upcoming picks</b>
+      <span>Review status, saved price, changed terms and kickoff.</span>
+      <span>{(["recommended","lean","emerging","pass"] as const).map(k=>issued.filter(r=>displayGroup(r)===k).length+" "+k).join(" · ")}</span></button>
+    <button onClick={()=>open(2)}><b>3. Separate research · {paper.length} pregame checks</b>
+      <span>Paper signals are not extra tickets. Fantasy and market research do not override saved picks.</span></button>
+    <button onClick={()=>open(3)}><b>4. Results · {locked} locked today</b>
+      <span>See original terms and recorded outcomes in Memory.</span></button>
+    <Link href="/brain/tool/results">Full results and grading <ArrowUpRight size={16}/></Link>
+  </section>;
+}
 export default function ClubhouseBrain({flags}:{flags:Flag[]|null}){
   const {isOwner}=useAuth();
   const tools=available(flags,isOwner);
-  const [view,change]=useState("Map");
+  const [view,change]=useState(()=>window.location.hash==="#/brain/tools"?"Explore":"Map");
   const tool=tools.find(m=>m.name===view);
   const map=view==="Map";
   const baseball=tools.some(m=>m.lab);
@@ -197,44 +228,35 @@ export default function ClubhouseBrain({flags}:{flags:Flag[]|null}){
       }
     });
   }
-  const [active,choose]=useState(0),[sport,setSport]=useState("All"),[now,tick]=useState(Date.now);
-  useEffect(()=>{
-    const refresh=()=>tick(Date.now());
-    const timer=setInterval(refresh,10000);
-    document.addEventListener("visibilitychange",refresh);
-    return ()=>{clearInterval(timer);document.removeEventListener("visibilitychange",refresh);};
-  },[]);
+  const [active,choose]=useState(0),[sport,setSport]=useState("All");
+  const {board,paper,log,scores,now,rows:allRows,cards,boardOK,checksOK}=useBrainBoard();
   const day=gameDay(now);
   const lines=useFeed<Game[]>(0,day,Array.isArray);
-  const board=useFeed<{bets:BestBet[];asOf:string}>(1,day,d=>Array.isArray(d.bets));
-  const paper=useFeed<Study>(2,day,d=>Array.isArray(d.rules)&&Array.isArray(d.games));
-  const log=useFeed<{rows:MemoryPick[]}>(3,day,d=>Array.isArray(d.rows));
-  const scores=useFeed<ScoreFeed>(4,day,d=>!!d.sports);
   const feeds=[lines,board,paper,log,scores],q=feeds[active];
   const inSport=(x:{sport:string})=>sport==="All"||x.sport===sport;
   const games=(lines.data??[]).filter(inSport);
   const saved=memoryRows(log.data?.rows??[]).filter(inSport);
-  const upcoming=dayBoard((board.data?.bets??[]).map(displayCard),saved,scores.data,now).upcoming.filter(inSport);
-  const boardOK=!board.isError&&recent(board.data?.asOf,now)&&!scores.isError&&!log.isError&&!!scores.data&&!!log.data;
-  const stale=paper.isError||!!paper.data?.delayed||!recent(paper.data?.at,now);
-  const rows=sections(upcoming,[],now,boardOK,false,cardAction);
-  const rules=(paper.data?.rules??[]).filter(inSport);
-  const checks=(paper.data?.games??[]).filter(g=>inSport(g)&&!g.result&&Date.parse(g.start)>now);
-  const counts=[games.length,rows.length,rules.length,saved.length].map((n,i)=>feeds[i].data?n:null);
+  const stale=!checksOK;
+  const rows=allRows.filter(r=>inSport(r.bet??r.check!));
+  const study:Study|undefined=paper.data;
+  const rules=(study?.rules??[]).filter(inSport);
+  const checks=(study?.games??[]).filter(g=>inSport(g)&&!g.result&&Date.parse(g.start)>now);
+  const counts=[games.length,rows.filter(r=>r.bet).length,rules.length,saved.length].map((n,i)=>feeds[i].data?n:null);
   const busy=feeds.some(f=>f.isFetching);
-  const refresh=()=>{tick(Date.now());feeds.forEach(f=>void f.refetch());};
+  const refresh=()=>{feeds.forEach(f=>void f.refetch());};
   const delayed=q.isError||(active===1&&!boardOK)||(active===2&&stale)||now-q.dataUpdatedAt>180000;
   const Region=regions[active].icon;
   return <main className="cb-brain">
     <header><div><h1><BrainCircuit size={30}/>Clubhouse Brain</h1><p>Trace a decision, replay a matchup or explore the full app.</p></div>
-      {map&&<button className="cb-refresh" disabled={busy} onClick={refresh}><RefreshCw size={15}/>{busy?"Updating":"Refresh"}</button>}
+      {(map||view==="Flow")&&<button className="cb-refresh" disabled={busy} onClick={refresh}><RefreshCw size={15}/>{busy?"Updating":"Refresh"}</button>}
     </header>
     <nav className="cb-navigation" aria-label="Brain views">
       <button aria-pressed={map} onClick={()=>change("Map")}>Signal map</button>
+      <button aria-pressed={view==="Flow"} onClick={()=>open("Flow")}>Flow</button>
       <button aria-pressed={!!tool?.lab||view==="Paused"} onClick={()=>open(baseball?"Beat the Streak":"Paused")}>MLB Lab</button>
       <button aria-pressed={view==="Explore"||!!tool?.feed} onClick={()=>open("Explore")}>All tools</button>
     </nav>
-    {map&&<div className="cb-tabs" role="group" aria-label="League">{["All","NFL","NBA","NHL","MLB"].map(s=>
+    {(map||view==="Flow")&&<div className="cb-tabs" role="group" aria-label="League">{["All","NFL","NBA","NHL","MLB"].map(s=>
       <button key={s} aria-pressed={sport===s} onClick={()=>setSport(s)}>{s}</button>)}</div>}
     <div className="cb-layout">
       <section className={"cb-map"+(map?"":" cb-secondary")}>
@@ -249,7 +271,8 @@ export default function ClubhouseBrain({flags}:{flags:Flag[]|null}){
       </section>
       {!map?<div className="cb-work">
         {tool&&<button className="cb-back" onClick={()=>open("Explore")}>‹ All tools</button>}
-        {view==="Paused"&&!baseball?<section className="cb-panel"><h2>MLB Lab</h2>
+        {view==="Flow"?<Flow inputs={board.data?.inputs} asOf={board.data?.asOf} ready={boardOK} rows={rows}
+          locked={cards.filter(c=>inSport(c.p)).length} open={i=>{choose(i);open("Map")}}/>:view==="Paused"&&!baseball?<section className="cb-panel"><h2>MLB Lab</h2>
           <p>{flags?"Beat the Streak is disabled in Feature Access Control. BTS, Moneyball, streaks and team picks are paused.":"Waiting for feature access settings."}</p>
           <Link href="/data-breakdown">Open inning breakdown <ArrowUpRight size={16}/></Link>
         </section>:tool?.lab||view==="Paused"?<BrainBaseball day={day} initial={tool?.lab??"bts"}/>:tool?.feed?<Inspector tool={tool} now={now} key={view}/>:<Explorer list={tools} open={open}/>}
@@ -259,11 +282,11 @@ export default function ClubhouseBrain({flags}:{flags:Flag[]|null}){
         {sport==="MLB"&&baseball&&<button className="cb-note" onClick={()=>open("Beat the Streak")}>Open MLB Lab · BTS, Moneyball &amp; team picks →</button>}
         {q.data&&<>{active===0&&<Markets games={games} now={now} saved={saved} study={paper.data}/>}
           {active===1&&<Decisions rows={rows} feed={{asOf:board.data?.asOf,fresh:boardOK,busy,refresh}}/>}
-          {active===2&&<Research rules={rules} checks={checks} stale={stale} late={(paper.data?.afterStart??[]).filter(inSport)}/>}
+          {active===2&&<Research rules={rules} checks={checks} stale={stale} late={(study?.afterStart??[]).filter(inSport)}/>}
           {active===3&&<Memory rows={saved}/>}</>}
         {q.isError&&<button className="cb-refresh" onClick={()=>q.refetch()}>Retry feed</button>}
         <details className="cb-sources"><summary><Database size={14}/> Data sources</summary>
-          {(active===1?[1,3,4]:active===0?[0,2,3]:[active]).map(i=><p key={i}>GET {paths[i]}<br/>{feeds[i].isError?"Unavailable":feeds[i].dataUpdatedAt?stamp(feeds[i].dataUpdatedAt):"Waiting"}</p>)}
+          {(active===1?[1,2,3,4]:active===0?[0,2,3]:[active]).map(i=><p key={i}>GET {paths[i]}<br/>{feeds[i].isError?"Unavailable":feeds[i].dataUpdatedAt?stamp(feeds[i].dataUpdatedAt):"Waiting"}</p>)}
           <p>Times show the last successful read, not when a sportsbook updated its lines. Checks refresh every minute while open.</p>
         </details>
       </section>}

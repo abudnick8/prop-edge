@@ -2949,7 +2949,7 @@ function NflPickCard({ pick, label, isRunnerUp = false, isOwner = false, sport =
 
 // ── This Week's NFL Bets — Best Bets filtered to NFL, shown first on End Zone ──
 function ThisWeeksNflBets() {
-  const { bets, isLoading } = useBestBets();
+  const { bets, brain, isLoading } = useBestBets();
   const nfl = bets.filter(b => b.sport === "NFL" && b.tier !== "Unverified");
   const unverified = bets.filter(b => b.sport === "NFL" && b.tier === "Unverified").length;
   const [showAll, setShowAll] = useState(false);
@@ -2964,7 +2964,7 @@ function ThisWeeksNflBets() {
         Only reviewed bets can be Strong. Weekly projections and player signals are for tracking, not extra bets.{unverified > 0 ? ` ${unverified} signals are unverified.` : ""}
       </p>
       {isLoading ? <p style={{ fontSize: 12, color: MUTED }}>Loading…</p>
-        : list.length ? list.map(b => <EdgeCard key={b.id} bet={b} compact={b.tier === "Lean"} />)
+        : list.length ? list.map(b => <EdgeCard key={b.id} bet={b} decision={brain.actionFor(b)} compact={b.tier === "Lean"} />)
         : <p style={{ fontSize: 12, color: MUTED }}>PASS · No reviewed NFL bet qualifies right now.</p>}
       {nfl.length > 5 && (
         <button data-testid="endzone-bets-show-all" onClick={() => setShowAll(v => !v)} style={{ alignSelf: "flex-start", fontSize: 12, fontWeight: 700, color: "#3b82f6", background: "none", border: "none", cursor: "pointer", padding: 0 }}>
@@ -3264,7 +3264,10 @@ export default function EndZone() {
   const [showTeamProjections, setShowTeamProjections] = useState(false);
   const queryClient = useQueryClient();
 
-  const [activeTab, setActiveTab] = useState<"projections" | "news" | "radar" | "draftlab">(window.location.hash === "#/endzone/draftlab" ? "draftlab" : "projections");
+  const pickWeek = window.location.hash === "#/brain/tool/pick-of-week";
+  const [activeTab, setActiveTab] = useState<"projections" | "news" | "radar" | "draftlab">(
+    ["#/endzone/draftlab", "#/brain/tool/draftlab"].includes(window.location.hash) ? "draftlab" : pickWeek ? "radar" : "projections"
+  );
   const [slate, setSlate] = useState("week");
   const [market, setMarket] = useState("all");
   const [minEdge, setMinEdge] = useState(0);
@@ -3274,7 +3277,7 @@ export default function EndZone() {
   const [newsQueryDebounced, setNewsQueryDebounced] = useState("");
   const [newsSort, setNewsSort] = useState<"recent" | "popular">("recent");
   const [lockedPick, setLockedPick] = useState<any>(null);
-  const [radarPanel, setRadarPanel] = useState<"waiver" | "snaps" | "handcuffs" | "matchup" | "betting" | "fantasy" | "pickweek">("waiver");
+  const [radarPanel, setRadarPanel] = useState<"waiver" | "snaps" | "handcuffs" | "matchup" | "betting" | "fantasy" | "pickweek">(pickWeek ? "pickweek" : "waiver");
 
   // Debounce news query
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -3462,7 +3465,7 @@ export default function EndZone() {
                 aria-pressed={activeTab === tab}
                 onClick={() => {
                   setActiveTab(tab);
-                  if (tab === "draftlab" || window.location.hash === "#/endzone/draftlab") {
+                  if (!window.location.hash.startsWith("#/brain/tool/") && (tab === "draftlab" || window.location.hash === "#/endzone/draftlab")) {
                     history.replaceState(history.state, "", tab === "draftlab" ? "#/endzone/draftlab" : "#/endzone");
                   }
                 }}

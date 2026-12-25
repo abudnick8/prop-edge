@@ -67,6 +67,10 @@
 .cb-shortcuts button:hover{background:#ffffff19}
 .cb-panel{scroll-margin-top:98px}
 .cb-work{min-width:0}
+.cb-input{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #e8edf2;gap:2px 8px;font-size:13px}
+.cb-pipeline button{display:grid;gap:4px;background:#f3f7fa;text-align:left;padding:12px;border-radius:10px;border-left:4px solid #28716e}
+.cb-pipeline button:hover{background:#e3f3f1}
+.cb-pipeline button span{font-size:13px;color:#41576b}
 .cb-panel details.cb-prop{padding:13px 14px;border:1px solid #cddbe5;border-left:4px solid #285c7c;border-radius:12px;background:#f7fafc}
 .cb-panel .cb-prop summary{display:grid;gap:7px;list-style:none;color:#142943}
 .cb-prop summary::-webkit-details-marker{display:none}

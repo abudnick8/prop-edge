@@ -1,8 +1,8 @@
 import {useState} from "react";
 import {useQuery} from "@tanstack/react-query";
-import {ArrowUpRight,ChevronRight,Search} from "lucide-react";
+import {ChevronRight,Search} from "lucide-react";
 import {Link} from "wouter";
-import {searchModules,type Module} from "@/lib/brainDirectory";
+import {searchModules,workspaceHref,type Module} from "@/lib/brainDirectory";
 import {apiRequest} from "@/lib/queryClient";
 import {gameDay,type ScoreFeed} from "@/lib/gameDay";
 import {pickLine,pickGap} from "@/lib/brainPicks";
@@ -12,13 +12,13 @@ export function Explorer({list,open}:{list:Module[];open:(name:string)=>void}){
   const matches=searchModules(list,query);
   return <section className="cb-panel">
     <h2><Search size={20}/>Explore Clubhouse IQ</h2>
-    <small>Inspect a feed here or follow an arrow to its full page.</small>
+    <small>Inspect a feed or open a full tool inside the Brain.</small>
     <label>Search {list.length} tools<input type="search" placeholder="Try Moneyball, fantasy or NFL" value={query} onChange={e=>set(e.target.value)}/></label>
     {!matches.length&&<p>No matching tools. Try a league or player topic.</p>}
     {matches.map(m=>{
       const label=<span><b>{m.name}</b><small>{m.hint}</small></span>;
       return m.lab||m.feed ? <button className="cb-tool" key={m.name} onClick={()=>open(m.name)}>{label}<ChevronRight size={18}/></button> :
-        <Link className="cb-tool" key={m.name} href={m.href}>{label}<ArrowUpRight size={18}/></Link>;
+        <Link className="cb-tool" key={m.name} href={workspaceHref(m)}>{label}<ChevronRight size={18}/></Link>;
     })}
   </section>;
 }
@@ -79,7 +79,7 @@ export function Inspector({tool,now}:{tool:Module;now:number}){
     <h2>{tool.name}</h2><small>Research only · Not new entry instructions</small>
     {fantasy&&<div className="cb-tabs">{["NFL","NBA","MLB","NHL"].map(s=>
       <button key={s} aria-pressed={s===sport} onClick={()=>{select(s);set("");more(8)}}>{s}</button>)}</div>}
-    <Link href={tool.href}>Open full page <ArrowUpRight size={15}/></Link>
+    <Link href={workspaceHref(tool)}>Open {tool.name} workspace <ChevronRight size={15}/></Link>
     <small role="status">{q.isError?"Feed unavailable":q.isFetching?"Reading feed…":"Read "+new Date(q.dataUpdatedAt).toLocaleTimeString("en-US",{timeZone:"America/Chicago"})+" CT"} · {url}</small>
     <button className="cb-refresh" disabled={q.isFetching} onClick={()=>void q.refetch()}>Refresh feed</button>
     {rows&&!q.isError&&<>
