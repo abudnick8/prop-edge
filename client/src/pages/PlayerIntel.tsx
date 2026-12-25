@@ -1044,7 +1044,7 @@ function PitchArsenalTab({ player }: { player: PlayerData }) {
 
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: "0.6rem" }}>
           {([["paths", "Pitch Paths"], ["movement", "Movement"]] as const).map(([k, l]) => (
-            <button key={k} style={{ ...pill(view === k), borderRadius: 8 }} onClick={() => setView(k)}>{l}</button>
+            <button key={k} style={{ ...pill(view === k), borderRadius: 8 }} aria-pressed={view===k} onClick={() => setView(k)}>{l}</button>
           ))}
           <span style={{ width: 1, background: "rgba(19,35,58,0.15)", margin: "0 2px" }} />
           {([["all", "All hitters"], ["L", "vs LHH"], ["R", "vs RHH"]] as const).map(([k, l]) => (
@@ -3442,7 +3442,7 @@ export default function PlayerIntel() {
           {SPORTS_TABS.map((sport) => (
             <button
               key={sport}
-              onClick={() => setActiveSport(sport)}
+              aria-pressed={activeSport===sport} onClick={() => setActiveSport(sport)}
               style={{
                 padding: "0.5rem 0.9rem",
                 background: "none",
@@ -3840,7 +3840,7 @@ export default function PlayerIntel() {
               {DETAIL_TABS.filter(tab => (tab.key !== "park" || selectedPlayer.sport === "MLB" || selectedPlayer.splits) && (tab.key !== "arsenal" || isMlbPitcher(selectedPlayer)) && (tab.key !== "statcast" || selectedPlayer.sport === "MLB") && (tab.key !== "nfladv" || selectedPlayer.sport === "NFL")).map((tab) => (
                 <button
                   key={tab.key}
-                  onClick={() => setActiveTab(tab.key)}
+                  aria-pressed={activeTab===tab.key} onClick={() => setActiveTab(tab.key)}
                   style={{
                     flex: "1 0 auto",
                     minHeight: 44, padding: "0.5rem 0.5rem",

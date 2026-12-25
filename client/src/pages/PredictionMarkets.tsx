@@ -518,7 +518,7 @@ function HistoryDrawer({ m, onClose }: { m: PredMkt; onClose: () => void }) {
       onClick={onClose}
     >
       <div
-        className="w-full md:max-w-2xl bg-card border border-border rounded-t-2xl md:rounded-2xl p-5 flex flex-col gap-4 max-h-[92vh] overflow-y-auto"
+        className="ciq-unfold ciq-chart w-full md:max-w-2xl bg-card border border-border rounded-t-2xl md:rounded-2xl p-5 flex flex-col gap-4 max-h-[92vh] overflow-y-auto"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -653,7 +653,7 @@ function HistoryDrawer({ m, onClose }: { m: PredMkt; onClose: () => void }) {
                 <ReferenceLine y={50} stroke="rgba(148,163,184,0.25)" strokeDasharray="2 4" />
                 <ReferenceLine y={fairCents} stroke="#22d3ee" strokeDasharray="5 4" strokeWidth={1.6} label={{ value: `Fair ${fairCents}¢`, fill: "#22d3ee", fontSize: 10, fontWeight: 700, position: "insideTopRight" }} />
                 <ReferenceLine y={currentCents} stroke={chartColor} strokeDasharray="2 3" strokeWidth={1.2} />
-                <Area type="monotone" dataKey="price" stroke={chartColor} strokeWidth={2.4} fill={`url(#grad-${m.id})`} dot={false} activeDot={{ r: 5, fill: chartColor, stroke: "#0f172a", strokeWidth: 2 }} />
+                <Area isAnimationActive={false} type="monotone" dataKey="price" stroke={chartColor} strokeWidth={2.4} fill={`url(#grad-${m.id})`} dot={false} activeDot={{ r: 5, fill: chartColor, stroke: "#0f172a", strokeWidth: 2 }} />
               </AreaChart>
             </ResponsiveContainer>
           )}
@@ -1089,7 +1089,7 @@ function MarketCard({ m, onClick }: { m: PredMkt; onClick: () => void }) {
   return (
     <button
       onClick={onClick}
-      className="rounded-xl border p-4 flex flex-col gap-3 relative overflow-hidden text-left w-full transition-all hover:scale-[1.01] hover:shadow-lg cursor-pointer"
+      className="ciq-press rounded-xl border p-4 flex flex-col gap-3 relative overflow-hidden text-left w-full transition-all hover:scale-[1.01] hover:shadow-lg cursor-pointer"
       style={{ background: cfg.bg, borderColor: isToday ? "rgba(250,204,21,0.45)" : cfg.border }}
     >
       {m.isWhaleAlert && (
@@ -1444,7 +1444,7 @@ export default function PredictionMarkets() {
         </p>
       </div>
 
-      <details className="mb-4 rounded-xl border border-border bg-card/60 px-3" data-testid="markets-totals">
+      <details className="ciq-fold mb-4 rounded-xl border border-border bg-card/60 px-3" data-testid="markets-totals">
         <summary className="cursor-pointer min-h-11 flex items-center text-sm font-bold text-foreground">Market totals and terminology</summary>
         <div className="pt-1 pb-3">
       {/* Summary chips */}
@@ -1465,8 +1465,8 @@ export default function PredictionMarkets() {
       {/* ── Legend / Key ── */}
       <div className="mb-5 rounded-xl border border-border overflow-hidden">
         <button
-          onClick={() => setLegendOpen(v => !v)}
-          className="w-full flex items-center justify-between px-4 py-3 bg-muted/30 hover:bg-muted/50 transition-colors text-left"
+          aria-expanded={legendOpen} onClick={() => setLegendOpen(v => !v)}
+          className="ciq-press ciq-disclosure w-full flex items-center justify-between px-4 py-3 bg-muted/30 hover:bg-muted/50 transition-colors text-left"
         >
           <div className="flex items-center gap-2">
             <Info size={13} className="text-primary" />
@@ -1476,7 +1476,7 @@ export default function PredictionMarkets() {
         </button>
 
         {legendOpen && (
-          <div className="px-4 pt-4 pb-5 grid sm:grid-cols-2 gap-x-6 gap-y-4 bg-card">
+          <div className="ciq-unfold px-4 pt-4 pb-5 grid sm:grid-cols-2 gap-x-6 gap-y-4 bg-card">
 
             {/* Whale Alert */}
             <div className="flex gap-3">
@@ -1624,7 +1624,7 @@ export default function PredictionMarkets() {
         {SPORT_TABS.map(tab => (
           <button
             key={tab.id}
-            onClick={() => setSportFilter(tab.id)}
+            aria-pressed={sportFilter===tab.id} onClick={() => setSportFilter(tab.id)}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold border whitespace-nowrap flex-shrink-0 transition-all ${
               sportFilter === tab.id
                 ? "bg-card text-foreground border-primary/50 shadow-sm"

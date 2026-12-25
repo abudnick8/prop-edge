@@ -171,7 +171,7 @@ export function LeanCard({row,held}:{row:Entry;held?:string}){
       {held?" · "+held+" if bought":""}</p>
     <p>{p?.margin!=null&&Number.isFinite(p.margin)?(p.margin>0?"+":"")+p.margin.toFixed(1)+" pts vs. break-even. ":""}
       {pass?"The saved price does not qualify.":"Not yet validated for entry."}</p>
-    <details className="mt-2 border-t border-slate-200 pt-2">
+    <details className="ciq-fold mt-2 border-t border-slate-200 pt-2">
       <summary className="cursor-pointer font-semibold text-blue-900">Why this lean? View details</summary>
       {b.reasons?.map((reason,i)=><p className="mt-1" key={i}>{reason}</p>)}
       {b.record&&<p>{b.record}</p>}
@@ -194,7 +194,7 @@ function DecisionPanel({panel,rows}:{panel:typeof panels[number];rows:Entry[]}){
       if(b&&panel.id==="recommended")return <div key={key} className="mt-2"><EdgeCard expandable bet={b}/></div>;
       const held=b?.status?.text.match(/if (?:already )?(?:bought|bet)[:,]?\s+(hold|sell)\b/i)?.[1]?.toUpperCase();
       if(panel.id==="lean")return <LeanCard key={key} row={row} held={held}/>;
-      return <details key={key} data-testid="decision-row" className="mt-2 border-t border-slate-100 pt-2 text-xs leading-5">
+      return <details key={key} data-testid="decision-row" className="ciq-fold mt-2 border-t border-slate-100 pt-2 text-xs leading-5">
         <summary className="cursor-pointer break-words">
           <strong className="text-sm">{b?.pick??c?.pick}</strong>
           {b?.tier==="Lean"&&<span className="text-slate-600"> · Original lean</span>}

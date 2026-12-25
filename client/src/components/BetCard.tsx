@@ -582,7 +582,7 @@ export default function BetCard({ bet, compact = false, showTip = true }: BetCar
             openDrawer();
           }
         }}
-        className="block w-full text-left relative p-4 cursor-pointer"
+        className="ciq-press block w-full text-left relative p-4 cursor-pointer"
         style={{ WebkitTapHighlightColor: "transparent", background: "transparent", border: "none" }}
       >
           {/* Pick Side Banner */}

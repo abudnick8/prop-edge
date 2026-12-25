@@ -118,7 +118,7 @@ export default function AskDrawer() {
       <button
         onClick={() => setOpen(true)}
         className="ciq-top-icon ciq-press relative p-2 rounded-lg transition-colors"
-        aria-label="Ask AI"
+        aria-label="Ask AI" aria-expanded={open}
         title="Ask AI"
         data-testid="ask-ai-button"
       >
@@ -135,14 +135,14 @@ export default function AskDrawer() {
       {/* Backdrop */}
       {open && (
         <div
-          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm"
+          className="ciq-scrim fixed inset-0 z-40 bg-black/50 backdrop-blur-sm"
           onClick={() => setOpen(false)}
         />
       )}
 
       {/* Slide-up drawer panel */}
       <div
-        className={`fixed z-50 bg-card border border-border shadow-2xl transition-all duration-300 ease-out
+        className={`ciq-ask-panel fixed z-50 bg-card border border-border shadow-2xl
           /* Mobile: full-width slide up from bottom */
           bottom-0 left-0 right-0 rounded-t-2xl
           /* Desktop: fixed right panel */

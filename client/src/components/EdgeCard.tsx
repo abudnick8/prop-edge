@@ -112,8 +112,8 @@ export function EdgeCard({ bet, decision, compact = false, expandable = false, g
         )}
       </Link>
       {expandable ? (
-        <details data-testid="edge-card-details" className="group">
-          <summary className="cursor-pointer list-none py-0.5 text-xs font-bold text-blue-800 inline-flex items-center gap-1">
+        <details data-testid="edge-card-details" className="ciq-fold group">
+          <summary className="ciq-press cursor-pointer list-none py-0.5 text-xs font-bold text-blue-800 inline-flex items-center gap-1">
             <ChevronRight size={13} className="transition-transform group-open:rotate-90" /> Analysis &amp; details
           </summary>
           <div style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 6 }}>
