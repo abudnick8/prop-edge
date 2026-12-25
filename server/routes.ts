@@ -19,6 +19,7 @@ import { propBooks, type Offer } from "./pick-price";
 import type { Express, Request, Response } from "express";
 import { Server } from "http";
 import { storage } from "./storage";
+import { registerCoverage } from "./coverage-job";
 import { runScan, fetchLivePrices, computeSharpMoneyScore, tagUrgency } from "./scanner";
 import { broadcast } from "./ws";
 import { startTriggerEngine, getEngineStatus, getRecentAlerts, addSseClient } from "./baseball-trigger-engine";
@@ -1551,6 +1552,7 @@ export function computeMoneyballV2(p: any): { mbScore: number; mbGrade: string }
 }
 
 export async function registerRoutes(httpServer: Server, app: Express) {
+  registerCoverage(app,httpServer,()=>storage.getBets(),db.query);
   // ── Build version endpoint — used by PWA to detect stale cache and force reload ──
   const BUILD_HASH = process.env.BUILD_HASH ?? Date.now().toString(36);
   app.get("/api/version", (_req, res) => {

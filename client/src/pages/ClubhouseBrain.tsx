@@ -21,6 +21,7 @@ import {brainAction,experiment,memoryLabel,memoryRows,movement,validShare,matche
 import {ruleName} from "@/lib/strategyNames";
 import type {BestBet} from "@shared/best-bets-board";
 import "./brain.css";
+import {CoveragePanel,useCoverage} from "@/components/CoveragePanel";
 
 type Market="spread"|"moneyline"|"total";
 type Line=Record<string,number|null>;
@@ -275,6 +276,9 @@ export default function ClubhouseBrain({flags}:{flags:Flag[]|null}){
     });
   }
   const [active,choose]=useState(0),[sport,setSport]=useState("All");
+  const [section,setSection]=useState("Game scan");
+  const scanVisible=view==="Flow"&&section!=="Official picks";
+  const coverage=useCoverage(scanVisible);
   const {board,paper,log,scores,now,rows:allRows,cards,boardOK,checksOK,isLoading}=useBrainBoard();
   const day=gameDay(now);
   const lines=useFeed<Game[]>(0,day,Array.isArray);
@@ -288,8 +292,8 @@ export default function ClubhouseBrain({flags}:{flags:Flag[]|null}){
   const rules=(study?.rules??[]).filter(inSport);
   const checks=(study?.games??[]).filter(g=>inSport(g)&&!g.result&&Date.parse(g.start)>now);
   const counts=[games.length,rows.filter(r=>r.bet).length,rules.length,saved.length].map((n,i)=>feeds[i].data?n:null);
-  const busy=feeds.some(f=>f.isFetching);
-  const refresh=()=>{feeds.forEach(f=>void f.refetch());};
+  const busy=scanVisible?coverage.isFetching:feeds.some(f=>f.isFetching);
+  const refresh=()=>{if(scanVisible)void coverage.refetch();else feeds.forEach(f=>void f.refetch());};
   const delayed=q.isError||(active===1&&!boardOK)||(active===2&&stale)||now-q.dataUpdatedAt>180000;
   const Region=regions[active].icon;
   return <main className="cb-brain">
@@ -304,7 +308,11 @@ export default function ClubhouseBrain({flags}:{flags:Flag[]|null}){
     </nav>
     {(map||view==="Flow")&&<div className="cb-tabs" role="group" aria-label="League">{["All","NFL","NBA","NHL","MLB"].map(s=>
       <button key={s} aria-pressed={sport===s} onClick={()=>setSport(s)}>{s}</button>)}</div>}
-    {view==="Flow"?<Flow key={sport} inputs={board.data?.inputs} feed={{asOf:board.data?.asOf,fresh:boardOK,busy,refresh}}
+    {view==="Flow"&&<div className="cb-tabs" role="group" aria-label="Flow views">
+      {["Game scan","Official picks","Learning"].map(s=><button style={{textTransform:"none"}} key={s}
+        aria-pressed={section===s} onClick={()=>setSection(s)}>{s}</button>)}</div>}
+    {scanVisible?<CoveragePanel data={coverage.data} failed={coverage.isError} sport={sport} now={now} learning={section==="Learning"}/>:
+    view==="Flow"?<Flow key={sport} inputs={board.data?.inputs} feed={{asOf:board.data?.asOf,fresh:boardOK,busy,refresh}}
       loading={isLoading} hasBoard={!!board.data} rows={rows} checks={checks} stale={stale}
       locked={cards.filter(c=>inSport(c.p))} open={i=>{choose(i);open("Map")}}/>:<div className="cb-layout">
       <section className={"cb-map"+(map?"":" cb-secondary")}>
