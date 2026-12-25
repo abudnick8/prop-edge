@@ -1,8 +1,35 @@
 import test from "node:test";
+import {playerHistory} from "./brainBaseball";
 import assert from "node:assert/strict";
 import {baseballDays,baseballSource,recordOf} from "./brainBaseball";
 
 const today = "2026-07-01", prior = "2026-06-30";
+test("Player search spans saved dates, isolates same names and preserves the original archive",()=>{
+  const picks=[{name:"José Ramírez",playerId:1,team:"CLE",result:"win"},{name:"Jose Ramirez",playerId:2,result:"loss"},
+    {name:"José Ramírez",playerId:1,snapshot:{_mbExtraSlot:true},result:"loss"}];
+  const feed={days:[{date:prior,picks},{date:"2026-06-25",picks:[{name:"J. Ramirez",team:"SEA",playerId:"1",result:"pending"}]},
+    {date:today,picks}]};
+  const source=baseballDays(feed,"bts",today,true);
+  const result=playerHistory(source," JOSE ramírez ","");
+  assert.equal(result.players.size,2);
+  assert.equal(result.days.length,2);
+  const single=playerHistory(source,"rami","id:1");
+  assert.deepEqual(single.days.map(d=>d.rows[0].team),["CLE","SEA"]);
+  assert.deepEqual(recordOf(single.days.flatMap(d=>d.rows)),{wins:1,losses:0,rate:100});
+  assert.equal(playerHistory(source,"not found","").days.length,0);
+  assert.equal(playerHistory(source,"...","").days.length,0);
+  assert.equal(playerHistory(source,"","").days,source);
+  assert.equal(source[0].rows.length,2);
+  assert.equal(playerHistory(baseballDays(feed,"moneyball",today,true),"ramirez","").days[0].rows[0].result,"loss");
+});
+test("Searching one hitter preserves the separate CIQ double outcome",()=>{
+  const history=[{date:prior,isDouble:true,result:"loss",picks:[{name:"O’Neill",result:"win"},{name:"Other",result:"loss"}]}];
+  const [d]=playerHistory(baseballDays({history},"streak",today,true),"oneill","").days;
+  assert.equal(d.rows.length,1);
+  assert.equal(d.rows[0].result,"win");
+  assert.equal(d.entry.result,"loss");
+  assert.equal(d.entry.picks?.length,2);
+});
 test("Current Moneyball uses only mbPicks; main list excludes duplicates and flagged slots",()=>{
   const feed = {date:today,picks:[{playerId:1},{playerId:"2"},{playerId:3,_mbExtraSlot:true}],mbPicks:[{playerId:2}]};
   assert.deepEqual(baseballDays(feed,"bts",today,false)[0].rows,[{playerId:1}]);

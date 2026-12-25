@@ -84,3 +84,29 @@ export function recordOf(rows: Card[]) {
   const losses = rows.filter(p => p.result === "loss").length;
   return { wins, losses, rate: wins + losses ? Math.round(100 * wins / (wins + losses)) : null };
 }
+
+type SavedDays = ReturnType<typeof baseballDays>;
+const compactName = (s:string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+  .toLowerCase().replace(/[^a-z0-9\u00c0-\u02af\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g,"");
+export function playerKey(p:Card) {
+  return p.playerId != null && p.playerId !== "" ? "id:"+p.playerId :
+    "name:"+compactName(p.name??"")+"|"+(p.team??"");
+}
+
+// Match names first, then retrieve every appearance by ID, even after a trade.
+export function playerHistory(source:SavedDays, search:string, chosen:string) {
+  const query=compactName(search);
+  const players=new Map<string,string>();
+  if (!search.trim()) return {days:source,players};
+  if (query) for (const d of source) for (const p of d.rows) {
+    const key=playerKey(p);
+    if (!players.has(key) && p.name && compactName(p.name).includes(query)) {
+      players.set(key,[p.name,p.team,p.playerId!=null?"ID "+p.playerId:null].filter(Boolean).join(" · "));
+    }
+  }
+  const days=source.flatMap(d=>{
+    const rows=d.rows.filter(p=>chosen ? players.has(chosen)&&playerKey(p)===chosen : players.has(playerKey(p)));
+    return rows.length?[{...d,rows}]:[];
+  });
+  return {days,players};
+}
