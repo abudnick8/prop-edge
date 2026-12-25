@@ -1,5 +1,6 @@
 import {club,decimal,iso,priceCheck,validPrice} from "./ml-pricing";
 import {NFL_TEAMS} from "./club-directory";
+import {conflict} from "../shared/signal-conflict";
 import type {Game,ScanRow,Action,Side,Market} from "../shared/coverage";
 
 type Input = Record<string,any[]>;
@@ -31,7 +32,7 @@ export function decide(r:ScanRow,locked:boolean){
   r.required=check.required;
   function set(action:Action,reason:string){r.action=action;r.reason=reason}
   if(locked)return set("LOCKED","Start reached or game unavailable. No new entries.");
-  if(r.conflict)return set("PASS","Sources disagree. Do not rely on this line.");
+  if(r.conflict)return set("PASS","Conflicting quotes or money and line signals. Do not rely on this line.");
   if(r.market!=="moneyline"&&r.line==null)return set("WAITING","No posted line.");
   if(r.price==null)return set("WAITING","No verified American price for this side.");
   if(r.model!=null){
@@ -43,6 +44,7 @@ export function decide(r:ScanRow,locked:boolean){
     if(gap>=10)return set("WATCH","Money leads tickets by at least 10 points. No model confirmation.");
     if(gap<=-10)return set("PASS","Tickets lead money by at least 10 points.");
   }
+  if(r.money==null||r.tickets==null)return set("WAITING","No model or complete split for this side.");
   set("PASS","No model or strong split supports this price.");
 }
 
@@ -88,7 +90,7 @@ export function scan(data:Input,now:number){
   }
   function quote(r:ScanRow,line:number|null,odds:unknown){
     if(r.market!=="moneyline"&&line==null)return;
-    if(r.line!=null&&r.line!==line){r.conflict=true;return}
+    if(r.line!=null&&r.line!==line){r.conflict=true;r.price=null;return}
     r.line=line;
     r.price??=price(odds);
   }
@@ -98,15 +100,26 @@ export function scan(data:Input,now:number){
     if(x.status==="final")final(game,x.finalScore?.away,x.finalScore?.home);
     if(key==="previous")continue;
     const g=add(key,game)!;
-    if(/live|progress|final|cancel|postpon|suspend|started/i.test(x.status))locked.add(g.fixture);
+    if(/live|progress|final|cancel|postpon|suspend|started|complete|closed|halftime/i.test(x.status))locked.add(g.fixture);
     if(x.verify?.status==="conflict"||x.sourceCheck?.status==="conflict")conflicts.add(g.fixture);
     for(const m of ["moneyline","spread","total"] as const){
       const q=x[m];
       if(!q)continue;
+      const veto=conflict({...x,sport:g.sport},m==="moneyline"?"ml":m);
       for(const s of (m==="total"?["over","under"]:["away","home"]) as Side[]){
         const r=row(g,m,s,key);
+        r.conflict||=veto;
         const line=(v:number)=>num(v)==null?null:m==="spread"&&s==="home"?-v:v;
         quote(r,m==="moneyline"?null:line(q.current),m==="moneyline"?q[s+"Current"]:q[s+"Odds"]);
+        if(r.price==null&&m!=="moneyline"&&r.line!=null&&Array.isArray(x.sourceCheck?.books)){
+          const field=m==="spread"?s+"SpreadOdds":s+"Odds";
+          const book=x.sourceCheck.books.find((b:any)=>name(b?.book)&&validPrice(b[field])&&
+            (m==="spread"?b.awaySpread:b.total)===q.current);
+          if(book){
+            quote(r,line(q.current),book[field]);
+            if(!r.sources.includes(book.book))r.sources.push(book.book);
+          }
+        }
         r.open??=m==="moneyline"?price(q[s+"Open"]):line(q.open);
         r.tickets??=pct(q[s+"Public"]);
         r.money??=pct(q[s+"Money"]);
@@ -119,7 +132,10 @@ export function scan(data:Input,now:number){
     const g=add("live",fixture(x?.sport,a?.displayName,h?.displayName,x?.date));
     if(!g)continue;
     if(x.status?.state!=="pre")locked.add(g.fixture);
-    if(x.status?.completed&&!/cancel|postpon|suspend/i.test(x.status.description))final(g,a.score,h.score);
+    // The live-score adapters substitute zero for missing scores. Wait for the
+    // previous-day feed to confirm shutouts instead of settling placeholders.
+    if(x.status?.completed===true&&x.status.state==="post"&&Number(a.score)>0&&Number(h.score)>0&&
+      !/cancel|postpon|suspend|delay|forfeit/i.test(x.status.description))final(g,a.score,h.score);
   }
   for(const x of data.nfl??[]){
     const g=add("nfl",fixture("NFL",x?.awayTeam,x?.homeTeam,x?.commenceTime));
@@ -154,8 +170,15 @@ export function scan(data:Input,now:number){
     r.model=probability(x.hitProbability);
   }
   for(const x of data.open??[]){
-    if(x?.status!=="open"||!leagues.includes(name(x.sport).toUpperCase()))continue;
+    if(x?.status!=="open"||x.privateTracking||!leagues.includes(name(x.sport).toUpperCase()))continue;
     if(/kalshi|polymarket/i.test(x.source)){miss("contracts");continue}
+    if(!["moneyline","spread","total","player_prop"].includes(x.betType)||x.isFuture||x.isFutures||
+      x.betType==="player_prop"&&!name(x.playerName)){miss("open market");continue}
+    const stat=name(x.teamStats?.statType||x.statName).toLowerCase().replace(/_/g," ");
+    const mlb=name(x.sport).toUpperCase()==="MLB"&&x.betType==="player_prop";
+    const overOnly=mlb&&["stolen bases","home runs"].includes(stat);
+    if(mlb&&(["triples","hits+runs+rbis","h+r+rbi"].includes(stat)||
+      overOnly&&name(x.teamStats?.pickSide).toUpperCase()==="UNDER")){miss("excluded MLB");continue}
     const g=add("open",fixture(x.sport,x.awayTeam,x.homeTeam,x.gameTime));
     if(!g)continue;
     const pick=name(x.title).split(" — ")[1]??"";
@@ -165,6 +188,7 @@ export function scan(data:Input,now:number){
     if(x.betType==="total"||x.playerName){
       const prop=x.playerName?[x.playerName,x.statName??x.betType].join(" · "):"";
       for(const s of ["over","under"] as const){
+        if(overOnly&&s==="under")continue;
         const reverse=x.source==="draftkings"&&/^under$/i.test(pick);
         const raw=(s==="over")!==reverse?x.overOdds:x.underOdds;
         const odds=posted(raw);
@@ -185,13 +209,14 @@ export function scan(data:Input,now:number){
   const result=Array.from(rows.values());
   for(const r of result){
     r.conflict||=conflicts.has(r.fixture);
+    if(r.conflict)r.price=null;
     decide(r,locked.has(r.fixture)||Date.parse(r.start)<=now);
   }
   return {rows:result.sort((a,b)=>a.start.localeCompare(b.start)),finals,unmatched};
 }
 
 export function grade(r:ScanRow,score:Score){
-  if(r.market==="prop"||!validPrice(r.price)||r.action==="LOCKED"||r.market!=="moneyline"&&r.line==null)return null;
+  if(r.conflict||r.market==="prop"||!validPrice(r.price)||r.action==="LOCKED"||r.market!=="moneyline"&&r.line==null)return null;
   const margin=r.market==="total"?(score.away+score.home-r.line!)*(r.side==="over"?1:-1):
     (score.away-score.home)*(r.side==="away"?1:-1)+(r.line??0);
   return {result:margin>0?"won":margin<0?"lost":"push",units:margin>0?decimal(r.price)-1:margin<0?-1:0};

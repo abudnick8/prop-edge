@@ -47,15 +47,18 @@ export function CoveragePanel({data,failed,sport,now,learning}:{
   const selected=(r:{sport:string})=>sport==="All"||r.sport===sport;
   const games=new Map<string,ScanRow[]>();
   const dates=new Set<string>();
+  const counts:Record<string,number>={};
   let total=0;
-  for(const r of data.rows){
+  for(const r of stale?[]:data.rows){
     if(!selected(r))continue;
     const date=gameDay(Date.parse(r.start));
     dates.add(date);
     const locked=now>=Date.parse(r.start);
     const row:ScanRow=locked?{...r,action:"LOCKED",reason:"Start reached. No new entries."}:r;
-    if(day&&date!==day||action&&action!==row.action||market&&market!==r.market||
+    if(day&&date!==day||market&&market!==r.market||
       ![r.prop,r.away,r.home,row.reason,r.side].join(" ").toLowerCase().includes(text.trim().toLowerCase()))continue;
+    counts[row.action]=(counts[row.action]??0)+1;
+    if(action&&action!==row.action)continue;
     const list=games.get(r.fixture)??[];
     list.push(row);games.set(r.fixture,list);total++;
   }
@@ -71,8 +74,9 @@ export function CoveragePanel({data,failed,sport,now,learning}:{
     {learning?<><p>One unit per priced game side, including passes. Results use the first pregame price and line. Unpriced sides and props do not settle here.</p>
       {!stats.length&&<p>{data.learning?"No saved decisions for this league yet.":"No journal data."}</p>}
       {stats.map(s=><div className="ciq-learn" key={s.sport}>
-        <h3>{s.sport}</h3><b>{s.won} won · {s.lost} lost · {s.push} pushed</b>
-        <b>{s.units.toFixed(2)} units</b><small>{s.saved} saved · {s.passed} passes · {s.revisions} revisions</small>
+        <h3>{s.sport}</h3><small>{s.saved} saved · {s.passed} passes · {s.revisions} revisions</small>
+        <b>Priced passes: {s.pass_won} won · {s.pass_lost} lost · {s.pass_push} pushed · {s.pass_units.toFixed(2)} units</b>
+        <span>All priced sides: {s.won} won · {s.lost} lost · {s.push} pushed · {s.units.toFixed(2)} units</span>
       </div>)}</>:<>
       <details className="ciq-feeds"><summary>Feed status · {data.feeds.filter(f=>f.state==="ok").length} of {data.feeds.length} ready · {unmatched.reduce((a,[,v])=>a+v,0)} unmatched</summary>
         <p>{data.feeds.map(f=>f.name+": "+(f.state==="ok"?f.count:f.state)).join(" · ")}</p>
@@ -83,14 +87,16 @@ export function CoveragePanel({data,failed,sport,now,learning}:{
         <select aria-label="Central date" value={day} onChange={e=>setDay(e.target.value)}>
           <option value="">All dates (CT)</option>{Array.from(dates).map(d=><option key={d}>{d}</option>)}
           {day&&!dates.has(day)&&<option>{day}</option>}</select>
-        <select aria-label="Decision" value={action} onChange={e=>setAction(e.target.value)}>
-          <option value="">All decisions</option>{actions.map(a=><option key={a}>{a}</option>)}</select>
         <select aria-label="Market" value={market} onChange={e=>setMarket(e.target.value)}>
           <option value="">All markets</option>{["moneyline","spread","total","prop"].map(m=><option key={m} value={m}>{m}</option>)}</select>
         {(text||day||market||action)&&<button className="cb-refresh" onClick={()=>{search("");setDay("");setMarket("");setAction("")}}>Reset</button>}
       </div>
-      <p>{games.size} games · {total} sides</p>
-      {!games.size&&<p role="status">{data.rows.length?"No games match these filters.":"No games received yet."}</p>}
+      <div className="cb-tabs" role="group" aria-label="Decision" style={{marginTop:10}}>
+        {["",...actions].map(a=><button key={a} style={{textTransform:"none"}} aria-pressed={action===a}
+          onClick={()=>setAction(a===action?"":a)}>{a?a+" "+(counts[a]??0):"All decisions"}</button>)}
+      </div>
+      <p>{games.size} {games.size===1?"game":"games"} · {total} {total===1?"side":"sides"}</p>
+      {!games.size&&<p role="status">{stale?"Decisions hidden until a fresh scan arrives.":data.rows.length?"No games match these filters.":"No games received yet."}</p>}
       {Array.from(games,([id,rows])=><GameGroup rows={rows} key={id}/>)}
     </>}
   </section>;

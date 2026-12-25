@@ -17,6 +17,7 @@
 .ciq-scan .ciq-feeds summary{padding:6px 0}
 .ciq-filters,.ciq-learn{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .ciq-learn{padding:16px;justify-content:space-between}
+.ciq-learn b,.ciq-learn span{flex-basis:100%}
 .ciq-filters input,.ciq-filters select{flex:1;padding:10px;border:1px solid #ccd6e0;min-width:120px;border-radius:8px;background:white;color:var(--ink)}
 .ciq-filters input{flex:2;min-width:190px}
 @media(max-width:600px){

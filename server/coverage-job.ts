@@ -2,6 +2,7 @@ import type {Express} from "express";
 import type {Server} from "node:http";
 import type {Coverage,Feed,Learning} from "../shared/coverage";
 import {scan,grade} from "./coverage";
+import {observedFeed} from "./brain-board";
 
 type Query=(sql:string,args?:any[])=>Promise<{rows:any[]}>;
 type Batch=ReturnType<typeof scan>;
@@ -10,7 +11,7 @@ const table=`CREATE TABLE IF NOT EXISTS brain_paper (
   id text PRIMARY KEY, fixture text NOT NULL, sport text NOT NULL,
   first_at timestamptz NOT NULL, original jsonb NOT NULL, latest jsonb NOT NULL,
   priced jsonb, priced_at timestamptz, changes jsonb NOT NULL DEFAULT '[]',
-  result text, units double precision, final jsonb, graded_at timestamptz
+  revisions integer NOT NULL DEFAULT 0, result text, units double precision, final jsonb, graded_at timestamptz
 )`;
 
 // Freeze the first observation and the first payable observation separately.
@@ -27,7 +28,9 @@ export async function journal(query:Query,batch:Batch,at:string):Promise<Learnin
     WHERE (r->>'start')::timestamptz > clock_timestamp()
     ON CONFLICT(id) DO UPDATE SET latest=excluded.latest,
       priced=coalesce(p.priced,excluded.priced),priced_at=coalesce(p.priced_at,excluded.priced_at),
-      changes=p.changes || jsonb_build_array(jsonb_build_object('at',excluded.first_at,'row',excluded.latest))
+      revisions=p.revisions+1,
+      changes=(CASE WHEN jsonb_array_length(p.changes)>=48 THEN p.changes-0 ELSE p.changes END)
+        || jsonb_build_array(jsonb_build_object('at',excluded.first_at,'row',excluded.latest))
     WHERE p.latest<>excluded.latest AND p.result IS NULL AND excluded.first_at>p.first_at
       AND (p.latest->>'start')::timestamptz > clock_timestamp()
   `,[at,JSON.stringify(pending)]);
@@ -48,7 +51,11 @@ export async function journal(query:Query,batch:Batch,at:string):Promise<Learnin
     count(*) FILTER(WHERE coalesce(priced,original)->>'action'='PASS')::int AS passed,
     count(*) FILTER(WHERE result='won')::int AS won,count(*) FILTER(WHERE result='lost')::int AS lost,
     count(*) FILTER(WHERE result='push')::int AS push,coalesce(sum(units),0)::float8 AS units,
-    sum(jsonb_array_length(changes))::int AS revisions FROM brain_paper GROUP BY sport ORDER BY sport`)).rows;
+    count(*) FILTER(WHERE result='won' AND priced->>'action'='PASS')::int AS pass_won,
+    count(*) FILTER(WHERE result='lost' AND priced->>'action'='PASS')::int AS pass_lost,
+    count(*) FILTER(WHERE result='push' AND priced->>'action'='PASS')::int AS pass_push,
+    coalesce(sum(units) FILTER(WHERE priced->>'action'='PASS'),0)::float8 AS pass_units,
+    sum(revisions)::int AS revisions FROM brain_paper GROUP BY sport ORDER BY sport`)).rows;
 }
 
 const feeds=[
@@ -63,14 +70,15 @@ const feeds=[
   ["open","all_picks","",""]
 ] as const;
 
-export async function readCoverage(get:(path:string)=>Promise<any>,bets:()=>Promise<any[]>,query?:Query):Promise<Coverage>{
+export async function readCoverage(get:(path:string)=>Promise<any>,bets:()=>Promise<any[]>,query?:Query,
+  observe:(path:string)=>unknown=observedFeed):Promise<Coverage>{
   const flags=await get("feature-flags");
   if(!flags||typeof flags!=="object"||Array.isArray(flags)||flags.error)throw Error("Flags unavailable");
   const data:Record<string,any[]>={};
   const status:Feed[]=await Promise.all(feeds.map(async ([name,flag,path,key]):Promise<Feed>=>{
     if(flags[flag]?.enabled!==true||flags[flag]?.kill_switch)return {name,state:"disabled",count:0};
     try{
-      const payload=path?await get(path):null;
+      const payload:any=["today","nfl","bts","props"].includes(name)?observe(path):path?await get(path):null;
       let list=path?(key==="games"&&Array.isArray(payload)?payload:payload?.[key]):
         (await bets()).filter(r=>r.status==="open"&&/^(nfl|nba|nhl|mlb)$/i.test(r.sport));
       if(key==="sports"&&list&&typeof list==="object"&&!Array.isArray(list)){
@@ -79,9 +87,14 @@ export async function readCoverage(get:(path:string)=>Promise<any>,bets:()=>Prom
           return items.map(item=>({...item,sport}));
         });
       }
-      if(payload?.error||!Array.isArray(list))throw Error();
-      data[name]=list;
-      return {name,state:"ok",count:list.length};
+      const emptySlate=name==="bts"&&payload?.error==="No MLB games scheduled"&&list?.length===0;
+      if((payload?.error&&!emptySlate)||!Array.isArray(list))throw Error();
+      if(name==="props"&&payload?.cachedAt&&Date.now()-Date.parse(payload.cachedAt)>18*60000)throw Error();
+      const frozen=name==="nfl"&&(payload?.locked||Date.now()-Date.parse(payload?.fetchedAt)>3600000);
+      // The frozen weekly forecast is evidence, not a current book offer.
+      const visible=list.filter(r=>r&&!r.privateTracking);
+      data[name]=frozen?visible.map(r=>({...r,pickML:null,spread:null,total:null,publicBetPct:null})):visible;
+      return {name,state:"ok",count:visible.length};
     }catch{return {name,state:"failed",count:0}}
   }));
   const now=Date.now(),at=new Date(now).toISOString();
@@ -111,9 +124,11 @@ export function registerCoverage(app:Express,server:Server,bets:()=>Promise<any[
   }
   server.once("listening",()=>{
     void tick();
+    // Revisit the cold-start scan once the publisher has had a chance to read.
+    const warm=setTimeout(tick,30_000).unref();
     const timer=setInterval(tick,interval);
     timer.unref();
-    server.once("close",()=>clearInterval(timer));
+    server.once("close",()=>{clearTimeout(warm);clearInterval(timer)});
   });
   app.get("/api/brain/coverage",(_req,res)=>{
     res.set("Cache-Control","no-store").json({...current,stale:current.stale||!current.at||

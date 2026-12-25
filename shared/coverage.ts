@@ -8,7 +8,8 @@ export type ScanRow = Game & {
   sources:string[]; action:Action; reason:string; required:number|null; ev:number|null;
 };
 export type Feed = {name:string; state:"ok"|"failed"|"disabled"; count:number};
-export type Learning = {sport:string; saved:number; passed:number; won:number; lost:number; push:number; units:number; revisions:number};
+export type Learning = {sport:string; saved:number; passed:number; won:number; lost:number; push:number; units:number; revisions:number;
+  pass_won:number;pass_lost:number;pass_push:number;pass_units:number};
 export type Coverage = {
   at:string|null; stale:boolean; partial:boolean; feeds:Feed[]; unmatched:Record<string,number>;
   rows:ScanRow[]; learning:Learning[]|null;

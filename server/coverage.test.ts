@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {scan,grade} from "./coverage";
 import {journal,readCoverage} from "./coverage-job";
+import {createBoardBrain,observedFeed} from "./brain-board";
 
 const now=Date.now(),gameTime=new Date(now+3600000).toISOString();
 const game={sport:"NFL",awayTeam:"Los Angeles Rams",homeTeam:"Seattle Seahawks",gameTime,
@@ -55,8 +56,8 @@ test("failed feeds do not suppress healthy arrays; kill switches prevent reads",
     if(path.endsWith("today"))return [game];
     if(path.endsWith("week"))return {games:[game]};
     throw Error();
-  },async()=>{throw Error("blocked")});
-  assert.equal(calls.length,5);assert.equal(result.rows.length,6);assert.ok(result.partial);
+  },async()=>{throw Error("blocked")},undefined,key=>{assert.equal(key,"line-movement?day=today");return [game]});
+  assert.equal(calls.length,4);assert.equal(result.rows.length,6);assert.ok(result.partial);
   assert.equal(result.feeds.filter(f=>f.state==="failed").length,2);
 });
 test("completed scoreboard only; conflicting final withheld; missing score never becomes zero",()=>{
@@ -66,6 +67,49 @@ test("completed scoreboard only; conflicting final withheld; missing score never
   assert.equal(scan({previous:[final]},now+7200000).finals.size,1);
   assert.equal(scan({previous:[final],live:[live]},now+7200000).finals.size,0);
   assert.equal(scan({previous:[{...final,finalScore:{away:null,home:24}}]},now+7200000).finals.size,0);
+  assert.equal(scan({live:[{...live,teams:[{...live.teams[0],score:"0"},live.teams[1]]}]},now+7200000).finals.size,0);
+});
+test("publisher taps expire, no extra official feed GETs or private inventory, empty MLB slate healthy",async t=>{
+  t.mock.method(globalThis,"fetch",async (url:string)=>Response.json(url.includes("bts-picks")?
+    {error:"No MLB games scheduled",picks:[]}:url.includes("day=today")?[game]:
+    url.includes("nfl/props")?{props:[prop]}:{games:[]}));
+  await createBoardBrain(()=>null,()=>now)();
+  assert.throws(()=>observedFeed("nfl/props",now+180000));
+  const calls:string[]=[];
+  const result=await readCoverage(async path=>{
+    calls.push(path);
+    if(path==="feature-flags")return Object.fromEntries(["all_picks","line_movement","live_scores","bts"].map(k=>[k,{enabled:true}]));
+    return path==="live-scores"?{sports:{}}:[];
+  },async()=>[{...game,privateTracking:true,title:"private",status:"open",betType:"moneyline"}]);
+  assert.equal(result.feeds.filter(f=>f.state!=="ok").length,0);
+  assert.equal(calls.length,5);assert.equal(result.rows.length,7);
+  assert.ok(!calls.some(p=>p.includes("today")||p.includes("nfl")||p.includes("bts")));
+});
+test("no unsupported fixtures or banned MLB props; absent split means waiting",()=>{
+  const base={...game,status:"open",source:"draftkings",sport:"MLB",playerName:"Hitter",betType:"player_prop"};
+  const open=[{...base,betType:"future"},{...base,privateTracking:true},{...base,statName:"Triples"},
+    {...base,teamStats:{statType:"home_runs",pickSide:"UNDER"}}];
+  assert.equal(scan({open},now).rows.length,0);
+  const rows=scan({today:[game]},now).rows;
+  assert.equal(rows.find(r=>r.market==="total")?.action,"WAITING");
+});
+test("exact book line only and mismatched spreads never settle",()=>{
+  const x={...game,spread:{current:3},sourceCheck:{books:[
+    {book:"Wrong",awaySpread:2,awaySpreadOdds:104},{book:"Right",awaySpread:3,awaySpreadOdds:-115}]}};
+  const find=(rows:ReturnType<typeof scan>["rows"])=>rows.find(r=>r.side==="away"&&r.market==="spread")!;
+  const selected=find(scan({today:[x]},now).rows);
+  assert.equal(selected.price,-115);assert.ok(selected.sources.includes("Right"));
+  const bad=find(scan({today:[x],week:[{...game,spread:{current:7}}]},now).rows);
+  assert.equal(bad.action,"PASS");assert.equal(grade(bad,{home:7,away:14}),null);
+});
+test("shared opposing money vs movement veto overrides a positive model in all four leagues",()=>{
+  const split={awayPublic:35,homePublic:65,awayMoney:60,homeMoney:40};
+  for(const sport of ["NBA","NFL","MLB","NHL"]){
+    const x={...game,sport,moneyline:{...game.moneyline,...split,awayOpen:-150,homeOpen:140},
+      spread:{...game.spread,...split,open:1},total:{...game.total,open:46,overPublic:35,underPublic:65,overMoney:60,underMoney:40}};
+    const batch=scan({today:[x],nfl:sport==="NFL"?[{...x,commenceTime:gameTime,pickSide:"away",modelWinPct:70}]:[]},now);
+    assert.ok(batch.rows.every(r=>r.conflict&&r.action==="PASS"&&r.price===null));
+  }
 });
 test("optional isolated SQL integration: preserve first evidence, revisions, exact finals and grade once",
   {skip:!process.env.COVERAGE_TEST_PGLITE},async()=>{
@@ -87,6 +131,8 @@ test("optional isolated SQL integration: preserve first evidence, revisions, exa
       assert.equal((await finish({...final,gameTime:at(3500000)}))[0].won,0);
       const [out]=await finish(final);
       assert.deepEqual([out.won,out.lost,out.push],[2,2,2]);
+      assert.deepEqual([out.pass_won,out.pass_lost,out.pass_push],[1,0,0]);
+      assert.ok(Math.abs(out.pass_units-100/140)<1e-6);
       assert.ok(Math.abs(out.units-(100/140+100/115-2))<1e-6);
       assert.deepEqual((await finish({...final,finalScore:{away:50,home:24}}))[0],out);
     }finally{await db.close()}
