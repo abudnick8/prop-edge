@@ -5,6 +5,7 @@ import {Link} from "wouter";
 import {searchModules,type Module} from "@/lib/brainDirectory";
 import {apiRequest} from "@/lib/queryClient";
 import {gameDay,type ScoreFeed} from "@/lib/gameDay";
+import {pickLine,pickGap} from "@/lib/brainPicks";
 
 export function Explorer({list,open}:{list:Module[];open:(name:string)=>void}){
   const [query,set]=useState("");
@@ -22,9 +23,10 @@ export function Explorer({list,open}:{list:Module[];open:(name:string)=>void}){
   </section>;
 }
 
-type Reading={name:string;detail:string;note?:string;time?:string};
+type Reading={name:string;detail:string;note?:string;time?:string;
+  pick?:ReturnType<typeof pickLine>;player?:string;compare?:string;gap?:string|null};
 type Feed={
-  props:{playerName:string;market:string;line:number;pickSide:string;modelPct:number;bookPct:number;notes:string;gameTime:string}[];
+  props:{playerName:string;market:string;line:number;pickSide:string;modelPct:number;bookPct:number;notes:string;gameTime:string;team:string;opponent:string}[];
   games:{pickTeam:string;oppTeam:string;reasons:string[];grade:string;commenceTime:string}[];
   primary?:Feed["games"][number];week:string;
   players:{name:string;team:string;position:string;injuryStatus?:string;status:string;latestNews?:{headline:string}}[];
@@ -36,12 +38,15 @@ type Feed={
   sports:ScoreFeed["sports"];
 };
 type Market={sport:string;source:string;title:string;yesPrice:number;noPrice:number;gameTime:string};
-type Pick={sport:string;playerName?:string;awayTeam:string;homeTeam:string;betType:string;gameTime:string;teamStats?:{statType?:string};line?:number};
+type Pick={sport:string;playerName?:string;awayTeam:string;homeTeam:string;betType:string;gameTime:string;teamStats?:{statType?:string;pickSide?:string};line?:number};
 const cents=(v:number)=>Number.isFinite(v)&&v>=0&&v<=1?Math.round(100*v)+"¢":"N/A";
 function readings(path:string,data:unknown):Reading[]{
   const d=data as Feed;
   switch(path){
     case "/api/nfl/props":return d.props.map(p=>({name:p.playerName+" · "+p.market,time:p.gameTime,
+      player:[p.playerName,p.team&&p.opponent?p.team+" vs "+p.opponent:null].filter(Boolean).join(" · "),
+      pick:pickLine(p.pickSide,p.line,p.market),gap:pickGap(p.modelPct,p.bookPct),
+      compare:"Model "+(p.modelPct??"?")+"% · Book "+(p.bookPct??"?")+"%",
       detail:p.pickSide+" "+p.line+" · Model "+(p.modelPct??"?")+"% · Book "+(p.bookPct??"?")+"%",note:p.notes}));
     case "/api/nfl/pick-of-week":return [d.primary,...d.games].flatMap((p,i)=>p?.pickTeam&&(!i||p.pickTeam!==d.primary?.pickTeam)?
       [{name:p.pickTeam+" vs "+p.oppTeam,time:p.commenceTime,detail:d.week+(i?" · Evaluated":" · Primary")+" · Grade "+(p.grade??"N/A"),note:p.reasons?.slice(0,3).join(" ")}]:[]);
@@ -58,6 +63,7 @@ function readings(path:string,data:unknown):Reading[]{
     case "/api/live-scores":return Object.entries(d.sports).flatMap(([sport,games])=>games.map(g=>({
       name:sport+" · "+g.teams.map(t=>t.displayName+" "+(t.score??"")).join(" / "),time:g.date,detail:g.status.description||g.status.state})));
     case "/api/bets":return (data as Pick[]).map(p=>({name:p.sport+" · "+(p.playerName||[p.awayTeam,p.homeTeam].join(" vs ")),
+      pick:p.betType==="player_prop"?pickLine(p.teamStats?.pickSide,p.line,p.teamStats?.statType??""):null,
       time:p.gameTime,detail:[p.teamStats?.statType||p.betType,p.line].filter(x=>x!=null).join(" · ")}));
     default:return [];
   }
@@ -68,7 +74,7 @@ export function Inspector({tool,now}:{tool:Module;now:number}){
   const url=tool.feed!+(fantasy?"?sport="+sport:"");
   const q=useQuery({queryKey:["brain-inspect",url,gameDay(now)],staleTime:60000,retry:false,
     queryFn:async()=>readings(tool.feed!,await (await apiRequest("GET",url)).json())});
-  const rows=q.data?.filter(r=>[r.name,r.detail,r.note].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const rows=q.data?.filter(r=>[r.name,r.detail,r.note,r.player,r.pick?.headline,r.pick?.market].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   return <section className="cb-panel">
     <h2>{tool.name}</h2><small>Research only · Not new entry instructions</small>
     {fantasy&&<div className="cb-tabs">{["NFL","NBA","MLB","NHL"].map(s=>
@@ -79,8 +85,14 @@ export function Inspector({tool,now}:{tool:Module;now:number}){
     {rows&&!q.isError&&<>
       <label>Filter {q.data?.length} readings<input type="search" value={query} onChange={e=>{set(e.target.value);more(8)}}/></label>
       {!rows.length&&<p>{query?"No matches.":"No readings returned."}</p>}
-      {rows.slice(0,limit).map((r,i)=><details key={r.name+i+url+r.detail}>
-        <summary>{r.name}</summary><p>{r.detail}</p>
+      {rows.slice(0,limit).map((r,i)=><details key={r.name+i+url+r.detail} className={r.pick?"cb-prop":undefined}>
+        {r.pick?<summary>
+          <span className="cb-athlete">{r.player||r.name}<ChevronRight size={18}/></span>
+          <span className="cb-line"><b>{r.pick.headline}</b> {r.pick.market}</span>
+          {r.compare&&<span className="cb-compare">{r.compare}{r.gap&&<strong>{r.gap}</strong>}</span>}
+          <span className="cb-timing">{!r.time||!Number.isFinite(Date.parse(r.time))?"Time unavailable":
+            Date.parse(r.time)<=now?"Started · No new entry":"Pregame · Research only"}</span>
+        </summary>:<><summary>{r.name}</summary><p>{r.detail}</p></>}
         {r.time&&Number.isFinite(Date.parse(r.time))&&<small>{new Date(r.time).toLocaleString("en-US",{timeZone:"America/Chicago"})} CT{Date.parse(r.time)<=now?" · Start time passed":""}</small>}
         {r.note&&<p>{r.note}</p>}
       </details>)}
