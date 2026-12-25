@@ -22,6 +22,7 @@ import {ruleName} from "@/lib/strategyNames";
 import type {BestBet} from "@shared/best-bets-board";
 import "./brain.css";
 import {CoveragePanel,useCoverage} from "@/components/CoveragePanel";
+import {MotionControl} from "@/components/SignalMotion";
 
 type Market="spread"|"moneyline"|"total";
 type Line=Record<string,number|null>;
@@ -208,7 +209,7 @@ function Flow({inputs,feed,rows,locked,checks,stale,open,loading,hasBoard}:{
     groups.SWITCH.length?"Review suggested switches":groups["WATCH ONLY"].length?"Watch only. No new bets.":all.length===1?"Pass on this pick":"Pass on all "+all.length+" picks";
   return <div className="flow-layout">
     <section className="flow-main" aria-label="Upcoming picks">
-      <div className="flow-head" role="status">
+      <div className={"flow-head"+(feed.fresh&&all.length?" signal-edge":"")} role="status">
         <div>UPCOMING PICKS {hasBoard&&" · "+all.length}</div>
         <h2>{title}</h2>
         <span>{!loading&&!feed.fresh?"No new entries. ":""}{feed.asOf?"Updated "+stamp(feed.asOf):"Awaiting board update"}</span>
@@ -298,7 +299,10 @@ export default function ClubhouseBrain({flags}:{flags:Flag[]|null}){
   const Region=regions[active].icon;
   return <main className="cb-brain">
     <header><div><h1><BrainCircuit size={30}/>Clubhouse Brain</h1><p>Trace a decision, replay a matchup or explore the full app.</p></div>
-      {(map||view==="Flow")&&<button className="cb-refresh" disabled={busy} onClick={refresh}><RefreshCw size={15}/>{busy?"Updating":"Refresh"}</button>}
+      <div className="signal-buttons"><MotionControl/>
+        {(map||view==="Flow")&&<button className="cb-refresh" disabled={busy} onClick={refresh} aria-label={busy?"Updating":"Refresh"}>
+          <RefreshCw size={15}/><span>{busy?"Updating":"Refresh"}</span></button>}
+      </div>
     </header>
     <nav className="cb-navigation" aria-label="Brain views">
       <button aria-pressed={map} onClick={()=>change("Map")}>Signal map</button>
@@ -317,7 +321,9 @@ export default function ClubhouseBrain({flags}:{flags:Flag[]|null}){
       locked={cards.filter(c=>inSport(c.p))} open={i=>{choose(i);open("Map")}}/>:<div className="cb-layout">
       <section className={"cb-map"+(map?"":" cb-secondary")}>
         <div className="cb-kicker">SIGNAL MAP <span>{sport==="All"?"ALL LEAGUES":sport}</span></div>
-        <NeuralMap counts={counts} choose={i=>{choose(i);open("Map")}} active={active}/>
+        <NeuralMap counts={counts} choose={i=>{choose(i);open("Map")}} active={active}
+          fresh={counts.map((n,i)=>!!n&&!feeds[i].isError&&now-feeds[i].dataUpdatedAt<180000&&
+            (i!==1||boardOK)&&(i!==2||checksOK))}/>
         <div className="cb-caption">{map?"Select a region to inspect its evidence.":"Select a region to return to the signal map."}</div>
         <div className="cb-shortcuts">
           {baseball&&<><button onClick={()=>open("Beat the Streak")}>Beat the Streak</button>
