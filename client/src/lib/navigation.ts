@@ -5,5 +5,5 @@ export function isCurrentPath(location: string, href: string) {
 
 export function activeDestination(location: string) {
   if (["/bets", "/best-bets", "/picks", "/lotto", "/linemate", "/conviction"].some(h => isCurrentPath(location, h))) return "/best-bets";
-  return ["/", "/scores", "/line-movement"].find(h => isCurrentPath(location, h)) ?? "more";
+  return ["/", "/brain", "/scores", "/line-movement"].find(h => isCurrentPath(location, h)) ?? "more";
 }
