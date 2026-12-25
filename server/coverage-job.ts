@@ -71,7 +71,7 @@ const feeds=[
 ] as const;
 
 export async function readCoverage(get:(path:string)=>Promise<any>,bets:()=>Promise<any[]>,query?:Query,
-  observe:(path:string)=>unknown=observedFeed):Promise<Coverage>{
+  observe:(path:string)=>unknown=observedFeed,lookup?:()=>any[]):Promise<Coverage>{
   const flags=await get("feature-flags");
   if(!flags||typeof flags!=="object"||Array.isArray(flags)||flags.error)throw Error("Flags unavailable");
   const data:Record<string,any[]>={};
@@ -98,13 +98,13 @@ export async function readCoverage(get:(path:string)=>Promise<any>,bets:()=>Prom
     }catch{return {name,state:"failed",count:0}}
   }));
   const now=Date.now(),at=new Date(now).toISOString();
-  const batch=scan(data,now);
+  const batch=scan(data,now,lookup);
   const learning=query?await journal(query,batch,at).catch(()=>null):null;
   return {at,rows:batch.rows,unmatched:batch.unmatched,learning,feeds:status,
     partial:status.some(f=>f.state==="failed")||learning===null,stale:false};
 }
 
-export function registerCoverage(app:Express,server:Server,bets:()=>Promise<any[]>,query:Query){
+export function registerCoverage(app:Express,server:Server,bets:()=>Promise<any[]>,query:Query,lookup?:()=>any[]){
   let current:Coverage={at:null,partial:true,stale:true,rows:[],unmatched:{},feeds:[],learning:null};
   let busy=false;
   async function tick(){
@@ -117,7 +117,7 @@ export function registerCoverage(app:Express,server:Server,bets:()=>Promise<any[
         const response=await fetch("http://127.0.0.1:"+address.port+"/api/"+path,{signal:AbortSignal.timeout(90000)});
         if(!response.ok)throw Error();
         return response.json();
-      },bets,process.env.DATABASE_URL?query:undefined);
+      },bets,process.env.DATABASE_URL?query:undefined,observedFeed,lookup);
     }catch{
       current={...current,rows:[],learning:null,feeds:[{name:"feature flags",count:0,state:"failed"}],partial:true,stale:true};
     }finally{busy=false}

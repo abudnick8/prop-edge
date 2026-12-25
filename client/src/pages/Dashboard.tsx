@@ -1,3 +1,5 @@
+import {LockedResult} from "@/components/LockedResult";
+import {teamResult} from "@/lib/lockedResult";
 import { PlayMark } from "@/components/PlayMark";
 import { Reading } from "@/components/SignalMotion";
 import { readingValue } from "@/lib/signalMotion";
@@ -362,7 +364,7 @@ export default function Dashboard() {
     queryFn: () => apiRequest("GET", "/api/mlb/pick-of-day").then(r => r.json()),
     enabled: MLB_IS_ACTIVE,
     staleTime: 20 * 60 * 1000,
-    refetchInterval: (q) => (q.state.data?.locked ? false : 20 * 60 * 1000),
+    refetchInterval: (q) => (q.state.data?.locked ? 180_000 : 20 * 60 * 1000),
   });
   // ── Pick of Week (NFL) — only fetch when NFL season is active
   const { data: nflPick, isLoading: nflPickL } = useQuery<any>({
@@ -370,7 +372,7 @@ export default function Dashboard() {
     queryFn: () => apiRequest("GET", "/api/nfl/pick-of-week").then(r => r.json()),
     enabled: NFL_IS_ACTIVE,
     staleTime: 60 * 60 * 1000,
-    refetchInterval: (q) => (q.state.data?.locked ? false : 60 * 60 * 1000),
+    refetchInterval: (q) => (q.state.data?.locked ? 180_000 : 60 * 60 * 1000),
   });
 
   // ── Normalize helpers ─────────────────────────────────────────────────────────
@@ -625,7 +627,7 @@ export default function Dashboard() {
                 </div>
                 <div>
                   <span style={{ fontSize: 12, fontWeight: 800, color: "#131A24" }}>&#9918; MLB Pick of the Day</span>
-                  {mlbPick?.locked && <span style={{ fontSize: 9, fontWeight: 700, background: "rgba(19,35,58,0.07)", color: "#64748b", borderRadius: 8, padding: "1px 7px", marginLeft: 6 }}>&#128274; Locked</span>}
+                  {mlbPick?.locked && <LockedResult result={teamResult(mlbPick)}/>}
                 </div>
               </div>
               <Link href="/bts">
@@ -676,7 +678,7 @@ export default function Dashboard() {
                 </div>
                 <div>
                   <span style={{ fontSize: 12, fontWeight: 800, color: "#131A24" }}>&#127944; NFL Pick of the Week</span>
-                  {nflPick?.locked && <span style={{ fontSize: 9, fontWeight: 700, background: "rgba(19,35,58,0.07)", color: "#64748b", borderRadius: 8, padding: "1px 7px", marginLeft: 6 }}>&#128274; Locked</span>}
+                  {nflPick?.locked && <LockedResult result={teamResult(nflPick)}/>}
                 </div>
               </div>
               <Link href="/end-zone">

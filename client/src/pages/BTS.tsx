@@ -1,3 +1,5 @@
+import {LockedResult} from "@/components/LockedResult";
+import {teamResult} from "@/lib/lockedResult";
 import { PlayMark } from "@/components/PlayMark";
 import { btsState, feedLabel, gradedLabel, hasRecord, releaseNote, streakProgress } from "@/lib/btsState";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -135,6 +137,7 @@ function fmtPct(v: number | null | undefined) {
 
 // ─── Grade badge ─────────────────────────────────────────────────────
 function GradeBadge({ result, hits, ab, archived = false }: { result?: string; hits?: number | null; ab?: number | null; archived?: boolean }) {
+  if(result==="no_game"||result==="void"||result==="push")return <LockedResult lock={false} result={result==="no_game"?"void":result}/>;
   if (!result || result === "pending") {
     // Game is live and player has at-bats — show pulsing LIVE stat
     const hasLiveAb = ab != null && ab > 0;
@@ -174,7 +177,7 @@ function GradeBadge({ result, hits, ab, archived = false }: { result?: string; h
         className="text-[9px] font-black px-1.5 py-0.5 rounded-full flex items-center gap-0.5"
         style={{ background: "rgba(34,197,94,0.15)", color: "#16a34a", border: "1px solid rgba(34,197,94,0.35)" }}
       >
-        <CheckCircle size={8} /> HIT {hits != null && ab != null ? String(hits) + "-for-" + String(ab) : ""}
+        <CheckCircle size={8} /> WIN · HIT {hits != null && ab != null ? String(hits) + "-for-" + String(ab) : ""}
       </span>
     );
   }
@@ -184,7 +187,7 @@ function GradeBadge({ result, hits, ab, archived = false }: { result?: string; h
         className="text-[9px] font-black px-1.5 py-0.5 rounded-full flex items-center gap-0.5"
         style={{ background: "rgba(248,113,113,0.12)", color: "#f87171", border: "1px solid rgba(248,113,113,0.30)" }}
       >
-        <XCircle size={8} /> 0-for-{ab ?? "?"}
+        <XCircle size={8} /> LOSS · 0-for-{ab ?? "?"}
       </span>
     );
   }
@@ -2229,7 +2232,7 @@ function TeamWinPanel() {
   const { data, isLoading, error } = useQuery<any>({
     queryKey: ["/api/mlb/team-wins-today"],
     staleTime: 20 * 60 * 1000,
-    refetchInterval: (query) => (query.state.data?.locked ? false : 20 * 60 * 1000),
+    refetchInterval: (query) => (query.state.data?.locked ? 180_000 : 20 * 60 * 1000),
   });
 
   const gradeMutation = useMutation({
@@ -2944,12 +2947,6 @@ function DailyPickPanel({ alwaysShowHistory = false }: { alwaysShowHistory?: boo
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Trophy size={15} style={{ color: "#D4A843" }} />
           <span style={{ fontSize: 14, fontWeight: 900, color: "#F6F1E7" }}>MLB Pick of the Day</span>
-          {isPickLocked && (
-            <span style={{ fontSize: 9, fontWeight: 800, color: "#fbbf24", background: "rgba(251,191,36,0.15)",
-              border: "1px solid rgba(251,191,36,0.3)", borderRadius: 8, padding: "2px 7px", letterSpacing: 0.5 }}>
-              🔒 LOCKED
-            </span>
-          )}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           {graded > 0 && (
@@ -2969,8 +2966,8 @@ function DailyPickPanel({ alwaysShowHistory = false }: { alwaysShowHistory?: boo
       {isPickLocked && (
         <div style={{ background: "rgba(251,191,36,0.07)", borderBottom: "1px solid rgba(251,191,36,0.15)",
           padding: "6px 16px", display: "flex", alignItems: "center", gap: 6 }}>
-          <span style={{ fontSize: 11 }}>🔒</span>
-          <span style={{ fontSize: 11, fontWeight: 700, color: "#92400e" }}>Pick locked — within 15 min of first pitch. No further updates.</span>
+          <LockedResult result={teamResult(data)}/>
+          <span style={{ fontSize: 11, fontWeight: 700, color: "#92400e" }}>Primary pick · Original selection</span>
         </div>
       )}
 
@@ -3070,7 +3067,7 @@ function DailyPickPanel({ alwaysShowHistory = false }: { alwaysShowHistory?: boo
         {data?.primary && (
           <div style={{ marginBottom: 10 }}>
             <PickOfDayCard
-              pick={{ ...data.primary, result: history[data.date]?.primary?.result ?? "pending" }}
+              pick={{ ...data.primary, result: teamResult(data,"primary") }}
               label="Today's Pick"
               isOwner={isOwner}
               onGrade={(which, result) => gradeMutation.mutate({ date: data.date, result, which })}
@@ -3081,7 +3078,7 @@ function DailyPickPanel({ alwaysShowHistory = false }: { alwaysShowHistory?: boo
         {/* Runner-up pick */}
         {data?.runnerUp && (
           <PickOfDayCard
-            pick={{ ...data.runnerUp, result: history[data.date]?.runnerUp?.result ?? "pending" }}
+            pick={{ ...data.runnerUp, result: teamResult(data,"runnerUp") }}
             label="Runner-Up"
             isRunnerUp
             isOwner={isOwner}
@@ -4983,14 +4980,14 @@ export default function BTS() {
 
   // Lightweight live-stats poll — updates hits/ab/result every 30s without
   // triggering a full heavy bts-picks refetch. Merges into picks data.
-  const [liveStats, setLiveStats] = useState<Record<number, { hits: number | null; ab: number | null; result: string }>>({});
+  const [liveStats, setLiveStats] = useState<Record<string, { hits: number | null; ab: number | null; result: string }>>({});
   useEffect(() => {
     async function fetchLiveStats() {
       try {
         const r = await apiRequest("GET", "/api/bts/live-stats");
         const d = await r.json();
-        const map: Record<number, any> = {};
-        for (const p of d.picks ?? []) map[p.playerId] = { hits: p.hits, ab: p.ab, result: p.result };
+        const map: Record<string, any> = {};
+        for (const p of d.picks ?? []) if(p.lockedAt)map[p.playerId+"|"+p.lockedAt] = { hits: p.hits, ab: p.ab, result: p.result };
         setLiveStats(map);
       } catch { /* non-fatal */ }
     }
@@ -5027,7 +5024,7 @@ export default function BTS() {
   // Merge live stats into picks so badges update every 30s without full refetch
   const picksWithLive = picks
     .map((p: any) => {
-      const live = liveStats[p.playerId];
+      const live = liveStats[p.playerId+"|"+p.lockedAt];
       if (!live) return p;
       return {
         ...p,

@@ -1,3 +1,4 @@
+import {LockedResult} from "@/components/LockedResult";
 import {useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {Link} from "wouter";
@@ -244,7 +245,7 @@ function Flow({inputs,feed,rows,locked,checks,stale,open,loading,hasBoard}:{
       <details><summary><History size={18}/>Locked today <b>{locked.length}</b><ChevronDown size={16}/></summary>
         {!locked.length&&<p>No locked picks to show.</p>}
         {locked.map(({p,label,score})=><div key={p.permanentId} className="flow-line"><strong><TierChip card={p}/> {p.pick}</strong>
-          <small>{label} · {score??p.result} · Saved {p.odds??"price unavailable"}</small></div>)}
+          <small><LockedResult result={p.result} phase={label}/> {label==="FINAL"?"Final ":""}{score??p.detail} · Saved {p.odds??"price unavailable"}</small></div>)}
         <Link href="/brain/tool/results">Results and grading <ArrowUpRight size={15}/></Link>
       </details>
       <details><summary><FlaskConical size={18}/>Paper research <b>{stale?"Delayed":checks.length}</b><ChevronDown size={16}/></summary>

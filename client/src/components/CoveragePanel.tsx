@@ -4,6 +4,7 @@ import type {Coverage,ScanRow} from "@shared/coverage";
 import {gameDay} from "@/lib/gameDay";
 import "./coverage.css";
 import {Reading,SignalStrip} from "./SignalMotion";
+import {LockedResult} from "./LockedResult";
 
 export function useCoverage(enabled:boolean){
   return useQuery<Coverage>({queryKey:["/api/brain/coverage"],enabled,retry:1,
@@ -15,12 +16,22 @@ const signed=(n:number)=>n>0?"+"+n:String(n);
 const percent=(p:number)=>(p*100).toFixed(1)+"%";
 const actions=["LEAN","WATCH","PASS","WAITING","LOCKED"];
 const colors=["#56e3c1","#fbc16c","#ff958c","#9ec9ff","#c2aff6"];
+function outcomeNote(r:ScanRow){
+  if(r.actual!=null)return "Final stat: "+r.actual;
+  if(r.outcome==="ungraded")return "No verified result for this line.";
+  if(r.outcome==="pending")return "Awaiting final result.";
+  if(!r.final)return r.reason;
+  if(r.market==="total")return "Combined score: "+(r.final.home+r.final.away);
+  const margin=r.final.away-r.final.home;
+  if(!margin)return "Tied game";
+  return (margin>0?r.away:r.home)+" by "+Math.abs(margin);
+}
 function Decision({r}:{r:ScanRow}){
   const side=r.side==="away"||r.side==="home"?r[r.side]:r.side==="over"?"Over":"Under";
   return <article>
-    <strong data-state={r.action}>{r.action}</strong>
+    {r.action==="LOCKED"?<LockedResult result={r.outcome}/>:<strong data-state={r.action}>{r.action}</strong>}
     <div><b>{r.prop||r.market} · {side} {r.line!=null&&(r.market==="spread"?signed(r.line):r.line)}</b>
-      <p>{r.reason}</p>
+      <p>{outcomeNote(r)}</p>
       <small>{[r.open!=null?"Open "+r.open:null,r.tickets!=null?r.tickets+"% tickets":null,
         r.money!=null?r.money+"% money":null,r.model!=null?"Model "+percent(r.model):null,
         r.required!=null?"Break-even "+percent(r.required):null,r.ev!=null?"Return "+percent(r.ev):null,
@@ -32,11 +43,22 @@ function GameGroup({rows}:{rows:ScanRow[]}){
   const [expanded,set]=useState(false);
   const [limit,show]=useState(50);
   const first=rows[0];
+  const final=rows.find(r=>r.final)?.final;
+  const outcomes=new Map<string,number>();
+  for(const r of rows)if(r.action==="LOCKED"){
+    const label=r.outcome??"pending";
+    outcomes.set(label,(outcomes.get(label)??0)+1);
+  }
   const counts=actions.map(action=>({action,n:rows.filter(r=>r.action===action).length})).filter(x=>x.n);
   return <details onToggle={e=>set(e.currentTarget.open)}>
     <summary><small>{first.sport} · {ct(first.start)}</small>
       <h3>{first.away} @ {first.home}</h3>
-      {counts.map(({action,n})=><strong key={action} data-state={action}>{n} {action}</strong>)}
+      <div className="ciq-results">
+        {final&&<b>Final {final.away}-{final.home}</b>}
+        {counts.map(({action,n})=><strong key={action} data-state={action}>{n} {action}</strong>)}
+        {Array.from(outcomes,([result,n])=><LockedResult key={result} result={result} lock={false} count={n}/>)}
+      </div>
+      {!!outcomes.size&&<small>Retrospective at displayed lines. Not saved picks or units.</small>}
     </summary>
     {expanded&&rows.slice(0,limit).map(r=><Decision r={r} key={r.id}/>)}
     {expanded&&rows.length>limit&&<button type="button" className="cb-refresh" style={{margin:12}}
