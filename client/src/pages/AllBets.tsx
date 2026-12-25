@@ -543,7 +543,7 @@ export default function AllBets() {
       {/* ── Main Tab Bar: Daily | Season | Pred. Markets ── */}
       <div className="grid grid-cols-3 sm:flex items-center gap-1 p-1 bg-muted/40 rounded-xl border border-border w-full sm:w-fit">
         <button
-          onClick={() => setMainTab("daily")}
+          aria-pressed={mainTab === "daily"} onClick={() => setMainTab("daily")}
           data-testid="tab-main-daily"
           className={`flex items-center justify-center gap-1.5 px-1.5 sm:px-4 py-2 rounded-lg text-[13px] sm:text-sm font-semibold whitespace-nowrap transition-colors ${
             mainTab === "daily"
@@ -562,7 +562,7 @@ export default function AllBets() {
           )}
         </button>
         <button
-          onClick={() => setMainTab("season")}
+          aria-pressed={mainTab === "season"} onClick={() => setMainTab("season")}
           data-testid="tab-main-season"
           className={`flex items-center justify-center gap-1.5 px-1.5 sm:px-4 py-2 rounded-lg text-[13px] sm:text-sm font-semibold whitespace-nowrap transition-colors ${
             mainTab === "season"
@@ -581,7 +581,7 @@ export default function AllBets() {
           )}
         </button>
         <button
-          onClick={() => setMainTab("markets")}
+          aria-pressed={mainTab === "markets"} onClick={() => setMainTab("markets")}
           data-testid="tab-main-markets"
           className={`flex items-center justify-center gap-1.5 px-1.5 sm:px-4 py-2 rounded-lg text-[13px] sm:text-sm font-semibold whitespace-nowrap transition-colors ${
             mainTab === "markets"
@@ -651,7 +651,7 @@ export default function AllBets() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search player, team or stat"
-            className="pl-9 bg-card border-border"
+            className="ciq-search pl-9 bg-card border-border"
             data-testid="input-search"
           />
         </div>
@@ -762,7 +762,7 @@ function FilterGroup({
         {options.map((opt) => (
           <button
             key={opt}
-            onClick={() => onChange(opt)}
+            aria-pressed={value === opt} onClick={() => onChange(opt)}
             className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
               value === opt
                 ? "bg-primary text-primary-foreground"

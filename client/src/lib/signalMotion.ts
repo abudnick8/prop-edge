@@ -1,4 +1,6 @@
 export const motionKey="ciq:motion-paused";
+// The animated accent is the only keyed element. Filters never restart it.
+export const motionPath=(route:string)=>route.split("?")[0]||"/";
 export function motionState(paused:boolean,reduced:boolean,hidden:boolean){
   return reduced?"reduced":paused?"paused":hidden?"hidden":"on";
 }

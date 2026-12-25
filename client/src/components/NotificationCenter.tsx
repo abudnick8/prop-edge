@@ -39,7 +39,9 @@ export default function NotificationCenter() {
     <div className="relative">
       <button
         onClick={() => setOpen(!open)}
-        className={`relative p-2 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground ${bellClass}`}
+        className={`ciq-top-icon ciq-press relative p-2 rounded-lg transition-colors ${bellClass}`}
+        aria-label={"Notifications"+(unread.length?", "+unread.length+" unread":"")}
+        aria-expanded={open}
         data-testid="notification-bell"
       >
         <Bell size={18} />

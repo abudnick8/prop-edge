@@ -260,7 +260,7 @@ export function ResultsSection({ sport }: { sport: string }) {
           const saved=d.picks.filter(inSport).length;
           const active = i === sel;
           return (
-            <button key={d.date} data-testid={`best-bets-results-day-${i}`} onClick={() => setSel(i)} style={{
+            <button key={d.date} aria-pressed={active} data-testid={`best-bets-results-day-${i}`} onClick={() => setSel(i)} style={{
               flexShrink: 0, padding: "5px 9px", borderRadius: 10, cursor: "pointer", textAlign: "center",
               border: `1px solid ${active ? "#131A24" : "rgba(19,35,58,0.12)"}`, background: active ? "#131A24" : "#FAF8F3", color: active ? "#fff" : "#334155",
             }}>
@@ -294,7 +294,7 @@ export function ResultsSection({ sport }: { sport: string }) {
           return (
             <div key={p.id}>
             {index===list.length&&<h3 className="mb-2 text-xs font-bold text-slate-700">Saved history ({history.length}) · Not counted</h3>}
-            <div data-testid="best-bets-result-row" style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 9px", borderRadius: 10, background: "#FAF8F3", border: "1px solid rgba(19,35,58,0.07)" }}>
+            <div className="ciq-result" data-testid="best-bets-result-row" style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 9px", borderRadius: 10, background: "#FAF8F3", border: "1px solid rgba(19,35,58,0.07)" }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 12.5, fontWeight: 800, overflowWrap: "anywhere" }}>
                   {p.pick}{p.odds ? <span style={{ color: "#64748b", fontWeight: 700 }}> {p.odds}</span> : null}

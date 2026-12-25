@@ -5107,7 +5107,7 @@ export default function BTS() {
         ] as const).map(({ key, label }) => (
           <button
             key={key}
-            onClick={() => setBtsTab(key)}
+            aria-pressed={btsTab === key} onClick={() => setBtsTab(key)}
             style={{
               minHeight: 44, flex: 1, padding: "8px 0", borderRadius: 10, border: "none",
               fontSize: 11, fontWeight: 800, cursor: "pointer", transition: "all 0.15s",
@@ -5189,7 +5189,7 @@ export default function BTS() {
       {(data || historyData) && (
         <button
           onClick={() => setShowHistory(true)}
-          className="w-full rounded-2xl p-3 text-left active:scale-[0.99] transition-transform"
+          className="ciq-press w-full rounded-2xl p-3 text-left"
           style={{ background: "rgba(19,35,58,0.03)", border: "1px solid rgba(19,35,58,0.10)" }}
         >
           <div className="flex items-center justify-between flex-wrap gap-2">
@@ -5548,7 +5548,7 @@ export default function BTS() {
       {/* Today's Slate */}
       {!isLoading && slate.length > 0 && (
         <details>
-          <summary className="cursor-pointer min-h-11 flex items-center text-sm font-bold text-foreground">Today’s slate ({slate.length} games)</summary>
+          <summary className="ciq-press cursor-pointer min-h-11 flex items-center text-sm font-bold text-foreground">Today’s slate ({slate.length} games)</summary>
           <div className="space-y-1.5">
             {visibleSlate.map((g, i) => <SlateCard key={i} game={g} />)}
           </div>
@@ -5652,7 +5652,7 @@ export default function BTS() {
       )}
 
       <details className="rounded-xl bg-card border" data-testid="bts-results-details">
-        <summary className="cursor-pointer min-h-11 flex items-center px-3 text-sm font-bold text-foreground">Inning edges and past results</summary>
+        <summary className="ciq-press cursor-pointer min-h-11 flex items-center px-3 text-sm font-bold text-foreground">Inning edges and past results</summary>
         <div className="flex flex-col gap-3 p-3 pt-0">
           <BtsInningEdgeBanner />
           <BtsTrackRecord />

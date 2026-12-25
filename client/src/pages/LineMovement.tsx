@@ -2936,7 +2936,7 @@ export default function LineMovement() {
               {historyDays.map(opt => (
                 <button
                   key={opt.daysBack}
-                  onClick={() => setHistoryDaysBack(opt.daysBack)}
+                  aria-pressed={historyDaysBack === opt.daysBack} onClick={() => setHistoryDaysBack(opt.daysBack)}
                   data-testid={`history-day-${opt.daysBack}`}
                   className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors border ${
                     historyDaysBack === opt.daysBack

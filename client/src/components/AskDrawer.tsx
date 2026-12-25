@@ -117,7 +117,8 @@ export default function AskDrawer() {
       {/* Trigger button */}
       <button
         onClick={() => setOpen(true)}
-        className="relative p-2 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
+        className="ciq-top-icon ciq-press relative p-2 rounded-lg transition-colors"
+        aria-label="Ask AI"
         title="Ask AI"
         data-testid="ask-ai-button"
       >

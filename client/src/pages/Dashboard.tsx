@@ -99,7 +99,7 @@ function SportTabs({ active, onChange }: { active: Sport; onChange: (s: Sport) =
   return (
     <div style={{ display: "flex", gap: 4, marginBottom: 10 }}>
       {SPORTS.map(s => (
-        <button key={s} onClick={() => onChange(s)} style={{
+        <button key={s} aria-pressed={active===s} onClick={() => onChange(s)} style={{
           flex: 1, padding: "5px 4px", borderRadius: 9, border: "none", cursor: "pointer",
           background: active === s ? "#13233A" : "rgba(19,35,58,0.06)",
           color: active === s ? "#F6F1E7" : "#64748b",
@@ -128,7 +128,7 @@ function SectionHeader({ icon, label, linkTo, linkLabel = "View All →", badge 
           </span>
         )}
       </div>
-      <Link href={linkTo}>
+      <Link href={linkTo} className="ciq-press">
         <span style={{ fontSize: 11, color: "#64748b", fontWeight: 500, cursor: "pointer" }}>{linkLabel}</span>
       </Link>
     </div>
@@ -567,7 +567,7 @@ export default function Dashboard() {
             <p style={{ fontSize: 11.5, color: "#64748b", fontWeight: 600, margin: "0 0 1px" }}>{fmtDate()}</p>
             <h1 style={{ fontSize: 24, fontWeight: 900, color: "#131A24", lineHeight: 1.1, margin: 0 }}>Today</h1>
           </div>
-          <Link href="/scores" data-testid="home-live-link" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 700, color: "#131A24", textDecoration: "none", paddingBottom: 2 }}>
+          <Link className="ciq-press" href="/scores" data-testid="home-live-link" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 700, color: "#131A24", textDecoration: "none", paddingBottom: 2 }}>
             {liveGames.length > 0 && <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#dc2626", display: "inline-block", animation: "dot 1.4s ease-in-out infinite" }} />}
             {liveGames.length > 0 ? `${liveGames.length} live` : "Scores"} <ChevronRight size={15} />
           </Link>
@@ -1065,7 +1065,7 @@ export default function Dashboard() {
               { href: "/markets",     icon: <Activity size={17} style={{ color: "#06b6d4" }} />,   label: "Markets",         desc: "Prediction markets",      border: "rgba(6,182,212,0.18)",  bg: "rgba(6,182,212,0.10)" },
               { href: "/ml-insights", icon: <Brain size={17} style={{ color: "#a855f7" }} />,      label: "ML Intel",        desc: "Model accuracy & trends", border: "rgba(168,85,247,0.18)", bg: "rgba(168,85,247,0.10)" },
             ].map(nav => (
-              <Link href={nav.href} key={nav.href}>
+              <Link className="ciq-shortcut ciq-press" href={nav.href} key={nav.href}>
                 <div style={{ background: "#fff", border: `1px solid ${nav.border}`, borderRadius: 18, padding: "15px 13px", display: "flex", flexDirection: "column", gap: 8, cursor: "pointer", position: "relative", overflow: "hidden" }}>
                   <div style={{ width: 34, height: 34, background: nav.bg, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center" }}>{nav.icon}</div>
                   <div>

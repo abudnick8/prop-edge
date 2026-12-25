@@ -1,4 +1,4 @@
-import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
+import {createContext,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {Pause,Play,Activity} from "lucide-react";
 import {changed,motionKey,motionState,segments} from "@/lib/signalMotion";
 
@@ -9,8 +9,9 @@ function current(){
   return motionState(paused,reduced(),typeof document!=="undefined"&&document.hidden);
 }
 
-export function MotionControl(){
-  const [mode,setMode]=useState(current);
+const MotionContext=createContext<ReturnType<typeof current>>("on");
+export function MotionProvider({children}:{children:ReactNode}){
+  const [mode,setMode]=useState<ReturnType<typeof current>>(current);
   useLayoutEffect(()=>{
     const media=window.matchMedia("(prefers-reduced-motion: reduce)");
     const sync=()=>{
@@ -34,16 +35,21 @@ export function MotionControl(){
       window.removeEventListener("ciq-motion",sync);
     };
   },[]);
+  return <MotionContext.Provider value={mode}>{children}</MotionContext.Provider>;
+}
+
+export function MotionControl({compact=false}:{compact?:boolean}){
+  const mode=useContext(MotionContext);
   const system=mode==="reduced";
   const label=system?"Motion off: reduced by device settings":mode==="paused"?"Resume motion":"Pause motion";
-  return <button type="button" className="signal-control" aria-label={label} title={label} disabled={system}
+  return <button type="button" className={"signal-control"+(compact?" ciq-motion-global":"")} aria-label={label} title={label} disabled={system}
     onClick={()=>{
       paused=!paused;
       try{localStorage.setItem(motionKey,paused?"1":"0")}catch{/* Keep in-memory preference. */}
       window.dispatchEvent(new Event("ciq-motion"));
     }}>
-    {system?<Activity size={14}/>:mode==="paused"?<Play size={14}/>:<Pause size={14}/>}
-    {system?"Reduced":mode==="paused"?"Resume":"Motion"}
+    {system?<Activity size={15}/>:mode==="paused"?<Play size={15}/>:<Pause size={15}/>}
+    <span>{system?"Reduced":mode==="paused"?"Resume":"Motion"}</span>
   </button>;
 }
 
