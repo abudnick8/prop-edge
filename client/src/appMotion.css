@@ -1,0 +1,92 @@
+/* Keep interactive boxes stationary. Only the light, logo and arrow artwork move. */
+.ciq-top-actions .ciq-top-icon, .ciq-top-actions .ciq-owner, .ciq-motion-global {
+  min-height:38px; min-width:38px; justify-content:center; color:#f0ead9;
+}
+.ciq-top-actions .ciq-top-icon:hover {background:#28425e;color:white}
+.ciq-motion-global.signal-control {
+  width:88px; background:#21364e; border-color:#405870; color:#e2f6f1;
+}
+.ciq-motion-global.signal-control:hover:not(:disabled) {background:#304b64}
+.ciq-motion-global:disabled {color:#c3d2de}
+.ciq-top-actions {flex-shrink:0}
+.ciq-top-actions > :first-child {margin-right:5px}
+@media (max-width:767px) {
+  .ciq-motion-global.signal-control {width:38px}
+  .ciq-motion-global span {display:none}
+}
+@media (max-width:429px) {
+  .ciq-topline {padding-inline:8px}
+  .ciq-topline .ciq-wordmark {gap:5px}
+  .ciq-owner > span:last-child {display:none}
+  .ciq-owner > span:first-child {font-size:15px}
+}
+@media (max-width:359px) {
+  .ciq-top-actions {gap:2px}
+  .ciq-topline .ciq-wordmark-type span {font-size:12px !important}
+}
+@media (max-width:319px) {
+  .ciq-topline .ciq-wordmark-type {display:none}
+}
+.ciq-entry-line {
+  position:absolute; inset:auto 0 -1px; height:2px; pointer-events:none; opacity:0;
+  background:linear-gradient(90deg,#d6b56a,#82decc 70%,transparent); transform-origin:left;
+}
+.ciq-bet-tab {border-radius:18px}
+.ciq-shortcut {border-radius:18px}
+.ciq-search:focus {border-color:#22837d; box-shadow:0 0 0 3px #218e851c}
+
+/* Use existing selection semantics on custom sport, day and history controls. */
+:is(.ciq-press,.ciq-motion-global,.ciq-route button[aria-pressed],.ciq-route button[role=tab],
+    .ciq-options > button,.ciq-rail a,.ciq-dock :is(a,button)):focus-visible {
+  outline:2px solid #319e9c; outline-offset:-2px;
+}
+:is(.ciq-press,.ciq-motion-global,.ciq-route button[aria-pressed],.ciq-route button[role=tab],
+    .ciq-options > button,.ciq-rail a,.ciq-dock :is(a,button)):active:not(:disabled) {
+  outline:2px solid #42bcaf; outline-offset:-2px;
+}
+@media (hover:hover) and (pointer:fine) {
+  .ciq-result:hover {box-shadow:inset 3px 0 #ba974a}
+  .ciq-shortcut:hover {box-shadow:0 3px 12px #13233a18}
+  :is(.ciq-press,.ciq-route button[aria-pressed],.ciq-route button[role=tab],.ciq-options > button):hover:not(:disabled,:focus-visible,:active) {
+    outline:1px solid #35968888; outline-offset:-1px;
+  }
+}
+
+/* Include legacy CSS utilities and inline looping dots, not fixed overlays or page containers. */
+html:not([data-ciq-motion=on]) .ciq-shell :is(.animate-ping,.animate-pulse,.animate-spin,[style*="infinite"]) {
+  animation:none !important;
+}
+html:not([data-ciq-motion=on]) :is(.ciq-press,.ciq-route button[aria-pressed],.ciq-route button[role=tab],
+    .ciq-options > button,.ciq-rail a,.ciq-dock :is(a,button)) {transition:none !important}
+
+@media (prefers-reduced-motion:no-preference) {
+  html[data-ciq-motion=on] {
+    & .ciq-entry-line {animation:ciq-enter 420ms ease-out}
+    & .ciq-nav-light {animation:ciq-mark 250ms ease-out}
+    & .ciq-wordmark img {animation:ciq-gleam 9s ease-in-out infinite}
+    & :is(.ciq-rail,.ciq-dock) a[aria-current] > :is(svg,span[aria-hidden]) {
+      animation:ciq-settle 240ms ease-out;
+    }
+    & :is(.ciq-press,.ciq-motion-global,.ciq-route button[aria-pressed],.ciq-route button[role=tab],
+          .ciq-options > button,.ciq-rail a,.ciq-dock :is(a,button)) {
+      transition:background-color 150ms,color 150ms,border-color 150ms,outline-color 120ms,box-shadow 160ms;
+    }
+    & :is(.ciq-search,.ciq-result,.ciq-bet-tab > span) {transition:background-color 160ms,color 160ms,box-shadow 160ms,border-color 160ms}
+    & .ciq-shortcut > div > svg {transition:translate 170ms ease-out}
+    & .ciq-shortcut:is(:hover,:focus-visible) > div > svg {translate:2px 0}
+    & :is(.ciq-press,.ciq-route button[aria-pressed],.ciq-route button[role=tab],.ciq-options > button,.ciq-motion-global,.ciq-rail a,.ciq-dock :is(a,button)):active:not(:disabled) {
+      box-shadow:inset 0 0 0 3px #35ad9f40; transition-duration:35ms;
+    }
+  }
+}
+@keyframes ciq-enter {
+  0% {opacity:.3; transform:scaleX(.08)}
+  55% {opacity:.9}
+  100% {opacity:0; transform:scaleX(1)}
+}
+@keyframes ciq-mark {from {clip-path:inset(0 46%)} to {clip-path:inset(0)}}
+@keyframes ciq-settle {from {scale:.88} 65% {scale:1.08} to {scale:1}}
+@keyframes ciq-gleam {
+  0%,65%,100% {filter:drop-shadow(0 0 0 transparent)}
+  82% {filter:drop-shadow(0 0 5px #ebc47c55)}
+}

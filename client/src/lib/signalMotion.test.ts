@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {changed,motionState,segments} from "./signalMotion";
+import {changed,motionState,segments,motionPath} from "./signalMotion";
+
+test("only path navigation can replay the shell accent",()=>{
+  assert.equal(motionPath("/best-bets?view=results"),motionPath("/best-bets?view=today"));
+  assert.equal(motionPath("?sport=mlb"),"/");
+  assert.notEqual(motionPath("/brain"),motionPath("/brain/tool/bts"));
+});
 
 test("device preference, manual pause and hidden documents override ambient motion",()=>{
   assert.equal(motionState(false,false,false),"on");

@@ -3489,7 +3489,7 @@ export default function EndZone() {
         {/* ════ TAB 1: Projections ════ */}
         {activeTab === "projections" && (
           <div>
-            <div className="flex gap-2 py-2 text-sm font-bold">
+            <div className="ciq-options flex gap-2 py-2 text-sm font-bold">
               <button className="flex-1 rounded-xl bg-white border min-h-11"
                 onClick={() => document.getElementById("nfl-props")?.scrollIntoView()}>Player props</button>
               <button className="flex-1 rounded-xl bg-white border min-h-11"
@@ -3523,7 +3523,7 @@ export default function EndZone() {
                   {SLATES.map(s => (
                     <button
                       key={s}
-                      onClick={() => setSlate(s.toLowerCase())}
+                      aria-pressed={slate === s.toLowerCase()} onClick={() => setSlate(s.toLowerCase())}
                       style={{
                         minHeight: 44, padding: "5px 0", borderRadius: 7, border: "none", cursor: "pointer", fontSize: 12, fontWeight: 700,
                         background: slate === s.toLowerCase() ? NAVY : "transparent",
@@ -3669,7 +3669,7 @@ export default function EndZone() {
                 {(["recent", "popular"] as const).map(s => (
                   <button
                     key={s}
-                    onClick={() => setNewsSort(s)}
+                    aria-pressed={newsSort === s} onClick={() => setNewsSort(s)}
                     style={{
                       padding: "9px 13px",
                       fontSize: 12,

@@ -41,6 +41,8 @@ import AskDrawer from "@/components/AskDrawer";
 import { AskConversation } from "@/context/AskConversation";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { useVersionCheck } from "@/hooks/useVersionCheck";
+import {MotionControl,MotionProvider} from "@/components/SignalMotion";
+import {motionPath} from "@/lib/signalMotion";
 import React, { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { X, AlertTriangle, Info, CheckCircle } from "lucide-react";
 
@@ -323,7 +325,7 @@ function OwnerHeaderButton() {
   return (
     <Link href="/owner" aria-label={isOwner ? "Owner account" : "Owner login"} title={isOwner ? "Owner account" : "Owner login"}
       data-testid="button-owner-login"
-      className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition-all"
+      className="ciq-owner ciq-press flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition-colors"
       style={isOwner
         ? { background: "rgba(162,59,50,0.18)", color: "#F0EAD9", border: "1px solid rgba(162,59,50,0.45)" }
         : { background: "rgba(255,255,255,0.06)", color: "rgba(240,234,217,0.85)", border: "1px solid rgba(255,255,255,0.14)" }}>
@@ -409,7 +411,7 @@ function AppInner() {
     <WouterRouter hook={useHashLocation}>
       <ScrollToTop />
       <div
-        className="flex overflow-hidden"
+        className="ciq-shell flex overflow-hidden"
         style={{ height: "100dvh", minHeight: "-webkit-fill-available", paddingTop: "env(safe-area-inset-top, 0px)", background: "#F6F1E7" }}
       >
         <DesktopSidebar />
@@ -418,30 +420,32 @@ function AppInner() {
         <main className="flex-1 overflow-y-auto" style={{ background: "#F6F1E7" }}>
           {/* Top bar */}
           <div ref={topBarRef} className="sticky top-0 z-30" style={{ background: "#13233A", borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-            <div className="flex items-center justify-between px-2 min-[360px]:px-4 md:px-6 py-3">
+            <div className="ciq-topline flex items-center justify-between px-2 min-[360px]:px-4 md:px-6 py-3">
               <div className="flex md:hidden items-center">
                 <CiqLogo size="sm" />
               </div>
               <div className="hidden md:block" />
-              <div className="flex items-center gap-1 min-[360px]:gap-3">
+              <div className="ciq-top-actions flex items-center gap-1 md:gap-3">
                 <div className="flex items-center gap-1.5">
                   <span className="relative flex h-2 w-2" title={isConnected ? "Live feed connected" : "Live feed reconnecting..."}>
                     {isConnected && <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-60" style={{ background: "#3F6B4B" }} />}
                     <span className="relative inline-flex rounded-full h-2 w-2" style={{ background: isConnected ? "#3F6B4B" : "#4A5568" }} />
                   </span>
-                  <span className="hidden md:inline text-[10px] font-semibold tracking-widest uppercase" style={{ color: isConnected ? "rgba(63,107,75,0.9)" : "rgba(216,204,184,0.3)" }}>
+                  <span className="hidden md:inline text-[10px] font-semibold tracking-widest uppercase" style={{ color: isConnected ? "#afd7cb" : "#c3cbd4" }}>
                     {isConnected ? "Live" : "···"}
                   </span>
                 </div>
                 <OwnerHeaderButton />
+                <MotionControl compact/>
                 <AskDrawer />
                 <NotificationCenter />
               </div>
             </div>
             <AnnouncementBanner />
+            <span key={motionPath(routeLocation)} aria-hidden="true" className="ciq-entry-line"/>
           </div>
 
-          <div className="p-4 md:p-6 pb-28 md:pb-6">
+          <div className="ciq-route p-4 md:p-6 pb-28 md:pb-6">
             <ErrorBoundary key={routeLocation}>
             <Switch>
               <Route path="/scores"        component={RouteScores} />
@@ -513,6 +517,7 @@ function AuthGuard() {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
+      <MotionProvider>
       <AuthProvider>
         <WouterRouter hook={useHashLocation}>
           <AnnouncementProvider>
@@ -522,6 +527,7 @@ function App() {
           </AnnouncementProvider>
         </WouterRouter>
       </AuthProvider>
+      </MotionProvider>
     </QueryClientProvider>
   );
 }

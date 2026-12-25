@@ -17,7 +17,7 @@ export function BetsTabs() {
         {TABS.map(t => {
           const active = loc === t.href || loc.startsWith(t.href + "/");
           return (
-            <Link key={t.href} href={t.href}>
+            <Link key={t.href} href={t.href} className="ciq-bet-tab ciq-press" aria-current={active?"page":undefined}>
               <span data-testid={`bets-tab-${t.href.slice(1)}`} style={{
                 display: "inline-block", padding: "6px 12px", borderRadius: 18, fontSize: 12.5, fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap",
                 background: active ? "#131A24" : "#fff", color: active ? "#fff" : "#334155", border: `1px solid ${active ? "#131A24" : "rgba(19,35,58,0.12)"}`,

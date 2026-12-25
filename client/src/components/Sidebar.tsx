@@ -87,7 +87,7 @@ export function CiqLogo({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
   const showSub  = size !== "sm";
 
   return (
-    <div className="flex items-center gap-2.5" style={{ userSelect: "none" }}>
+    <div className="ciq-wordmark flex items-center gap-2.5" style={{ userSelect: "none" }}>
       {/* Exact brand image */}
       <img
         src={chLogoSrc}
@@ -97,7 +97,7 @@ export function CiqLogo({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
         style={{ borderRadius: 6, flexShrink: 0, objectFit: "contain" }}
       />
       {/* Cursive wordmark */}
-      <div className="leading-none">
+      <div className="ciq-wordmark-type leading-none">
         <div className="flex items-baseline gap-1">
           <span style={{
             fontFamily: "'Playfair Display', Georgia, serif",
@@ -178,7 +178,7 @@ export function DesktopSidebar() {
       )}
 
       {/* Nav */}
-      <nav className="flex-1 py-4 px-3 space-y-0.5 overflow-y-auto">
+      <nav aria-label="Desktop navigation" className="ciq-rail flex-1 py-4 px-3 space-y-0.5 overflow-y-auto">
         {[...navItems, ...sidebarExtraItems, { href: "__more__", label: "More", icon: makeEmoji("☰") } as any, ...(moreOpen || moreActive ? [...moreNavItems, ...(isOwner ? ownerNavItems : [])] : [])].map(({ href, label, icon: Icon }) => {
           if (href === "__more__") {
             return (
@@ -195,7 +195,8 @@ export function DesktopSidebar() {
           return (
             <Link
               key={href} href={href}
-              className="flex items-center gap-2.5 px-3 py-2.5 rounded-md text-sm font-medium transition-all"
+              aria-current={isActive?"page":undefined}
+              className="flex items-center gap-2.5 px-3 py-2.5 rounded-md text-sm font-medium transition-colors"
               style={
                 isActive
                   ? { background: "rgba(255,255,255,0.09)", color: "#F0EAD9", borderLeft: "2px solid #A23B32", paddingLeft: "10px" }
@@ -268,12 +269,13 @@ export function MobileTabBar() {
     <Link
       key={href}
       href={href}
+      aria-current={isActive?"page":undefined}
       className="relative flex-1 flex flex-col items-center justify-center py-2 gap-0.5 transition-colors"
       style={{ minWidth: 0, color: isActive ? "#F0EAD9" : "rgba(216,204,184,0.45)" }}
       data-testid={`mobile-nav-${label.toLowerCase().replace(/\s+/g, "-")}`}
     >
       {isActive && (
-        <span className="absolute top-0 left-1/2 -translate-x-1/2" style={{ width: 20, height: 2, background: "#A23B32" }} />
+        <span className="ciq-nav-light absolute top-0 left-1/2 -translate-x-1/2" style={{ width: 20, height: 2, background: "#A23B32" }} />
       )}
       <Icon size={17} strokeWidth={isActive ? 2.2 : 1.6} />
       <span style={{ fontSize: 9, fontWeight: isActive ? 600 : 400, lineHeight: 1, whiteSpace: "nowrap" }}>{mobileLabel}</span>
@@ -296,7 +298,7 @@ export function MobileTabBar() {
                 const isActive = location === href || location.startsWith(href + "/");
                 return (
                   <Link key={href} href={href} data-testid={`mobile-more-${label.toLowerCase().replace(/\s+/g, "-")}`}
-                    className="flex flex-col items-center justify-center gap-1 rounded-lg py-2.5"
+                    className="ciq-press flex flex-col items-center justify-center gap-1 rounded-lg py-2.5"
                     style={{ background: isActive ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.04)", color: isActive ? "#F0EAD9" : "rgba(216,204,184,0.75)" }}>
                     <Icon size={18} />
                     <span style={{ fontSize: 10, fontWeight: 600, whiteSpace: "nowrap" }}>{mobileLabel}</span>
@@ -308,7 +310,7 @@ export function MobileTabBar() {
         </div>
       )}
       <nav
-        className="md:hidden fixed bottom-0 left-0 right-0 z-50"
+        aria-label="Mobile navigation" className="ciq-dock md:hidden fixed bottom-0 left-0 right-0 z-50"
         style={{ background: "#13233A", borderTop: "1px solid rgba(255,255,255,0.08)", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
         <div className="flex items-stretch">
@@ -318,11 +320,12 @@ export function MobileTabBar() {
           })}
           <button
             data-testid="mobile-nav-more"
+            aria-expanded={sheetOpen}
             onClick={() => setSheetOpen(v => !v)}
             className="relative flex-1 flex flex-col items-center justify-center py-2 gap-0.5"
             style={{ minWidth: 0, color: sheetOpen || moreActive ? "#F0EAD9" : "rgba(216,204,184,0.45)", background: "transparent", border: "none" }}
           >
-            {(sheetOpen || moreActive) && <span className="absolute top-0 left-1/2 -translate-x-1/2" style={{ width: 20, height: 2, background: "#A23B32" }} />}
+            {(sheetOpen || moreActive) && <span className="ciq-nav-light absolute top-0 left-1/2 -translate-x-1/2" style={{ width: 20, height: 2, background: "#A23B32" }} />}
             <span style={{ fontSize: 17, lineHeight: 1 }}>☰</span>
             <span style={{ fontSize: 9, fontWeight: 600, lineHeight: 1 }}>More</span>
           </button>
