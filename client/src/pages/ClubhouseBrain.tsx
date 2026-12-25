@@ -6,6 +6,7 @@ import {flowGroups,actions,type Action} from "@/lib/flowGroups";
 import {previewAction} from "@/lib/brainDecision";
 import type {dayBoard} from "@/lib/gameDay";
 import {NeuralMap,regions} from "@/components/NeuralMap";
+import {TierChip} from "@/components/EdgeCard";
 import {BrainBaseball} from "@/components/BrainBaseball";
 import {Explorer,Inspector} from "@/components/BrainExplorer";
 import {available,type Flag} from "@/lib/brainDirectory";
@@ -83,7 +84,7 @@ function Markets({games,now,saved,study}:{games:Game[];now:number;saved:MemoryPi
     <div className="cb-note"><p>{g.sharp?.[m]?.reason||"No published sharp signal for this market."}</p><p className="mt-1 font-semibold">Market reading only, not a bet.</p></div>
     <details key={g.id}><summary>Trace this game · All markets</summary>
       <p>{closed?"Entry closed. These are saved readings, not live offers.":"Saved prices are not new entry instructions."}</p>
-      {originals.map(p=><p key={p.permanentId}><strong>Original · {p.pick} {p.odds}</strong><br/>{memoryLabel(p)}{memoryLabel(p)==="Pending"?" · Awaiting final score":" · "+p.result}</p>)}
+      {originals.map(p=><p key={p.permanentId}><TierChip card={p}/> <strong>Original · {p.pick} {p.odds}</strong><br/>{memoryLabel(p)}{memoryLabel(p)==="Pending"?" · Awaiting final score":" · "+p.result}</p>)}
       {!originals.length&&<p>No matching original in the loaded records.</p>}
       {pre&&<p>First strategy check · {pre.pick} {pre.price} · {pre.reason}</p>}
       {replay&&<><p>{replay.note}</p>{replay.checks.map(c=><p key={c.name}><strong>{ruleName(c.name)}</strong> · {c.pick} {c.price}<br/>{c.reason}</p>)}</>}
@@ -131,8 +132,8 @@ function Decisions({rows,feed}:{rows:Entry[];feed:PriceFeed}){
     <Selector label="Upcoming picks and paper checks" value={r.key} items={rows.map(x=>[x.key,(x.bet?.pick??"Paper · "+x.check?.pick)+" · "+brainAction(x)])} onChange={set}/>
     <p>{r.strategy} · {stamp(r.start)}</p>
     {b&&<>
-    <h3 className="cb-decision">{b.pick}</h3><p>{b.matchup} · Saved {b.odds??"price unavailable"}</p>
-    <div className="cb-note"><strong className="flow-verdict">{brainAction(r)} · {displayGroup(r)==="lean"?"Lean Plays":b.tier}</strong><p>{r.reason==="Price fails the entry check"&&updatedOdds(b)?"Saved price failed. The changed price has not been approved.":r.reason}</p>
+    <h3 className="cb-decision"><TierChip card={b}/> {b.pick}</h3><p>{b.matchup} · Saved {b.odds??"price unavailable"}</p>
+    <div className="cb-note"><strong className="flow-verdict">{brainAction(r)}</strong><p>{r.reason==="Price fails the entry check"&&updatedOdds(b)?"Saved price failed. The changed price has not been approved.":r.reason}</p>
       {b.status?.now&&(r.bucket==="recommended"||!b.status.text?.includes(b.status.now))&&<p>{b.status.now}</p>}
       {b.status?.text&&r.bucket!=="recommended"&&<p>{b.status.text}</p>}</div>
     {b.priceCheck&&!validShare(b.priceCheck.hit)&&<p>{b.priceCheck.text}</p>}
@@ -188,9 +189,9 @@ function Memory({rows}:{rows:MemoryPick[]}){
       <Selector label="Outcome" value={result} onChange={setResult} items={[["","All outcomes"],["won","Won"],["lost","Lost"],["push","Push"],["pending","Pending"],["void","Void"]]}/>
     </div>
     <p>{list.length} saved records · Seven-day log, including upcoming picks. Expand a record to see its original terms.</p>
-    {list.map(p=><details key={p.permanentId}><summary>{p.pick} · {p.result.toUpperCase()}</summary>
+    {list.map(p=><details key={p.permanentId}><summary><TierChip card={p}/> {p.pick} · {p.result.toUpperCase()}</summary>
       <strong>{memoryLabel(p)} · {p.sport}</strong><p>{p.matchup} · {stamp(p.gameTime??undefined)}</p>
-      <p>Saved odds {p.odds??"N/A"} · {p.tier} · {p.detail}</p>
+      <p>Saved odds {p.odds??"N/A"}{p.detail&&" · "+p.detail}</p>
       <a href={"/api/best-bets/originals/"+p.permanentId} target="_blank" rel="noreferrer">Original record <ArrowUpRight size={15}/></a>
     </details>)}
   </>;
@@ -223,7 +224,7 @@ function Flow({inputs,feed,rows,locked,checks,stale,open,loading,hasBoard}:{
         const b=r.bet,action=previewAction(r);
         return <article key={r.key} className="flow-pick" data-action={action}>
           <div className="flow-meta"><b>{action}</b><small>{b.sport} · {stamp(r.start)}</small></div>
-          <h3>{b.pick}</h3>
+          <h3><TierChip card={b}/> {b.pick}</h3>
           <div className="flow-price">{b.matchup} · Saved <b>{b.odds??"price unavailable"}</b></div>
           {r.replacement&&<strong>Switch to {r.replacement}</strong>}
           <p>{r.reason==="Price fails the entry check"?"The saved price did not clear the entry check.":r.reason}</p>
@@ -242,7 +243,7 @@ function Flow({inputs,feed,rows,locked,checks,stale,open,loading,hasBoard}:{
       <h3>Beyond upcoming picks</h3>
       <details><summary><History size={18}/>Locked today <b>{locked.length}</b><ChevronDown size={16}/></summary>
         {!locked.length&&<p>No locked picks to show.</p>}
-        {locked.map(({p,label,score})=><div key={p.permanentId} className="flow-line"><strong>{p.pick}</strong>
+        {locked.map(({p,label,score})=><div key={p.permanentId} className="flow-line"><strong><TierChip card={p}/> {p.pick}</strong>
           <small>{label} · {score??p.result} · Saved {p.odds??"price unavailable"}</small></div>)}
         <Link href="/brain/tool/results">Results and grading <ArrowUpRight size={15}/></Link>
       </details>

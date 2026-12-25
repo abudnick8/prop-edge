@@ -1,10 +1,10 @@
 import type { BestBet } from "@shared/best-bets-board";
+import type { TierCard } from "./pickTier";
 
 const central = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" });
 export const gameDay = (ms: number) => central.format(ms);
 
-type SavedPick = PickFields & {
-  tier?:string;
+type SavedPick = PickFields & TierCard & {
   id?:string;
   source?:string;
   result: "pending" | "won" | "lost" | "push" | "void";
