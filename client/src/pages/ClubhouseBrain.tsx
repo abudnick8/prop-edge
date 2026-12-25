@@ -124,7 +124,7 @@ function Decisions({rows,feed}:{rows:Entry[];feed:PriceFeed}){
   return <>
     <Selector label="Upcoming saved picks" value={r.key} items={rows.map(x=>[x.key,x.bet!.pick+" · "+brainAction(x)])} onChange={set}/>
     <p>{r.strategy} · {stamp(r.start)}</p>
-    <h3>{b.pick} · Saved {b.odds??"price unavailable"}</h3><p>{b.matchup}</p>
+    <h3 className="cb-decision">{b.pick}</h3><p>{b.matchup} · Saved {b.odds??"price unavailable"}</p>
     <div className="cb-note"><strong>{brainAction(r)} · {displayGroup(r)==="lean"?"Lean Plays":b.tier}</strong><p>{r.reason==="Price fails the entry check"&&updatedOdds(b)?"Saved price failed. The changed price has not been approved.":r.reason}</p>
       {b.status?.now&&(r.bucket==="recommended"||!b.status.text?.includes(b.status.now))&&<p>{b.status.now}</p>}
       {b.status?.text&&r.bucket!=="recommended"&&<p>{b.status.text}</p>}</div>

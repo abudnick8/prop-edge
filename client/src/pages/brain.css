@@ -67,6 +67,22 @@
 .cb-shortcuts button:hover{background:#ffffff19}
 .cb-panel{scroll-margin-top:98px}
 .cb-work{min-width:0}
+.cb-panel details.cb-prop{padding:13px 14px;border:1px solid #cddbe5;border-left:4px solid #285c7c;border-radius:12px;background:#f7fafc}
+.cb-panel .cb-prop summary{display:grid;gap:7px;list-style:none;color:#142943}
+.cb-prop summary::-webkit-details-marker{display:none}
+.cb-athlete,.cb-compare,.cb-line{display:flex;align-items:center;gap:5px 10px}
+.cb-athlete{justify-content:space-between;font-size:15px;font-weight:750}
+.cb-athlete svg{flex:none}
+.cb-prop[open] .cb-athlete svg{transform:rotate(90deg)}
+.cb-line,.cb-compare{flex-wrap:wrap}
+.cb-line{font-size:16px;line-height:1.25;font-weight:750}
+.cb-line b{font-size:21px;font-weight:850;letter-spacing:-.025em;color:white;background:#142943;padding:5px 9px;border-radius:7px;white-space:nowrap}
+.cb-compare{font-size:13px;font-weight:550;color:#354c61}
+.cb-compare strong{font-weight:800;color:#164969;background:#e3eef6;border-radius:6px;padding:2px 6px}
+.cb-timing{font-size:12px;color:#655233;font-weight:700}
+.cb-prop[open] summary{padding-bottom:9px;border-bottom:1px solid #d5dfe7;margin-bottom:8px}
+.cb-brain .cb-panel .cb-decision{font-size:clamp(20px,2vw,24px);line-height:1.25;font-weight:850;letter-spacing:-.02em}
+.cb-panel[aria-label="MLB Lab"] .cb-note>strong:first-child{display:block;font-size:19px;font-weight:800}
 .cb-search-row{display:flex;align-items:end;gap:8px}
 .cb-search-row label{flex:1}
 .cb-search-row .cb-refresh{min-height:44px}
