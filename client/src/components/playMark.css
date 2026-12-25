@@ -1,0 +1,58 @@
+.ciq-play {
+  --run:62px;
+  display:inline-block; vertical-align:middle; flex:none;
+  width:76px; height:32px; pointer-events:none; overflow:visible;
+}
+.ciq-play-small {--run:30px; width:40px; height:28px}
+.ciq-title-play {display:flex; align-items:center; gap:10px}
+.ciq-nav-light::after, .ciq-rail a[aria-current]::after {
+  content:""; position:absolute; width:4px; height:4px;
+  border-radius:50%; background:#f0ca80; pointer-events:none;
+}
+.ciq-nav-light::after {left:0; top:-1px}
+.ciq-rail a[aria-current] {position:relative}
+.ciq-rail a[aria-current]::after {left:-3px; top:calc(50% - 2px)}
+.ciq-play-card:focus-within {outline:2px solid #258f87;outline-offset:-2px}
+@media (hover:hover) and (pointer:fine) {
+  .ciq-play-card:hover {outline:1px solid #35968880;outline-offset:-1px}
+}
+@media (max-width:479px) {
+  .ciq-play-small {width:38px; height:26px}
+  .ciq-line-title .ciq-play {width:26px}
+  .ciq-title-play {gap:6px}
+}
+@media (max-width:359px) {
+  .ciq-play-small {width:30px; height:22px}
+  .ciq-line-title .ciq-play {display:none}
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  html[data-ciq-motion=on] {
+    & .ciq-flight {animation:ciq-pass 7.2s linear infinite}
+    & .ciq-spin {animation:ciq-roll 7.2s ease-in-out infinite}
+    & .ciq-play[data-sport=NHL] .ciq-spin {animation:none}
+    & .ciq-nav-light::after {animation:ciq-dock-run 8s ease-in-out infinite}
+    & .ciq-rail a[aria-current]::after {animation:ciq-rail-run 8s ease-in-out infinite}
+    & :is(.ciq-play-card,.ciq-result,.ciq-fold) :is(.ciq-play-icon,[data-testid=pick-tier] svg) {transition:rotate 180ms ease-out}
+    & :is(.ciq-play-card,.ciq-result,.ciq-fold):is(:hover,:focus-within,:active) :is(.ciq-play-icon,[data-testid=pick-tier] svg) {rotate:-8deg}
+    & .ciq-fold[open] > summary [data-testid=pick-tier] svg {rotate:10deg}
+    & .ciq-play-card:active {box-shadow:inset 0 0 0 2px #35ad9f50}
+    & .ciq-play-choice[aria-pressed=true] {animation:ciq-chalk 340ms ease-out}
+  }
+}
+/* Approximate the quadratic painted above. Hold at both ends; no JS frame loop. */
+@keyframes ciq-pass {
+  0%,5%,72%,100% {transform:translate(0,0)}
+  8%,69% {transform:translate(calc(var(--run) * .125),-6.125px)}
+  11%,66% {transform:translate(calc(var(--run) * .25),-10.5px)}
+  14%,63% {transform:translate(calc(var(--run) * .375),-13.125px)}
+  17%,60% {transform:translate(calc(var(--run) * .5),-14px)}
+  20%,57% {transform:translate(calc(var(--run) * .625),-13.125px)}
+  23%,54% {transform:translate(calc(var(--run) * .75),-10.5px)}
+  26%,51% {transform:translate(calc(var(--run) * .875),-6.125px)}
+  29%,48% {transform:translate(var(--run),0)}
+}
+@keyframes ciq-roll {0%,5%,72%,100% {transform:rotate(0)} 29%,48% {transform:rotate(360deg)}}
+@keyframes ciq-dock-run {0%,34%,85%,100% {transform:none} 50%,69% {transform:translateX(16px)}}
+@keyframes ciq-rail-run {0%,34%,85%,100% {transform:translateY(-10px)} 50%,69% {transform:translateY(10px)}}
+@keyframes ciq-chalk {from {box-shadow:inset 0 -3px #46bcb3} to {box-shadow:inset 0 0 transparent}}

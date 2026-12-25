@@ -1,3 +1,4 @@
+import { PlayMark } from "@/components/PlayMark";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -3444,7 +3445,7 @@ export default function EndZone() {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
             <div>
               <p style={{ fontSize: 11, fontWeight: 700, color: GOLD_COLOR, letterSpacing: "0.1em", textTransform: "uppercase" }}>Clubhouse IQ</p>
-              <h1 style={{ fontWeight: 900, fontSize: 24, color: BG_COLOR, lineHeight: 1.1, marginTop: 2 }}>🏈 End Zone</h1>
+              <h1 className="ciq-title-play" style={{ fontWeight: 900, fontSize: 24, color: BG_COLOR, lineHeight: 1.1, marginTop: 2 }}><PlayMark sport="NFL" compact dark/> End Zone</h1>
               <p style={{ fontSize: 12, color: "rgba(246,241,231,0.55)", marginTop: 3 }}>NFL Decision Engine</p>
             </div>
             <button

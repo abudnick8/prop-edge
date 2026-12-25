@@ -1,3 +1,4 @@
+import { PlayMark } from "@/components/PlayMark";
 /**
  * Clubhouse IQ Fantasy Intelligence — Live Edition
  *
@@ -284,7 +285,7 @@ function PlayerCard({ player, onClick }: { player: LivePlayer; onClick: () => vo
   return (
     <button
       onClick={onClick}
-      className="w-full text-left rounded-2xl border overflow-hidden transition-all hover:shadow-md active:scale-[0.99]"
+      className="ciq-play-card ciq-press w-full text-left rounded-2xl border overflow-hidden transition-all hover:shadow-md active:scale-[0.99]"
       style={{
         background: player.injuryStatus && inj.text !== "#94a3b8" ? inj.bg : "#fff",
         borderColor: player.injuryStatus && inj.text !== "#94a3b8" ? inj.border : "rgba(19,35,58,0.10)",
@@ -292,7 +293,7 @@ function PlayerCard({ player, onClick }: { player: LivePlayer; onClick: () => vo
     >
       <div className="flex items-center gap-3 px-3 py-3">
         {/* Headshot */}
-        <div className="relative flex-shrink-0">
+        <div className="ciq-play-icon relative flex-shrink-0">
           <img
             src={player.headshot}
             alt={player.name}
@@ -681,7 +682,7 @@ export default function Fantasy() {
       <div className="flex items-center justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <Users size={18} style={{ color: "#60a5fa" }} />
+            <PlayMark sport={sport} compact/>
             <h1 className="text-xl font-black text-foreground">Fantasy</h1>
             <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full" style={{ background: "rgba(96,165,250,0.15)", color: "#60a5fa" }}>LIVE</span>
           </div>
@@ -710,8 +711,8 @@ export default function Fantasy() {
         {SPORT_TABS.map(s => (
           <button
             key={s}
-            onClick={() => { setSport(s); setPosFilter("ALL"); setSelectedTeamKey(null); setMainView("overview"); }}
-            className="flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-colors"
+            aria-pressed={sport===s} onClick={() => { setSport(s); setPosFilter("ALL"); setSelectedTeamKey(null); setMainView("overview"); }}
+            className="ciq-play-choice flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-colors"
             style={{
               background: sport === s ? SPORT_COLORS[s] + "20" : "transparent",
               color: sport === s ? SPORT_COLORS[s] : "#94a3b8",
@@ -750,8 +751,8 @@ export default function Fantasy() {
               {(["overview","players","teams"] as MainView[]).map(v => (
                 <button
                   key={v}
-                  onClick={() => setMainView(v)}
-                  className="flex-1 py-1.5 rounded-lg text-[11px] font-bold capitalize transition-colors"
+                  aria-pressed={mainView===v} onClick={() => setMainView(v)}
+                  className="ciq-play-choice flex-1 py-1.5 rounded-lg text-[11px] font-bold capitalize transition-colors"
                   style={{
                     background: mainView === v ? "rgba(19,35,58,0.10)" : "transparent",
                     color: mainView === v ? "#131A24" : "#94a3b8",

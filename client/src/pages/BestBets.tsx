@@ -1,8 +1,8 @@
+import { PlayMark } from "@/components/PlayMark";
 import { useEffect, useState } from "react";
 import type { dayBoard } from "@/lib/gameDay";
 import { TrackRecordChart } from "@/components/PickCharts";
 import { Link } from "wouter";
-import { Target } from "lucide-react";
 import { MotionControl,SignalStrip } from "@/components/SignalMotion";
 import { countedPick, splitLines } from "@shared/best-bets-track";
 import { useBestBets, useBestBetsResults, useBestBetsTrackRecord, type BetTier, type ResultPick, type TierRec } from "@/lib/bestBets";
@@ -59,7 +59,7 @@ export default function BestBets() {
     <div data-testid="best-bets-page" style={{ background: "#F6F1E7", minHeight: "100vh", paddingBottom: 90, maxWidth: 720, margin: "0 auto", padding: "20px 16px 90px", color: "#131A24", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif", display: "flex", flexDirection: "column", gap: 14 }}>
       <header style={{ display: "flex", flexDirection: "column", gap: 3 }}>
         <div className="flex items-center justify-between gap-2">
-          <h1 style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 22, fontWeight: 900, margin: 0 }}><Target size={20} /> Best Bets</h1>
+          <h1 style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 22, fontWeight: 900, margin: 0 }}><PlayMark compact sport={sport}/> Best Bets</h1>
           <MotionControl/>
         </div>
         <p style={{ fontSize: 12, color: "#64748b", margin: 0 }}>

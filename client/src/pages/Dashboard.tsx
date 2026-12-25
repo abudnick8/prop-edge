@@ -1,3 +1,6 @@
+import { PlayMark } from "@/components/PlayMark";
+import { Reading } from "@/components/SignalMotion";
+import { readingValue } from "@/lib/signalMotion";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/context/AuthContext";
@@ -99,7 +102,7 @@ function SportTabs({ active, onChange }: { active: Sport; onChange: (s: Sport) =
   return (
     <div style={{ display: "flex", gap: 4, marginBottom: 10 }}>
       {SPORTS.map(s => (
-        <button key={s} aria-pressed={active===s} onClick={() => onChange(s)} style={{
+        <button className="ciq-play-choice" key={s} aria-pressed={active===s} onClick={() => onChange(s)} style={{
           flex: 1, padding: "5px 4px", borderRadius: 9, border: "none", cursor: "pointer",
           background: active === s ? "#13233A" : "rgba(19,35,58,0.06)",
           color: active === s ? "#F6F1E7" : "#64748b",
@@ -378,8 +381,9 @@ export default function Dashboard() {
       sport: g.sport ?? "",
       homeTeam: home?.shortName ?? g.homeTeam ?? "",
       awayTeam: away?.shortName ?? g.awayTeam ?? "",
-      homeScore: Number(home?.score ?? g.homeScore ?? 0),
-      awayScore: Number(away?.score ?? g.awayScore ?? 0),
+      scoreId: g.id ?? g.gameId ?? (g.date || g.gameTime),
+      homeScore: readingValue(home?.score ?? g.homeScore),
+      awayScore: readingValue(away?.score ?? g.awayScore),
       status: g.status?.state === "in" ? "in_progress" : g.status?.completed ? "final" : "scheduled",
       period: (() => {
         const p = g.status?.period ?? null;
@@ -565,7 +569,7 @@ export default function Dashboard() {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 8 }}>
           <div>
             <p style={{ fontSize: 11.5, color: "#64748b", fontWeight: 600, margin: "0 0 1px" }}>{fmtDate()}</p>
-            <h1 style={{ fontSize: 24, fontWeight: 900, color: "#131A24", lineHeight: 1.1, margin: 0 }}>Today</h1>
+            <h1 className="ciq-title-play" style={{ fontSize: 24, fontWeight: 900, color: "#131A24", lineHeight: 1.1, margin: 0 }}>Today <PlayMark sport={activeSport}/></h1>
           </div>
           <Link className="ciq-press" href="/scores" data-testid="home-live-link" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 700, color: "#131A24", textDecoration: "none", paddingBottom: 2 }}>
             {liveGames.length > 0 && <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#dc2626", display: "inline-block", animation: "dot 1.4s ease-in-out infinite" }} />}
@@ -589,13 +593,13 @@ export default function Dashboard() {
           </div>
           <div style={{ display: "flex", gap: 8, overflowX: "auto" }}>
             {filteredLiveSport.map((g, i) => (
-              <Link href="/scores" key={i}>
+              <Link href="/scores" className="ciq-press" key={JSON.stringify([g.sport,g.scoreId ?? i,g.homeTeam,g.awayTeam])}>
                 <div style={{ flex: "0 0 auto", background: "#fff", border: "1px solid rgba(239,68,68,0.22)", borderRadius: 14, padding: "8px 12px", cursor: "pointer" }}>
                   <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600, marginBottom: 3 }}>{se(g.sport)} {g.period ? `· ${g.period}` : ""}</div>
                   <div style={{ fontSize: 13, fontWeight: 800, color: "#131A24", whiteSpace: "nowrap" }}>
-                    {g.awayTeam} <span style={{ color: "#ef4444" }}>{g.awayScore}</span>
+                    {g.awayTeam} <span style={{ color: "#ef4444" }}><Reading id="away" value={g.scoreId != null ? g.awayScore : ""}>{g.awayScore || "0"}</Reading></span>
                     <span style={{ color: "#94a3b8", margin: "0 4px" }}>–</span>
-                    {g.homeTeam} <span style={{ color: "#ef4444" }}>{g.homeScore}</span>
+                    {g.homeTeam} <span style={{ color: "#ef4444" }}><Reading id="home" value={g.scoreId != null ? g.homeScore : ""}>{g.homeScore || "0"}</Reading></span>
                   </div>
                 </div>
               </Link>

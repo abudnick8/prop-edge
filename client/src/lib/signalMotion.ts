@@ -1,4 +1,12 @@
 export const motionKey="ciq:motion-paused";
+export function readingValue(value:unknown){
+  if(typeof value!=="number" && (typeof value!=="string" || !value.trim())) return "";
+  return Number.isFinite(Number(value)) ? String(Number(value)) : "";
+}
+
+export function highlightDue(lastAt:number,now:number){
+  return now-lastAt>=6000;
+}
 // The animated accent is the only keyed element. Filters never restart it.
 export const motionPath=(route:string)=>route.split("?")[0]||"/";
 export function motionState(paused:boolean,reduced:boolean,hidden:boolean){
