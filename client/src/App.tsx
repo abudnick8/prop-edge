@@ -9,6 +9,8 @@ import ResetPIN from "@/pages/ResetPIN";
 import OwnerLogin from "@/pages/OwnerLogin";
 import Dashboard from "@/pages/Dashboard";
 import ClubhouseBrain from "@/pages/ClubhouseBrain";
+import BrainWorkspace from "@/components/BrainWorkspace";
+import { normalizeFlags, type Flag, type WorkspaceSlug } from "@/lib/brainDirectory";
 import AllBets from "@/pages/AllBets";
 import BetDetail from "@/pages/BetDetail";
 import Settings from "@/pages/Settings";
@@ -91,21 +93,16 @@ class ErrorBoundary extends React.Component<
   }
 }
 
-// ── Feature flag types ────────────────────────────────────────────────────────
-interface FeatureFlag {
-  key: string;
-  enabled: boolean;
-  min_tier: string;
-  kill_switch: boolean;
-}
-
 // ── Feature flags context — fetched ONCE at app level ────────────────────────
-const FeatureFlagContext = createContext<FeatureFlag[]>([]);
+const FeatureFlagContext = createContext<Flag[] | null>(null);
 
 function FeatureFlagProvider({ children }: { children: ReactNode }) {
-  const { data: flags = [] } = useQuery<FeatureFlag[]>({
+  const { data: flags = null } = useQuery<Flag[] | null>({
     queryKey: ["feature-flags-global"],
-    queryFn: () => fetch("/api/feature-flags").then(r => r.json()),
+    queryFn: async () => {
+      const response = await fetch("/api/feature-flags");
+      return response.ok ? normalizeFlags(await response.json()) : null;
+    },
     refetchInterval: 60_000,
     staleTime: 30_000,
   });
@@ -220,7 +217,7 @@ function FeatureGuard({
   const flags = useFeatureFlags();
 
   // Feature flag / kill switch check (only once flags have loaded)
-  if (flagKey && flags.length > 0) {
+  if (flagKey && flags && flags.length > 0) {
     const flag = flags.find(f => f.key === flagKey);
     if (flag) {
       if (flag.kill_switch) {
@@ -350,7 +347,8 @@ function RouteFantasy()     { return <FeatureGuard flagKey="fantasy"><Fantasy />
 function RouteDashboard()   { return <FeatureGuard flagKey="dashboard"><Dashboard /></FeatureGuard>; }
 function RouteBrain() {
   const flags=useFeatureFlags();
-  return <FeatureGuard flagKey="line_movement"><ClubhouseBrain flags={Object.keys(flags).length?flags:null}/></FeatureGuard>;
+  if (!flags) return <p role="status">Waiting for feature access settings.</p>;
+  return <FeatureGuard flagKey="line_movement"><ClubhouseBrain flags={flags}/></FeatureGuard>;
 }
 function RouteLinemate()    { return <><BetsTabs /><FeatureGuard flagKey="props_hub"><LinemateProps /></FeatureGuard></>; }
 function RouteLotto()       { return <><BetsTabs /><FeatureGuard flagKey="lotto"><Lotto /></FeatureGuard></>; }
@@ -370,6 +368,25 @@ function RoutePickDetail(p: any)    { return <FeatureGuard flagKey="dashboard"><
 function RouteLottoDetail(p: any)   { return <FeatureGuard flagKey="lotto"><PickDetail {...p} /></FeatureGuard>; }
 function RouteBestBets()     { return <><BetsTabs /><BestBets /></>; }
 function RouteBetDetail(p: any)     { return <FeatureGuard flagKey="all_picks"><BetDetail {...p} /></FeatureGuard>; }
+
+// Use the direct route components, including their original access checks.
+// The four picks pages use their native content without the outbound BetsTabs.
+const workspaces: Record<WorkspaceSlug, React.ComponentType> = {
+  bts: RouteBTS, endzone: RouteEndZone, "pick-of-week": RouteEndZone, draftlab: RouteEndZone,
+  fantasy: RouteFantasy, markets: RouteMarkets, "top-traders": RouteTraders,
+  "ml-insights": RouteMLInsights, scores: RouteScores, dashboard: RouteDashboard,
+  "line-movement": RouteLineMove, "data-breakdown": DataBreakdown, intel: RouteIntel,
+  "best-bets": BestBets, results: BestBets, parlay: BestBets, "smart-money": BestBets,
+  bets: AllBets, linemate: LinemateProps, lotto: Lotto, conviction: RouteConviction,
+  bracket: RouteBracket, ask: Ask, book: RouteBook, insights: RouteInsights,
+};
+
+function RouteWorkspace({params}: {params: {slug: string}}) {
+  const flags = useFeatureFlags();
+  return <FeatureGuard flagKey="line_movement">
+    <BrainWorkspace slug={params.slug} flags={flags} pages={workspaces} />
+  </FeatureGuard>;
+}
 
 function AppInner() {
   const { isConnected } = useWebSocket();
@@ -433,6 +450,8 @@ function AppInner() {
               <Route path="/ask"           component={Ask} />
               <Route path="/"             component={RouteDashboard} />
               <Route path="/brain" component={RouteBrain} />
+              <Route path="/brain/tools" component={RouteBrain} />
+              <Route path="/brain/tool/:slug" component={RouteWorkspace} />
               <Route path={/^\/best-bets(?:\?.*)?$/} component={RouteBestBets} />
               <Route path="/linemate"      component={RouteLinemate} />
               <Route path="/lotto"         component={RouteLotto} />

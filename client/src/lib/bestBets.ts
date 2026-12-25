@@ -6,7 +6,8 @@ import { apiRequest } from "@/lib/queryClient";
 import { useFadePublicData } from "@/components/PublicFadeTracker";
 
 export * from "@shared/best-bets-board";
-import { type BestBet, type BetTier, fmtLine, short, displayCard } from "@shared/best-bets-board";
+import { type BestBet, type BetTier, fmtLine, short } from "@shared/best-bets-board";
+import {useBrainBoard} from "./useBrainBoard";
 
 function useJson<T = any>(key: unknown[], url: string, refetchMs: number, enabled = true) {
   return useQuery<T>({
@@ -21,15 +22,11 @@ function useJson<T = any>(key: unknown[], url: string, refetchMs: number, enable
 
 export function useBestBets() {
   const fade = useFadePublicData("all");
-  const bts = useJson<any>(["/api/bts-picks"], "/api/bts-picks", 10 * 60 * 1000);
-  const btsStreak = useJson<any>(["/api/bts/ciq-streak"], "/api/bts/ciq-streak", 15 * 60 * 1000);
-  const btsAnalytics = useJson<any>(["/api/bts-analytics"], "/api/bts-analytics", 30 * 60 * 1000);
 
-  const official = useJson<{bets: BestBet[];asOf?:string;strictMoneylines?:boolean;v2?:boolean}>(["/api/best-bets/board"], "/api/best-bets/board", 60_000);
-  const bets = useMemo(()=>(official.data?.bets ?? []).map(displayCard),[official.data]);
+  const brain=useBrainBoard();
+  const {board:official,bets,isLoading}=brain;
 
   const portfolio = fade.data?.verifiedStrategies?.portfolio;
-  const isLoading = official.isLoading;
   const counts = {
     Verified: bets.filter(b => b.tier === "Verified").length,
     Strong: bets.filter(b => b.tier === "Strong").length,
@@ -37,17 +34,7 @@ export function useBestBets() {
     Tracking: bets.filter(b => b.tier === "Tracking").length,
     Unverified: bets.filter(b => b.tier === "Unverified").length,
   };
-  const btsInfo = {
-    picks: (() => {
-      const srt = [...((bts.data?.picks ?? []) as any[])].sort((a, b) => (b.hitProbability ?? 0) - (a.hitProbability ?? 0));
-      return srt.slice(0, 1).concat(srt.slice(1, 2).filter(b => Math.round(b.hitProbability ?? 0) >= 75));
-    })(),
-    note: bts.data?.error as string | undefined,
-    streak: btsStreak.data as any,
-    lock: ((btsAnalytics.data?.byLock ?? []) as any[]).find((x: any) => String(x.label).startsWith("Lock")) as { wins: number; total: number; pct: number } | undefined,
-    isLoading: bts.isLoading,
-  };
-  return { bets, counts, portfolio, isLoading, asOf:official.data?.asOf, captureError: official.isError, fmtLine, short, btsInfo, strictMoneylines:official.data?.strictMoneylines===true, v2:official.data?.v2===true };
+  return { brain,bets, counts, portfolio, isLoading, asOf:official.data?.asOf, captureError: !brain.boardOK, fmtLine, short, strictMoneylines:official.data?.strictMoneylines===true, v2:official.data?.v2===true };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

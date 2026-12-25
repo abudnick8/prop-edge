@@ -9,7 +9,7 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
 
 /** Player Intel: lead with the player's current edges before the stat tables (NFL). */
 export function PlayerEdges({ name, teamAbbr, position }: { name: string; teamAbbr: string; position: string }) {
-  const { bets } = useBestBets();
+  const { bets,brain } = useBestBets();
   const { games, defenseFor } = useNflGameEdges();
   const { data: rz } = useQuery<any>({
     queryKey: ["/api/nfl/red-zone"],
@@ -42,7 +42,7 @@ export function PlayerEdges({ name, teamAbbr, position }: { name: string; teamAb
       )}
       {rzRow && <p style={{ fontSize: 12, margin: 0, color: "#334155" }}>Red zone: {rzRow.note}</p>}
       {gameChips.length > 0 && <EdgeChipRow chips={gameChips} max={3} />}
-      {myBets.map(b => <EdgeCard key={b.id} bet={b} compact />)}
+      {myBets.map(b => <EdgeCard key={b.id} bet={b} decision={brain.actionFor(b)} compact />)}
     </section>
   );
 }

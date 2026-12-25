@@ -1,4 +1,5 @@
 import {useMemo, useState} from "react";
+import {Link} from "wouter";
 import {playerHistory} from "../lib/brainBaseball";
 import {useQuery} from "@tanstack/react-query";
 import {apiRequest} from "../lib/queryClient";
@@ -159,6 +160,7 @@ function LabPanel({day,start}:{day:string;start:Lab}) {
         {days.length>limit&&<button onClick={()=>setLimit(limit+10)}>Show more dates</button>}
       </div>}
     </>}
+    <Link href="/brain/tool/bts">Full baseball analysis →</Link>
     <details className="cb-sources">
       <summary>Source &amp; grading</summary>
       <p>Clubhouse IQ · {url}</p>

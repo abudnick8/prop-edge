@@ -8,7 +8,12 @@ export function useChecks(enabled=true){
   return useQuery({
     enabled,
     queryKey:["/api/best-bets/live-rules"],
-    queryFn:async()=>(await apiRequest("GET","/api/best-bets/live-rules")).json(),
+    queryFn:async()=>{
+      const data=await (await apiRequest("GET","/api/best-bets/live-rules")).json();
+      if(!Array.isArray(data?.rules)||!Array.isArray(data?.games)||!data.games.every((g:any)=>Array.isArray(g?.matches)))
+        throw Error("Invalid research response");
+      return data;
+    },
     refetchInterval:60000,staleTime:30000
   });
 }

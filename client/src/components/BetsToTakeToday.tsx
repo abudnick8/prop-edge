@@ -7,8 +7,9 @@ import { BoardStatusLine, EdgeCard } from "@/components/EdgeCard";
 
 /** Home hero: one count line, up to 3 active Strong picks, then any pick changes. */
 export function BetsToTakeToday() {
-  const { bets, counts, portfolio, isLoading, captureError } = useBestBets();
-  const { active, changes } = boardPreview(bets, Date.now());
+  const { brain,bets, counts, portfolio, isLoading, captureError } = useBestBets();
+  const { changes } = boardPreview(bets, brain.now);
+  const active=bets.filter(b=>b.tier==="Strong"&&brain.actionFor(b)==="BET");
 
   return (
     <section data-testid="bets-to-take-today" style={{ background: "#fff", border: "1px solid rgba(19,35,58,0.08)", borderRadius: 16, padding: "12px 13px", display: "flex", flexDirection: "column", gap: 9, minWidth: 0 }}>
@@ -40,7 +41,7 @@ export function BetsToTakeToday() {
             {active.length === 0 && (
               <p style={{ fontSize: 12.5, color: "#475569", margin: 0, padding: "8px 10px", borderRadius: 10, background: "rgba(19,35,58,0.04)" }}>Pass for now. No active Strong picks before game time.</p>
             )}
-            {active.slice(0, 3).map(b => <EdgeCard expandable key={b.id} bet={b} compact />)}
+            {active.slice(0, 3).map(b => <EdgeCard expandable key={b.id} bet={b} decision={brain.actionFor(b)} compact />)}
             {active.length > 3 && (
               <Link href="/best-bets" className="text-xs font-bold text-blue-800">See {active.length - 3} more Strong picks</Link>
             )}

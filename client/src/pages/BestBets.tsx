@@ -1,19 +1,18 @@
 import { useEffect, useState } from "react";
-import { dayBoard, type SavedLog, type ScoreFeed } from "@/lib/gameDay";
-import { apiRequest } from "@/lib/queryClient";
+import type { dayBoard } from "@/lib/gameDay";
 import { TrackRecordChart } from "@/components/PickCharts";
 import { Link } from "wouter";
 import { Target } from "lucide-react";
 import { countedPick, splitLines } from "@shared/best-bets-track";
 import { useBestBets, useBestBetsResults, useBestBetsTrackRecord, type BetTier, type ResultPick, type TierRec } from "@/lib/bestBets";
-import { EdgeCard, TIER_STYLE, RED, cardAction } from "@/components/EdgeCard";
+import { EdgeCard, TIER_STYLE, RED } from "@/components/EdgeCard";
 import { strategyName, ruleName } from "@/lib/strategyNames";
-import { sections, recent, displayGroup, type Entry } from "@/lib/betSections";
+import { displayGroup, type Entry } from "@/lib/betSections";
 import { ARCHIVE_BANNER } from "@shared/strategy-evidence";
 import { ParlayCheckPanel } from "@/components/ParlayCheckPanel";
 import { RobinhoodJournal } from "@/components/RobinhoodJournal";
 import { SmartMoneyTrial } from "@/components/SmartMoneyTrial";
-import { LiveRules, useChecks } from "@/components/LiveRules";
+import { LiveRules } from "@/components/LiveRules";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
 import { GOAL_PCT, STRONG_MIN_PCT, unitsFor } from "@shared/best-bets-v2";
@@ -23,45 +22,25 @@ const hashParams = () => { const h = window.location.hash || ""; return new URLS
 const SPORTS = ["All", "NFL", "NBA", "NHL", "MLB"] as const;
 
 export default function BestBets() {
-  const { bets: board, portfolio, isLoading, asOf, captureError, v2 } = useBestBets();
+  const { brain, portfolio, isLoading, v2 } = useBestBets();
   const { isOwner } = useAuth();
   const [strategy,setStrategy]=useState("");
   const [leansOnly,setLeansOnly]=useState(false);
-  const [view, setView] = useState<"Today" | "Results" | "Parlay Check" | "Smart Money">(() => (hashParams().get("view") === "parlay" ? "Parlay Check" : "Today"));
+  const [view, setView] = useState<"Today" | "Results" | "Parlay Check" | "Smart Money">(() => {
+    const path = window.location.hash.split("?")[0];
+    const initial = path.startsWith("#/brain/tool/") ? path.slice("#/brain/tool/".length) : hashParams().get("view");
+    if (initial === "results") return "Results";
+    if (initial === "parlay") return "Parlay Check";
+    if (initial === "smart-money" && isOwner) return "Smart Money";
+    return "Today";
+  });
   useEffect(()=>{if(!isOwner&&view==="Smart Money")setView("Today");},[isOwner,view]);
   const [parlayCard] = useState<"all" | "nhl">(() => (hashParams().get("card") === "nhl" ? "nhl" : "all"));
   const [sport, setSport] = useState<(typeof SPORTS)[number]>("All");
-  const research=useChecks(view==="Today");
-
-  const [now, setNow] = useState(Date.now);
-  const log = useQuery<SavedLog>({
-    queryKey: ["/api/best-bets/log", 2],
-    queryFn: () => apiRequest("GET", "/api/best-bets/log?days=2").then(r => r.json()),
-    enabled: view === "Today", refetchInterval: 60_000, staleTime: 30_000,
-  });
-  const scores = useQuery<ScoreFeed>({
-    queryKey: ["/api/live-scores"],
-    queryFn: () => apiRequest("GET", "/api/live-scores").then(r => r.json()),
-    enabled: view === "Today", refetchInterval: 60_000, staleTime: 30_000,
-  });
-  // Advance at kickoff and the next minute boundary (including CT midnight)
-  // even if the response is cached or the tab was asleep.
-  useEffect(() => {
-    const tick = () => setNow(Date.now());
-    const starts = board.map(b => Date.parse(b.gameTime ?? "")).filter(t => t > now);
-    const next = Math.min(now + 60_000 - now % 60_000, ...starts);
-    const timer = window.setTimeout(tick, Math.max(1, next - Date.now()));
-    document.addEventListener("visibilitychange", tick);
-    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", tick); };
-  }, [now, board]);
-  const { upcoming: bets, cards } = dayBoard(board, log.data?.rows ?? [], scores.data, now);
-  const filtered = bets.filter(b => sport === "All" || b.sport === sport);
-  const shown = cards.filter(({ p }) => sport === "All" || p.sport === sport);
-  const at=Date.now();
-  const boardOK=!captureError&&recent(asOf,at);
-  const checksOK=!research.isError&&!research.data?.delayed&&recent(research.data?.at,at);
+  const {paper:research,log,cards,boardOK,checksOK}=brain;
   const inSport=(g:{sport:string})=>sport==="All"||g.sport===sport;
-  const rows=sections(filtered,(research.data?.games??[]).filter(inSport),at,boardOK,checksOK,cardAction);
+  const shown=cards.filter(({p})=>inSport(p));
+  const rows=brain.rows.filter(r=>inSport(r.bet??r.check!));
   const options=Array.from(new Set(rows.map(r=>r.strategy)));
   const selected=options.includes(strategy)?strategy:"";
   const visible=rows.filter(r=>!selected||r.strategy===selected);
