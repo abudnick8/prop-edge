@@ -1,4 +1,5 @@
 import { PlayMark } from "@/components/PlayMark";
+import { btsState, feedLabel, gradedLabel, hasRecord, releaseNote, streakProgress } from "@/lib/btsState";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useQueryClient } from "@tanstack/react-query";
@@ -133,12 +134,12 @@ function fmtPct(v: number | null | undefined) {
 }
 
 // ─── Grade badge ─────────────────────────────────────────────────────
-function GradeBadge({ result, hits, ab }: { result?: string; hits?: number | null; ab?: number | null }) {
+function GradeBadge({ result, hits, ab, archived = false }: { result?: string; hits?: number | null; ab?: number | null; archived?: boolean }) {
   if (!result || result === "pending") {
     // Game is live and player has at-bats — show pulsing LIVE stat
     const hasLiveAb = ab != null && ab > 0;
     const hasHit    = hits != null && hits > 0;
-    if (hasLiveAb || hasHit) {
+    if (!archived && (hasLiveAb || hasHit)) {
       // Player is mid-game
       return (
         <span
@@ -262,7 +263,7 @@ function PickCard({ pick, rank, isOwner, onRemove, isDoubleDown = false, reason 
   const [expanded, setExpanded] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [removing, setRemoving] = useState(false);
-  const isBest = rank === 1 && !isDoubleDown;
+  const isBest = rank === 1 && !isDoubleDown && !pick._mbExtraSlot;
   // Owner can scratch a player any time the result is still pending (even after lock time)
   // This is specifically for handling non-starters, injuries, lineup scratches
   const canRemove = isOwner && (!pick.result || pick.result === "pending");
@@ -1878,7 +1879,7 @@ function TeamWinCard({ pick, slot, isOwner = false, onGrade }: {
                   )}
                 </div>
                 {/* Predicted score + avg runs */}
-                <div className="grid grid-cols-3 divide-x mt-1" style={{ borderTop: "1px solid rgba(19,35,58,0.06)", divideColor: "rgba(19,35,58,0.06)" }}>
+                <div className="grid grid-cols-3 divide-x divide-[#13233a]/[0.06] mt-1" style={{ borderTop: "1px solid rgba(19,35,58,0.06)" }}>
                   <div className="px-2 py-2 text-center">
                     <p className="text-[9px] text-muted-foreground uppercase font-semibold">Pred Score</p>
                     <p className="text-xs font-black text-foreground">{pick.simulation.predictedPickScore}–{pick.simulation.predictedOppScore}</p>
@@ -2314,14 +2315,14 @@ function TeamWinPanel() {
 
       <div style={{ padding: 14 }}>
         {isLoading && <BtsLoadingBar type="team" />}
-        {error && (
+        {(error || data?.error) && (
           <div style={{ textAlign: "center", padding: "16px 0", color: "#f87171", fontSize: 12 }}>
             Unable to load team picks — check back shortly.
           </div>
         )}
-        {!isLoading && !error && !data?.pick1 && (
+        {!isLoading && !error && !data?.error && !data?.pick1 && (
           <div style={{ textAlign: "center", padding: "16px 0", color: "#6b7280", fontSize: 12 }}>
-            No qualifying team picks for today yet.
+            No qualifying team picks today.
           </div>
         )}
 
@@ -3059,10 +3060,10 @@ function DailyPickPanel({ alwaysShowHistory = false }: { alwaysShowHistory?: boo
 
       <div style={{ padding: 14 }}>
         {isLoading && <BtsLoadingBar type="mlb" />}
-        {error && <div style={{ textAlign: "center", padding: "16px 0", color: "#f87171", fontSize: 12 }}>Unable to load pick — check back shortly.</div>}
+        {(error || data?.error) && <div style={{ textAlign: "center", padding: "16px 0", color: "#f87171", fontSize: 12 }}>Unable to load pick. Try Refresh.</div>}
 
-        {!isLoading && !error && !data?.primary && (
-          <div style={{ textAlign: "center", padding: "16px 0", color: "#6b7280", fontSize: 12 }}>No MLB games found for today yet.</div>
+        {!isLoading && !error && !data?.error && !data?.primary && (
+          <div style={{ textAlign: "center", padding: "16px 0", color: "#6b7280", fontSize: 12 }}>No pick of the day available.</div>
         )}
 
         {/* Primary pick */}
@@ -3232,7 +3233,7 @@ function LockBadge() {
 function BtsTrackRecord() {
   const { data } = useQuery<any>({
     queryKey: ["/api/bts-analytics"],
-    queryFn: () => fetch("/api/bts-analytics").then(r => r.json()),
+    queryFn: () => apiRequest("GET", "/api/bts-analytics").then(r => r.json()),
     staleTime: 10 * 60 * 1000,
   });
   if (!data?.total) return null;
@@ -3864,14 +3865,14 @@ function CiqStreakPanel() {
   const [resetMsg, setResetMsg] = useState<string | null>(null);
   const { isOwner } = useAuth();
   const queryClient = useQueryClient();
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["/api/bts/ciq-streak"],
     // Refresh every 30s while games may be live (daytime), otherwise every 3 min
     refetchInterval: 30_000,
     staleTime: 20_000,
   });
 
-  const resetCiqMutation = useMutation({
+  const resetCiqMutation = useMutation<any, Error, boolean>({
     mutationFn: (purge = false) => apiRequest("POST", "/api/bts/reset-ciq-today", purge ? { purge: true } : {}).then(r => r.json()),
     onSuccess: (result: any) => {
       setResetMsg(result.message ?? "CIQ pick reset.");
@@ -3886,14 +3887,14 @@ function CiqStreakPanel() {
   const d = data as any;
 
   const current   = d?.currentStreak ?? 0;
-  const best      = d?.bestStreak ?? 0;
-  const goal      = d?.goal ?? 57;
+  const best      = d?.bestStreak ?? "—";
+  const goal      = Number.isFinite(d?.goal) && d.goal > 0 ? d.goal : 57;
   const today     = d?.today;
   const history: any[] = d?.history ?? [];
-  const totalDays = d?.totalDays ?? 0;
-  const totalWins = d?.totalWins ?? 0;
-  const pct       = totalDays > 0 ? Math.round((totalWins / totalDays) * 100) : null;
-  const progress  = Math.min(100, Math.round((current / (goal - 1)) * 100));
+  const totalDays = d?.totalDays ?? "—";
+  const totalWins = d?.totalWins;
+  const pct       = totalDays > 0 && Number.isFinite(totalWins) ? Math.round((totalWins / totalDays) * 100) : null;
+  const progress  = streakProgress(current, goal);
 
   const BG    = BG_COLOR;
   // NAVY, MUTED defined at module level
@@ -3922,7 +3923,7 @@ function CiqStreakPanel() {
           <div className="flex items-center gap-1.5">
             {entry.result === "pending" ? (
               // Check if any pick has live AB data
-              entry.picks?.some((p: any) => p.ab != null && p.ab > 0) ? (
+              entry.date === today?.date && entry.picks?.some((p: any) => p.ab != null && p.ab > 0) ? (
                 <span className="text-[9px] font-black px-2 py-0.5 rounded-full flex items-center gap-1"
                   style={{ background: "rgba(251,146,60,0.10)", color: "#f97316", border: "1px solid rgba(251,146,60,0.30)" }}>
                   <span style={{ display: "inline-block", width: 6, height: 6, borderRadius: "50%",
@@ -3959,7 +3960,7 @@ function CiqStreakPanel() {
                 <span className="text-[9px] font-bold" style={{ color: p.score != null && p.score > 0 ? GOLD : MUTED }}>
                   {p.score != null && p.score > 0 ? `${p.score}%` : "Score unavailable"}
                 </span>
-                <GradeBadge result={p.result} hits={p.hits} ab={p.ab} />
+                <GradeBadge result={p.result} hits={p.hits} ab={p.ab} archived={entry.date !== today?.date} />
               </div>
             </div>
           ))}
@@ -3968,11 +3969,16 @@ function CiqStreakPanel() {
     );
   }
 
+  if (isLoading) return <p role="status" className="text-xs">Loading streak…</p>;
+  if (!Number.isFinite(d?.currentStreak) || d.error) return (
+    <p role="alert" className="text-xs">Streak unavailable. <button className="underline" onClick={() => void refetch()}>Retry streak</button></p>
+  );
   return (
     <div
       className="rounded-2xl overflow-hidden"
       style={{ border: `2px solid ${GOLD}40`, background: "rgba(212,168,67,0.04)" }}
     >
+      {isError && <p role="alert" className="px-4 pt-3 text-xs">Streak refresh failed. Showing saved results.</p>}
       {/* Header — always visible */}
       <button
         className="w-full flex items-center justify-between p-4"
@@ -3993,7 +3999,7 @@ function CiqStreakPanel() {
               )}
             </div>
             <p className="text-[10px]" style={{ color: MUTED }}>
-              CIQ is playing Beat the Streak — goal: 57 consecutive hits
+              Goal: {goal} consecutive hits{goal === 57 && " to beat the 56-game record"}
             </p>
           </div>
         </div>
@@ -4010,8 +4016,8 @@ function CiqStreakPanel() {
       {/* Progress bar */}
       <div className="px-4 pb-3">
         <div className="flex items-center justify-between mb-1">
-          <span className="text-[9px] font-bold" style={{ color: MUTED }}>Progress to 57</span>
-          <span className="text-[9px] font-bold" style={{ color: GOLD }}>{current} / {goal - 1}</span>
+          <span className="text-[9px] font-bold" style={{ color: MUTED }}>Progress to {goal}</span>
+          <span className="text-[9px] font-bold" style={{ color: GOLD }}>{current} / {goal}</span>
         </div>
         <div className="h-2 rounded-full overflow-hidden" style={{ background: "rgba(19,35,58,0.08)" }}>
           <div
@@ -4086,13 +4092,13 @@ function CiqStreakPanel() {
               <DayResult entry={today} />
             ) : (
               <div className="rounded-xl p-3 text-center text-xs" style={{ color: MUTED, border: "1px dashed rgba(19,35,58,0.15)" }}>
-                No pick yet — will auto-select once BTS picks are available today.
+                No streak pick available today.
               </div>
             )}
           </div>
 
           {/* History */}
-          {history.length > 1 && (
+          {history.some(e => e.date !== today?.date) && (
             <div>
               <p className="text-[11px] font-black uppercase tracking-wide mb-2" style={{ color: MUTED }}>Pick History</p>
               <div className="space-y-2 max-h-96 overflow-y-auto">
@@ -4722,7 +4728,10 @@ function InGameAlertEngine() {
   const eventSourceRef = useRef<EventSource | null>(null);
 
   useEffect(() => {
+    let closed = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     function connect() {
+      if (closed) return;
       const es = new EventSource("/api/mlb/live-alerts/stream");
       eventSourceRef.current = es;
 
@@ -4764,7 +4773,7 @@ function InGameAlertEngine() {
         setConnected(false);
         es.close();
         // Reconnect after 3s
-        setTimeout(connect, 3000);
+        if (!closed) retry = setTimeout(connect, 3000);
       };
     }
 
@@ -4775,7 +4784,11 @@ function InGameAlertEngine() {
       Notification.requestPermission().catch(() => {});
     }
 
-    return () => eventSourceRef.current?.close();
+    return () => {
+      closed = true;
+      clearTimeout(retry);
+      eventSourceRef.current?.close();
+    };
   }, []);
 
   // Cap at 2 cards per live game: keep the most recent pre_play + most recent non-pre_play per gamePk
@@ -4793,7 +4806,7 @@ function InGameAlertEngine() {
       }
     }
     const result: LiveAlert[] = [];
-    for (const { prePlay, postPlay } of seen.values()) {
+    for (const { prePlay, postPlay } of Array.from(seen.values())) {
       if (postPlay) result.push(postPlay);
       if (prePlay)  result.push(prePlay);
     }
@@ -4842,9 +4855,9 @@ function InGameAlertEngine() {
         )}
         <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ fontSize: 9, fontWeight: 700, color: connected ? "#22c55e" : "#9CA3AF", textTransform: "uppercase" }}>
-            {connected ? "LIVE" : "RECONNECTING"}
+            {feedLabel(connected, hasActiveGames)}
           </span>
-          {status?.activeGames != null && (
+          {connected && status?.activeGames != null && (
             <span style={{ fontSize: 9, color: "#3D4B58" }}>
               {status.activeGames} game{status.activeGames !== 1 ? "s" : ""}
             </span>
@@ -4856,7 +4869,7 @@ function InGameAlertEngine() {
       {expanded && (
         <div style={{ padding: "14px 16px" }}>
           {/* Status bar */}
-          {status && (
+          {connected && status && (
             <div style={{
               display: "flex", gap: 10, flexWrap: "wrap",
               marginBottom: 14, padding: "8px 12px",
@@ -4865,7 +4878,7 @@ function InGameAlertEngine() {
               <div style={{ textAlign: "center" }}>
                 <p style={{ fontSize: 8, color: "#9CA3AF", textTransform: "uppercase", margin: 0 }}>Feed</p>
                 <p style={{ fontSize: 11, fontWeight: 800, color: "#131A24", margin: 0 }}>
-                  {connected ? "LIVE" : "—"}
+                  {feedLabel(connected, hasActiveGames)}
                 </p>
               </div>
               <div style={{ width: 1, background: "rgba(19,35,58,0.10)" }} />
@@ -4893,14 +4906,14 @@ function InGameAlertEngine() {
           )}
 
           {/* Live game tickers */}
-          {status && <LiveGameTicker status={status} alerts={visibleAlerts} onDismiss={(id) => setDismissed(prev => new Set([...prev, id]))} />}
+          {connected && hasActiveGames && status && <LiveGameTicker status={status} alerts={visibleAlerts} onDismiss={(id) => setDismissed(prev => new Set(prev).add(id))} />}
 
           {/* No live games empty state */}
-          {!hasActiveGames && (
+          {connected && !hasActiveGames && (
             <div style={{ textAlign: "center", padding: "20px 0" }}>
               <p style={{ fontSize: 24, marginBottom: 6 }}>⚾</p>
               <p style={{ fontSize: 12, fontWeight: 700, color: "#131A24", marginBottom: 2 }}>No Live Games Right Now</p>
-              <p style={{ fontSize: 11, color: "#3D4B58" }}>Engine will auto-subscribe when games go live today</p>
+              <p style={{ fontSize: 11, color: "#3D4B58" }}>Alerts appear here during live games.</p>
             </div>
           )}
 
@@ -4912,10 +4925,24 @@ function InGameAlertEngine() {
   );
 }
 
+function BtsRecord({label, record}: {label:string; record:{wins:number;losses:number;pending?:number;winPct?:number}}) {
+  return <span className="flex flex-col gap-1">
+    <span className="text-[10px] font-bold text-muted-foreground uppercase">{label}</span>
+    <span className="flex flex-wrap items-center gap-1.5 text-sm font-black">
+      <span className="text-green-700">{record.wins}W</span>
+      <span className="text-red-700">{record.losses}L</span>
+      {record.winPct != null && <span className="text-xs">{record.winPct}%</span>}
+      {!!record.pending && <span className="text-xs font-medium">{record.pending} pending</span>}
+    </span>
+  </span>;
+}
+
 export default function BTS() {
   const [showAllSlate, setShowAllSlate] = useState(false);
   const [showAllPicks, setShowAllPicks] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [historyLimit, setHistoryLimit] = useState(7);
+  const openHistory = () => { setHistoryLimit(7); setShowHistory(true); };
   const [btsTab, setBtsTab] = useState<"hitters" | "moneyball" | "team">("hitters");
   const [expandedPick, setExpandedPick] = useState<string | null>(null);
   const [reanalyzeMsg, setReanalyzeMsg] = useState<string | null>(null);
@@ -4944,7 +4971,7 @@ export default function BTS() {
   const [ctMonth, ctDay, ctYear] = ctToday.split("/");
   const today = `${ctYear}-${ctMonth}-${ctDay}`;
 
-  const { data, isLoading, refetch, dataUpdatedAt } = useQuery({
+  const { data: response, isError: picksFailed, isLoading, refetch, dataUpdatedAt } = useQuery({
     queryKey: ["/api/bts-picks", today],
     queryFn: () => apiRequest("GET", `/api/bts-picks`).then(r => r.json()),
     staleTime: 4 * 60_000,          // treat data as fresh for 4 min — avoids refetch on every mount/focus
@@ -4973,7 +5000,7 @@ export default function BTS() {
   }, []);
 
   // Historical picks — loaded once, refreshed every 5 min
-  const { data: historyData } = useQuery({
+  const { data: historyData, isError: historyFailed, isLoading: loadingHistory, refetch: retryHistory } = useQuery({
     queryKey: ["/api/bts-history"],
     queryFn: () => apiRequest("GET", `/api/bts-history`).then(r => r.json()),
     refetchOnMount: true,
@@ -4982,6 +5009,8 @@ export default function BTS() {
     refetchOnWindowFocus: false,
   });
 
+  const state = btsState(response, today, btsTab === "moneyball");
+  const data = state === "ready" || state === "empty" ? response : undefined;
   const slate: any[] = data?.slate ?? [];
   const picks: any[] = data?.picks ?? [];
   const bestPick = data?.bestPick;
@@ -4989,8 +5018,11 @@ export default function BTS() {
   const doubleDownPick: any = data?.doubleDownPick ?? null;
   const doubleDownReason: string | null = data?.doubleDownReason ?? null;
   const mbPicks: any[] = data?.mbPicks ?? [];
-  const todayRecord = data?.todayRecord ?? { wins: 0, losses: 0, pending: 0, winPct: null };
-  const seasonRecord = data?.seasonRecord ?? { wins: 0, losses: 0, winPct: null };
+  const todayRecord = picks.length ? data?.todayRecord : undefined;
+  const notice = state === "waiting" ? releaseNote
+    : state === "off" ? "No MLB games scheduled today."
+    : state === "empty" ? (btsTab === "moneyball" ? "No qualifying Moneyball picks today." : "No eligible hitters today.")
+    : null;
   const visibleSlate = showAllSlate ? slate : slate.slice(0, 5);
   // Merge live stats into picks so badges update every 30s without full refetch
   const picksWithLive = picks
@@ -5017,26 +5049,26 @@ export default function BTS() {
     });
   const visiblePicks = showAllPicks ? picksWithLive : picksWithLive.slice(0, 5);
 
-  // History data — use history endpoint as source of truth for records
-  const historyDays: any[]       = historyData?.days ?? [];
-  const histSeasonRecord: any    = historyData?.seasonRecord ?? data?.seasonRecord ?? seasonRecord;
-  const histYesterdayRecord: any = historyData?.yesterdayRecord ?? null;
-  // Merge today's current picks into history if not yet graded
-  const hasNoPicks = !isLoading && picks.length === 0;
+  // The history API returns the most recent graded day, not necessarily yesterday.
+  const historyDays: any[] = Array.isArray(historyData?.days) ? historyData.days : [];
+  const histSeasonRecord = historyData?.seasonRecord ?? response?.seasonRecord;
+  const lastGraded = historyData?.yesterdayRecord;
+  const latest = hasRecord(todayRecord) ? todayRecord : lastGraded;
+  const latestLabel = hasRecord(todayRecord) ? "Today" : gradedLabel(lastGraded?.date);
 
   return (
     <div className="flex flex-col gap-4 p-4 pb-28 max-w-2xl mx-auto w-full">
       {/* Header */}
       <div className="flex flex-col gap-0.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <PlayMark sport="MLB" compact/>
-            <h1 className="text-xl font-black text-foreground whitespace-nowrap">Beat the Streak</h1>
+            <h1 className="text-base min-[360px]:text-xl font-black text-foreground whitespace-nowrap">Beat the Streak</h1>
           </div>
-        <div className="flex items-center gap-1.5 flex-shrink-0">
+        <div className="ml-auto flex items-center gap-1.5 flex-shrink-0">
           {/* Reanalyze — owner only */}
-          {isOwner && (
-            <button
+          {isOwner && btsTab !== "team" && (
+            <button aria-label="Reanalyze hitter picks"
               onClick={() => {
                 if (!window.confirm(
                   "Remove all pre-game pending picks and re-run analysis?\n\nPicks where the game is in-progress or already finished will be kept."
@@ -5053,24 +5085,29 @@ export default function BTS() {
               }}
             >
               <RotateCcw size={12} className={reanalyzeMutation.isPending ? "animate-spin" : ""} />
-              <span className="hidden min-[400px]:inline">{reanalyzeMutation.isPending ? "Running…" : "Reanalyze"}</span>
+              <span className="hidden min-[520px]:inline">{reanalyzeMutation.isPending ? "Running…" : "Reanalyze"}</span>
             </button>
           )}
-          <button
+          <button aria-label={btsTab === "team" ? "Refresh team picks" : "Refresh hitter picks"}
             onClick={() => {
-              queryClient.invalidateQueries({ queryKey: ["/api/bts-picks", today] });
-              refetch();
+              if (btsTab === "team") {
+                void queryClient.invalidateQueries({queryKey:["/api/mlb/team-wins-today"]});
+                void queryClient.invalidateQueries({queryKey:["/api/mlb/pick-of-day"]});
+              } else {
+                void refetch();
+              }
             }}
             className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border active:scale-95 transition-transform"
             style={{ background: "rgba(19,35,58,0.04)", borderColor: "rgba(19,35,58,0.12)" }}
           >
-            <RefreshCw size={12} className={isLoading ? "animate-spin" : ""} />
-            <span className="hidden min-[400px]:inline">{isLoading ? "Loading…" : "Refresh"}</span>
+            <RefreshCw size={12} className={btsTab !== "team" && isLoading ? "animate-spin" : ""} />
+            <span className="hidden min-[520px]:inline">{btsTab !== "team" && isLoading ? "Loading…" : "Refresh"}</span>
           </button>
         </div>
         </div>
         <p className="text-xs text-muted-foreground">
-          Top MLB hitters most likely to get a hit today
+          {btsTab === "team" ? "Team picks and in-game alerts" : btsTab === "moneyball" ?
+            "Moneyball grades and qualifying hitters" : "Top MLB hitters most likely to get a hit today"}
         </p>
       </div>
 
@@ -5089,7 +5126,7 @@ export default function BTS() {
       <span style={{ display: "none" }} />
 
       {/* Updated at */}
-      {dataUpdatedAt > 0 && (
+      {btsTab !== "team" && dataUpdatedAt > 0 && (
         <p className="text-[10px] text-muted-foreground -mt-2">
           Updated {new Date(dataUpdatedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" })} CT
           {data?.dataLimited > 0 && <span className="ml-2 text-amber-500">⚠ {data.dataLimited} games missing probable pitcher</span>}
@@ -5122,12 +5159,15 @@ export default function BTS() {
         ))}
       </div>
 
-      {btsTab === "hitters" && !isLoading && data && !data.error && !picks.length && (
-        <div className="rounded-xl p-4 bg-card border text-center text-sm font-bold">
-          {slate.length ? "No eligible hitters today" : "No MLB games on today’s slate"}
-        </div>
+      {btsTab !== "team" && (isLoading ? <BtsLoadingBar type="hitters" /> :
+        picksFailed || state === "unavailable" ? (
+          <div role="alert" className="rounded-xl p-4 bg-card border text-sm">
+            {data ? "Refresh failed. Showing saved picks." : "Could not load today’s picks."}
+            <button className="ciq-press ml-2 font-bold underline" onClick={() => void refetch()}>Try again</button>
+          </div>
+        ) : notice && <p role="status" className="rounded-xl p-4 bg-card border text-sm font-semibold">{notice}</p>
       )}
-      {!isLoading && data && (slate.length > 0 || picks.length > 0) && (
+      {btsTab === "hitters" && data && (slate.length > 0 || picks.length > 0) && (
         data.pastDeadline ? (
           <div className="rounded-xl px-3 py-2.5 flex items-start gap-2" style={{ background: "rgba(34,197,94,0.08)", border: "1px solid rgba(34,197,94,0.25)" }}>
             <CheckCircle size={14} style={{ color: "#22c55e", flexShrink: 0, marginTop: 2 }} />
@@ -5154,24 +5194,11 @@ export default function BTS() {
         )
       )}
 
-      {/* Loading progress bar */}
-      {isLoading && <BtsLoadingBar type="hitters" />}
-
-      {/* Error / no games */}
-      {!isLoading && data?.error && (
-        <div className="rounded-2xl p-5 text-center" style={{ background: "rgba(19,35,58,0.04)", border: "1px solid rgba(19,35,58,0.10)" }}>
-          <AlertCircle size={24} className="mx-auto mb-2" style={{ color: "#64748b" }} />
-          <p className="font-bold text-foreground">{data.error}</p>
-          <p className="text-xs text-muted-foreground mt-1">Picks post here once lineups are out. Past results are in the panel below.</p>
-        </div>
-      )}
-
-      {/* KPI strip — shown when there are games today */}
-      {!isLoading && data && !data.error && (
+      {btsTab === "hitters" && state === "ready" && (
         <div className="grid grid-cols-2 gap-2">
           {[
             { icon: <Trophy size={14} style={{ color: "#facc15" }} />, label: "Best Pick", value: bestPick ? `${bestPick.hitProbability}%` : "—" },
-            { icon: <Target size={14} style={{ color: "#22c55e" }} />, label: "Picks Today", value: `${picks.length} / 10` },
+            { icon: <Target size={14} style={{ color: "#22c55e" }} />, label: "Picks Today", value: picks.length },
           ].map(k => (
             <div
               key={k.label}
@@ -5186,108 +5213,25 @@ export default function BTS() {
         </div>
       )}
 
-      {/* Record strip — always visible; shows yesterday + season even when no picks yet */}
-      {(data || historyData) && (
-        <button
-          onClick={() => setShowHistory(true)}
-          className="ciq-press w-full rounded-2xl p-3 text-left"
-          style={{ background: "rgba(19,35,58,0.03)", border: "1px solid rgba(19,35,58,0.10)" }}
-        >
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            {/* Today record — or yesterday if no picks today yet */}
-            <div className="flex items-center gap-2">
-              <BarChart2 size={14} style={{ color: "#60a5fa" }} />
-              <div>
-                {hasNoPicks && histYesterdayRecord ? (
-                  <>
-                    <p className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">Yesterday</p>
-                    <div className="flex items-center gap-1.5 mt-0.5">
-                      <span className="text-sm font-black" style={{ color: "#22c55e" }}>{histYesterdayRecord.wins}W</span>
-                      <span className="text-xs text-muted-foreground">/</span>
-                      <span className="text-sm font-black" style={{ color: "#f87171" }}>{histYesterdayRecord.losses}L</span>
-                      {histYesterdayRecord.winPct != null && (
-                        <span
-                          className="text-[10px] font-black px-1.5 py-0.5 rounded-full ml-1"
-                          style={{
-                            background: histYesterdayRecord.winPct >= 60 ? "rgba(34,197,94,0.12)" : histYesterdayRecord.winPct >= 40 ? "rgba(250,204,21,0.12)" : "rgba(248,113,113,0.10)",
-                            color: histYesterdayRecord.winPct >= 60 ? "#16a34a" : histYesterdayRecord.winPct >= 40 ? "#b8930a" : "#f87171",
-                          }}
-                        >
-                          {histYesterdayRecord.winPct}%
-                        </span>
-                      )}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <p className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">Today</p>
-                    <div className="flex items-center gap-1.5 mt-0.5">
-                      <span className="text-sm font-black" style={{ color: "#22c55e" }}>{todayRecord.wins}W</span>
-                      <span className="text-xs text-muted-foreground">/</span>
-                      <span className="text-sm font-black" style={{ color: "#f87171" }}>{todayRecord.losses}L</span>
-                      {todayRecord.pending > 0 && (
-                        <span className="text-xs text-muted-foreground">· {todayRecord.pending} pending</span>
-                      )}
-                      {todayRecord.winPct != null && (
-                        <span
-                          className="text-[10px] font-black px-1.5 py-0.5 rounded-full ml-1"
-                          style={{
-                            background: todayRecord.winPct >= 60 ? "rgba(34,197,94,0.12)" : todayRecord.winPct >= 40 ? "rgba(250,204,21,0.12)" : "rgba(248,113,113,0.10)",
-                            color: todayRecord.winPct >= 60 ? "#16a34a" : todayRecord.winPct >= 40 ? "#b8930a" : "#f87171",
-                          }}
-                        >
-                          {todayRecord.winPct}%
-                        </span>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Divider */}
-            <div className="w-px h-8 hidden sm:block" style={{ background: "rgba(19,35,58,0.12)" }} />
-
-            {/* Season record — uses history endpoint as source of truth */}
-            <div className="flex items-center gap-2">
-              <TrendingUp size={14} style={{ color: "#22c55e" }} />
-              <div>
-                <p className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">Season Record</p>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <span className="text-sm font-black" style={{ color: "#22c55e" }}>{histSeasonRecord.wins}W</span>
-                  <span className="text-xs text-muted-foreground">/</span>
-                  <span className="text-sm font-black" style={{ color: "#f87171" }}>{histSeasonRecord.losses}L</span>
-                  {histSeasonRecord.winPct != null ? (
-                    <span
-                      className="text-[10px] font-black px-1.5 py-0.5 rounded-full ml-1"
-                      style={{
-                        background: histSeasonRecord.winPct >= 60 ? "rgba(34,197,94,0.12)" : histSeasonRecord.winPct >= 40 ? "rgba(250,204,21,0.12)" : "rgba(248,113,113,0.10)",
-                        color: histSeasonRecord.winPct >= 60 ? "#16a34a" : histSeasonRecord.winPct >= 40 ? "#b8930a" : "#f87171",
-                      }}
-                    >
-                      {histSeasonRecord.winPct}% win
-                    </span>
-                  ) : (
-                    <span className="text-[10px] text-muted-foreground ml-1">no graded picks yet</span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Tap hint */}
-            <div className="flex items-center gap-1 text-[10px] text-muted-foreground ml-auto">
-              <ChevronUp size={12} />
-              <span>View picks</span>
-            </div>
-          </div>
+      {btsTab === "hitters" && <>
+        <button onClick={openHistory} disabled={!historyDays.length}
+          className="ciq-press w-full rounded-2xl p-3 text-left flex flex-wrap items-center gap-3 bg-card border">
+          {hasRecord(latest) && <BtsRecord label={latestLabel} record={latest}/>}
+          {hasRecord(histSeasonRecord) && <BtsRecord label="Season record" record={histSeasonRecord}/>}
+          <span className="ml-auto text-xs font-bold">
+            {loadingHistory ? "Loading history…" : historyDays.length ? "View picks" :
+              historyFailed ? "History unavailable" : "No saved picks"}
+          </span>
         </button>
-      )}
-
+        {historyFailed && <p role="alert" className="text-xs">
+          Could not refresh pick history. <button className="underline" onClick={() => void retryHistory()}>Retry history</button>
+        </p>}
+      </>}
       {/* ── History drawer ── */}
       {showHistory && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center"
-          style={{ touchAction: "none" }}
+          className="fixed inset-0 z-[90] flex items-end justify-center"
+          role="dialog" aria-modal="true" aria-label="Pick History"
           onClick={() => setShowHistory(false)}
         >
           <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.45)" }} />
@@ -5311,13 +5255,13 @@ export default function BTS() {
               <div>
                 <p className="text-base font-black text-foreground">Pick History</p>
                 <p className="text-[10px] text-muted-foreground mt-0.5">
-                  {historyDays.length} days · {histSeasonRecord.wins}W–{histSeasonRecord.losses}L season
-                  {histSeasonRecord.winPct != null && ` · ${histSeasonRecord.winPct}% win rate`}
+                  {historyDays.length} saved days
+                  {hasRecord(histSeasonRecord) && <> · {histSeasonRecord.wins}W–{histSeasonRecord.losses}L season</>}
                 </p>
               </div>
               <div className="flex items-center gap-3">
                 {/* Season badge */}
-                {histSeasonRecord.winPct != null && (
+                {histSeasonRecord?.winPct != null && (
                   <div className="text-center">
                     <p className="text-[9px] text-muted-foreground uppercase tracking-wider">Season</p>
                     <p
@@ -5328,7 +5272,7 @@ export default function BTS() {
                     </p>
                   </div>
                 )}
-                <button
+                <button aria-label="Close pick history"
                   onClick={() => setShowHistory(false)}
                   className="p-1.5 rounded-xl"
                   style={{ color: "#94a3b8", background: "rgba(19,35,58,0.06)" }}
@@ -5352,12 +5296,12 @@ export default function BTS() {
               {historyDays.length === 0 && (
                 <p className="text-xs text-muted-foreground text-center py-8">No historical picks recorded yet.</p>
               )}
-              {historyDays.map((day: any) => {
+              {historyDays.slice(0, historyLimit).map((day: any) => {
                 const dayWins    = day.wins    as number;
                 const dayLosses  = day.losses  as number;
                 const dayPending = day.pending as number;
                 const dayWinPct  = day.winPct  as number | null;
-                const dayPicks   = day.picks   as any[];
+                const dayPicks: any[] = Array.isArray(day.picks) ? day.picks : [];
                 return (
                   <div key={day.date} className="mb-5">
                     {/* Day header */}
@@ -5405,15 +5349,11 @@ export default function BTS() {
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2 flex-wrap">
                                 <p className="font-black text-sm text-foreground">{pick.name}</p>
-                                <GradeBadge result={pick.result} hits={pick.hits} ab={pick.ab} />
+                                <GradeBadge result={pick.result} hits={pick.hits} ab={pick.ab} archived={day.date !== today} />
                               </div>
                               <p className="text-[11px] text-muted-foreground mt-0.5">
-                                {pick.team} · {pick.hitProbability}% prob
-                                {pick.hits != null && pick.ab != null && (
-                                  <span className="ml-1 font-bold" style={{ color: isWin ? "#22c55e" : "#f87171" }}>
-                                    · {pick.hits}-for-{pick.ab}
-                                  </span>
-                                )}
+                                {pick.team}{pick.hitProbability != null && <> · {pick.hitProbability}% prob</>}
+                                {isPending && day.date !== today && pick.hits != null && pick.ab != null && <> · {pick.hits}-for-{pick.ab}</>}
                               </p>
                             </div>
                             <div className="flex-shrink-0 mt-0.5">
@@ -5428,7 +5368,10 @@ export default function BTS() {
                   </div>
                 );
               })}
-              {/* Safe area spacer */}
+              {historyDays.length > historyLimit && (
+                <button className="ciq-press w-full rounded-lg border p-3 text-xs font-bold"
+                  onClick={() => setHistoryLimit(n => n + 7)}>Show older days ({historyDays.length - historyLimit} left)</button>
+              )}
               <div style={{ height: "max(env(safe-area-inset-bottom, 0px), 24px)" }} />
             </div>
           </div>
@@ -5449,9 +5392,6 @@ export default function BTS() {
       {/* ── Moneyball Tab ─────────────────────────────────────────────── */}
       {btsTab === "moneyball" && (
         <>
-          {/* Loading bar */}
-          {isLoading && <BtsLoadingBar type="hitters" />}
-
           {/* Header card */}
           <div className="rounded-2xl p-4" style={{ background: "rgba(212,168,67,0.08)", border: "1px solid rgba(212,168,67,0.30)" }}>
             <div className="flex items-center gap-2 mb-1">
@@ -5462,46 +5402,18 @@ export default function BTS() {
               </span>
             </div>
             <p className="text-[11px] text-muted-foreground leading-relaxed">
-              These 5 picks are selected exclusively by the Moneyball analytical model — players with elite data confluence (xBA divergence, hard contact %, pitcher xERA, VOB) that may fall outside the top-10 probability rankings but carry strong analytical backing.
-          {/* MB record — graded separately from main picks */}
-          {data && (
-            <div className="flex gap-3 mt-3 pt-3" style={{ borderTop: "1px solid rgba(212,168,67,0.20)" }}>
-              <div className="text-center flex-1">
-                <p className="text-[9px] text-muted-foreground uppercase tracking-wider mb-0.5">Today</p>
-                <div className="flex items-center justify-center gap-2 mt-0.5">
-                  <span className="text-sm font-black" style={{ color: "#16a34a" }}>{data.mbTodayRecord?.wins ?? 0}W</span>
-                  <span className="text-[10px] text-muted-foreground">/</span>
-                  <span className="text-sm font-black" style={{ color: "#ef4444" }}>{data.mbTodayRecord?.losses ?? 0}L</span>
-                </div>
-                {(data.mbTodayRecord?.pending ?? 0) > 0 && (
-                  <p className="text-[10px] text-muted-foreground mt-0.5">{data.mbTodayRecord.pending} live</p>
-                )}
-              </div>
-              <div style={{ width: 1, background: "rgba(212,168,67,0.25)" }} />
-              <div className="text-center flex-1">
-                <p className="text-[9px] text-muted-foreground uppercase tracking-wider mb-0.5">Season</p>
-                <div className="flex items-center justify-center gap-2 mt-0.5">
-                  <span className="text-sm font-black" style={{ color: "#16a34a" }}>{data.mbSeasonRecord?.wins ?? 0}W</span>
-                  <span className="text-[10px] text-muted-foreground">/</span>
-                  <span className="text-sm font-black" style={{ color: "#ef4444" }}>{data.mbSeasonRecord?.losses ?? 0}L</span>
-                </div>
-              </div>
-            </div>
-          )}
+              Moneyball uses contact quality and the opposing pitcher to select additional hitters.
             </p>
+            {(hasRecord(data?.mbTodayRecord) || hasRecord(data?.mbSeasonRecord)) && (
+              <div className="flex flex-wrap gap-3 mt-3 pt-3 border-t">
+                {hasRecord(data?.mbTodayRecord) && <BtsRecord label="Today" record={data.mbTodayRecord}/>}
+                {hasRecord(data?.mbSeasonRecord) && <BtsRecord label="Season" record={data.mbSeasonRecord}/>}
+              </div>
+            )}
           </div>
-
-          {/* MB picks */}
-          {!isLoading && mbPicks.length === 0 && (
-            <div className="rounded-2xl p-6 text-center" style={{ background: "rgba(19,35,58,0.03)", border: "1px solid rgba(19,35,58,0.10)" }}>
-              <p className="text-xs font-bold text-muted-foreground">No Moneyball A/B grade picks found yet</p>
-              <p className="text-[10px] text-muted-foreground mt-1">Check back after lineups post (2–3 hrs before first pitch)</p>
-            </div>
-          )}
-
           <div className="space-y-3">
             {mbPicks.map((pick: any, i: number) => (
-              <PickCard key={pick.playerId ?? i} pick={pick} canRemove={false} />
+              <PickCard key={pick.playerId ?? i} pick={pick} rank={i + 1} />
             ))}
           </div>
 
@@ -5521,7 +5433,7 @@ export default function BTS() {
                         </div>
                         <div className="flex items-center gap-3">
                           <span className="text-muted-foreground text-[10px]">
-                            {p.subScores?.pitcherXera ? `xERA ${p.subScores.pitcherXera.toFixed(2)}` : ""}
+                            {Number.isFinite(p.subScores?.pitcherXera) ? `xERA ${p.subScores.pitcherXera.toFixed(2)}` : ""}
                           </span>
                           <span className="text-muted-foreground text-[10px]">
                             {p.stats?.hardHitPct ? `HH ${p.stats.hardHitPct}%` : ""}
@@ -5574,7 +5486,7 @@ export default function BTS() {
               className="text-[9px] font-black px-1.5 py-0.5 rounded-full"
               style={{ background: picks.length > 0 ? "rgba(34,197,94,0.15)" : "rgba(19,35,58,0.08)", color: picks.length > 0 ? "#22c55e" : "#8A9BB0" }}
             >
-              {picks.length} / 10
+              {picks.length}
             </span>
           </div>
 

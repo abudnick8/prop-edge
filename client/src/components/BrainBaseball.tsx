@@ -1,4 +1,5 @@
 import {useMemo, useState} from "react";
+import {beforeRelease, releaseNote} from "../lib/btsState";
 import {Link} from "wouter";
 import {playerHistory} from "../lib/brainBaseball";
 import {useQuery} from "@tanstack/react-query";
@@ -126,6 +127,7 @@ function LabPanel({day,start}:{day:string;start:Lab}) {
     </div>}
     {!selected && data && !searching && <div className="cb-note">{archive ? "No earlier picks returned for this model." :
       data.error==="No MLB games scheduled" ? "No MLB games scheduled today. Open Archive to replay saved picks." :
+      beforeRelease(data) ? releaseNote + " Open Archive for saved picks." :
       "No picks returned for today. Open Archive to inspect saved dates."}</div>}
     {selected && card && <>
       {archive&&!streak&&!searching&&<div className="cb-archive">
