@@ -32,6 +32,7 @@ type Entry = {
   isDouble?: boolean; streakBefore?: number; streakAfter?: number;
 };
 export type BaseballFeed = Entry & {
+  message?:string;
   error?:string;
   days?: Entry[]; history?: Entry[] | Record<string, Entry>; today?: Entry | null;
   currentStreak?: number; bestStreak?: number; goal?: number;
