@@ -1,3 +1,5 @@
+import {LockedResult} from "@/components/LockedResult";
+import {teamResult,sameProp} from "@/lib/lockedResult";
 import { PlayMark } from "@/components/PlayMark";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
@@ -25,6 +27,8 @@ const NAVY       = NAVY_COLOR;
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 interface PropRow {
+  gameTime?:string;
+  loggedResult?:string;
   id?: string | number;
   player: string;
   team: string;
@@ -48,6 +52,7 @@ interface PropRow {
 }
 
 interface StreakEntry {
+  playerName?:string;
   date: string;
   player: string;
   market: string;
@@ -216,19 +221,6 @@ function PriceRead({price,pct}:{price?:number|null;pct?:number|null}){
   </div>;
 }
 
-// ─── Result badge ─────────────────────────────────────────────────────────────
-function ResultBadge({ result }: { result: "W" | "L" | "pending" }) {
-  if (result === "W") return (
-    <span style={{ fontSize: 10, fontWeight: 800, padding: "2px 8px", borderRadius: 20, background: "rgba(34,197,94,0.15)", color: "#16a34a", border: "1px solid rgba(34,197,94,0.35)" }}>W</span>
-  );
-  if (result === "L") return (
-    <span style={{ fontSize: 10, fontWeight: 800, padding: "2px 8px", borderRadius: 20, background: "rgba(248,113,113,0.12)", color: "#f87171", border: "1px solid rgba(248,113,113,0.30)" }}>L</span>
-  );
-  return (
-    <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 20, background: "rgba(61,75,88,0.10)", color: MUTED, border: "1px solid rgba(61,75,88,0.20)" }}>Pending</span>
-  );
-}
-
 // ─── Model vs Book bar ────────────────────────────────────────────────────────
 function PickSideBadge({ side }: { side: "Over" | "Under" }) {
   const isOver = side === "Over";
@@ -275,7 +267,7 @@ function DetailDrawer({
   onLock: (p: PropRow) => void;
   lockedPick: any;
 }) {
-  const isLocked = lockedPick && (lockedPick.player === prop.player && lockedPick.market === prop.market && lockedPick.pickSide === prop.pickSide);
+  const isLocked = sameProp(lockedPick,prop);
   const edgeColor = prop.edge > 0 ? "#16a34a" : "#f87171";
 
   return (
@@ -399,7 +391,7 @@ function DetailDrawer({
             transition: "opacity 0.15s",
           }}
         >
-          {isLocked ? <><CheckCircle size={16} /> Pick Locked!</> : <><Lock size={16} /> Lock {prop.pickSide} {prop.line}</>}
+          {isLocked ? <LockedResult result={prop.loggedResult}/> : <><Lock size={16} /> Lock {prop.pickSide} {prop.line}</>}
         </button>
       </div>
     </>
@@ -503,15 +495,15 @@ function StreakTracker({ data }: { data: StreakData | null | undefined }) {
         <div>
           <p style={{ fontSize: 10, fontWeight: 700, color: MUTED, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Last {Math.min(data.history.length, 10)} Picks</p>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            {data.history.slice(0, 10).map((entry, i) => (
+            {data.history.slice(-10).reverse().map((entry, i) => (
               <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", background: "rgba(19,35,58,0.03)", borderRadius: 8 }}>
                 <span style={{ fontSize: 10, color: MUTED, fontWeight: 600, minWidth: 60 }}>{entry.date}</span>
-                <span style={{ fontSize: 11, fontWeight: 700, color: NAVY, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{entry.player}</span>
+                <span style={{ fontSize: 11, fontWeight: 700, color: NAVY, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{entry.playerName??entry.player}</span>
                 <span style={{ fontSize: 10, color: MUTED, minWidth: 82, textAlign: "right" }}>
                   {entry.pickSide ? `${entry.pickSide} ${entry.line ?? ""}` : entry.market}
                 </span>
                 <span style={{ fontSize: 10, color: entry.edge > 0 ? "#16a34a" : "#f87171", fontWeight: 700, minWidth: 40, textAlign: "right" }}>+{entry.edge.toFixed(1)}%</span>
-                <ResultBadge result={entry.result} />
+                <LockedResult lock={false} result={entry.result} />
               </div>
             ))}
           </div>
@@ -563,7 +555,7 @@ function PropsTable({ rows, onSelect, lockedPick, onLock }: {
         </thead>
         <tbody>
           {rows.map((row, i) => {
-            const isLocked = lockedPick && lockedPick.player === row.player && lockedPick.market === row.market && lockedPick.pickSide === row.pickSide;
+            const isLocked = sameProp(lockedPick,row);
             return (
               <tr
                 key={i}
@@ -607,7 +599,7 @@ function PropsTable({ rows, onSelect, lockedPick, onLock }: {
                       display: "flex", alignItems: "center", gap: 4,
                     }}
                   >
-                    {isLocked ? <><CheckCircle size={12} /> Locked</> : <><Star size={12} /> Lock {row.pickSide}</>}
+                    {isLocked ? <LockedResult result={row.loggedResult}/> : <><Star size={12} /> Lock {row.pickSide}</>}
                   </button>
                 </td>
               </tr>
@@ -3145,12 +3137,6 @@ function NflPickOfWeekPanel() {
           <Trophy size={15} style={{ color: GOLD_COLOR }} />
           <span style={{ fontSize: 14, fontWeight: 900, color: BG_COLOR }}>NFL Pick of the Week</span>
           {data?.week && <span style={{ fontSize: 10, color: "rgba(246,241,231,0.55)", marginLeft: 4 }}>{data.week}</span>}
-          {isPickLocked && (
-            <span style={{ fontSize: 9, fontWeight: 800, color: "#fbbf24", background: "rgba(251,191,36,0.15)",
-              border: "1px solid rgba(251,191,36,0.3)", borderRadius: 8, padding: "2px 7px", letterSpacing: 0.5 }}>
-              🔒 LOCKED
-            </span>
-          )}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           {graded > 0 && (
@@ -3168,8 +3154,8 @@ function NflPickOfWeekPanel() {
       {isPickLocked && (
         <div style={{ background: "rgba(251,191,36,0.07)", borderBottom: "1px solid rgba(251,191,36,0.15)",
           padding: "6px 16px", display: "flex", alignItems: "center", gap: 6 }}>
-          <span style={{ fontSize: 11 }}>🔒</span>
-          <span style={{ fontSize: 11, fontWeight: 700, color: "#92400e" }}>Pick locked — within 15 min of kickoff. No further updates.</span>
+          <LockedResult result={teamResult(data)}/>
+          <span style={{ fontSize: 11, fontWeight: 700, color: "#92400e" }}>Primary pick · Original selection</span>
         </div>
       )}
 
@@ -3188,7 +3174,7 @@ function NflPickOfWeekPanel() {
         {data?.primary && (
           <div style={{ marginBottom: 10 }}>
             <NflPickCard
-              pick={{ ...data.primary, result: history[data.week]?.primary?.result ?? "pending" }}
+              pick={{ ...data.primary, result: teamResult(data,"primary") }}
               label="Pick of the Week"
               isOwner={isOwner}
               onGrade={(which, result) => gradeMutation.mutate({ week: data.week, result, which })}
@@ -3199,7 +3185,7 @@ function NflPickOfWeekPanel() {
         {/* Runner-up */}
         {data?.runnerUp && (
           <NflPickCard
-            pick={{ ...data.runnerUp, result: history[data.week]?.runnerUp?.result ?? "pending" }}
+            pick={{ ...data.runnerUp, result: teamResult(data,"runnerUp") }}
             label="Runner-Up"
             isRunnerUp
             isOwner={isOwner}
@@ -3291,6 +3277,7 @@ export default function EndZone() {
   // ── API queries ──
   const { data: propsData, isLoading: propsLoading, refetch: refetchProps } = useQuery({
     queryKey: ["/api/nfl/props", slate, market, minEdge, teamFilter],
+    refetchInterval: lockedPick ? 180_000 : false,
     queryFn: () =>
       fetch(`/api/nfl/props?slate=${slate}&market=${encodeURIComponent(market)}&minEdge=${minEdge}&team=${encodeURIComponent(teamFilter)}`)
         .then(r => r.json()),
@@ -3416,7 +3403,6 @@ export default function EndZone() {
   });
 
   const handleLock = (prop: PropRow) => {
-    setLockedPick(prop);
     lockPickMutation.mutate({
       propId: prop.id,
       playerName: prop.player,
@@ -3428,7 +3414,7 @@ export default function EndZone() {
       bookPct: prop.bookPct,
       edge: prop.edge,
       confidence: prop.confidence,
-    });
+    },{onSuccess:()=>setLockedPick(prop)});
   };
 
   const rows: PropRow[] = propsData?.rows ?? [];
@@ -3593,6 +3579,7 @@ export default function EndZone() {
             {!propsLoading && !hasData && <OffSeasonCard />}
 
             {/* Props table */}
+            {lockPickMutation.isError&&<p role="status" className="text-sm font-semibold text-red-800">Pick not saved. Sign in and check today's streak before trying again.</p>}
             {!propsLoading && hasData && (
               <>
               <p className="text-xs text-slate-700 font-semibold">Player projections only. PASS for new bets unless the exact offer qualifies in Best Bets.</p>

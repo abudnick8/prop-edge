@@ -11,6 +11,11 @@
 .ciq-scan [data-state=PASS]{color:#903a39;background:#ffefee}
 .ciq-scan article{display:grid;grid-template-columns:94px 1fr auto;align-items:start;justify-items:start;padding:14px 18px;border-top:1px solid #e0e7ef}
 .ciq-scan article b{display:block}
+.ciq-results{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:6px 0}
+.ciq-results b{font-size:14px;margin-right:6px}
+.ciq-results strong{margin:0}
+.ciq-scan article>span{max-width:90px}
+.ciq-scan article [data-outcome]{font-size:11px;padding-inline:4px!important}
 .ciq-scan article b:first-letter{text-transform:uppercase}
 .ciq-scan article p{margin:0}
 .ciq-scan .ciq-feeds{background:transparent;border:0;color:var(--muted)}
@@ -21,6 +26,7 @@
 .ciq-filters input,.ciq-filters select{flex:1;padding:10px;border:1px solid #ccd6e0;min-width:120px;border-radius:8px;background:white;color:var(--ink)}
 .ciq-filters input{flex:2;min-width:190px}
 @media(max-width:600px){
+  .ciq-scan article>span{max-width:none}
   .ciq-filters input{flex-basis:100%}
   .ciq-scan article{grid-template-columns:1fr auto;gap:6px;padding:12px}
   .ciq-scan article div{grid-column:1/-1;grid-row:2}

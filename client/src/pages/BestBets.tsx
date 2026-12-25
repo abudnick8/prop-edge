@@ -1,3 +1,4 @@
+import {LockedResult} from "@/components/LockedResult";
 import { PlayMark } from "@/components/PlayMark";
 import { useEffect, useState } from "react";
 import type { dayBoard } from "@/lib/gameDay";
@@ -411,16 +412,15 @@ function TodayResults({ cards, extraGames }: { cards: ReturnType<typeof dayBoard
       </div>
       {extraGames.map(g=><p key={g.id} className="text-xs text-slate-600">{g.sport} · {g.matchup} · Closed</p>)}
       {cards.map(({ p, label, score, graded }) => {
-        const result = { won: "WIN", lost: "LOSS", push: "PUSH", pending: "Grade pending", void: "" }[p.result];
         const st = RESULT_STYLE[p.result === "void" ? "pending" : p.result];
         const savedScore = /^\d+-\d+$/.test(p.detail ?? "");
         return (
           <article key={p.permanentId} data-testid="best-bets-today-result" data-status={label}
             className="space-y-1 rounded-lg border border-slate-200 p-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
-              <span className="text-slate-600">{p.sport} · {strategyName(p)} · {label}</span>
-              {graded && <span style={{ color: st.color }}>{result} · {fmtU(unitsFor(p.odds, p.result))}</span>}
-              {label === "FINAL" && !graded && <span>Grade pending</span>}
+              <span className="text-slate-600">{p.sport} · {strategyName(p)}{label==="FINAL"?" · FINAL":""}</span>
+              <LockedResult result={p.result} phase={label}/>
+              {graded && <span style={{ color: st.color }}>{fmtU(unitsFor(p.odds, p.result))}</span>}
             </div>
             <p className="break-words text-sm font-bold"><TierChip card={p}/> {p.pick} {p.odds}</p>
             <p className="text-slate-600">{p.matchup}</p>

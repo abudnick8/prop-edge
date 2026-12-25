@@ -20,6 +20,7 @@ import type { Express, Request, Response } from "express";
 import { Server } from "http";
 import { storage } from "./storage";
 import { registerCoverage } from "./coverage-job";
+import { exactPropResult } from "./coverage";
 import { runScan, fetchLivePrices, computeSharpMoneyScore, tagUrgency } from "./scanner";
 import { broadcast } from "./ws";
 import { startTriggerEngine, getEngineStatus, getRecentAlerts, addSseClient } from "./baseball-trigger-engine";
@@ -1552,7 +1553,7 @@ export function computeMoneyballV2(p: any): { mbScore: number; mbGrade: string }
 }
 
 export async function registerRoutes(httpServer: Server, app: Express) {
-  registerCoverage(app,httpServer,()=>storage.getBets(),db.query);
+  registerCoverage(app,httpServer,()=>storage.getBets(),db.query,()=>Object.values(nflPropPicks));
   // ── Build version endpoint — used by PWA to detect stale cache and force reload ──
   const BUILD_HASH = process.env.BUILD_HASH ?? Date.now().toString(36);
   app.get("/api/version", (_req, res) => {
@@ -10303,6 +10304,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         picks: entries.map(e => ({
           playerId: e.playerId,
           name:     e.name,
+          lockedAt: e.lockedAt,
           result:   e.result,
           hits:     e.hits  ?? null,
           ab:       e.ab    ?? null,
@@ -12760,6 +12762,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         return {
           ...snap,
           hitProbability: normProb,
+          gradedFinal: e.gradedFinal,
           result:    e.result,
           hits:      e.hits,
           ab:        e.ab,
@@ -18292,7 +18295,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
 
       // Client (EndZone.tsx) reads `rows`; keep `props` alongside for any other
       // consumer that may still expect the old key.
-      const clientRows = rows.map(r => ({ ...r, player: r.playerName }));
+      const clientRows = rows.map(r => ({ ...r, player: r.playerName,
+        loggedResult:exactPropResult(r,nflPropPicks[r.id+"|"+String(r.gameTime).slice(0,10)]) }));
       res.json({ rows: clientRows, props: rows, count: rows.length, cachedAt: new Date(nflPropsCache[cacheKey].ts).toISOString() });
     } catch (e: any) {
       console.error("[EndZone] /api/nfl/props error:", e.message);
