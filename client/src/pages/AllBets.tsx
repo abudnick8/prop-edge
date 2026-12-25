@@ -1,3 +1,4 @@
+import { PlayMark } from "@/components/PlayMark";
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Bet } from "@shared/schema";
@@ -511,7 +512,7 @@ export default function AllBets() {
     <div className="max-w-6xl mx-auto space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold text-foreground whitespace-nowrap">All Picks</h1>
+          <h1 className="ciq-title-play text-2xl font-bold text-foreground whitespace-nowrap">All Picks <PlayMark compact sport={sport}/></h1>
           {mainTab !== "markets" && (
             <p className="text-sm text-muted-foreground mt-0.5">
               <span className="whitespace-nowrap">{activeCount} of {totalCount} markets</span>

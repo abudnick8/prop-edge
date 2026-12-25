@@ -1,3 +1,4 @@
+import { PlayMark } from "@/components/PlayMark";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useQueryClient } from "@tanstack/react-query";
@@ -5029,7 +5030,7 @@ export default function BTS() {
       <div className="flex flex-col gap-0.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Trophy size={20} style={{ color: "#facc15" }} className="flex-shrink-0" />
+            <PlayMark sport="MLB" compact/>
             <h1 className="text-xl font-black text-foreground whitespace-nowrap">Beat the Streak</h1>
           </div>
         <div className="flex items-center gap-1.5 flex-shrink-0">

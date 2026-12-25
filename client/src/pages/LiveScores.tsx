@@ -1,3 +1,4 @@
+import { PlayMark } from "@/components/PlayMark";
 import { useQuery } from "@tanstack/react-query";
 import { scoreboardGroups } from "@/lib/researchNavigation";
 import {MotionControl,Reading} from "@/components/SignalMotion";
@@ -444,7 +445,7 @@ function GameCard({ game, expanded, onToggle }: { game: LiveGame; expanded: bool
 
   return (
     <div
-      className="rounded-xl border border-[#13233A]/10 bg-white overflow-hidden shadow-sm hover:shadow-md transition-shadow cursor-pointer"
+      className="ciq-play-card rounded-xl border border-[#13233A]/10 bg-white overflow-hidden shadow-sm hover:shadow-md transition-shadow cursor-pointer"
       onClick={onToggle}
     >
       {/* Header band */}
@@ -477,7 +478,7 @@ function GameCard({ game, expanded, onToggle }: { game: LiveGame; expanded: bool
         {/* Away team */}
         <div className={`flex-1 flex items-center gap-2 ${awayWin ? "opacity-100" : game.status.state === "post" ? "opacity-50" : "opacity-100"}`}>
           {away?.logo
-            ? <img src={away.logo} alt={away.abbr} className="w-8 h-8 object-contain flex-shrink-0" onError={e => (e.currentTarget.style.display = "none")} />
+            ? <img src={away.logo} alt={away.abbr} className="ciq-play-icon w-8 h-8 object-contain flex-shrink-0" onError={e => (e.currentTarget.style.display = "none")} />
             : <div className="w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center text-[9px] font-black text-white" style={{ background: meta.color + "cc" }}>{away?.abbr?.slice(0,3)}</div>
           }
           <div>
@@ -505,7 +506,7 @@ function GameCard({ game, expanded, onToggle }: { game: LiveGame; expanded: bool
         {/* Home team */}
         <div className={`flex-1 flex items-center gap-2 flex-row-reverse ${homeWin ? "opacity-100" : game.status.state === "post" ? "opacity-50" : "opacity-100"}`}>
           {home?.logo
-            ? <img src={home.logo} alt={home.abbr} className="w-8 h-8 object-contain flex-shrink-0" onError={e => (e.currentTarget.style.display = "none")} />
+            ? <img src={home.logo} alt={home.abbr} className="ciq-play-icon w-8 h-8 object-contain flex-shrink-0" onError={e => (e.currentTarget.style.display = "none")} />
             : <div className="w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center text-[9px] font-black text-white" style={{ background: meta.color + "cc" }}>{home?.abbr?.slice(0,3)}</div>
           }
           <div className="text-right">
@@ -703,7 +704,7 @@ export default function LiveScores() {
         <div className="px-4 pt-3 pb-2">
           <div className="flex items-center justify-between mb-2">
             <div>
-              <h1 className="font-black text-lg tracking-tight">Live Scores</h1>
+              <h1 className="ciq-title-play font-black text-lg tracking-tight">Live Scores <PlayMark compact dark sport={activeSport}/></h1>
               <div className="flex items-center gap-2 mt-0.5">
                 {hasLive ? (
                   <span className="flex items-center gap-1 text-[10px] text-green-400 font-bold uppercase tracking-wider">
@@ -734,9 +735,9 @@ export default function LiveScores() {
           <div className="grid grid-cols-5 gap-1 pb-1">
             {SPORT_TABS.map(tab => (
               <button
-                key={tab.id}
+                key={tab.id} aria-pressed={activeSport === tab.id}
                 onClick={() => setActiveSport(tab.id)}
-                className={`min-w-0 px-1 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap text-center transition-all ${
+                className={`ciq-play-choice min-w-0 px-1 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap text-center transition-all ${
                   activeSport === tab.id
                     ? "bg-[#F6F1E7] text-[#131A24]"
                     : "text-[#F6F1E7]/60 hover:text-[#F6F1E7]/90 hover:bg-white/08"

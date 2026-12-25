@@ -1,3 +1,6 @@
+import { PlayMark } from "@/components/PlayMark";
+import { Reading } from "@/components/SignalMotion";
+import { readingValue } from "@/lib/signalMotion";
 import { useState, useMemo, useRef, useCallback, useEffect } from "react";
 import { lineDay } from "@shared/line-day";
 import { useQuery } from "@tanstack/react-query";
@@ -1955,6 +1958,9 @@ function FavBandChip({ fav, recs }: { fav: FavPick | null; recs: FavBandRecords 
 }
 
 function GameCard({ game }: { game: GameLine }) {
+  const quote = (market:string, raw:unknown, display:string) =>
+    <Reading id={JSON.stringify([game.sport, game.id, game.awayTeam, game.homeTeam, market])}
+      value={game.id != null && !game.linesPending && readingValue(raw) ? display : ""}>{display}</Reading>;
   const [expanded, setExpanded] = useState(false);
   const [showResearch, setShowResearch] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -2080,14 +2086,14 @@ function GameCard({ game }: { game: GameLine }) {
     >
       {/* Header */}
       <div
-        className="px-4 pt-3 pb-2 cursor-pointer hover:bg-accent/30 transition-colors"
+        className="ciq-play-card px-4 pt-3 pb-2 cursor-pointer hover:bg-accent/30 transition-colors"
         onClick={() => setExpanded(!expanded)}
         data-testid={`game-card-${game.id}`}
       >
         {/* Row 1: sport emoji + matchup + spread summary + chevron */}
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="text-base flex-shrink-0 mt-0.5">{SPORT_EMOJI[game.sport] ?? "🏟"}</span>
+            <span className="ciq-play-icon text-base flex-shrink-0 mt-0.5">{SPORT_EMOJI[game.sport] ?? "🏟"}</span>
             <div className="min-w-0">
               <p className="text-sm font-bold text-foreground leading-snug">
                 {game.awayTeam} <span className="text-muted-foreground font-normal">@</span> {game.homeTeam}
@@ -2113,7 +2119,7 @@ function GameCard({ game }: { game: GameLine }) {
             <div className="text-right">
               {game.spread.current != null && (
                 <p className="text-[11px] font-mono text-muted-foreground">
-                  {fmtLine(game.spread.current)}
+                  {quote("spread",game.spread.current,fmtLine(game.spread.current))}
                   {spreadMove != null && spreadMove !== 0 && (
                     <span className={`ml-1 text-[10px] font-bold ${Math.abs(spreadMove) >= 3 ? "text-red-400" : "text-amber-400"}`}>
                       ({spreadMove > 0 ? "+" : ""}{spreadMove})
@@ -2123,7 +2129,7 @@ function GameCard({ game }: { game: GameLine }) {
               )}
               {game.total.current != null && (
                 <p className="text-[10px] font-mono text-foreground/70">
-                  O/U {game.total.current}
+                  O/U {quote("total",game.total.current,String(game.total.current))}
                   {totalMove != null && totalMove !== 0 && (
                     <span className={`ml-1 text-[9px] font-bold ${Math.abs(totalMove) >= 3 ? "text-red-400" : "text-amber-400"}`}>
                       ({totalMove > 0 ? "+" : ""}{totalMove})
@@ -2276,7 +2282,7 @@ function GameCard({ game }: { game: GameLine }) {
 
       {/* Expanded detail */}
       {expanded && (
-        <div className="border-t border-border px-4 py-4 space-y-4">
+        <div className="ciq-unfold border-t border-border px-4 py-4 space-y-4">
 
           {/* Lines not posted yet notice */}
           {game.linesPending && (
@@ -2392,7 +2398,7 @@ function GameCard({ game }: { game: GameLine }) {
                   <span className="w-12 text-muted-foreground text-right font-medium truncate">{game.awayTeam.split(" ").pop()}</span>
                   <span className="font-mono text-foreground/70">{fmtOdds(game.moneyline.awayOpen)}</span>
                   <span className="text-foreground/70">→</span>
-                  <span className={`font-mono font-bold ${mlAwayMove !== 0 ? "text-foreground" : "text-muted-foreground"}`}>{fmtOdds(game.moneyline.awayCurrent)}</span>
+                  <span className={`font-mono font-bold ${mlAwayMove !== 0 ? "text-foreground" : "text-muted-foreground"}`}>{quote("away",game.moneyline.awayCurrent,fmtOdds(game.moneyline.awayCurrent))}</span>
                   {mlAwayMove != null && mlAwayMove !== 0 && (
                     <span className="text-[10px] font-semibold" style={{ color: Math.abs(mlAwayMove) >= 50 ? "#f87171" : "#f59e0b" }}>
                       ({mlAwayMove > 0 ? "+" : ""}{mlAwayMove})
@@ -2404,7 +2410,7 @@ function GameCard({ game }: { game: GameLine }) {
                   <span className="w-12 text-muted-foreground text-right font-medium truncate">{game.homeTeam.split(" ").pop()}</span>
                   <span className="font-mono text-foreground/70">{fmtOdds(game.moneyline.homeOpen)}</span>
                   <span className="text-foreground/70">→</span>
-                  <span className={`font-mono font-bold ${mlHomeMove !== 0 ? "text-foreground" : "text-muted-foreground"}`}>{fmtOdds(game.moneyline.homeCurrent)}</span>
+                  <span className={`font-mono font-bold ${mlHomeMove !== 0 ? "text-foreground" : "text-muted-foreground"}`}>{quote("home",game.moneyline.homeCurrent,fmtOdds(game.moneyline.homeCurrent))}</span>
                   {mlHomeMove != null && mlHomeMove !== 0 && (
                     <span className="text-[10px] font-semibold" style={{ color: Math.abs(mlHomeMove) >= 50 ? "#f87171" : "#f59e0b" }}>
                       ({mlHomeMove > 0 ? "+" : ""}{mlHomeMove})
@@ -2813,8 +2819,8 @@ export default function LineMovement() {
       {/* Header */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <Activity size={20} className="text-primary flex-shrink-0" />
+          <div className="ciq-line-title flex items-center gap-2">
+            <PlayMark compact sport={sport}/>
             <h1 className="text-lg min-[360px]:text-xl font-bold text-foreground whitespace-nowrap">Line Movement</h1>
             {isFetching && <RefreshCw size={13} className="text-muted-foreground animate-spin" />}
           </div>

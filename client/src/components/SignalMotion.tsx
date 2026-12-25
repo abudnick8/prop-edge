@@ -1,6 +1,6 @@
 import {createContext,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {Pause,Play,Activity} from "lucide-react";
-import {changed,motionKey,motionState,segments} from "@/lib/signalMotion";
+import {changed,highlightDue,motionKey,motionState,segments} from "@/lib/signalMotion";
 
 let paused=false;
 try{paused=localStorage.getItem(motionKey)==="1"}catch{/* Storage may be blocked. */}
@@ -56,13 +56,17 @@ export function MotionControl({compact=false}:{compact?:boolean}){
 export function Reading({id,value,children}:{id:string;value:string;children:ReactNode}){
   const last=useRef<{id:string;value:string}|undefined>(undefined);
   const node=useRef<HTMLSpanElement>(null);
+  const lastAt=useRef(-Infinity);
+  const mode=useContext(MotionContext);
   useEffect(()=>{
-    if(changed(last.current,id,value)&&current()==="on"){
-      const el=node.current;
-      el?.classList.add("signal-changed");
+    if(mode!=="on" || last.current?.id!==id || !value){
+      node.current?.classList.remove("signal-changed");
+    }else if(changed(last.current,id,value)&&current()==="on"&&highlightDue(lastAt.current,performance.now())){
+      node.current?.classList.add("signal-changed");
+      lastAt.current=performance.now();
     }
     last.current={id,value};
-  },[id,value]);
+  },[id,value,mode]);
   return <span ref={node} className="signal-reading" onAnimationEnd={e=>e.currentTarget.classList.remove("signal-changed")}>{children}</span>;
 }
 
