@@ -14,6 +14,15 @@ const feeds: readonly Feed[] = [
 
 export type BrainInput = { key: string; label: string; readAt: string; cached: boolean };
 
+// These public GETs can also create official records. Let research observe the
+// publisher's successful inputs without triggering those writes a second time.
+const observed=new Map<string,{at:number; data:unknown}>();
+export function observedFeed(path:string,now=Date.now()){
+  const item=observed.get("/api/"+path);
+  if(!item||now<item.at||now-item.at>=180_000)throw Error("Awaiting fresh publisher input");
+  return item.data;
+}
+
 export function createBoardBrain(track: () => unknown, now = Date.now) {
   const cache = new Map<string, { data: unknown; readAt: string; until: number }>();
   return async function readBoardInputs() {
@@ -28,6 +37,7 @@ export function createBoardBrain(track: () => unknown, now = Date.now) {
       if (!res.ok) throw Error(key + " returned " + res.status);
       const data: unknown = await res.json();
       const at = now();
+      if(["lm","pow","props","bts"].includes(key))observed.set(path,{at,data});
       const readAt = new Date(at).toISOString();
       if (ttl) cache.set(key, { data, readAt, until: at + ttl });
       return { data, input: { key, label, readAt, cached: false } };

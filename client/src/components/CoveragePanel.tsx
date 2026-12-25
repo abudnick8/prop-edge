@@ -1,0 +1,103 @@
+import {useState} from "react";
+import {useQuery} from "@tanstack/react-query";
+import type {Coverage,ScanRow} from "@shared/coverage";
+import {gameDay} from "@/lib/gameDay";
+import "./coverage.css";
+
+export function useCoverage(enabled:boolean){
+  return useQuery<Coverage>({queryKey:["/api/brain/coverage"],enabled,retry:1,
+    refetchInterval:q=>q.state.data?.at?60_000:10_000});
+}
+const clock=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+const ct=(s:string)=>clock.format(Date.parse(s))+" CT";
+const signed=(n:number)=>n>0?"+"+n:String(n);
+const percent=(p:number)=>(p*100).toFixed(1)+"%";
+const actions=["LEAN","WATCH","PASS","WAITING","LOCKED"];
+function Decision({r}:{r:ScanRow}){
+  const side=r.side==="away"||r.side==="home"?r[r.side]:r.side==="over"?"Over":"Under";
+  return <article>
+    <strong data-state={r.action}>{r.action}</strong>
+    <div><b>{r.prop||r.market} · {side} {r.line!=null&&(r.market==="spread"?signed(r.line):r.line)}</b>
+      <p>{r.reason}</p>
+      <small>{[r.open!=null?"Open "+r.open:null,r.tickets!=null?r.tickets+"% tickets":null,
+        r.money!=null?r.money+"% money":null,r.model!=null?"Model "+percent(r.model):null,
+        r.required!=null?"Break-even "+percent(r.required):null,r.ev!=null?"Return "+percent(r.ev):null,
+        r.sources.join(", ")].filter(Boolean).join(" · ")}</small>
+    </div><b>{r.price!=null?signed(r.price):"No price"}</b>
+  </article>;
+}
+function GameGroup({rows}:{rows:ScanRow[]}){
+  const [expanded,set]=useState(false);
+  const first=rows[0];
+  const counts=actions.map(action=>({action,n:rows.filter(r=>r.action===action).length})).filter(x=>x.n);
+  return <details onToggle={e=>set(e.currentTarget.open)}>
+    <summary><small>{first.sport} · {ct(first.start)}</small>
+      <h3>{first.away} @ {first.home}</h3>
+      {counts.map(({action,n})=><strong key={action} data-state={action}>{n} {action}</strong>)}
+    </summary>
+    {expanded&&rows.map(r=><Decision r={r} key={r.id}/>)}
+  </details>;
+}
+export function CoveragePanel({data,failed,sport,now,learning}:{
+  data?:Coverage;failed:boolean;sport:string;now:number;learning:boolean
+}){
+  const [text,search]=useState(""),[market,setMarket]=useState(""),[action,setAction]=useState(""),[day,setDay]=useState("");
+  if(!data)return <p role="status">{failed?"Game scan unavailable. Try Refresh.":"Loading game scan…"}</p>;
+  const stale=failed||data.stale||!data.at||now-Date.parse(data.at)>360000;
+  const selected=(r:{sport:string})=>sport==="All"||r.sport===sport;
+  const games=new Map<string,ScanRow[]>();
+  const dates=new Set<string>();
+  const counts:Record<string,number>={};
+  let total=0;
+  for(const r of stale?[]:data.rows){
+    if(!selected(r))continue;
+    const date=gameDay(Date.parse(r.start));
+    dates.add(date);
+    const locked=now>=Date.parse(r.start);
+    const row:ScanRow=locked?{...r,action:"LOCKED",reason:"Start reached. No new entries."}:r;
+    if(day&&date!==day||market&&market!==r.market||
+      ![r.prop,r.away,r.home,row.reason,r.side].join(" ").toLowerCase().includes(text.trim().toLowerCase()))continue;
+    counts[row.action]=(counts[row.action]??0)+1;
+    if(action&&action!==row.action)continue;
+    const list=games.get(r.fixture)??[];
+    list.push(row);games.set(r.fixture,list);total++;
+  }
+  const stats=data.learning?.filter(selected)??[];
+  const unmatched=Object.entries(data.unmatched);
+  return <section className="ciq-scan">
+    <header><h2>{learning?"Paper outcomes":"Game scan"}</h2>
+      <small>{data.at?"Scanned "+ct(data.at):"Waiting for first scan"} · Every 3 minutes</small></header>
+    <p>Research only. These decisions never change official picks or records.</p>
+    {(stale||data.partial)&&<p role="status">{stale?"Scan delayed. Do not rely on older prices. ":"Partial scan. "}
+      {data.feeds.filter(f=>f.state==="failed").map(f=>f.name+" unavailable. ")}
+      {!data.learning&&"Paper journal unavailable."}</p>}
+    {learning?<><p>One unit per priced game side, including passes. Results use the first pregame price and line. Unpriced sides and props do not settle here.</p>
+      {!stats.length&&<p>{data.learning?"No saved decisions for this league yet.":"No journal data."}</p>}
+      {stats.map(s=><div className="ciq-learn" key={s.sport}>
+        <h3>{s.sport}</h3><small>{s.saved} saved · {s.passed} passes · {s.revisions} revisions</small>
+        <b>Priced passes: {s.pass_won} won · {s.pass_lost} lost · {s.pass_push} pushed · {s.pass_units.toFixed(2)} units</b>
+        <span>All priced sides: {s.won} won · {s.lost} lost · {s.push} pushed · {s.units.toFixed(2)} units</span>
+      </div>)}</>:<>
+      <details className="ciq-feeds"><summary>Feed status · {data.feeds.filter(f=>f.state==="ok").length} of {data.feeds.length} ready · {unmatched.reduce((a,[,v])=>a+v,0)} unmatched</summary>
+        <p>{data.feeds.map(f=>f.name+": "+(f.state==="ok"?f.count:f.state)).join(" · ")}</p>
+        {!!unmatched.length&&<p>Excluded: {unmatched.map(([k,v])=>k+" "+v).join(", ")}</p>}
+      </details>
+      <div className="ciq-filters">
+        <input type="search" aria-label="Search game scan" placeholder="Player, team or reason" value={text} onChange={e=>search(e.target.value)}/>
+        <select aria-label="Central date" value={day} onChange={e=>setDay(e.target.value)}>
+          <option value="">All dates (CT)</option>{Array.from(dates).map(d=><option key={d}>{d}</option>)}
+          {day&&!dates.has(day)&&<option>{day}</option>}</select>
+        <select aria-label="Market" value={market} onChange={e=>setMarket(e.target.value)}>
+          <option value="">All markets</option>{["moneyline","spread","total","prop"].map(m=><option key={m} value={m}>{m}</option>)}</select>
+        {(text||day||market||action)&&<button className="cb-refresh" onClick={()=>{search("");setDay("");setMarket("");setAction("")}}>Reset</button>}
+      </div>
+      <div className="cb-tabs" role="group" aria-label="Decision" style={{marginTop:10}}>
+        {["",...actions].map(a=><button key={a} style={{textTransform:"none"}} aria-pressed={action===a}
+          onClick={()=>setAction(a===action?"":a)}>{a?a+" "+(counts[a]??0):"All decisions"}</button>)}
+      </div>
+      <p>{games.size} {games.size===1?"game":"games"} · {total} {total===1?"side":"sides"}</p>
+      {!games.size&&<p role="status">{stale?"Decisions hidden until a fresh scan arrives.":data.rows.length?"No games match these filters.":"No games received yet."}</p>}
+      {Array.from(games,([id,rows])=><GameGroup rows={rows} key={id}/>)}
+    </>}
+  </section>;
+}
