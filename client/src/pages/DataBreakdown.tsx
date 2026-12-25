@@ -801,7 +801,7 @@ export default function DataBreakdown() {
               <h1 className="text-lg sm:text-xl font-black tracking-tight text-foreground leading-tight">{activeModule.title}</h1>
             </div>
           </div>
-          <details className="border border-border bg-card rounded-xl" data-testid="select-breakdown-module">
+          <details className="ciq-fold border border-border bg-card rounded-xl" data-testid="select-breakdown-module">
             <summary className="cursor-pointer min-h-11 flex items-center px-3 text-sm font-bold text-foreground">Choose report ({MODULES.length})</summary>
             <div className="px-3 pb-3 space-y-2">
 
@@ -833,7 +833,7 @@ export default function DataBreakdown() {
                   <button
                     key={sp}
                     type="button"
-                    onClick={() => setModuleSportFilter(sp)}
+                    aria-pressed={active} onClick={() => setModuleSportFilter(sp)}
                     className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition-colors ${
                       active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
                     }`}
@@ -847,7 +847,7 @@ export default function DataBreakdown() {
             <div className="order-last w-full flex gap-1 overflow-x-auto pb-0.5" data-testid="breakdown-category-filter">
               <button
                 type="button"
-                onClick={() => setModuleCategoryFilter("ALL")}
+                aria-pressed={moduleCategoryFilter==="ALL"} onClick={() => setModuleCategoryFilter("ALL")}
                 className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
                   moduleCategoryFilter === "ALL"
                     ? "bg-primary/15 text-primary border-primary/40"
@@ -862,7 +862,7 @@ export default function DataBreakdown() {
                   <button
                     key={cat}
                     type="button"
-                    onClick={() => setModuleCategoryFilter(active ? "ALL" : cat)}
+                    aria-pressed={active} onClick={() => setModuleCategoryFilter(active ? "ALL" : cat)}
                     className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
                       active
                         ? "bg-primary/15 text-primary border-primary/40"
@@ -927,7 +927,7 @@ export default function DataBreakdown() {
                       const picker = event.currentTarget.closest("details");
                       if (picker) picker.open = false;
                     }}
-                    className={`w-full text-left flex items-center justify-between gap-2 border-b border-border last:border-b-0 px-3 py-2.5 text-sm hover:bg-muted ${m.id === activeModuleId ? "font-bold text-primary bg-primary/5" : "text-foreground"}`}>
+                    className={`ciq-press w-full text-left flex items-center justify-between gap-2 border-b border-border last:border-b-0 px-3 py-2.5 text-sm hover:bg-muted ${m.id === activeModuleId ? "font-bold text-primary bg-primary/5" : "text-foreground"}`}>
                     <span className="min-w-0">{m.title.replace(/^(NFL|MLB)\s*—\s*/, "")}</span>
                     <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">{m.sport} · {m.category}</span>
                   </button>

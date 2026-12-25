@@ -1,4 +1,6 @@
 import { Link } from "wouter";
+import {useQuery} from "@tanstack/react-query";
+import {evidenceDay, pickTier, withEvidence, type TierCard} from "@/lib/pickTier";
 import { ShieldCheck, Zap, TrendingUp, AlertTriangle, ChevronRight, Hourglass } from "lucide-react";
 import { TRACKING_LABEL, VERIFIED_LABEL } from "@shared/strategy-evidence";
 import type { BestBet, BetTier } from "@/lib/bestBets";
@@ -35,15 +37,40 @@ export const TIER_STYLE: Record<BetTier, { label: string; color: string; bg: str
 /** Style once a strategy has passed the pregame evidence check. */
 export const PREGAME_VERIFIED_STYLE = { label: VERIFIED_LABEL, color: "#15803D", bg: "rgba(21,128,61,0.10)", border: "rgba(21,128,61,0.32)", Icon: ShieldCheck, hint: "Strategy passed on lines frozen 5–10 minutes before start" };
 
-export function tierStyle(tier: BetTier, bet?: Pick<BestBet, "displayTier"> | null) {
-  return tier === "Verified" && bet?.displayTier === VERIFIED_LABEL ? PREGAME_VERIFIED_STYLE : TIER_STYLE[tier];
+function tierStyle(card: TierCard) {
+  const tier = pickTier(card);
+  return tier === "Verified" ? PREGAME_VERIFIED_STYLE : TIER_STYLE[tier ?? "Unverified"];
 }
 
-export function TierChip({ tier, bet }: { tier: BetTier; bet?: Pick<BestBet, "displayTier"> | null }) {
-  const t = tierStyle(tier, bet);
+function SavedTier({card, day}: {card: TierCard; day: string}) {
+  // One shared query per date, not one request per ticket. Never use a current
+  // board or a score to reclassify a historical pick.
+  const {data, isLoading} = useQuery({
+    queryKey: ["/api/best-bets/originals", day], staleTime: 300_000, retry:false,
+    queryFn: async ({signal}) => {
+      const response = await fetch("/api/best-bets/originals?date="+day, {signal});
+      if (!response.ok) throw new Error("Saved tier evidence unavailable");
+      const result = await response.json();
+      return result.day === day && Array.isArray(result.rows) ? result.rows : [];
+    }
+  });
+  if (isLoading) return <span className="text-xs text-slate-600">Checking tier…</span>;
+  return <TierLabel card={withEvidence(card, data)}/>;
+}
+
+export function TierChip({card}: {card: TierCard}) {
+  const day = evidenceDay(card);
+  return day ? <SavedTier card={card} day={day}/> : <TierLabel card={card}/>;
+}
+
+function TierLabel({card}: {card: TierCard}) {
+  const tier = pickTier(card);
+  if (!tier && card.tier !== "Unverified") return null;
+  const t = tierStyle(card);
   return (
-    <span title={t.hint} style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 10, fontWeight: 800, padding: "2px 7px", borderRadius: 8, color: t.color, background: t.bg, border: `1px solid ${t.border}`, whiteSpace: "nowrap" }}>
-      <t.Icon size={10} /> {t.label}
+    <span data-testid="pick-tier" data-tier={tier ?? "Unverified"} title={t.hint}
+      style={{display:"inline-flex",alignItems:"center",verticalAlign:"middle",justifySelf:"start",gap:4,fontSize:11,lineHeight:1.4,fontWeight:800,padding:"2px 7px",borderRadius:8,color:t.color,background:t.bg,border:`1px solid ${t.border}`,whiteSpace:"nowrap"}}>
+      <t.Icon aria-hidden="true" size={12}/> {tier ? "Tier: "+tier : t.label}
     </span>
   );
 }
@@ -58,7 +85,7 @@ function fmtTime(iso?: string | null) {
 }
 
 export function EdgeCard({ bet, decision, compact = false, expandable = false, grouped=false }: { bet: BestBet; decision?:string; compact?: boolean; expandable?: boolean; grouped?: boolean }) {
-  const base = tierStyle(bet.tier, bet);
+  const base = tierStyle(bet);
   const red = isRed(bet.status);
   const t = red ? { ...base, ...RED } : base;
   const e = bet.edge;
@@ -81,7 +108,7 @@ export function EdgeCard({ bet, decision, compact = false, expandable = false, g
     <div data-testid="edge-card" data-tier={bet.tier} data-status={bet.status?.state} style={{ background: red ? "#FEF6F6" : "#fff", border: `1px solid ${t.border}`, borderLeft: `4px solid ${t.color}`, borderRadius: 12, padding: compact ? "8px 10px" : "10px 12px", display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
       <Link href={bet.link} style={{ cursor: "pointer", display: "flex", flexDirection: "column", gap: 4, minWidth: 0, color: "inherit", textDecoration: "none" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-          <TierChip tier={bet.tier} bet={bet} />
+          <TierChip card={bet} />
           {!grouped&&<span style={{ fontSize: 11, fontWeight: 700, color: "#64748b" }}>{bet.sport} · {strategyName(bet)}</span>}
           {time && <span style={{ fontSize: 10, color: "#94a3b8", marginLeft: "auto" }}>{time}</span>}
         </div>
@@ -112,8 +139,8 @@ export function EdgeCard({ bet, decision, compact = false, expandable = false, g
         )}
       </Link>
       {expandable ? (
-        <details data-testid="edge-card-details" className="group">
-          <summary className="cursor-pointer list-none py-0.5 text-xs font-bold text-blue-800 inline-flex items-center gap-1">
+        <details data-testid="edge-card-details" className="ciq-fold group">
+          <summary className="ciq-press cursor-pointer list-none py-0.5 text-xs font-bold text-blue-800 inline-flex items-center gap-1">
             <ChevronRight size={13} className="transition-transform group-open:rotate-90" /> Analysis &amp; details
           </summary>
           <div style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 6 }}>

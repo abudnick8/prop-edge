@@ -81,9 +81,9 @@ function SportRow({ sport, data }: { sport: string; data: any }) {
       <span className="text-sm font-bold w-16" style={{ color: FG }}>{sport}</span>
       <div className="flex-1">
         <div className="h-2 rounded-full" style={{ background: "rgba(19,35,58,0.08)" }}>
-          <div className="h-2 rounded-full transition-all" style={{
+          <div className="ciq-meter h-2 rounded-full" style={{
             width: `${wr !== null ? Math.round(wr * 100) : 0}%`,
-            background: winRateColor(wr),
+            backgroundColor: winRateColor(wr),
           }} />
         </div>
       </div>
@@ -293,8 +293,8 @@ function GradedPicksLog() {
     <section>
       {/* Toggle button */}
       <button
-        onClick={() => setOpen(o => !o)}
-        className="flex items-center justify-between w-full rounded-xl px-4 py-3"
+        aria-expanded={open} onClick={() => setOpen(o => !o)}
+        className="ciq-press ciq-disclosure flex items-center justify-between w-full rounded-xl px-4 py-3"
         style={{ background: NAV, color: "#F6F1E7", border: "none", cursor: "pointer" }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -322,7 +322,7 @@ function GradedPicksLog() {
       </button>
 
       {open && (
-        <div className="mt-2 rounded-xl overflow-hidden" style={{ border: `1px solid ${BORDER}` }}>
+        <div className="ciq-unfold mt-2 rounded-xl overflow-hidden" style={{ border: `1px solid ${BORDER}` }}>
 
           {/* Filters */}
           <div style={{ background: "#fff", padding: "10px 14px", borderBottom: `1px solid ${BORDER}`, display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
@@ -330,7 +330,7 @@ function GradedPicksLog() {
             {/* Result filter */}
             <div style={{ display: "flex", gap: 4 }}>
               {(["all", "won", "lost"] as const).map(f => (
-                <button key={f} onClick={() => setFilter(f)} style={{
+                <button key={f} aria-pressed={filter===f} onClick={() => setFilter(f)} style={{
                   fontSize: 10, fontWeight: 700, padding: "3px 10px", borderRadius: 99, cursor: "pointer",
                   background: filter === f ? NAV : "transparent",
                   color: filter === f ? "#F6F1E7" : MUTED,
@@ -343,7 +343,7 @@ function GradedPicksLog() {
             {/* Sport filter */}
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
               {sports.map(s => (
-                <button key={s} onClick={() => setSport(s)} style={{
+                <button key={s} aria-pressed={sport===s} onClick={() => setSport(s)} style={{
                   fontSize: 10, fontWeight: 700, padding: "3px 10px", borderRadius: 99, cursor: "pointer",
                   background: sport === s ? "#F6F1E7" : "transparent",
                   color: sport === s ? NAV : MUTED,
@@ -648,7 +648,7 @@ export default function MLInsights() {
                   <span className="text-[11px] font-medium" style={{ color: MUTED }}>Dashed line = 52.4% breakeven</span>
                 </div>
                 <div className="rounded-xl p-4" style={{ background: "#fff", border: `1px solid ${BORDER}` }}>
-                  <ResponsiveContainer width="100%" height={190}>
+                  <ResponsiveContainer className="ciq-chart" width="100%" height={190}>
                     <LineChart data={weeklyData} margin={{ top: 10, right: 16, bottom: 4, left: -8 }}>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={BORDER} />
                       <XAxis dataKey="week" tick={{ fontSize: 11, fill: MUTED }} tickLine={false} axisLine={{ stroke: BORDER }} />
@@ -659,7 +659,7 @@ export default function MLInsights() {
                         labelStyle={{ color: "#94a3b8", fontWeight: 600 }}
                         formatter={(v: any) => [`${v}%`, "Win Rate"]}
                       />
-                      <Line type="monotone" dataKey="Win %" stroke={TEAL} strokeWidth={2.5} dot={{ fill: TEAL, r: 4, stroke: "#fff", strokeWidth: 1.5 }} activeDot={{ r: 6, fill: TEAL, stroke: "#fff", strokeWidth: 2 }} />
+                      <Line isAnimationActive={false} type="monotone" dataKey="Win %" stroke={TEAL} strokeWidth={2.5} dot={{ fill: TEAL, r: 4, stroke: "#fff", strokeWidth: 1.5 }} activeDot={{ r: 6, fill: TEAL, stroke: "#fff", strokeWidth: 2 }} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
@@ -674,7 +674,7 @@ export default function MLInsights() {
                   <span className="text-[11px] font-medium" style={{ color: MUTED }}>Dashed line = 52.4% breakeven</span>
                 </div>
                 <div className="rounded-xl p-4 mb-3" style={{ background: "#fff", border: `1px solid ${BORDER}` }}>
-                  <ResponsiveContainer width="100%" height={165}>
+                  <ResponsiveContainer className="ciq-chart" width="100%" height={165}>
                     <BarChart data={sportData} barSize={34} margin={{ top: 10, right: 16, bottom: 4, left: -8 }}>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={BORDER} />
                       <XAxis dataKey="name" tick={{ fontSize: 11, fill: MUTED, fontWeight: 600 }} tickLine={false} axisLine={{ stroke: BORDER }} />
@@ -686,7 +686,7 @@ export default function MLInsights() {
                         labelStyle={{ color: "#94a3b8", fontWeight: 600 }}
                         formatter={(v: any, _: any, props: any) => [`${v}% (${props.payload.sample} picks)`, "Win Rate"]}
                       />
-                      <Bar dataKey="Win %" radius={[6, 6, 0, 0]}>
+                      <Bar isAnimationActive={false} dataKey="Win %" radius={[6, 6, 0, 0]}>
                         {sportData.map((entry, i) => (
                           <Cell key={i} fill={winRateColor(entry["Win %"] / 100)} />
                         ))}
@@ -710,7 +710,7 @@ export default function MLInsights() {
                   <span className="text-[11px] font-medium" style={{ color: MUTED }}>Dashed line = 52.4% breakeven</span>
                 </div>
                 <div className="rounded-xl p-4" style={{ background: "#fff", border: `1px solid ${BORDER}` }}>
-                  <ResponsiveContainer width="100%" height={Math.max(145, typeData.length * 40)}>
+                  <ResponsiveContainer className="ciq-chart" width="100%" height={Math.max(145, typeData.length * 40)}>
                     <BarChart data={typeData} barSize={24} layout="vertical" margin={{ top: 6, right: 20, bottom: 4, left: 4 }}>
                       <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={BORDER} />
                       <XAxis type="number" domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tick={{ fontSize: 11, fill: MUTED }} tickLine={false} axisLine={{ stroke: BORDER }} tickFormatter={(v) => `${v}%`} />
@@ -722,7 +722,7 @@ export default function MLInsights() {
                         labelStyle={{ color: "#94a3b8", fontWeight: 600 }}
                         formatter={(v: any, _: any, props: any) => [`${v}% (${props.payload.sample} picks)`, "Win Rate"]}
                       />
-                      <Bar dataKey="Win %" radius={[0, 6, 6, 0]}>
+                      <Bar isAnimationActive={false} dataKey="Win %" radius={[0, 6, 6, 0]}>
                         {typeData.map((entry, i) => (
                           <Cell key={i} fill={winRateColor(entry["Win %"] / 100)} />
                         ))}

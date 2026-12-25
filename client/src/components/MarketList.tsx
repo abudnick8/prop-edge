@@ -13,7 +13,7 @@ function MarketItem({ bet, rank }: { bet: Bet; rank?: number }) {
   return (
     <article data-testid={`market-row-${bet.id}`} className="min-w-0 rounded-xl border bg-white text-[#13233A]">
       <button aria-expanded={expanded} onClick={() => setExpanded(v => !v)}
-        className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-50 focus-visible:outline-blue-700">
+        className="ciq-press ciq-disclosure w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-50 focus-visible:outline-blue-700">
         <span className="flex flex-wrap items-center gap-x-2 text-xs text-slate-600">
           {rank && <span className="font-bold text-amber-900">#{rank}</span>}
           <span className="font-semibold">{bet.sport}</span>
@@ -35,7 +35,7 @@ function MarketItem({ bet, rank }: { bet: Bet; rank?: number }) {
           {rank != null && !bet.isLotto && <span className="font-semibold text-slate-600">Other prop</span>}
           {(bet.isLotto || bet.riskLevel === "high") && <span className="font-semibold text-amber-900">High risk</span>}
           <span className="ml-auto inline-flex items-center gap-1 text-blue-800 font-semibold">
-            {expanded ? "Less" : "Details"} <ChevronDown size={14} className={expanded ? "rotate-180" : ""} />
+            {expanded ? "Less" : "Details"} <ChevronDown size={14} className="ciq-turn" />
           </span>
         </span>
         {(row.warning || started || (bet.status && bet.status !== "open")) && (
@@ -44,7 +44,7 @@ function MarketItem({ bet, rank }: { bet: Bet; rank?: number }) {
           </span>
         )}
       </button>
-      {expanded && <div className="px-2 pb-2"><BetCard bet={bet} /></div>}
+      {expanded && <div className="ciq-unfold px-2 pb-2"><BetCard bet={bet} /></div>}
     </article>
   );
 }

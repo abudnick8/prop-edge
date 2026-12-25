@@ -1037,7 +1037,7 @@ export default function BetDetailDrawer({ bet, open, onOpenChange, onSelectBet }
       <DrawerContent
         // Safari fix: avoid outline which causes repaint issues
         // Use fixed height approach: 88dvh with fallback for older Safari
-        className="outline-none focus:outline-none"
+        className="ciq-ticket-drawer outline-none focus:outline-none"
         style={{
           background: "hsl(265 35% 7%)",
           borderTop: `2px solid ${scoreColor}`,

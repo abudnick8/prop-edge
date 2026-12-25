@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useState } from "react";
 import {
-  TrendingUp, TrendingDown, RefreshCw, ChevronDown, ChevronUp,
+  TrendingUp, TrendingDown, RefreshCw, ChevronDown,
   BarChart2, Star, AlertTriangle, Zap, Shield, Activity,
   ExternalLink, Info, Users,
 } from "lucide-react";
@@ -170,7 +170,7 @@ function HitRateBar({ label, value, highlight }: { label: string; value: number 
       <p className="text-[9px] text-foreground/70 font-semibold uppercase tracking-wide mb-1">{label}</p>
       <div className="flex items-center gap-1.5">
         <div className="flex-1 h-1 bg-muted/40 rounded-full overflow-hidden">
-          <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: hrColor(value) }} />
+          <div className="ciq-meter h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: hrColor(value) }} />
         </div>
         <span className="text-[10px] font-black shrink-0" style={{ color: hrColor(value) }}>{fmtHR(value)}</span>
       </div>
@@ -218,7 +218,7 @@ function PropCard({ prop, showGroup = false, dashboardMatch = null }: { prop: Pr
       style={{ borderColor: grpCfg ? grpCfg.border : "rgba(19,35,58,0.14)", background: grpCfg ? grpCfg.bg : "rgba(19,35,58,0.03)" }}>
 
       {/* Header */}
-      <button onClick={() => setExpanded(v => !v)} className="w-full text-left">
+      <button aria-expanded={expanded} onClick={() => setExpanded(v => !v)} className="ciq-press ciq-disclosure w-full text-left">
         <div className="flex items-start gap-3 px-4 py-3">
           {/* Player initials */}
           <div className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-xs font-black border"
@@ -291,7 +291,7 @@ function PropCard({ prop, showGroup = false, dashboardMatch = null }: { prop: Pr
               </div>
             ))}
             <div className="shrink-0 mt-0.5">
-              {expanded ? <ChevronUp size={12} className="text-muted-foreground" /> : <ChevronDown size={12} className="text-muted-foreground" />}
+              <ChevronDown size={12} className="ciq-turn text-muted-foreground" />
             </div>
           </div>
         </div>
@@ -299,7 +299,7 @@ function PropCard({ prop, showGroup = false, dashboardMatch = null }: { prop: Pr
 
       {/* Expanded content */}
       {expanded && (
-        <div className="border-t border-border/40 px-4 py-3 flex flex-col gap-3 bg-background/40">
+        <div className="ciq-unfold border-t border-border/40 px-4 py-3 flex flex-col gap-3 bg-background/40">
 
           {/* Hit rate grid */}
           <div>
@@ -599,7 +599,7 @@ export default function LinemateProps() {
       {/* Sport tabs */}
       <div className="grid grid-cols-4 sm:flex gap-1.5 mb-4">
         {SPORTS.map(s => (
-          <button key={s.id} onClick={() => setSport(s.id)}
+          <button key={s.id} aria-pressed={sport===s.id} onClick={() => setSport(s.id)}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
               sport === s.id
                 ? "text-foreground border-primary/50 bg-primary/15"
@@ -612,7 +612,7 @@ export default function LinemateProps() {
 
       {/* Page tabs */}
       <div className="flex gap-1 p-0.5 rounded-xl border border-border/50 bg-background/50 w-fit mb-5">
-        <button onClick={() => setPageTab("picks")}
+        <button aria-pressed={pageTab==="picks"} onClick={() => setPageTab("picks")}
           className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
             pageTab === "picks"
               ? "border font-bold" : "text-muted-foreground hover:text-foreground hover:bg-accent"
@@ -620,7 +620,7 @@ export default function LinemateProps() {
           style={pageTab === "picks" ? { background: "rgba(146,64,14,0.08)", borderColor: "rgba(146,64,14,0.3)", color: "#92400e" } : {}}>
           <Star size={12} /> Recommended Picks {totalPicks > 0 && `(${totalPicks})`}
         </button>
-        <button onClick={() => setPageTab("markets")}
+        <button aria-pressed={pageTab==="markets"} onClick={() => setPageTab("markets")}
           className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
             pageTab === "markets"
               ? "border font-bold" : "text-muted-foreground hover:text-foreground hover:bg-accent"

@@ -53,7 +53,9 @@
 }
 
 /* Include legacy CSS utilities and inline looping dots, not fixed overlays or page containers. */
-html:not([data-ciq-motion=on]) .ciq-shell :is(.animate-ping,.animate-pulse,.animate-spin,[style*="infinite"]) {
+html:not([data-ciq-motion=on]) .ciq-shell :is(.animate-ping,.animate-pulse,.animate-spin,.animate-bounce,
+    .pick-shimmer,.high-conf-pulse,.scanning,.live-dot,.stats-slide-down,.prop-card-enter,
+    .tracker-ring-arc,.stat-bar-fill,[style*="infinite"]) {
   animation:none !important;
 }
 html:not([data-ciq-motion=on]) :is(.ciq-press,.ciq-route button[aria-pressed],.ciq-route button[role=tab],
@@ -90,3 +92,47 @@ html:not([data-ciq-motion=on]) :is(.ciq-press,.ciq-route button[aria-pressed],.c
   0%,65%,100% {filter:drop-shadow(0 0 0 transparent)}
   82% {filter:drop-shadow(0 0 5px #ebc47c55)}
 }
+
+/* Detail views: no animation on the list itself, sticky layers or drag targets. */
+.ciq-alert-tray {max-width:calc(100vw - 36px)}
+/* Keep the drawer input and send button above the fixed mobile dock. */
+.ciq-shell main > .sticky:has(.ciq-scrim,.ciq-alert-tray) {z-index:51}
+.ciq-disclosure[aria-expanded=true] .ciq-turn {transform:rotate(180deg)}
+.ciq-disclosure[aria-expanded=true], .ciq-fold[open] > summary {
+  box-shadow:inset 3px 0 #288f87;
+}
+.ciq-fold > summary {border-radius:5px; padding-inline-start:7px !important}
+.ciq-fold > summary:focus-visible {outline:2px solid #288f87; outline-offset:-2px}
+html:not([data-ciq-motion=on]) :is(.ciq-ticket-drawer,.ciq-ticket-drawer .transition-all,.ciq-ask-panel,.ciq-fold summary svg,.bell-ring) {
+  transition:none !important;
+  animation:none !important;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html[data-ciq-motion=on] {
+    & .ciq-disclosure .ciq-turn {transition:transform 170ms ease-out}
+    & .ciq-fold > summary {transition:box-shadow 180ms ease-out}
+    & .ciq-fold[open] > summary + *, & .ciq-unfold {animation:ciq-unfold 190ms ease-out}
+    & .ciq-scrim {animation:ciq-veil 140ms ease-out}
+    & .ciq-ask-panel {transition:transform 220ms ease-out,translate 220ms ease-out,opacity 165ms ease-out}
+    & .ciq-alert-tray {animation:ciq-drop-in 180ms ease-out}
+
+    /* Trace the surface, never interpolate a price, probability, or score. */
+    & .ciq-ticket-drawer circle[stroke-dasharray],
+    & .ciq-chart :is(.recharts-bar-rectangles,.recharts-line-curve,.recharts-area-area) {
+      animation:ciq-ink 350ms ease-out;
+    }
+    & .ciq-chart .recharts-bar-rectangle {transition:filter 130ms ease-out}
+    & .ciq-chart .recharts-bar-rectangle:hover {filter:brightness(1.13)}
+    & .ciq-meter {
+      background-image:linear-gradient(110deg,transparent 36%,#ffffff65 49%,transparent 62%);
+      background-size:300% 100%;
+      background-position:0% 0;
+      animation:ciq-polish 480ms ease-in-out;
+    }
+  }
+}
+@keyframes ciq-unfold {from {opacity:.72; translate:0 -3px} to {opacity:1; translate:0 0}}
+@keyframes ciq-veil {from {opacity:0} to {opacity:1}}
+@keyframes ciq-drop-in {from {opacity:.6; translate:0 -5px} to {opacity:1; translate:0 0}}
+@keyframes ciq-ink {from {opacity:.56} to {opacity:1}}
+@keyframes ciq-polish {from {background-position:100% 0} to {background-position:0% 0}}

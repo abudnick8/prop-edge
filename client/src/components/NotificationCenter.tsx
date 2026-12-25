@@ -55,7 +55,7 @@ export default function NotificationCenter() {
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 top-10 z-50 w-96 bg-card border border-border rounded-xl shadow-2xl overflow-hidden">
+          <div className="ciq-alert-tray absolute right-0 top-10 z-50 w-96 bg-card border border-border rounded-xl shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-border">
               <div>
                 <p className="font-semibold text-sm text-foreground">Alerts</p>

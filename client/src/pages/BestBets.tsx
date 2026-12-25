@@ -6,7 +6,7 @@ import { Target } from "lucide-react";
 import { MotionControl,SignalStrip } from "@/components/SignalMotion";
 import { countedPick, splitLines } from "@shared/best-bets-track";
 import { useBestBets, useBestBetsResults, useBestBetsTrackRecord, type BetTier, type ResultPick, type TierRec } from "@/lib/bestBets";
-import { EdgeCard, TIER_STYLE, RED } from "@/components/EdgeCard";
+import { EdgeCard, TierChip, TIER_STYLE, RED } from "@/components/EdgeCard";
 import { strategyName, ruleName } from "@/lib/strategyNames";
 import { displayGroup, type Entry } from "@/lib/betSections";
 import { ARCHIVE_BANNER } from "@shared/strategy-evidence";
@@ -159,7 +159,7 @@ export function LeanCard({row,held}:{row:Entry;held?:string}){
   const at=new Date(start).toLocaleString("en-US",{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZone:"America/Chicago"});
   return <article data-testid="lean-card" className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-700">
     <div className="flex flex-wrap items-center justify-between gap-1">
-      <span>{strategy}</span><span>{at} CT</span>
+      <TierChip card={b}/><span>{strategy}</span><span>{at} CT</span>
     </div>
     <h3 className="mt-1 break-words text-base font-bold text-slate-900">{b.pick}</h3>
     <p>{b.matchup}</p>
@@ -171,7 +171,7 @@ export function LeanCard({row,held}:{row:Entry;held?:string}){
       {held?" · "+held+" if bought":""}</p>
     <p>{p?.margin!=null&&Number.isFinite(p.margin)?(p.margin>0?"+":"")+p.margin.toFixed(1)+" pts vs. break-even. ":""}
       {pass?"The saved price does not qualify.":"Not yet validated for entry."}</p>
-    <details className="mt-2 border-t border-slate-200 pt-2">
+    <details className="ciq-fold mt-2 border-t border-slate-200 pt-2">
       <summary className="cursor-pointer font-semibold text-blue-900">Why this lean? View details</summary>
       {b.reasons?.map((reason,i)=><p className="mt-1" key={i}>{reason}</p>)}
       {b.record&&<p>{b.record}</p>}
@@ -194,10 +194,9 @@ function DecisionPanel({panel,rows}:{panel:typeof panels[number];rows:Entry[]}){
       if(b&&panel.id==="recommended")return <div key={key} className="mt-2"><EdgeCard expandable bet={b}/></div>;
       const held=b?.status?.text.match(/if (?:already )?(?:bought|bet)[:,]?\s+(hold|sell)\b/i)?.[1]?.toUpperCase();
       if(panel.id==="lean")return <LeanCard key={key} row={row} held={held}/>;
-      return <details key={key} data-testid="decision-row" className="mt-2 border-t border-slate-100 pt-2 text-xs leading-5">
+      return <details key={key} data-testid="decision-row" className="ciq-fold mt-2 border-t border-slate-100 pt-2 text-xs leading-5">
         <summary className="cursor-pointer break-words">
-          <strong className="text-sm">{b?.pick??c?.pick}</strong>
-          {b?.tier==="Lean"&&<span className="text-slate-600"> · Original lean</span>}
+          {b&&<TierChip card={b}/>} <strong className="text-sm">{b?.pick??c?.pick}</strong>
           {b?.odds?" · Saved "+b.odds:!b&&c?" · First price "+c.price:""}
           <span className="block text-slate-600">{strategy}{Number.isFinite(Date.parse(start))?" · "+new Date(start).toLocaleString("en-US",{weekday:"short",hour:"numeric",minute:"2-digit",timeZone:"America/Chicago"})+" CT":""}</span>
           <span className="block"><strong style={{color:panel.color}}>{replacement?"SWITCH to "+replacement:panel.id==="pass"?"PASS":"WATCH ONLY"}</strong>
@@ -297,7 +296,7 @@ export function ResultsSection({ sport }: { sport: string }) {
             <div className="ciq-result" data-testid="best-bets-result-row" style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 9px", borderRadius: 10, background: "#FAF8F3", border: "1px solid rgba(19,35,58,0.07)" }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 12.5, fontWeight: 800, overflowWrap: "anywhere" }}>
-                  {p.pick}{p.odds ? <span style={{ color: "#64748b", fontWeight: 700 }}> {p.odds}</span> : null}
+                  <TierChip card={p}/> {p.pick}{p.odds ? <span style={{ color: "#64748b", fontWeight: 700 }}> {p.odds}</span> : null}
                 </div>
                 <div style={{ fontSize: 10.5, color: "#64748b", overflowWrap: "anywhere" }}>
                   {p.sport} · {strategyName(p)}{p.matchup ? ` · ${p.matchup}` : ""}{p.score ? ` · ${p.score}` : ""}
@@ -423,7 +422,7 @@ function TodayResults({ cards, extraGames }: { cards: ReturnType<typeof dayBoard
               {graded && <span style={{ color: st.color }}>{result} · {fmtU(unitsFor(p.odds, p.result))}</span>}
               {label === "FINAL" && !graded && <span>Grade pending</span>}
             </div>
-            <p className="break-words text-sm font-bold">{p.pick} {p.odds}</p>
+            <p className="break-words text-sm font-bold"><TierChip card={p}/> {p.pick} {p.odds}</p>
             <p className="text-slate-600">{p.matchup}</p>
             {p.result !== "void" && <p className="font-semibold">
               {score ?? (savedScore ? p.detail : "Score unavailable")}

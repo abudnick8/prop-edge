@@ -8,6 +8,7 @@ import { useFadePublicData } from "@/components/PublicFadeTracker";
 export * from "@shared/best-bets-board";
 import { type BestBet, type BetTier, fmtLine, short } from "@shared/best-bets-board";
 import {useBrainBoard} from "./useBrainBoard";
+import {savedTierFields, type TierCard} from "./pickTier";
 
 function useJson<T = any>(key: unknown[], url: string, refetchMs: number, enabled = true) {
   return useQuery<T>({
@@ -41,7 +42,7 @@ export function useBestBets() {
 // Results come only from the pregame log. Never reconstruct picks from final lines.
 // ─────────────────────────────────────────────────────────────────────────────
 export type PickResult = "won" | "lost" | "push" | "pending";
-export interface ResultPick {
+export interface ResultPick extends TierCard {
   trackingOnly?:boolean;
   historyOnly?: boolean;
   strategyId?:string;
@@ -85,6 +86,7 @@ export function useBestBetsResults(daysBack = 5) {
         id: `log-${e.key}`, strategyId:e.id, permanentId:e.permanentId, date: e.date, sport: e.sport, source: e.source, pick: e.pick,
         odds: e.odds ?? undefined, matchup: e.matchup ?? undefined, gameTime: e.gameTime, score: e.detail, result: r,
         historyOnly: !countedPick(e),
+        ...savedTierFields(e),
         trackingOnly: e.tier==="Tracking",
         noLongerRecommended: e.boardStatus === "not_recommended" || e.boardStatus === "switched",
       });

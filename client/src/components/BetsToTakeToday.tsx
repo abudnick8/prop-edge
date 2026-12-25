@@ -3,7 +3,7 @@ import { Target, ChevronRight } from "lucide-react";
 import { useBestBets } from "@/lib/bestBets";
 import { boardPreview } from "@/lib/boardPreview";
 import { canSwitch } from "@shared/board-lock";
-import { BoardStatusLine, EdgeCard } from "@/components/EdgeCard";
+import { BoardStatusLine, EdgeCard, TierChip } from "@/components/EdgeCard";
 
 /** Home hero: one count line, up to 3 active Strong picks, then any pick changes. */
 export function BetsToTakeToday() {
@@ -52,9 +52,9 @@ export function BetsToTakeToday() {
         <section data-testid="pick-changes" aria-label="Pick changes" style={{ borderRadius: 12, border: "1px solid rgba(185,28,28,0.22)", background: "#FEF6F6", padding: "6px 10px" }}>
           <h3 style={{ fontSize: 13, fontWeight: 900, color: "#7f1d1d", margin: "2px 0" }}>Pick changes</h3>
           {changes.map(b => (
-            <details key={b.id} style={{ borderTop: "1px solid rgba(185,28,28,0.12)" }}>
-              <summary style={{ cursor: "pointer", padding: "7px 0", fontSize: 12.5, fontWeight: 700, color: "#7f1d1d" }}>
-                {canSwitch(b.status) ? "Switch only if unbought or exited" : "PASS if new, HOLD if bought"} · {b.pick} {b.odds}
+            <details className="ciq-fold" key={b.id} style={{ borderTop: "1px solid rgba(185,28,28,0.12)" }}>
+              <summary className="ciq-press" style={{ cursor: "pointer", padding: "7px 0", fontSize: 12.5, fontWeight: 700, color: "#7f1d1d" }}>
+                <TierChip card={b}/> {canSwitch(b.status) ? "Switch only if unbought or exited" : "PASS if new, HOLD if bought"} · {b.pick} {b.odds}
                 {b.matchup && <span style={{ display: "block", fontWeight: 500, color: "#475569" }}>{b.matchup}</span>}
                 {canSwitch(b.status) && <span style={{ display: "block" }}>Switch to {b.status?.switchTo}</span>}
               </summary>
