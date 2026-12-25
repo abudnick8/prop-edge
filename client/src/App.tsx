@@ -348,7 +348,10 @@ function OwnerGuard({ children }: { children: React.ReactNode }) {
 function RouteScores()      { return <FeatureGuard flagKey="live_scores"><LiveScores /></FeatureGuard>; }
 function RouteFantasy()     { return <FeatureGuard flagKey="fantasy"><Fantasy /></FeatureGuard>; }
 function RouteDashboard()   { return <FeatureGuard flagKey="dashboard"><Dashboard /></FeatureGuard>; }
-function RouteBrain() { return <FeatureGuard flagKey="line_movement"><ClubhouseBrain /></FeatureGuard>; }
+function RouteBrain() {
+  const flags=useFeatureFlags();
+  return <FeatureGuard flagKey="line_movement"><ClubhouseBrain flags={Object.keys(flags).length?flags:null}/></FeatureGuard>;
+}
 function RouteLinemate()    { return <><BetsTabs /><FeatureGuard flagKey="props_hub"><LinemateProps /></FeatureGuard></>; }
 function RouteLotto()       { return <><BetsTabs /><FeatureGuard flagKey="lotto"><Lotto /></FeatureGuard></>; }
 function RouteAllBets()     { return <><BetsTabs /><FeatureGuard flagKey="all_picks"><AllBets /></FeatureGuard></>; }

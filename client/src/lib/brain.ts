@@ -2,6 +2,17 @@ import {breakEvenPct} from "../../../shared/best-bets-v2";
 import {countedPick} from "../../../shared/best-bets-track";
 import type {SavedLog} from "./gameDay";
 import type {Entry} from "./betSections";
+import type {BestBet} from "../../../shared/best-bets-board";
+
+// Compare only a price change on identical terms, never a different line or side.
+export function updatedOdds(b:Pick<BestBet,"pick"|"odds"|"status">){
+  const text=b.status?.now;
+  if(!text||b.status?.state!=="recommended"||!b.odds)return null;
+  const prefix="Now "+b.pick+" ",suffix=" (was "+b.pick+" "+b.odds+")";
+  if(!text.startsWith(prefix)||!text.endsWith(suffix))return null;
+  const price=text.slice(prefix.length,-suffix.length);
+  return /^[+-]\d+$/.test(price)&&experiment(price,50)?price:null;
+}
 
 export type MemoryPick=SavedLog["rows"][number] & {date?:string;loggedAt?:string};
 export function matchesGame(g:{id:string;sport:string;gameTime:string;awayTeam:string;homeTeam:string},p:MemoryPick){

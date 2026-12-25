@@ -4,6 +4,18 @@ import {brainAction,experiment,memoryLabel,memoryRows,movement,validShare,matche
 import {sections} from "./betSections";
 import {dayBoard} from "./gameDay";
 import type {BestBet} from "../../../shared/best-bets-board";
+import {updatedOdds} from "./brain";
+test("Only same-pick price changes can drive the calculator",()=>{
+  const pick="DJ Moore Over 4.5 Receptions";
+  const board=(current:string,state="recommended")=>({pick,odds:"-108",status:{state,now:"Now "+current+" (was "+pick+" -108)"}} as BestBet);
+  assert.equal(updatedOdds(board(pick+" +115")),"+115");
+  assert.equal(updatedOdds(board(pick.replace("4.5","5.5")+" +115")),null);
+  assert.equal(updatedOdds(board(pick+" +115","switched")),null);
+  assert.equal(updatedOdds(board(pick+" +90")),null);
+  assert.equal(experiment("-108",53.3)?.required,51.9);
+  assert.equal(experiment("+115",53.3)?.required,46.5);
+  assert.equal(experiment("+500",53.3)?.required,16.7);
+});
 
 test("Game trace requires exact start and matchup, not just one team",()=>{
   const g={id:"g",sport:"MLB",gameTime:"2026-07-02T17:00:00Z",awayTeam:"Away",homeTeam:"Home"};

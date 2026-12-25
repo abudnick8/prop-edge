@@ -3,6 +3,12 @@ import {useQuery} from "@tanstack/react-query";
 import {Link} from "wouter";
 import {BrainCircuit,RefreshCw,ArrowUpRight,Database} from "lucide-react";
 import {NeuralMap,regions} from "@/components/NeuralMap";
+import {BrainBaseball} from "@/components/BrainBaseball";
+import {Explorer,Inspector} from "@/components/BrainExplorer";
+import {available,type Flag} from "@/lib/brainDirectory";
+import {useAuth} from "@/context/AuthContext";
+import {updatedOdds} from "@/lib/brain";
+import {PASS_MARGIN} from "@shared/best-bets-v2";
 import {apiRequest} from "@/lib/queryClient";
 import {sections,displayGroup,recent,type Entry,type Check} from "@/lib/betSections";
 import {cardAction} from "@/components/EdgeCard";
@@ -80,37 +86,54 @@ function Markets({games,now,saved,study}:{games:Game[];now:number;saved:MemoryPi
     <Link href="/line-movement">Open Line Movement <ArrowUpRight size={16}/></Link>
   </>;
 }
-function Simulator({bet}:{bet:BestBet}){
-  const [input,change]=useState(bet.odds??"");
+type PriceFeed={asOf?:string;fresh:boolean;refresh:()=>void;busy:boolean};
+function Simulator({bet,feed}:{bet:BestBet;feed:PriceFeed}){
+  const [custom,change]=useState<string|null>(null);
+  const latest=updatedOdds(bet);
+  const input=custom??latest??bet.odds??"";
   const rate=bet.priceCheck?.hit;
   if(!validShare(rate))return <p>No saved hit rate for a price comparison.</p>;
   const result=experiment(input,rate);
-  return <div className="cb-lab"><h3>What if the price changes?</h3>
-    <p>{bet.priceCheck?.hitBasis==="model"?"Model":"Historical rate"}: {rate}% · Saved price: {bet.odds??"N/A"}</p>
-    <label>Hypothetical American odds<input value={input} onChange={e=>change(e.target.value)} placeholder="-110"/></label>
+  function row(label:string,price:string){
+    const x=experiment(price,rate!);
+    if(!x)return null;
+    return <div><b>{label} {price}</b><span>{x.required.toFixed(1)}%</span><strong>{signed(Number(x.gap.toFixed(1)))}</strong></div>;
+  }
+  return <div className="cb-lab"><h3>Price check</h3>
+    <p>{bet.priceCheck?.hitBasis==="model"?"Model":"Historical rate"}: {rate}% · Minimum gap: +{PASS_MARGIN} pts</p>
+    <div className="cb-price">
+      <div><b>Price</b><span>Break-even</span><b>Gap (pts)</b></div>
+      {row("Saved",bet.odds??"")}
+      {latest&&row("Board",latest)}
+      {custom!==null&&row("Test",custom)}
+    </div>
+    <small>{feed.fresh?"Board":"Delayed board"} · {stamp(feed.asOf)}. {latest?"Same line, unreviewed price.":bet.status?.now?"Terms changed. Do not reuse the old rate on a new line.":"No separate same-line update."}</small>
+    <button className="cb-refresh" disabled={feed.busy} onClick={feed.refresh}><RefreshCw size={14}/>{feed.busy?"Refreshing":"Refresh board"}</button>
+    <h3>What if the price changes?</h3>
+    <label>{custom!==null?"Your test odds":latest?"Following board odds":"Starting from saved odds"}<input value={input} onChange={e=>change(e.target.value.replace(/−/g,"-"))} placeholder="-110"/></label>
     <div className="cb-tabs">{["-150","-110","+100","+150"].map(p=><button key={p} aria-pressed={input===p} onClick={()=>change(p)}>{p}</button>)}
-      <button onClick={()=>change(bet.odds??"")}>Reset</button></div>
-    <p aria-live="polite">{result?"Break-even "+result.required.toFixed(1)+"% · Gap "+signed(Number(result.gap.toFixed(1)))+" pts":"Enter whole odds of −100 or lower, or +100 or higher."}</p>
-    <small>Hypothetical only. No live quote or change to the pick.</small>
+      <button onClick={()=>change(null)}>{latest?"Use board":"Reset"}</button></div>
+    <p aria-live="polite">{result?(custom!==null?"Test":latest?"Board":"Saved")+" "+input+": "+(Number(result.gap.toFixed(1))>=PASS_MARGIN?"clears the price threshold only":"below the price threshold")+".":"Enter whole odds of −100 or lower, or +100 or higher."}</p>
+    <small>Fixed hit rate, not a new forecast. Test odds are hypothetical. No change to the official decision.</small>
   </div>;
 }
-function Decisions({rows}:{rows:Entry[]}){
+function Decisions({rows,feed}:{rows:Entry[];feed:PriceFeed}){
   const [key,set]=useState("");
   const r=rows.find(x=>x.key===key)??rows[0],b=r?.bet;
   if(!b)return <p>No upcoming saved picks for this filter. Check Memory for locked games.</p>;
   return <>
     <Selector label="Upcoming saved picks" value={r.key} items={rows.map(x=>[x.key,x.bet!.pick+" · "+brainAction(x)])} onChange={set}/>
     <p>{r.strategy} · {stamp(r.start)}</p>
-    <h3>{b.pick} · {b.odds??"No price"}</h3><p>{b.matchup}</p>
-    <div className="cb-note"><strong>{brainAction(r)} · {displayGroup(r)==="lean"?"Lean Plays":b.tier}</strong><p>{r.reason}</p>
+    <h3>{b.pick} · Saved {b.odds??"price unavailable"}</h3><p>{b.matchup}</p>
+    <div className="cb-note"><strong>{brainAction(r)} · {displayGroup(r)==="lean"?"Lean Plays":b.tier}</strong><p>{r.reason==="Price fails the entry check"&&updatedOdds(b)?"Saved price failed. The changed price has not been approved.":r.reason}</p>
       {b.status?.now&&(r.bucket==="recommended"||!b.status.text?.includes(b.status.now))&&<p>{b.status.now}</p>}
       {b.status?.text&&r.bucket!=="recommended"&&<p>{b.status.text}</p>}</div>
-    {b.priceCheck&&<p>{b.priceCheck.text}</p>}
+    {b.priceCheck&&!validShare(b.priceCheck.hit)&&<p>{b.priceCheck.text}</p>}
     <details><summary>Evidence behind this pick</summary>
       {b.reasons.map((s,i)=><p key={i}>{s}</p>)}
       {b.permanentId&&<a href={"/api/best-bets/originals/"+b.permanentId} target="_blank" rel="noreferrer">Original record <ArrowUpRight size={15}/></a>}
     </details>
-    <Simulator key={r.key} bet={b}/>
+    <Simulator key={b.permanentId??r.key} bet={b} feed={feed}/>
     <Link href="/best-bets">Open Best Bets <ArrowUpRight size={16}/></Link>
   </>;
 }
@@ -157,7 +180,23 @@ function Memory({rows}:{rows:MemoryPick[]}){
     </details>)}
   </>;
 }
-export default function ClubhouseBrain(){
+export default function ClubhouseBrain({flags}:{flags:Flag[]|null}){
+  const {isOwner}=useAuth();
+  const tools=available(flags,isOwner);
+  const [view,change]=useState("Map");
+  const tool=tools.find(m=>m.name===view);
+  const map=view==="Map";
+  const baseball=tools.some(m=>m.lab);
+  function open(name:string){
+    change(name);
+    requestAnimationFrame(()=>{
+      const panel=document.querySelector<HTMLElement>(".cb-brain .cb-panel");
+      if(panel&&window.matchMedia("(max-width:1050px)").matches){
+        panel.focus({preventScroll:true});
+        panel.scrollIntoView({block:"start"});
+      }
+    });
+  }
   const [active,choose]=useState(0),[sport,setSport]=useState("All"),[now,tick]=useState(Date.now);
   useEffect(()=>{
     const refresh=()=>tick(Date.now());
@@ -183,25 +222,43 @@ export default function ClubhouseBrain(){
   const checks=(paper.data?.games??[]).filter(g=>inSport(g)&&!g.result&&Date.parse(g.start)>now);
   const counts=[games.length,rows.length,rules.length,saved.length].map((n,i)=>feeds[i].data?n:null);
   const busy=feeds.some(f=>f.isFetching);
+  const refresh=()=>{tick(Date.now());feeds.forEach(f=>void f.refetch());};
   const delayed=q.isError||(active===1&&!boardOK)||(active===2&&stale)||now-q.dataUpdatedAt>180000;
   const Region=regions[active].icon;
   return <main className="cb-brain">
-    <header><div><h1><BrainCircuit size={30}/>Clubhouse Brain</h1><p>Explore the signals behind the board.</p></div>
-      <button className="cb-refresh" disabled={busy} onClick={()=>{tick(Date.now());feeds.forEach(f=>void f.refetch());}}><RefreshCw size={15}/>{busy?"Updating":"Refresh"}</button>
+    <header><div><h1><BrainCircuit size={30}/>Clubhouse Brain</h1><p>Trace a decision, replay a matchup or explore the full app.</p></div>
+      {map&&<button className="cb-refresh" disabled={busy} onClick={refresh}><RefreshCw size={15}/>{busy?"Updating":"Refresh"}</button>}
     </header>
-    <div className="cb-tabs" role="group" aria-label="League">{["All","NFL","NBA","NHL","MLB"].map(s=>
-      <button key={s} aria-pressed={sport===s} onClick={()=>setSport(s)}>{s}</button>)}</div>
+    <nav className="cb-navigation" aria-label="Brain views">
+      <button aria-pressed={map} onClick={()=>change("Map")}>Signal map</button>
+      <button aria-pressed={!!tool?.lab||view==="Paused"} onClick={()=>open(baseball?"Beat the Streak":"Paused")}>MLB Lab</button>
+      <button aria-pressed={view==="Explore"||!!tool?.feed} onClick={()=>open("Explore")}>All tools</button>
+    </nav>
+    {map&&<div className="cb-tabs" role="group" aria-label="League">{["All","NFL","NBA","NHL","MLB"].map(s=>
+      <button key={s} aria-pressed={sport===s} onClick={()=>setSport(s)}>{s}</button>)}</div>}
     <div className="cb-layout">
-      <section className="cb-map">
+      <section className={"cb-map"+(map?"":" cb-secondary")}>
         <div className="cb-kicker">SIGNAL MAP <span>{sport==="All"?"ALL LEAGUES":sport}</span></div>
-        <NeuralMap counts={counts} choose={choose} active={active}/>
-        <div className="cb-caption">Select a region to inspect its evidence.</div>
+        <NeuralMap counts={counts} choose={i=>{choose(i);open("Map")}} active={active}/>
+        <div className="cb-caption">{map?"Select a region to inspect its evidence.":"Select a region to return to the signal map."}</div>
+        <div className="cb-shortcuts">
+          {baseball&&<><button onClick={()=>open("Beat the Streak")}>Beat the Streak</button>
+          <button onClick={()=>open("Moneyball")}>Moneyball</button></>}
+          <button onClick={()=>open("Explore")}>All tools ↗</button>
+        </div>
       </section>
-      <section className="cb-panel" key={active+sport}>
+      {!map?<div className="cb-work">
+        {tool&&<button className="cb-back" onClick={()=>open("Explore")}>‹ All tools</button>}
+        {view==="Paused"&&!baseball?<section className="cb-panel"><h2>MLB Lab</h2>
+          <p>{flags?"Beat the Streak is disabled in Feature Access Control. BTS, Moneyball, streaks and team picks are paused.":"Waiting for feature access settings."}</p>
+          <Link href="/data-breakdown">Open inning breakdown <ArrowUpRight size={16}/></Link>
+        </section>:tool?.lab||view==="Paused"?<BrainBaseball day={day} initial={tool?.lab??"bts"}/>:tool?.feed?<Inspector tool={tool} now={now} key={view}/>:<Explorer list={tools} open={open}/>}
+      </div>:<section className="cb-panel" tabIndex={-1} key={active+sport}>
         <h2><Region size={22}/>{regions[active].name}</h2>
         <small role="status">{q.isLoading?"Reading feed…":!q.data?"Feed unavailable":(delayed?"Delayed · Last read ":"Read ")+stamp(q.dataUpdatedAt)}</small>
+        {sport==="MLB"&&baseball&&<button className="cb-note" onClick={()=>open("Beat the Streak")}>Open MLB Lab · BTS, Moneyball &amp; team picks →</button>}
         {q.data&&<>{active===0&&<Markets games={games} now={now} saved={saved} study={paper.data}/>}
-          {active===1&&<Decisions rows={rows}/>}
+          {active===1&&<Decisions rows={rows} feed={{asOf:board.data?.asOf,fresh:boardOK,busy,refresh}}/>}
           {active===2&&<Research rules={rules} checks={checks} stale={stale} late={(paper.data?.afterStart??[]).filter(inSport)}/>}
           {active===3&&<Memory rows={saved}/>}</>}
         {q.isError&&<button className="cb-refresh" onClick={()=>q.refetch()}>Retry feed</button>}
@@ -209,7 +266,7 @@ export default function ClubhouseBrain(){
           {(active===1?[1,3,4]:active===0?[0,2,3]:[active]).map(i=><p key={i}>GET {paths[i]}<br/>{feeds[i].isError?"Unavailable":feeds[i].dataUpdatedAt?stamp(feeds[i].dataUpdatedAt):"Waiting"}</p>)}
           <p>Times show the last successful read, not when a sportsbook updated its lines. Checks refresh every minute while open.</p>
         </details>
-      </section>
+      </section>}
     </div>
   </main>;
 }
