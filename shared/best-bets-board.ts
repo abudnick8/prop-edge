@@ -20,7 +20,8 @@ export type BetTier = "Verified" | "Strong" | "Lean" | "Tracking" | "Unverified"
 export const TIER_ORDER: Record<BetTier, number> = { Verified: 0, Strong: 1, Lean: 2, Tracking: 2.5, Unverified: 3 };
 export const TRACKING_TIER_LABEL = "Tracking";
 
-export interface BestBet {
+import type {MatchupEvidence} from "./matchup";
+export interface BestBet extends MatchupEvidence {
   riskUnits?:number;
   reviewPR?:number;
   mlQuote?: {id:string;book:string;updated:string;checked:string;price:number;limit:number};

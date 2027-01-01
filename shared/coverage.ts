@@ -3,7 +3,7 @@ export type Side = "away" | "home" | "over" | "under";
 export type Market = "moneyline" | "spread" | "total" | "prop";
 export type Game = {fixture:string; sport:string; away:string; home:string; start:string};
 export type ScanResult = "win"|"loss"|"push"|"void"|"live"|"pending"|"ungraded";
-export type ScanRow = Game & {
+export type ScanRow = Game & import("./matchup").MatchupEvidence & {
   outcome?:ScanResult; final?:{away:number;home:number}; actual?:number;
   id:string; market:Market; side:Side; prop:string; line:number|null; price:number|null;
   model:number|null; money:number|null; tickets:number|null; open:number|null; conflict:boolean;
