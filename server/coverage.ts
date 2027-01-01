@@ -175,20 +175,6 @@ export function scan(data:Input,now:number,ledger?:()=>any[],profiles?:MatchupBo
       }
     }
   }
-  for(const x of data.live??[]){
-    const team=(s:string)=>Array.isArray(x?.teams)?x.teams.find((t:any)=>t?.homeAway===s):null;
-    const a=team("away"),h=team("home");
-    const g=add("live",fixture(x?.sport,a?.displayName,h?.displayName,x?.date));
-    if(!g)continue;
-    if(x.status?.state!=="pre")locked.add(g.fixture);
-    if(x.status?.state==="in")live.add(g.fixture);
-    if(x.status?.completed===true||x.status?.state==="post")finished.add(g.fixture);
-    if(/cancel|postpon|suspend|forfeit/i.test(x.status?.description))held.add(g.fixture);
-    // The live-score adapters substitute zero for missing scores. Wait for the
-    // previous-day feed to confirm shutouts instead of settling placeholders.
-    if(x.status?.completed===true&&x.status.state==="post"&&Number(a.score)>0&&Number(h.score)>0&&
-      !/cancel|postpon|suspend|delay|forfeit/i.test(x.status.description))final(g,a.score,h.score);
-  }
   for(const x of data.nfl??[]){
     const g=add("nfl",fixture("NFL",x?.awayTeam,x?.homeTeam,x?.commenceTime));
     if(!g)continue;
@@ -265,6 +251,40 @@ export function scan(data:Input,now:number,ledger?:()=>any[],profiles?:MatchupBo
         quote(row(g,x.betType,side==="home"?"away":"home","open"),line==null?null:-line,posted(x.underOdds));
     }else miss("open market");
   }
+  // Match only against non-live fixtures, never against another nickname.
+  const scheduled=Array.from(games.values());
+  const aliases=new Map<string,string>();
+  const matches=(sport:string,full:string,short:string)=>{
+    const team=canonical(sport,full),nick=canonical(sport,short);
+    return team===nick||nick.length>=4&&team.endsWith(nick);
+  };
+  for(const x of data.live??[]){
+    const team=(s:string)=>Array.isArray(x?.teams)?x.teams.find((t:any)=>t?.homeAway===s):null;
+    const a=team("away"),h=team("home");
+    const raw=fixture(x?.sport,a?.displayName,h?.displayName,x?.date);
+    if(!raw){miss("live");continue}
+    const candidates=games.has(raw.fixture)?[]:scheduled.filter(g=>g.sport===raw.sport&&g.start===raw.start&&
+      matches(g.sport,g.away,raw.away)&&matches(g.sport,g.home,raw.home));
+    const g=add("live",candidates.length===1?candidates[0]:raw)!;
+    if(g.fixture!==raw.fixture)aliases.set(raw.fixture,g.fixture);
+    if(x.status?.state!=="pre")locked.add(g.fixture);
+    if(x.status?.state==="in")live.add(g.fixture);
+    if(x.status?.completed===true||x.status?.state==="post")finished.add(g.fixture);
+    if(/cancel|postpon|suspend|forfeit/i.test(x.status?.description))held.add(g.fixture);
+    // The live-score adapters substitute zero for missing scores. Wait for the
+    // previous-day feed to confirm shutouts instead of settling placeholders.
+    if(x.status?.completed===true&&x.status.state==="post"&&Number(a.score)>0&&Number(h.score)>0&&
+      !/cancel|postpon|suspend|delay|forfeit/i.test(x.status.description))final(raw,a.score,h.score);
+  }
+  // Keep the journal's exact-key finals intact. Only the read-only scan
+  // may show a nickname score on a full-name row.
+  const displayFinals=new Map(finals);
+  for(const [from,to] of aliases){
+    const score=finals.get(from),existing=displayFinals.get(to);
+    if(disputed.has(from)||score&&existing&&(score.away!==existing.away||score.home!==existing.home))
+      disputed.add(to);
+    else if(score)displayFinals.set(to,score);
+  }
   const result=Array.from(rows.values());
   const compare=matchupLookup(profiles,now);
   for(const r of result){
@@ -277,7 +297,7 @@ export function scan(data:Input,now:number,ledger?:()=>any[],profiles?:MatchupBo
       Object.assign(r,reviewMatchup(compare,r.sport,r.away,r.home,r.start,r));
     decide(r,closed);
     if(r.action==="LOCKED"){
-      const key=r.fixture,score=finals.get(key);
+      const key=r.fixture,score=displayFinals.get(key);
       if(held.has(key)||disputed.has(key)||live.has(key)&&finished.has(key))r.outcome="ungraded";
       else {
         if(score)r.final=score;

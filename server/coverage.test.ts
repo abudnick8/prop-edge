@@ -10,6 +10,34 @@ const game={sport:"NFL",awayTeam:"Los Angeles Rams",homeTeam:"Seattle Seahawks",
   spread:{current:3,awayOdds:-108,homeOdds:-115},total:{current:44,overOdds:-101,underOdds:-119}};
 const prop={team:"LAR",opponent:"SEA",homeAway:"away",playerName:"Runner",gameTime,
   market:"Rush Yds O/U",pickSide:"Over",line:50.5,priceAmerican:-105,modelPct:60};
+for(const [sport,awayTeam,homeTeam,away,home] of [
+  ["NHL","Minnesota Wild","Pittsburgh Penguins","Wild","Penguins"],
+  ["NBA","Miami Heat","New York Knicks","Heat","Knicks"],
+  ["NFL","Buffalo Bills","Miami Dolphins","Bills","Dolphins"],
+  ["MLB","Boston Red Sox","New York Yankees","Red Sox","Yankees"],
+]){
+  test(sport+" live nicknames join only one ordered fixture and never redirect settlement",()=>{
+    const full={...game,sport,awayTeam,homeTeam};
+    const feed={sport,date:gameTime,status:{state:"in"},teams:[
+      {homeAway:"away",displayName:away,score:"4"},{homeAway:"home",displayName:home,score:"2"}]};
+    const batch=scan({today:[full],live:[feed]},now);
+    assert.equal(batch.rows.length,6);
+    assert.ok(batch.rows.every(r=>r.away===awayTeam&&r.home===homeTeam&&r.action==="LOCKED"&&
+      r.outcome==="live"&&r.sources.includes("live")));
+    const final={...feed,status:{state:"post",completed:true}};
+    const after=now+7200000;
+    const ended=scan({today:[full],live:[final]},after);
+    assert.equal(ended.rows.find(r=>r.market==="moneyline"&&r.side==="away")?.outcome,"win");
+    assert.deepEqual(ended.finals,scan({live:[final]},after).finals);
+    assert.equal(ended.finals.has(batch.rows[0].fixture),false);
+    const ambiguous=scan({today:[full,{...full,awayTeam:"Other "+away}],live:[feed]},now);
+    assert.equal(ambiguous.rows.length,18);
+    assert.equal(ambiguous.rows.filter(r=>r.outcome==="live").length,6);
+    for(const other of [{...full,gameTime:new Date(now+7200000).toISOString()},
+      {...full,sport:sport==="NBA"?"NFL":"NBA"},{...full,awayTeam:homeTeam,homeTeam:awayTeam}])
+      assert.equal(scan({today:[other],live:[feed]},now).rows.length,12);
+  });
+}
 test("canonical aliases join across feeds; leagues, pair order and doubleheaders stay separate",()=>{
   const batch=scan({today:[game],week:[game],props:[prop,prop],
     next:[{...game,gameTime:new Date(now+7200000).toISOString()},{...game,sport:"NBA"},
