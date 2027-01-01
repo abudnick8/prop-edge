@@ -15,14 +15,14 @@ import { EvidenceStore } from "./pick-evidence";
 import { publishBoard } from "./official-board";
 
 const kick = () => new Date(Date.now() + 3 * 3600_000).toISOString();
-// NFL game that hits nfl-ml-fav80: 85% of ML tickets on a -150 favorite.
+// Unblocked control: a 20-point gap on the NFL moneyline.
 const game = (gameTime = kick()) => ({
   id: "lm-nfl-1", sport: "nfl", awayTeam: "Denver Broncos", homeTeam: "Las Vegas Raiders", gameTime, status: "scheduled",
-  moneyline: { awayCurrent: -150, homeCurrent: 130, awayPublic: 85, homePublic: 15 },
+  moneyline: { awayCurrent: -150, homeCurrent: 130, awayPublic: 60, homePublic: 40, awayMoney:80 },
   spread: { current: -3, awayPublic: 60, homePublic: 40 },
   total: { current: 44.5, overPublic: 50, underPublic: 50 },
 });
-const strat = (pregame?: any) => ({ id: "nfl-ml-fav80", w: 120, l: 80, n: 200, units: 18.4, roi: 9.2, pregame });
+const strat = (pregame?: any) => ({ id: "nfl-ml-sharp15", w: 120, l: 80, n: 200, units: 18.4, roi: 9.2, pregame });
 const plays = (n: number, win = true) => Array.from({ length: n }, () => ({ result: (win ? 1 : -1) as 1 | -1, units: win ? 0.9 : -1 }));
 const data = (pregame?: any, g = game()) => ({ fade: { verifiedStrategies: { strategies: [strat(pregame)] } }, lm: [g] });
 const KICK = kick();

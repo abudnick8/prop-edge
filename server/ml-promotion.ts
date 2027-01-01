@@ -52,6 +52,7 @@ export function qualify(bets:BestBet[],policy:Policy,now:number){
     source:b.source,homeAway:b.grade?.homeAway,
   })));
   return bets.flatMap((bet):BestBet[]=>{
+    if(bet.watchOnly)return [];
     if(!qualityLeague(bet.sport.toLowerCase()))return [bet];
     // Never use the ML approval for a spread, total or player prop. There are
     // no approved reviews for those new studies. Keep them in research.

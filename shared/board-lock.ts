@@ -226,7 +226,8 @@ export function lockBoard(current: CurrentCard[], held: HeldOriginal[], data: Re
         status.switchTo = c.bet.pick; status.text = statusText(status);
       }
       const cur = byId.get(o.id);
-      const base: BestBet = cur ? cur.bet : o.card ?? { id: `held-${o.id}`, tier: "Lean", sport: o.sport, source: o.source as BestBet["source"],
+      // A watch-only change must neither rewrite an older card nor lift a saved hold.
+      const base: BestBet = cur && !(o.card&&(cur.bet.watchOnly||o.card.watchOnly)) ? cur.bet : o.card ?? { id: `held-${o.id}`, tier: "Lean", sport: o.sport, source: o.source as BestBet["source"],
         pick: o.pick, matchup: o.matchup ?? undefined, reasons: [], link: "/best-bets", score: 0 };
       // The Tracking rule (shared/best-bets-v2.ts) applies to new cards only. A card saved under an
       // earlier tier keeps that tier while it is held.
