@@ -9,7 +9,6 @@ import {
   hasUnitDetails,
   resolveVerdictView,
 } from "@/lib/matchupReview";
-import "./matchupReview.css";
 
 export interface MatchupReviewProps {
   matchup?: Matchup | null;
@@ -47,6 +46,8 @@ export function MatchupReview({
   const gamesText = showDetails ? formatGamesSampled(matchup) : null;
   const asOfText = formatAsOf(matchup?.asOf);
   const sources = formatSources(matchup?.sources);
+  const limitedNote = matchup?.status === "limited" && matchup.note?.trim() ? matchup.note.trim() : null;
+  const noteMatchesSummary = Boolean(limitedNote && limitedNote === view.summaryText.trim());
 
   return (
     <details
@@ -67,7 +68,8 @@ export function MatchupReview({
       </summary>
 
       <div className="ciq-mr-body">
-        <p className="ciq-mr-note">{view.summaryText}</p>
+        <p className={noteMatchesSummary ? "ciq-mr-caution" : "ciq-mr-note"}>{view.summaryText}</p>
+        {limitedNote && !noteMatchesSummary && <p className="ciq-mr-caution">{limitedNote}</p>}
 
         {away && home && (
           <div className="ciq-mr-sides">
@@ -121,7 +123,7 @@ export function MatchupReview({
             {asOfText && <span>As of {asOfText}</span>}
             {sources.length > 0 && (
               <span>
-                Source:{" "}
+                {sources.length === 1 ? "Source" : "Sources"}:{" "}
                 {sources.map((s, i) => (
                   <span key={s.label + i}>
                     {i > 0 ? ", " : ""}
@@ -134,6 +136,7 @@ export function MatchupReview({
                     )}
                   </span>
                 ))}
+                {sources.length === 1 ? " (one source)" : ""}
               </span>
             )}
           </div>

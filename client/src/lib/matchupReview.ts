@@ -189,26 +189,36 @@ export function formatAsOf(asOf: string | null | undefined): string | null {
   return `${ctFormatter.format(ms)} CT`;
 }
 
+export function friendlySourceName(raw: string): string {
+  const lower = raw.toLowerCase();
+  if (lower.includes("nflverse")) return "nflverse";
+  if (lower.includes("espn")) return "ESPN";
+  if (lower.includes("nhle.com") || lower.includes("nhl.com")) return "NHL.com";
+  if (lower.includes("mlb.com")) return "MLB.com";
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      return new URL(raw).hostname.replace(/^www\./i, "");
+    } catch {
+      return raw;
+    }
+  }
+  return raw;
+}
+
 export function formatSources(sources: string[] | null | undefined): FormattedSource[] {
   if (!Array.isArray(sources) || !sources.length) return [];
-  const seen = new Set<string>();
+  const seenLabels = new Set<string>();
   const out: FormattedSource[] = [];
   for (const raw of sources) {
     if (typeof raw !== "string") continue;
     const trimmed = raw.trim();
-    if (!trimmed || seen.has(trimmed)) continue;
-    seen.add(trimmed);
-    if (/^https?:\/\//i.test(trimmed)) {
-      try {
-        const u = new URL(trimmed);
-        const host = u.hostname.replace(/^www\./i, "");
-        out.push({ label: host, href: trimmed });
-      } catch {
-        out.push({ label: trimmed, href: null });
-      }
-    } else {
-      out.push({ label: trimmed, href: null });
-    }
+    if (!trimmed) continue;
+    const label = friendlySourceName(trimmed);
+    const key = label.toLowerCase();
+    if (seenLabels.has(key)) continue;
+    seenLabels.add(key);
+    const href = /^https?:\/\//i.test(trimmed) ? trimmed : null;
+    out.push({ label, href });
   }
   return out;
 }

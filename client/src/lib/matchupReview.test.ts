@@ -133,9 +133,25 @@ test("metadata formatters handle games, sources, and timestamps", () => {
   assert.match(formatAsOf(sampleNflMatchup.asOf) ?? "", /CT$/);
   assert.equal(formatAsOf(null), null);
   assert.deepEqual(formatSources(sampleNflMatchup.sources), [
-    { label: "site.api.espn.com", href: "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams" },
+    { label: "ESPN", href: "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams" },
     { label: "nflverse", href: null },
   ]);
+  assert.deepEqual(
+    formatSources([
+      "https://api-web.nhle.com/v1/standings/now",
+      "https://statsapi.mlb.com/api/v1/standings",
+      "https://github.com/nflverse/nflverse-data",
+      "https://www.espn.com/nba/standings",
+      "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams",
+    ]),
+    [
+      { label: "NHL.com", href: "https://api-web.nhle.com/v1/standings/now" },
+      { label: "MLB.com", href: "https://statsapi.mlb.com/api/v1/standings" },
+      { label: "nflverse", href: "https://github.com/nflverse/nflverse-data" },
+      { label: "ESPN", href: "https://www.espn.com/nba/standings" },
+    ],
+  );
   assert.equal(hasUnitDetails(sampleNflMatchup), true);
+  assert.equal(hasUnitDetails({ ...sampleNflMatchup, status: "limited", note: "Early-season sample (3 games)." }), true);
   assert.equal(hasUnitDetails({ ...sampleNflMatchup, status: "unavailable", projected: null }), false);
 });

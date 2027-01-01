@@ -173,6 +173,17 @@ details.ciq-mr[data-compact="true"] .ciq-mr-body {
   color: #1e293b !important;
 }
 
+.ciq-mr-caution {
+  margin: 0 !important;
+  padding: 4px 8px;
+  border-left: 2px solid #d97706;
+  border-radius: 4px;
+  background: #fefcf2;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #7c4a03 !important;
+}
+
 .ciq-mr-sides {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
