@@ -90,7 +90,9 @@ export function matchupLookup(board:MatchupBoard|undefined,now:number){
     const find=(name:string)=>{
       const q=teamKey(sport,name);
       const found=data.teams.filter(t=>teamKey(sport,t.name)===q||teamKey(sport,t.code)===q);
-      return found.length===1?found[0]:null;
+      if(found.length||q.length<4)return found.length===1?found[0]:null;
+      const nicknames=data.teams.filter(t=>teamKey(sport,t.name).endsWith(q));
+      return nicknames.length===1?nicknames[0]:null;
     };
     const a=find(away),h=find(home);
     const result=a&&h?leagueComparison(data)(a,h,now):no("Cannot verify both teams.");

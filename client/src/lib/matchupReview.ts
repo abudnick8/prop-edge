@@ -294,7 +294,7 @@ export function resolveVerdictView(
   return {
     tone: "unavailable",
     word: "Not available",
-    summaryText: matchup?.note || opts?.unavailableNote || "Offense vs defense comparison is not available.",
+    summaryText: matchup?.note || opts?.unavailableNote || "No comparison was saved with this pick.",
   };
 }
 
