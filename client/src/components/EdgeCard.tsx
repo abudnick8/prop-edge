@@ -9,6 +9,7 @@ import {cardAction} from "@/lib/brainDecision";
 export {cardAction};
 import { priceCheck } from "@shared/ticket-guidance";
 import { PickReasoning } from "@/components/PickCharts";
+import { MatchupReview } from "@/components/MatchupReview";
 import { strategyName } from "@/lib/strategyNames";
 
 export const RED = { color: "#B91C1C", bg: "rgba(185,28,28,0.08)", border: "rgba(185,28,28,0.45)" };
@@ -138,6 +139,7 @@ export function EdgeCard({ bet, decision, compact = false, expandable = false, g
           <span style={{ display: "inline-flex", alignItems: "center", fontSize: 10.5, fontWeight: 700, color: "#3b82f6" }}>Details <ChevronRight size={12} /></span>
         )}
       </Link>
+      <MatchupReview compact={compact} matchup={bet.matchupReview} decision={bet.matchupDecision} isProp={bet.grade?.kind === "prop"} />
       {expandable ? (
         <details data-testid="edge-card-details" className="ciq-fold group">
           <summary className="ciq-press cursor-pointer list-none py-0.5 text-xs font-bold text-blue-800 inline-flex items-center gap-1">

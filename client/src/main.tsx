@@ -4,6 +4,7 @@ import "./index.css";
 import "./signalMotion.css";
 import "./appMotion.css";
 import "./components/playMark.css";
+import "./components/matchupReview.css";
 
 // Light mode — cream background, dark navy text (baseball scorecard theme)
 

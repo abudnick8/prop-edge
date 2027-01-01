@@ -10,6 +10,7 @@ import { DraftLabTab } from "@/components/DraftLabTab";
 import { useBestBets } from "@/lib/bestBets";
 import { priceCheck } from "@shared/ticket-guidance";
 import { EdgeCard } from "@/components/EdgeCard";
+import { MatchupReview } from "@/components/MatchupReview";
 import { TodaysEdges } from "@/components/EdgeChips";
 import { useFadePublicData, VerifiedStrategyBadge, type VerifiedMatchInput } from "@/components/PublicFadeTracker";
 import {
@@ -2330,6 +2331,11 @@ function NflPickCard({ pick, label, isRunnerUp = false, isOwner = false, sport =
           )}
         </div>
         {open ? <ChevronUp size={14} style={{ color: MUTED, flexShrink: 0 }} /> : <ChevronDown size={14} style={{ color: MUTED, flexShrink: 0 }} />}
+      </div>
+
+      {/* Offense vs Defense Matchup Review */}
+      <div style={{ padding: "0 14px 10px" }}>
+        <MatchupReview compact matchup={pick.matchupReview} decision={pick.matchupDecision} />
       </div>
 
       {/* Deep Analysis Drawer */}

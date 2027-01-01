@@ -18,6 +18,14 @@ test("canonical aliases join across feeds; leagues, pair order and doubleheaders
   assert.equal(new Set(batch.rows.map(r=>r.fixture)).size,4);
   assert.equal(batch.rows.find(r=>r.prop)?.action,"LEAN");
 });
+test("Game Scan explains each matchup without changing any decision, omitting evidence after start",()=>{
+  const input={today:[game]},profiles={leagues:{},notes:{}};
+  const {rows}=scan(input,now,undefined,profiles);
+  assert.equal(rows.length,6);
+  assert.deepEqual(rows.map(r=>r.action),scan(input,now).rows.map(r=>r.action));
+  assert.ok(rows.every(r=>r.matchupDecision?.verdict==="unavailable"&&r.reason.includes("Matchup: ")));
+  assert.ok(scan(input,now+3600000,undefined,profiles).rows.every(r=>!r.matchupReview));
+});
 test("six sides, opposite signs, split evidence, no synthetic odds and conflict before lean",()=>{
   const {rows}=scan({today:[game]},now);
   assert.equal(rows.length,6);

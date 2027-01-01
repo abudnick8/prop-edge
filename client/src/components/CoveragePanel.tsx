@@ -5,6 +5,7 @@ import {gameDay} from "@/lib/gameDay";
 import "./coverage.css";
 import {Reading,SignalStrip} from "./SignalMotion";
 import {LockedResult} from "./LockedResult";
+import {MatchupReview} from "./MatchupReview";
 
 export function useCoverage(enabled:boolean){
   return useQuery<Coverage>({queryKey:["/api/brain/coverage"],enabled,retry:1,
@@ -36,6 +37,7 @@ function Decision({r}:{r:ScanRow}){
         r.money!=null?r.money+"% money":null,r.model!=null?"Model "+percent(r.model):null,
         r.required!=null?"Break-even "+percent(r.required):null,r.ev!=null?"Return "+percent(r.ev):null,
         r.sources.join(", ")].filter(Boolean).join(" · ")}</small>
+      <MatchupReview compact matchup={r.matchupReview} decision={r.matchupDecision} isProp={r.market==="prop"} />
     </div><b><Reading id={r.id} value={r.price==null?"":String(r.price)}>{r.price!=null?signed(r.price):"No price"}</Reading></b>
   </article>;
 }
@@ -50,6 +52,7 @@ function GameGroup({rows}:{rows:ScanRow[]}){
     outcomes.set(label,(outcomes.get(label)??0)+1);
   }
   const counts=actions.map(action=>({action,n:rows.filter(r=>r.action===action).length})).filter(x=>x.n);
+  const gameMatchup=rows.find(r=>r.matchupReview)?.matchupReview;
   return <details onToggle={e=>set(e.currentTarget.open)}>
     <summary><small>{first.sport} · {ct(first.start)}</small>
       <h3>{first.away} @ {first.home}</h3>
@@ -60,6 +63,7 @@ function GameGroup({rows}:{rows:ScanRow[]}){
       </div>
       {!!outcomes.size&&<small>Retrospective at displayed lines. Not saved picks or units.</small>}
     </summary>
+    {expanded&&<div style={{padding:"8px 18px 4px"}}><MatchupReview compact matchup={gameMatchup} /></div>}
     {expanded&&rows.slice(0,limit).map(r=><Decision r={r} key={r.id}/>)}
     {expanded&&rows.length>limit&&<button type="button" className="cb-refresh" style={{margin:12}}
       onClick={()=>show(n=>n+50)}>Show {Math.min(50,rows.length-limit)} more · {rows.length-limit} remaining</button>}

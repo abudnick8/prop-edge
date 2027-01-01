@@ -25,6 +25,7 @@ import type {BestBet} from "@shared/best-bets-board";
 import "./brain.css";
 import {CoveragePanel,useCoverage} from "@/components/CoveragePanel";
 import {MotionControl} from "@/components/SignalMotion";
+import {MatchupReview} from "@/components/MatchupReview";
 
 type Market="spread"|"moneyline"|"total";
 type Line=Record<string,number|null>;
@@ -138,6 +139,7 @@ function Decisions({rows,feed}:{rows:Entry[];feed:PriceFeed}){
       {b.status?.now&&(r.bucket==="recommended"||!b.status.text?.includes(b.status.now))&&<p>{b.status.now}</p>}
       {b.status?.text&&r.bucket!=="recommended"&&<p>{b.status.text}</p>}</div>
     {b.priceCheck&&!validShare(b.priceCheck.hit)&&<p>{b.priceCheck.text}</p>}
+    <MatchupReview matchup={b.matchupReview} decision={b.matchupDecision} isProp={b.grade?.kind==="prop"} />
     <details><summary>Evidence behind this pick</summary>
       {b.reasons.map((s,i)=><p key={i}>{s}</p>)}
       {b.permanentId&&<a href={"/api/best-bets/originals/"+b.permanentId} target="_blank" rel="noreferrer">Original record <ArrowUpRight size={15}/></a>}
@@ -230,6 +232,7 @@ function Flow({inputs,feed,rows,locked,checks,stale,open,loading,hasBoard}:{
           {r.replacement&&<strong>Switch to {r.replacement}</strong>}
           <p>{r.reason==="Price fails the entry check"?"The saved price did not clear the entry check.":r.reason}</p>
           {b.status?.state!=="recommended"&&b.status?.text&&<p>{b.status.text}</p>}
+          <MatchupReview matchup={b.matchupReview} decision={b.matchupDecision} isProp={b.grade?.kind==="prop"} />
           <details><summary>Why this decision?<ChevronDown size={16}/></summary>
             <strong>{r.strategy}{displayGroup(r)==="lean"?" · Lean Play":""}</strong>
             {b.status?.state==="recommended"&&b.status.text&&<p>{b.status.text}</p>}

@@ -109,6 +109,37 @@ const teamCard = (side: string, id: string | null): any => ({
   id, key: switchKey({ sport: "NHL", event: "lm-1", market: "ml", athlete: null }),
 });
 
+test("held cards retain exactly their saved matchup, even when the current comparison changed",()=>{
+  const h=teamHeld("away"),live=teamCard("away",h.id);
+  live.bet.matchupDecision={verdict:"against",text:"later feed"};
+  live.bet.reasons=["why","Matchup: later feed"];
+  const read=()=>lockBoard([live],[h],{},Date.now(),new Map()).finish(new Map())[0];
+  assert.equal(read().matchupDecision,undefined);
+  h.card!.matchupDecision={verdict:"supports",text:"saved"};
+  h.card!.reasons=["Matchup: saved"];
+  const before=JSON.stringify([h,live]);
+  assert.deepEqual(read().matchupDecision,h.card!.matchupDecision);
+  assert.deepEqual(read().reasons,["why","Matchup: saved"]);
+  assert.equal(JSON.stringify([h,live]),before);
+});
+
+test("same-line defense reasons never appear or disappear on a refresh or conflicting insert",()=>{
+  const h=teamHeld("away"),live=teamCard("away",h.id);
+  live.bet.reasons=["why","Opp. defense rank 3"];
+  live.bet.matchupDecision={verdict:"neutral",text:"current"};
+  const held=()=>lockBoard([live],[h],{},Date.now(),new Map()).finish(new Map())[0];
+  const race=()=>lockBoard([live],[],{},Date.now(),new Map()).finish(new Map([[live,h]]))[0];
+  assert.deepEqual(held().reasons,["why"]);
+  assert.equal(race().matchupDecision,undefined);
+  assert.deepEqual(race().reasons,h.card!.reasons);
+  h.card!.reasons=["Opp. defense rank 10"];
+  h.card!.matchupDecision={verdict:"supports",text:"original"};
+  live.bet.reasons=["why"];
+  assert.deepEqual(held().reasons,["why","Opp. defense rank 10"]);
+  assert.deepEqual(race().matchupDecision,h.card!.matchupDecision);
+  assert.deepEqual(race().reasons,h.card!.reasons);
+});
+
 test("team bets: still firing, stopped firing, switched to the other side, final game", () => {
   const h = teamHeld("away"), now = Date.now();
   const fire = lockBoard([teamCard("away", h.id)], [h], {}, now, new Map());

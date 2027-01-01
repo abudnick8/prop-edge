@@ -85,7 +85,8 @@ export function qualify(bets:BestBet[],policy:Policy,now:number){
     return [{...bet,pick,odds:price,reviewPR:approved[0].reviewPR,pregameVerified:true,displayTier:undefined,
       tier:"Strong",rawTier:"Strong",riskUnits:limits.stake,edge:{model:100*row.p,book:100*check.required!,pct:100*(row.p-check.required!)},
       howTo:text,reasons:["Retail favorite at "+(100*d.market).toFixed(1)+"% fair probability.",
-        "Win estimate "+(row.p*100).toFixed(1)+"% vs "+(check.required!*100).toFixed(1)+"% break-even. Expected return "+(100*check.ev!).toFixed(1)+"%.",counter],
+        "Win estimate "+(row.p*100).toFixed(1)+"% vs "+(check.required!*100).toFixed(1)+"% break-even. Expected return "+(100*check.ev!).toFixed(1)+"%.",counter,
+        ...(bet.matchupDecision?["Matchup: "+bet.matchupDecision.text]:[])],
       mlQuote:{id:frames[0].id,book,updated:quote.updated,checked:d.at,price:d.price,limit:row.limit}}];
   });
 }

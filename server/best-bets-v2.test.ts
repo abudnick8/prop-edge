@@ -26,6 +26,21 @@ const strat = (pregame?: any) => ({ id: "nfl-ml-fav80", w: 120, l: 80, n: 200, u
 const plays = (n: number, win = true) => Array.from({ length: n }, () => ({ result: (win ? 1 : -1) as 1 | -1, units: win ? 0.9 : -1 }));
 const data = (pregame?: any, g = game()) => ({ fade: { verifiedStrategies: { strategies: [strat(pregame)] } }, lm: [g] });
 const KICK = kick();
+test("team comparison adds context after selection without repricing or changing the card",()=>{
+  const time=Date.parse("2027-01-01T17:00Z"),g=game("2027-01-02T18:00Z");
+  const input=data(pregameGate(plays(PREGAME_MIN_BETS)),g);
+  const teams=Array.from({length:32},(_,i)=>({code:"T"+i,name:"Team "+i,games:10,scored:200,allowed:200}));
+  Object.assign(teams[0],{name:g.awayTeam,allowed:300});
+  Object.assign(teams[1],{name:g.homeTeam,allowed:100});
+  const league={sport:"NFL",season:2026,teams,asOf:new Date(time).toISOString(),sources:["ESPN"]};
+  const before=buildBestBets(input,false,time);
+  for(const rows of [teams,[null]]){
+    const matchup={leagues:{NFL:{...league,teams:rows}}};
+    const reviewed=buildBestBets({...input,matchup},false,time);
+    assert.equal(reviewed[0].matchupDecision?.verdict,rows===teams?"against":"unavailable");
+    assert.deepEqual(reviewed.map(({matchupReview,matchupDecision,...rest})=>rest),before);
+  }
+});
 const card = (over: Partial<BestBet> = {}): BestBet => ({
   id: "c1", tier: "Strong", sport: "NFL", source: "NFL Pick of the Week", pick: "Team ML", odds: "-150", matchup: "A @ B",
   gameTime: KICK, reasons: [], link: "/", score: 1, grade: { kind: "pow", market: "ml", side: "away" }, ...over,
