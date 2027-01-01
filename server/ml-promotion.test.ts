@@ -48,6 +48,19 @@ test("the gated builder never manufactures a daily favorite or converts a minus 
     assert.equal(buildBestBets({lm:[x]},true).filter(b=>b.grade?.market==="ml").length,0);
   }
 });
+test("active policy closes NHL and MLB bypasses without promoting held Tracking cards",()=>{
+  for(const sport of ["NHL","MLB"]){
+    const b={...base[0],sport,tier:"Tracking" as const,permanentId:"fixed",
+      status:{state:"recommended" as const,text:"",since:iso(now)}};
+    assert.deepEqual(qualify([b],policy,now),[]);
+    assert.deepEqual(qualify([{...b,grade:{market:"spread"}}],policy,now),[]);
+    const [held]=labelLocked([b],now);
+    assert.equal(held.status?.state,"not_recommended");
+    assert.equal(held.permanentId,b.permanentId);
+    assert.equal(held.tier,"Tracking");
+    assert.match(held.howTo!,/PASS.*HOLD/);
+  }
+});
 test("weekly prices are rechecked, duplicate sides collapse and opposite sides fail closed",()=>{
   const picks=qualify([...base,...base],policy,now);
   assert.equal(picks.length,1);assert.equal(picks[0].odds,"-160");assert.match(picks[0].howTo!,/BET Green Bay Packers ML at -160 with DraftKings. Limit/);

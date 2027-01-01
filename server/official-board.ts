@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { buildBestBets, displayCard, fmtOdds, type BestBet } from "../shared/best-bets-board";
 import {classify} from "../shared/bet-entry";
+import {supportedSport} from "../shared/matchup";
 import { lockBoard, switchKey, type CurrentCard, type HeldOriginal, type LockState } from "../shared/board-lock";
 import { originalPick, EvidenceStore } from "./pick-evidence";
 import { labelLocked, publicPolicy, qualify, type Policy } from "./ml-promotion";
@@ -66,7 +67,7 @@ export async function publishBoard(data:Record<string,any>, store:EvidenceStore,
   }
   // Break-even uses the price on the card as shown (held cards show their saved price).
   const locked=lock.finish(saved).map(atSavedPrice);
-  const bets=policy?labelLocked(locked.filter(b=>b.permanentId||!["NBA","NFL"].includes(b.sport)),now):locked;
+  const bets=policy?labelLocked(locked.filter(b=>b.permanentId||!supportedSport(b.sport.toUpperCase())),now):locked;
   const logged=bets.filter(b=>b.permanentId);
   return {bets,logged,candidates};
 }

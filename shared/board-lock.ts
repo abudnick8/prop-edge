@@ -1,4 +1,5 @@
 import { conflict, CONFLICT, gameFor } from "./signal-conflict";
+import {supportedSport} from "./matchup";
 import { TIER_ORDER, fmtOdds, propsRecordText, type BestBet } from "./best-bets-board";
 import { PULL_TEXT } from "./best-bets-v2";
 import { PROP_RULE_REASONS, propRowVerdict, sameGame } from "./nfl-prop-rules";
@@ -78,7 +79,7 @@ export function notActionable(b: BestBet, data: Record<string, any>, now: number
 
 /** Whether a held card that left the ranked list still qualifies, independent of rank. */
 export function stillQualifies(o: HeldOriginal, data: Record<string, any>): { ok: boolean; reason?: string; switchTo?: string; now?: string } {
-  if(data.reviewRequired&&["NBA","NFL"].includes(o.sport.toUpperCase()))return {ok:false,reason:"no reviewed price for this market"};
+  if(data.reviewRequired&&supportedSport(o.sport.toUpperCase()))return {ok:false,reason:"no reviewed price for this market"};
   const kind = kindOf(o);
   if (kind === "prop") {
     const rows: any[] = (data.props?.rows ?? []).filter((r: any) => r.playerName === o.athlete && r.market === o.market);

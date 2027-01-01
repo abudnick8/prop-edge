@@ -2,6 +2,7 @@ import type { BestBet } from "../shared/best-bets-board";
 import { fixtureKey, priceCheck, validPrice, type Fixture } from "./ml-evidence";
 import { fresh, retailMarket, strategies, version, type Comparison, type Strategy } from "./ml-model";
 import { allocate, qualityLeague } from "./pick-identity";
+import {supportedSport} from "../shared/matchup";
 import { limits } from "./pick-price";
 import { db } from "./db";
 
@@ -46,14 +47,16 @@ function identify(b:BestBet){
 }
 export function qualify(bets:BestBet[],policy:Policy,now:number){
   const seen=new Set<string>();
-  const stakes=allocate(bets.filter(b=>qualityLeague(b.sport.toLowerCase())).map(b=>({
+  const stakes=allocate(bets.filter(b=>supportedSport(b.sport.toUpperCase())).map(b=>({
     id:b.id,sport:b.sport,market:b.grade?.market,side:b.grade?.side??b.grade?.pickSide??"",
     gameTime:b.gameTime??"",matchup:b.matchup,athlete:b.grade?.playerName,event:b.grade?.gameId??b.grade?.fixtureId,
     source:b.source,homeAway:b.grade?.homeAway,
   })));
   return bets.flatMap((bet):BestBet[]=>{
     if(bet.watchOnly)return [];
-    if(!qualityLeague(bet.sport.toLowerCase()))return [bet];
+    // Coverage is wider than reviewed league support. No verified game
+    // identity, stake or matching review means no offer, not a bypass.
+    if(!supportedSport(bet.sport.toUpperCase()))return [bet];
     // Never use the ML approval for a spread, total or player prop. There are
     // no approved reviews for those new studies. Keep them in research.
     if(bet.grade?.market!=="ml"||!stakes.get(bet.id)?.stake)return [];
@@ -105,9 +108,9 @@ function liveOffer(b:BestBet,now:number){
 // The lock keeps the original ID, pick, odds, tier history and settlement.
 // Only replace the advice text. Never infer a sale from a weaker forecast.
 export function labelLocked(bets:BestBet[],now:number){
-  const offers=bets.filter(x=>liveOffer(x,now));
+  const offers=bets.filter(x=>qualityLeague(x.sport.toLowerCase())&&!x.watchOnly&&liveOffer(x,now));
   return bets.map(b=>{
-    if(!qualityLeague(b.sport.toLowerCase())||!b.status)return b;
+    if(!supportedSport(b.sport.toUpperCase())||!b.status)return b;
     if(b.status.state==="started"||Date.parse(b.gameTime??"")<=now)return {...b,howTo:"Game started. Original locked.",status:{...b.status,text:"Game started. Original locked."}};
     if(offers.includes(b)){
       return {...b,status:{...b.status,text:b.howTo+" Max 1u across this game. If already bought, HOLD. Do not add a second ticket."}};
@@ -119,7 +122,7 @@ export function labelLocked(bets:BestBet[],now:number){
     const replacement=options.length===1?options[0]:null;
     const hold="PASS for a new ticket. No current reviewed price for this bet. If already bought, HOLD. No verified better exit.";
     const text=replacement?hold+" SWITCH only if unbought or exited: "+replacement.howTo+" Never hold both sides.":hold;
-    return {...b,tier:"Lean" as const,riskUnits:0,howTo:text,status:{...b.status,state:replacement?"switched" as const:"not_recommended" as const,
+    return {...b,tier:b.tier==="Tracking"||b.tier==="Unverified"?b.tier:"Lean" as const,riskUnits:0,howTo:text,status:{...b.status,state:replacement?"switched" as const:"not_recommended" as const,
       reviewedSwitch:!!replacement,
       switchTo:replacement?replacement.pick+" "+replacement.mlQuote!.price+" at "+replacement.mlQuote!.book+" (limit "+replacement.mlQuote!.limit+")":undefined,text}};
   });
