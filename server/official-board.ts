@@ -10,6 +10,7 @@ import type { PhaseB } from "./phase-b";
 import { registerPhaseC } from "./phase-c";
 import replayJson from "./data/best-bets-replay.json";
 import { createBoardBrain, type BrainInput } from "./brain-board";
+import {currentMatchups} from "./current-matchup";
 
 const DAY=86_400_000;
 const ctDay=(ms:number)=>new Date(ms).toLocaleDateString("en-CA",{timeZone:"America/Chicago"});
@@ -105,7 +106,7 @@ export function registerOfficialBoard(app:Express, store:EvidenceStore, track:()
     try {
       if(!latest) await refresh();
       if(!latest || Date.now()-Date.parse(latest.asOf)>180_000) {res.status(503).json({error:"Pregame capture is delayed"});return;}
-      res.json(latest);
+      res.json({...latest,bets:latest.bets.map(currentMatchups().bet)});
     }catch{res.status(503).json({error:"Pregame capture is unavailable"});}
   });
   // Owner-only preview of the plan's Phase 2 and 3 rules (pull rules, private Tracking, shadow model, replay).

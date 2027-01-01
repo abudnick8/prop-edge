@@ -36,7 +36,9 @@ export function createBoardBrain(track: () => unknown, now = Date.now) {
       }
       let data:unknown;
       try {
-        const res = await fetch(base + path, { signal: AbortSignal.timeout(key==="matchup"?5000:90_000) });
+        const res = await fetch(base + path, { signal: AbortSignal.timeout(key==="matchup"?5000:90_000),
+          // Never let a public response-only comparison enter a new capture.
+          headers:key==="pow"?{"X-CIQ-Capture":"original"}:undefined });
         if (!res.ok) throw Error(key + " returned " + res.status);
         data = await res.json();
       } catch(error) {
@@ -45,7 +47,7 @@ export function createBoardBrain(track: () => unknown, now = Date.now) {
         data={leagues:{},notes:{}};
       }
       const at = now();
-      if(["lm","pow","props","bts"].includes(key))observed.set(path,{at,data});
+      if(["lm","pow","props","bts","matchup"].includes(key))observed.set(path,{at,data});
       const readAt = new Date(at).toISOString();
       if (ttl) cache.set(key, { data, readAt, until: at + ttl });
       return { data, input: { key, label, readAt, cached: false } };

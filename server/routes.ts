@@ -2,6 +2,7 @@ import {lineDay,lineDates,sameLineDay} from "../shared/line-day";
 import { finalGame, finalProp, settleSide, uniqueWeeklyRows } from "./final-settlement";
 import { buildTierRecords, countedPick, logUnits, headlineSplit, tierRecord } from "../shared/best-bets-track";
 import { registerOfficialBoard } from "./official-board";
+import {currentMatchups} from "./current-matchup";
 import { PhaseB } from "./phase-b";
 import { registerNhlPaper } from "./nhl-paper";
 import { EdgeStudy } from "./edge-study";
@@ -22679,7 +22680,10 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         if (!_nflWeeklyPickCache || _nflWeeklyPickCache.week !== weekLabel) {
           _nflWeeklyPickCache = { data: frozenNfl, ts: now, week: weekLabel };
         }
-        return res.json(withPowChalk({ ...frozenNfl, history: nflWeeklyPicksHistory, locked: true }, nflWeeklyPicksHistory));
+        const out=withPowChalk({ ...frozenNfl, history: nflWeeklyPicksHistory, locked: true }, nflWeeklyPicksHistory);
+        res.set("Cache-Control","no-store");
+        if(req.get("X-CIQ-Capture")==="original")return res.json(out);
+        return res.json(currentMatchups().week(out));
       }
 
       if (_nflWeeklyPickCache && _nflWeeklyPickCache.week === weekLabel && _nflWeeklyPickCache.data?.games?.length) {

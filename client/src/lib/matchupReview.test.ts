@@ -116,6 +116,12 @@ test("resolveVerdictView trusts backend matchupDecision without recomputing", ()
   });
 });
 
+test("older picks explain the missing snapshot; a current response label is visible",()=>{
+  assert.equal(resolveVerdictView().summaryText,"No comparison was saved with this pick.");
+  assert.match(resolveVerdictView(undefined,undefined,{isProp:true}).summaryText,/Team scoring is context only/);
+  const text="Current comparison. Added after this pick was saved. The matchup supports this side.";
+  assert.equal(resolveVerdictView({verdict:"supports",text},sampleNflMatchup).summaryText,text);
+});
 test("props show team context only when team matchup is available", () => {
   const propDecision: MatchupVerdict = { verdict: "unavailable", text: "Team scoring is context only, not a player projection." };
   const view = resolveVerdictView(propDecision, sampleNflMatchup, { isProp: true });
