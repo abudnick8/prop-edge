@@ -279,7 +279,7 @@ export function scan(data:Input,now:number,ledger?:()=>any[],profiles?:MatchupBo
   // Keep the journal's exact-key finals intact. Only the read-only scan
   // may show a nickname score on a full-name row.
   const displayFinals=new Map(finals);
-  for(const [from,to] of aliases){
+  for(const [from,to] of Array.from(aliases)){
     const score=finals.get(from),existing=displayFinals.get(to);
     if(disputed.has(from)||score&&existing&&(score.away!==existing.away||score.home!==existing.home))
       disputed.add(to);
