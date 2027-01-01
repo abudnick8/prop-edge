@@ -1,23 +1,12 @@
 import {displayCard,type BestBet} from "../../../shared/best-bets-board";
-import {canSwitch,isRed} from "../../../shared/board-lock";
-import {VERIFIED_LABEL} from "../../../shared/strategy-evidence";
+import {cardAction} from "../../../shared/bet-entry";
+export {cardAction};
 import {dayBoard,type SavedLog,type ScoreFeed} from "./gameDay";
 import {sections,recent,type Check,type Entry} from "./betSections";
 
 export type BoardInput={key:string;label:string;readAt:string;cached:boolean};
 export type Publication={bets:BestBet[];asOf?:string;strictMoneylines?:boolean;v2?:boolean;inputs?:BoardInput[]};
 export type Research={games:Check[];at?:string;delayed?:boolean};
-
-// This is the preliminary eligibility check. Only sections can clear an entry.
-export function cardAction(bet:BestBet){
-  if(bet.status?.state==="started")return "LOCKED";
-  if(canSwitch(bet.status))return "SWITCH";
-  if(isRed(bet.status)||bet.tier==="Unverified"||bet.priceGate==="PASS"||
-    (["NBA","NFL"].includes(bet.sport)&&!bet.reviewPR))return "PASS";
-  if(bet.tier==="Tracking"||(bet.tier==="Verified"&&bet.displayTier!==VERIFIED_LABEL))return "TRACKING";
-  if(!bet.permanentId)return "NOT OPEN FOR CAPTURE";
-  return bet.tier==="Lean"?"LEAN":"BET";
-}
 
 export function previewAction(row:Entry){
   if(!row.bet)return "PAPER ONLY";

@@ -344,7 +344,9 @@ function TrackRecordSection() {
           <div data-testid="track-headline" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
             <span data-testid="track-headline-record" style={{ fontSize: 12.5, fontWeight: 900, color: data.split.headline.units >= 0 ? "#15803D" : "#b91c1c", lineHeight: 1.3 }}>{t.headline}</span>
             {t.lines.map(l => <span key={l} data-testid="track-headline-other" style={{ fontSize: 10.5, fontWeight: 700, color: "#64748b", lineHeight: 1.35 }}>{l}</span>)}
-            <span style={{ fontSize: 10, color: "#94a3b8", lineHeight: 1.35 }}>The record and the table below count only bets still recommended when the game started, at their saved price.</span>
+            <span className="text-xs text-slate-600">{data.firstEntryAt
+              ? "From "+new Date(data.firstEntryAt).toLocaleDateString("en-US",{timeZone:"America/Chicago",year:"numeric",month:"short",day:"numeric"})+", new"
+              : "Newer"} picks count only when marked BET at entry and still recommended at start with a saved price. Earlier results are unchanged.</span>
           </div>
         );
       })()}

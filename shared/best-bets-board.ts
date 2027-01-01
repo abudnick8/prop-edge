@@ -22,6 +22,8 @@ export const TRACKING_TIER_LABEL = "Tracking";
 
 import {matchupLookup,reviewMatchup,supportedSport,type MatchupEvidence} from "./matchup";
 export interface BestBet extends MatchupEvidence {
+  /** Frozen Brain classification at first capture, absent on legacy cards. */
+  entryAction?:import("./bet-entry").Bucket;
   riskUnits?:number;
   reviewPR?:number;
   mlQuote?: {id:string;book:string;updated:string;checked:string;price:number;limit:number};

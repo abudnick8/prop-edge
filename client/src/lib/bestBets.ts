@@ -115,6 +115,7 @@ export function useBestBetsResults(daysBack = 5) {
 // ─────────────────────────────────────────────────────────────────────────────
 export interface TierRec { w: number; l: number; p: number; pct: number | null; units: number }
 export interface TrackRecord {
+  firstEntryAt?:string;
   target: number;
   byTier: Record<BetTier, { d7: TierRec; d30: TierRec; season: TierRec }>;
   /** Record by the tier each card was shown under on the board (what the table displays). */

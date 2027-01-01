@@ -1,5 +1,6 @@
 import type { Express } from "express";
-import { buildBestBets, displayCard, type BestBet } from "../shared/best-bets-board";
+import { buildBestBets, displayCard, fmtOdds, type BestBet } from "../shared/best-bets-board";
+import {classify} from "../shared/bet-entry";
 import { lockBoard, switchKey, type CurrentCard, type HeldOriginal, type LockState } from "../shared/board-lock";
 import { originalPick, EvidenceStore } from "./pick-evidence";
 import { labelLocked, publicPolicy, qualify, type Policy } from "./ml-promotion";
@@ -16,6 +17,9 @@ const DAY=86_400_000;
 const ctDay=(ms:number)=>new Date(ms).toLocaleDateString("en-CA",{timeZone:"America/Chicago"});
 /** Card as first shown, kept with the original so a held card renders after it leaves the ranked list or after a restart. */
 const snapshot=(b:BestBet):BestBet=>{const {status:_s,permanentId:_p,...rest}=b;return rest;};
+// The captured price can come from a verified book rather than the ranked card.
+const atSavedPrice=(b:BestBet):BestBet=>b.priceCheck&&b.priceCheck.hit!=null&&americanOf(b.odds)!==b.priceCheck.price
+  ?{...b,priceCheck:priceCheckFor(b.odds,b.grade?.market,{pct:b.priceCheck.hit,basis:b.priceCheck.hitBasis??"",n:null})}:b;
 const defaultStates=new Map<string,Exclude<LockState,"started">>();
 /** PR #80 (the lock) merged at this time. Originals saved before it have no card snapshot. */
 export const LOCK_LIVE_AT="2026-12-09T21:51:23Z";
@@ -52,12 +56,16 @@ export async function publishBoard(data:Record<string,any>, store:EvidenceStore,
   const saved=new Map<CurrentCard,HeldOriginal|null>();
   for(const c of lock.allowed){
     const r=originalPick(c.bet,data,now);
-    const s=r?await store.put({...r,card:snapshot(c.bet)}):null;
+    if(!r){saved.set(c,null);continue}
+    const first=atSavedPrice({...c.bet,permanentId:r.id,gameTime:r.gameTime,odds:fmtOdds(r.priceAmerican),
+      status:{state:"recommended",since:r.capturedAt,text:""}});
+    const shown=displayCard(policy?labelLocked([first],now)[0]:first);
+    const entryAction=classify(shown,now,!shown.privateTracking).bucket;
+    const s=await store.put({...r,card:{...snapshot(c.bet),entryAction}});
     saved.set(c,(s as HeldOriginal|null)??null);
   }
   // Break-even uses the price on the card as shown (held cards show their saved price).
-  const locked=lock.finish(saved).map(b=>b.priceCheck&&b.priceCheck.hit!=null&&americanOf(b.odds)!==b.priceCheck.price
-    ?{...b,priceCheck:priceCheckFor(b.odds,b.grade?.market,{pct:b.priceCheck.hit,basis:b.priceCheck.hitBasis??"",n:null})}:b);
+  const locked=lock.finish(saved).map(atSavedPrice);
   const bets=policy?labelLocked(locked.filter(b=>b.permanentId||!["NBA","NFL"].includes(b.sport)),now):locked;
   const logged=bets.filter(b=>b.permanentId);
   return {bets,logged,candidates};

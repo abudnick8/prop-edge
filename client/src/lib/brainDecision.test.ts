@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {decideBoard,previewAction} from "./brainDecision";
+import {classify} from "../../../shared/bet-entry";
 const now=Date.parse("2026-12-24T20:00:00Z"),asOf=new Date(now).toISOString();
 const start=new Date(now+60000).toISOString();
 const b:any={id:"x",permanentId:"fixed",gameTime:start,sport:"NHL",pick:"Jets",grade:{gameId:"fx"},
@@ -9,6 +10,16 @@ const b:any={id:"x",permanentId:"fixed",gameTime:start,sport:"NHL",pick:"Jets",g
 const check={id:"fx",sport:"NHL",start,pick:"Jets",status:"SIGNAL",matches:["goalies"],
   reason:"Tracked",price:"-140",book:"Book",matchup:"Jets @ Stars"};
 const project=(bet=b,rows:any[]=[],time=now,at=asOf)=>decideBoard({bets:[bet],asOf:at},{rows},{sports:{}},{games:[check],at:asOf},time);
+test("capture matches the Brain's BET, WATCH and PASS decisions without a price cap",()=>{
+  for(const [changes,bucket] of [[{},"recommended"],[{tier:"Lean"},"emerging"],
+    [{source:"Daily Minimum"},"pass"],[{sport:"NBA"},"emerging"],[{sport:"NFL"},"emerging"],
+    [{priceCheck:{...b.priceCheck,verdict:"PASS"}},"pass"],
+    [{odds:"-1000",priceCheck:{...b.priceCheck,price:-1000}},"recommended"]] as const){
+    const bet={...b,...changes};
+    assert.equal(classify(bet,now,true).bucket,bucket);
+    assert.equal(project(bet).issued[0].bucket,bucket);
+  }
+});
 test("one official action across previews, with separate paper evidence",()=>{
   const p=project();
   assert.equal(p.actionFor(p.bets[0]),"BET");

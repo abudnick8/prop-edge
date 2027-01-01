@@ -26,7 +26,7 @@ test("audit-time log separates tracking from the 34-25 recommended-status rows w
   assert.equal(t.headline, "Recommended at game start: 32-24, -4.80u");
   assert.deepEqual(t.lines, [
     "Tracking only: 2-1, +0.13u, not counted",
-    "Not recommended at start: 23-15, +0.91u, not counted",
+    "Not recommended at entry or start: 23-15, +0.91u, not counted",
     "Switched sides before start: 0-2, -2.00u, not counted",
     "Start status not saved: 8-4, +1.78u, not counted",
     "No saved price: 6 graded, not counted",
@@ -36,6 +36,24 @@ test("audit-time log separates tracking from the 34-25 recommended-status rows w
   const { shownByTier } = buildTierRecords(rows, ["Verified", "Strong", "Lean", "Tracking"], Date.parse("2026-12-22T18:00:00Z"), logUnits);
   const sum = Object.values(shownByTier).reduce((a, r) => [a[0] + r.season.w, a[1] + r.season.l], [0, 0]);
   assert.deepEqual(sum, [32, 24]);
+});
+
+test("Jan 1 public log retains 33-28; new passes and watches are graded outside the headline",()=>{
+  // Five additional counted rows since the Dec 22 fixture, from /api/best-bets/log?days=30.
+  const extra=[["28","lost","-247"],["28","lost","-192"],["26","lost","-311"],
+    ["25","lost","-108"],["24","won","-353"]].map(([day,result,odds])=>
+      ({date:"2026-12-"+day,result,odds,tier:"Lean",boardStatus:"recommended"}));
+  const legacy=[...graded,...extra],before=headlineSplit(legacy,logUnits);
+  assert.deepEqual(before.headline,{w:33,l:28,p:0,pct:54,units:-8.52});
+  const after=headlineSplit([...legacy,{...extra[0],entryAction:"pass"},
+    {...extra[4],entryAction:"emerging"},{...extra[4],tier:"Tracking",entryAction:"pass"}],logUnits);
+  assert.deepEqual(after.headline,before.headline);
+  assert.equal(after.notRecommended.w,before.notRecommended.w+1);
+  assert.equal(after.notRecommended.l,before.notRecommended.l+1);
+  assert.equal(after.trackingOnly.w,before.trackingOnly.w+1);
+  assert.equal(after.all.w,before.all.w+2);
+  assert.equal(after.all.l,before.all.l+1);
+  assert.equal(headlineSplit([{...extra[4],entryAction:"recommended"}],logUnits).headline.w,1);
 });
 
 test("a recommended bet with no saved price is left out of the headline; a switched bet is its own line", () => {

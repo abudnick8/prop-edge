@@ -136,7 +136,7 @@ function savedTerms(b:BestBet,o:HeldOriginal):BestBet{
   const original=o.card?.reasons?.filter(related)??[];
   const reasons=terms.reasons===o.card?.reasons?terms.reasons:
     [...terms.reasons.filter(s=>!related(s)),...original];
-  return {...terms,reasons,matchupReview:o.card?.matchupReview,matchupDecision:o.card?.matchupDecision};
+  return {...terms,reasons,entryAction:o.card?.entryAction,matchupReview:o.card?.matchupReview,matchupDecision:o.card?.matchupDecision};
 }
 
 // A permanent ID deliberately survives a line move. Keep the original model
