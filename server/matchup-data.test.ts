@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import express from "express";
+import type {AddressInfo} from "node:net";
+import {createMatchupData,registerMatchups,standingsRows,beforeToday} from "./matchup-data";
+import {MATCHUP_TTL} from "../shared/matchup";
+const now=Date.parse("2027-01-01T18:00Z"),day="2027-01-01";
+const entries=Array.from({length:30},(_,i)=>({team:{displayName:"Team "+i,abbreviation:"T"+i},
+  stats:Object.entries({wins:5,losses:5,pointsFor:1100,pointsAgainst:1100}).map(([name,value])=>({name,value}))}));
+const table={season:{year:2027},children:[{standings:{season:2027,seasonType:2,entries}}]};
+const event={date:"2027-01-01T23:00Z",season:{year:2027,type:2},status:{type:{state:"pre"}},
+  competitions:[{competitors:entries.slice(0,2).map(({team},i)=>({team,homeAway:i?"home":"away",
+    records:[{type:"total",summary:"5-5"}],score:i?"110":"100"}))}]};
+test("deduplicates reads, expires tables at TTL, rejects wrong season, no offseason requests",async()=>{
+  let clock=now,reads=0;
+  const data=createMatchupData(async path=>{reads++;return path.includes("scoreboard")?{events:[event]}:table},()=>clock);
+  const [a,b]=await Promise.all([data.slate("NBA",day),data.slate("NBA",day)]);
+  assert.equal(reads,2);assert.deepEqual(a,b);
+  assert.equal(a.games[0].matchupReview.status,"ok");
+  assert.match((await data.slate("MLB",day)).note!,/out of season/);
+  assert.equal(reads,2);
+  clock+=MATCHUP_TTL;
+  await data.table("NBA");assert.equal(reads,4);
+  assert.deepEqual(standingsRows("NBA",2026,table),[]);
+});
+test("today's earlier finals are removed from the baseline, not live games",()=>{
+  const teams=standingsRows("NBA",2027,table);
+  assert.ok(beforeToday("NBA",teams,[event],day,2027));assert.equal(teams[0].games,10);
+  const final={...event,status:{type:{completed:true,state:"post"}}};
+  assert.ok(beforeToday("NBA",teams,[final],day,2027));
+  assert.equal(teams[0].games,9);assert.equal(teams[0].allowed,990);
+  assert.equal(teams[1].scored,990);
+});
+test("read-only HTTP endpoints return 200 and show unavailability when the table fails",async t=>{
+  const data=createMatchupData(async path=>{
+    if(path.includes("scoreboard"))return {events:[event]};
+    throw Error("offline");
+  },()=>now);
+  const app=express();registerMatchups(app,data);
+  const server=app.listen(0,"127.0.0.1");
+  t.after(()=>{server.closeAllConnections();server.close()});
+  await new Promise<void>(resolve=>server.once("listening",resolve));
+  const base="http://127.0.0.1:"+(server.address() as AddressInfo).port+"/api/matchup";
+  for(const q of ["?sport=NBA&day="+day,"/board","?sport=unsupported","?sport=NBA&day=bad"]){
+    const res=await fetch(base+q);assert.equal(res.status,200);
+    const body=await res.json();assert.doesNotMatch(JSON.stringify(body),/offline/);
+    if(q.endsWith(day))assert.equal(body.games[0].matchupReview.status,"unavailable");
+  }
+});
