@@ -9,6 +9,7 @@ import { useState, useEffect, useRef } from "react";
 import { useHashLocation, navigate as wouterNavigate } from "wouter/use-hash-location";
 import ShareCard from "@/components/ShareCard";
 import MlbShareCard from "@/components/MlbShareCard";
+import { MatchupReview } from "@/components/MatchupReview";
 import { useAuth } from "@/context/AuthContext";
 import { ChevronDown, ChevronUp, Trophy, Target, TrendingUp, AlertCircle, RefreshCw, Flame, Zap, Clock, CheckCircle, AlertTriangle, BookOpen, XCircle, HelpCircle, BarChart2, X, RotateCcw, Swords, Crown, Search, Share2, Star, TrendingDown, Minus, History } from "lucide-react";
 
@@ -1751,6 +1752,16 @@ function TeamWinCard({ pick, slot, isOwner = false, onGrade }: {
         </div>
       </div>
 
+      {/* Offense vs Defense Matchup Review */}
+      <div className="px-4 pb-2">
+        <MatchupReview
+          compact
+          matchup={pick.matchupReview}
+          decision={pick.matchupDecision}
+          unavailableNote="MLB offense vs defense matchup review is not available out of season."
+        />
+      </div>
+
       {/* Starter row */}
       <div className="px-4 pb-2 flex items-start gap-3 flex-wrap">
         <div className="flex-1 min-w-0 rounded-xl px-3 py-2" style={{ background: "rgba(19,35,58,0.04)", border: "1px solid rgba(19,35,58,0.08)" }}>
@@ -2529,6 +2540,16 @@ function PickOfDayCard({ pick, label, isRunnerUp = false, isOwner = false, onGra
           )}
         </div>
         {open ? <ChevronUp size={14} style={{ color: "#6b7280", flexShrink: 0 }} /> : <ChevronDown size={14} style={{ color: "#6b7280", flexShrink: 0 }} />}
+      </div>
+
+      {/* Offense vs Defense Matchup Review */}
+      <div style={{ padding: "0 14px 10px" }}>
+        <MatchupReview
+          compact
+          matchup={pick.matchupReview}
+          decision={pick.matchupDecision}
+          unavailableNote="MLB offense vs defense matchup review is not available out of season."
+        />
       </div>
 
       {/* Deep Analysis Drawer */}

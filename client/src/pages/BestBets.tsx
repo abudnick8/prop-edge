@@ -8,6 +8,7 @@ import { MotionControl,SignalStrip } from "@/components/SignalMotion";
 import { countedPick, splitLines } from "@shared/best-bets-track";
 import { useBestBets, useBestBetsResults, useBestBetsTrackRecord, type BetTier, type ResultPick, type TierRec } from "@/lib/bestBets";
 import { EdgeCard, TierChip, TIER_STYLE, RED } from "@/components/EdgeCard";
+import { MatchupReview } from "@/components/MatchupReview";
 import { strategyName, ruleName } from "@/lib/strategyNames";
 import { displayGroup, type Entry } from "@/lib/betSections";
 import { ARCHIVE_BANNER } from "@shared/strategy-evidence";
@@ -172,6 +173,7 @@ export function LeanCard({row,held}:{row:Entry;held?:string}){
       {held?" · "+held+" if bought":""}</p>
     <p>{p?.margin!=null&&Number.isFinite(p.margin)?(p.margin>0?"+":"")+p.margin.toFixed(1)+" pts vs. break-even. ":""}
       {pass?"The saved price does not qualify.":"Not yet validated for entry."}</p>
+    <MatchupReview compact matchup={b.matchupReview} decision={b.matchupDecision} isProp={b.grade?.kind==="prop"} />
     <details className="ciq-fold mt-2 border-t border-slate-200 pt-2">
       <summary className="cursor-pointer font-semibold text-blue-900">Why this lean? View details</summary>
       {b.reasons?.map((reason,i)=><p className="mt-1" key={i}>{reason}</p>)}
@@ -205,6 +207,7 @@ function DecisionPanel({panel,rows}:{panel:typeof panels[number];rows:Entry[]}){
         </summary>
         <div className="mt-1 space-y-1 text-slate-700">
           <p>{b?.matchup??c?.matchup}</p>
+          <MatchupReview compact matchup={b?.matchupReview} decision={b?.matchupDecision} isProp={b?.grade?.kind==="prop"} />
           {b?.status&&["not_recommended","switched"].includes(b.status.state)&&<p>{b.status.text}</p>}
           {b?.status?.now&&b.status.state==="recommended"&&<p>{b.status.now}</p>}
           {b?.priceCheck&&<p>{b.priceCheck.text}</p>}
