@@ -1,4 +1,5 @@
 import type {Express} from "express";
+import axios from "axios";
 import {
   MATCHUP_TTL,matchupDay,matchupLookup,matchupSeason,supportedSport,teamKey,validTable,
   type LeagueProfiles,type MatchupBoard,type MatchupSlate,type MatchupSport,type TeamProfile,
@@ -12,14 +13,44 @@ const nhl="https://api-web.nhle.com/v1/standings/now";
 const mlb=(season:number)=>"https://statsapi.mlb.com/api/v1/standings?leagueId=103,104&season="+season+"&standingsTypes=regularSeason&hydrate=team";
 const nfl="https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard";
 const unavailable="Current regular-season scoring data unavailable.";
-type Load=(url:string)=>Promise<any>;
+type Load=(url:string,sport:MatchupSport)=>Promise<any>;
 type NflScoring=()=>Promise<Record<string,{g:number;ppg:number;papg:number}>>;
 type Table={data?:LeagueProfiles;note?:string};
-const json:Load=async url=>{
-  const res=await fetch(url,{signal:AbortSignal.timeout(4000)});
-  if(!res.ok)throw Error("Scoring feed unavailable");
-  return res.json();
-};
+const UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36";
+const mirrorUrl=(url:string)=>url.replace("https://site.api.espn.com/","https://site.web.api.espn.com/");
+
+export function createMatchupLoader(clock=Date.now):Load{
+  const warnings=new Map<string,number>();
+  async function read(url:string,sport:MatchupSport){
+    try{
+      const {data}=await axios.get(url,{headers:{"User-Agent":UA,Accept:"application/json"},
+        timeout:8000,maxContentLength:5*1024*1024,responseType:"json",transitional:{silentJSONParsing:false}});
+      // An upstream error page can come back with HTTP 200.
+      const rows=url.includes("/scoreboard")?data?.events:url.includes("nhle.com")?data?.standings:
+        url.includes("mlb.com")?data?.records:data?.children;
+      if(!Array.isArray(rows))throw Object.assign(Error(),{code:"BAD_PAYLOAD"});
+      return data;
+    }catch(error:any){
+      const host=new URL(url).hostname,status=error?.response?.status;
+      const code=Number.isInteger(status)?"HTTP_"+status:
+        /^[A-Z0-9_]{1,32}$/.test(error?.code)?error.code:"READ_FAILED";
+      const key=sport+" "+host+" "+code,now=clock();
+      if(now>=(warnings.get(key)??0)){
+        warnings.set(key,now+60_000);
+        console.warn("[matchup] "+key);
+      }
+      throw error;
+    }
+  }
+  return async(url,sport)=>{
+    try{return await read(url,sport)}
+    catch(error){
+      const alternate=mirrorUrl(url);
+      if(alternate===url)throw error;
+      return read(alternate,sport);
+    }
+  };
+}
 const required=(n:unknown)=>typeof n==="number"&&Number.isFinite(n)?n:NaN;
 const dayMs=86400000;
 
@@ -144,6 +175,8 @@ function memo<T>(clock:()=>number,ttl:number){
     const hit=cache.get(key);
     if(hit&&hit.until>now)return hit.value;
     for(const [k,v] of Array.from(cache))if(v.until<=now)cache.delete(k);
+    // The service owns this promise. A Brain/scan caller can stop waiting
+    // without cancelling the upstream request or caching a timeout result.
     const item={until:now+ttl,value:load()};
     cache.set(key,item);
     item.value.then(v=>{if(retry(v))item.until=now+60_000},()=>cache.delete(key));
@@ -151,10 +184,10 @@ function memo<T>(clock:()=>number,ttl:number){
   };
 }
 
-export function createMatchupData(load:Load=json,clock=Date.now,nflScores?:NflScoring){
+export function createMatchupData(load:Load=createMatchupLoader(),clock=Date.now,nflScores?:NflScoring){
   const tables=memo<Table>(clock,MATCHUP_TTL),slates=memo<any[]|null>(clock,5*60_000);
   const events=(sport:MatchupSport,day:string)=>slates(sport+day,async()=>{
-    const payload=await load(schedule(sport,day)).catch(()=>null);
+    const payload=await load(schedule(sport,day),sport).catch(()=>null);
     return Array.isArray(payload?.events)?payload.events:null;
   },x=>x===null);
   const table=(sport:MatchupSport)=>{
@@ -162,12 +195,12 @@ export function createMatchupData(load:Load=json,clock=Date.now,nflScores?:NflSc
     return tables(sport+day,async()=>{
       if(!year)return {note:sport+" is out of season. No current scoring comparison."};
       try{
-        const other=sport==="NHL"?load(nhl):sport==="MLB"?load(mlb(year)):
+        const other=sport==="NHL"?load(nhl,sport):sport==="MLB"?load(mlb(year),sport):
           sport==="NFL"&&nflScores?nflScores():Promise.resolve(null);
         const scheduleUrl=schedule(sport,day);
         // Never pair newly fetched standings with a five-minute-old slate.
-        const fresh=load(standings(sport)).then(async d=>{
-          const [primary,mirror]=await Promise.all([load(scheduleUrl),load(scheduleUrl.replace("site.api.","site.web.api."))]);
+        const fresh=load(standings(sport),sport).then(async d=>{
+          const [primary,mirror]=await Promise.all([load(scheduleUrl,sport),load(mirrorUrl(scheduleUrl),sport)]);
           return {d,games:confirmedSchedule(primary,mirror,day)};
         });
         const [{d,games},alt]=await Promise.all([fresh,

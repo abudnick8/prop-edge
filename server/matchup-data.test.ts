@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
+import axios from "axios";
+import {optionalReview} from "./team-review";
 import type {AddressInfo} from "node:net";
-import {createMatchupData,registerMatchups,standingsRows,beforeToday} from "./matchup-data";
+import {createMatchupData,createMatchupLoader,registerMatchups,standingsRows,beforeToday} from "./matchup-data";
 import {MATCHUP_TTL} from "../shared/matchup";
 const now=Date.parse("2027-01-01T18:00Z"),day="2027-01-01";
 const entries=Array.from({length:30},(_,i)=>({team:{displayName:"Team "+i,abbreviation:"T"+i},
@@ -19,6 +21,61 @@ test("MLB current banner with previous standings or empty StatsAPI season is una
 const event={date:"2027-01-01T23:00Z",season:{year:2027,type:2},status:{type:{state:"pre"}},
   competitions:[{competitors:entries.slice(0,2).map(({team},i)=>({team,homeAway:i?"home":"away",
     records:[{type:"total",summary:"5-5"}],score:i?"110":"100"}))}]};
+test("axios transport retries ESPN on the alternate host with the same path and request limits",async t=>{
+  const calls:string[]=[],warnings:string[]=[];
+  t.mock.method(console,"warn",(s:string)=>warnings.push(s));
+  t.mock.method(axios,"get",async(url:string,opts:any)=>{
+    calls.push(url);
+    assert.equal(opts.timeout,8000);assert.equal(opts.maxContentLength,5*1024*1024);
+    assert.match(opts.headers["User-Agent"],/Mozilla.*Chrome/);
+    assert.equal(opts.headers.Accept,"application/json");
+    if(url.includes("site.api."))throw {response:{status:503},message:"not for logs"};
+    return {data:url.includes("/scoreboard")?{events:[event]}:table};
+  });
+  const data=createMatchupData(createMatchupLoader(()=>now),()=>now);
+  const slate=await data.slate("NBA",day);
+  assert.equal(slate.games[0].matchupReview.status,"ok");
+  const primary=calls.filter(x=>x.includes("site.api."));
+  assert.equal(primary.length,3);
+  for(const url of primary)assert.ok(calls.includes(url.replace("site.api.","site.web.api.")));
+  assert.deepEqual(warnings,["[matchup] NBA site.api.espn.com HTTP_503"]);
+});
+test("bad payloads fail closed, retries stop after one mirror, diagnostics expire and never log bodies or URLs",async t=>{
+  let clock=now;
+  const calls:string[]=[],warnings:string[]=[];
+  t.mock.method(console,"warn",(s:string)=>warnings.push(s));
+  t.mock.method(axios,"get",async(url:string)=>{
+    calls.push(url);
+    if(url.includes("site.api."))return {data:"upstream HTML"};
+    throw {code:"ECONNRESET",message:"private response"};
+  });
+  const load=createMatchupLoader(()=>clock);
+  const url="https://site.api.espn.com/apis/v2/sports/basketball/nba/standings";
+  for(let i=0;i<2;i++)await assert.rejects(load(url,"NBA"));
+  assert.equal(calls.length,4);
+  assert.deepEqual(warnings,["[matchup] NBA site.api.espn.com BAD_PAYLOAD","[matchup] NBA site.web.api.espn.com ECONNRESET"]);
+  clock+=60_000;
+  assert.equal((await createMatchupData(load,()=>clock).table("NBA")).data,undefined);
+  assert.equal(warnings.length,4);
+  await assert.rejects(load("https://api-web.nhle.com/v1/standings/now","NHL"));
+  await assert.rejects(load("https://statsapi.mlb.com/api/v1/standings","MLB"));
+  assert.equal(calls.length,8);
+  assert.doesNotMatch(warnings.join(" "),/private|https|upstream/);
+});
+test("a caller deadline does not abort, duplicate or poison the cold table read",async()=>{
+  let release!:(d:any)=>void,reads=0;
+  const cold=new Promise(resolve=>{release=resolve});
+  const data=createMatchupData(async url=>{
+    if(url.includes("scoreboard"))return {events:[event]};
+    reads++;return cold;
+  },()=>now);
+  assert.equal(await optionalReview(()=>data.board(["NBA"]),10),undefined);
+  const next=data.board(["NBA"]);
+  release(table);
+  assert.equal((await next).leagues.NBA?.teams.length,30);
+  assert.equal((await data.table("NBA")).data?.teams.length,30);
+  assert.equal(reads,1);
+});
 test("deduplicates reads, expires tables at TTL, rejects wrong season, no offseason requests",async()=>{
   let clock=now,reads=0;
   const data=createMatchupData(async path=>{reads++;return path.includes("scoreboard")?{events:[event]}:table},()=>clock);
