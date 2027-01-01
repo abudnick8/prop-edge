@@ -23,11 +23,11 @@ const MLB_PARK_FACTORS: Record<string, number> = {
 };
 
 // Poisson random variate (Knuth algorithm)
-function poissonRand(lambda: number): number {
+function poissonRand(lambda: number, random:()=>number): number {
   if (lambda <= 0) return 0;
   const L = Math.exp(-lambda);
   let k = 0, p = 1.0;
-  do { k++; p *= Math.random(); } while (p > L);
+  do { k++; p *= random(); } while (p > L);
   return k - 1;
 }
 
@@ -107,9 +107,21 @@ export function simulateMLBGame(params: {
   // ── Run 100 simulations ───────────────────────────────────────
   let pickWins = 0, oppWins = 0, pushes = 0;
   const pickScores: number[] = [], oppScores: number[] = [];
+  // Local, fixed-seed Mulberry32 stream. Always draw home first so a
+  // side flip reuses the exact same 100 games rather than rerolling them.
+  let seed=0x1a2b3c4d;
+  const random=()=>{
+    let t=seed=(seed+0x6d2b79f5)>>>0;
+    t=Math.imul(t^(t>>>15),t|1);
+    t^=t+Math.imul(t^(t>>>7),t|61);
+    return ((t^(t>>>14))>>>0)/4294967296;
+  };
+  const homePick=pickSide==="home";
   for (let i = 0; i < N; i++) {
-    const ps = poissonRand(pickLambda);
-    const os = poissonRand(oppLambda);
+    const home=poissonRand(homePick?pickLambda:oppLambda,random);
+    const away=poissonRand(homePick?oppLambda:pickLambda,random);
+    const ps=homePick?home:away;
+    const os=homePick?away:home;
     pickScores.push(ps);
     oppScores.push(os);
     if (ps > os) pickWins++;
