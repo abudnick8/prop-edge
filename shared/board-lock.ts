@@ -87,7 +87,9 @@ export function stillQualifies(o: HeldOriginal, data: Record<string, any>): { ok
     // single, market+side eligible. Game-level rules (one per game, same game) apply to new cards only.
     const sides = data.propsGraded?.byMarketSide ?? null;
     const same = rows.find(r => String(r.pickSide).toLowerCase() === o.side);
-    const verdict = (r: any) => propRowVerdict(r === same && r.priceAmerican == null ? { ...r, priceAmerican: o.priceAmerican } : r, sides);
+    // The TD hold applies to new entries, not a previously issued ticket.
+    const verdict = (r: any) => propRowVerdict(r === same && r.priceAmerican == null ? { ...r, priceAmerican: o.priceAmerican } : r, sides,
+      r===same&&o.market==="Anytime TD"&&o.card?.entryAction===undefined);
     const now = same && same.line !== o.line ? `Now ${same.line} (was ${o.line})` : undefined;
     if (same && verdict(same).ok) return { ok: true, now };
     const other = rows.find(r => String(r.pickSide).toLowerCase() !== o.side && verdict(r).ok);

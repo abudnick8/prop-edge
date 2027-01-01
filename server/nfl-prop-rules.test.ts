@@ -118,8 +118,11 @@ test("Anytime TD longer than +300 never shows as a single bet", () => {
   const earnedTD = byMarketSide(graded("Anytime TD", "Over", 25, 10, 200));
   assert.equal(propRowVerdict(td(550), earnedTD).reason, PROP_TD_PASS);
   assert.equal(propRowVerdict(td(301), earnedTD).reason, PROP_TD_PASS);
-  assert.equal(propRowVerdict(td(300), earnedTD).ok, true);
-  assert.equal(propRowVerdict(td(250), null).reason, PROP_TRACKING_PASS, "TD sides still need a record");
+  assert.equal(propRowVerdict(td(300), earnedTD).ok, false);
+  assert.match(propRowVerdict(td(250), null).reason!,/Anytime TD.*Tracking/);
+  assert.equal(propCards(buildBestBets(feed([td(250)], earnedTD) as any)).length,0);
+  assert.equal(stillQualifies({market:"Anytime TD",side:"over",source:"NFL Prop",athlete:td(250).playerName} as any,
+    feed([td(250)],earnedTD)).ok,true);
   assert.equal(propCards(buildBestBets(feed([td(550)], earnedTD) as any)).length, 0);
 });
 
@@ -317,7 +320,7 @@ test("records: the recount can't put a losing default side back on the board thr
 });
 
 test("hold: Rec Yds Over makes no new card, and a held one is pulled with the hold reason", () => {
-  assert.deepEqual(PROP_HELD_TRACKING, ["Rec Yds O/U|Over"]);
+  assert.deepEqual(PROP_HELD_TRACKING, ["Rec Yds O/U|Over","Anytime TD|Over","Anytime TD|Under"]);
   assert.ok(PROP_RULE_REASONS.has(PROP_HELD_PASS));
   const great = byMarketSide(graded("Rec Yds O/U", "Over", 60, 20, -110)); // 75% with real units: still held
   assert.equal(propSideEligible("Rec Yds O/U|Over", great), false);
