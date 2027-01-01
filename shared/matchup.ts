@@ -46,6 +46,7 @@ export type TeamProfile={
   /** Totals above, optional descriptive per-game splits below. */
   splits?:Record<string,{offense:number;defense:number}>;
   conflict?:boolean;
+  pending?:boolean;
 };
 export type LeagueProfiles={
   sport:MatchupSport;teams:TeamProfile[];asOf:string;sources:string[];season:number;
@@ -172,6 +173,8 @@ export function leagueComparison(data:LeagueProfiles){
       return unavailableMatchup(sport,away.name,home.name,"No current, complete league comparison.");
     if(away.conflict||home.conflict)
       return unavailableMatchup(sport,away.name,home.name,"Scoring sources disagree. No matchup signal.");
+    if(away.pending||home.pending)
+      return unavailableMatchup(sport,away.name,home.name,"Waiting for a confirmed pregame record.");
     const eligible=Math.min(away.games,home.games)>=band.minGames;
     const homeAdjustment=neutral?0:band.homeMargin;
     const rates=(t:TeamProfile)=>({ppg:forRate(t),papg:againstRate(t)});

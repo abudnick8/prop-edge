@@ -1,14 +1,32 @@
-import {MATCHUP_TTL,matchupSeason,type Matchup} from "../shared/matchup";
+import {MATCHUP_TTL,matchupDay,matchupSeason,teamKey,type Matchup} from "../shared/matchup";
 import type {NflDvp,NflPos} from "./nfl-live-data";
+
+export async function optionalReview<T>(read:()=>Promise<T>,ms=3000){
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+    return await Promise.race([Promise.resolve().then(read),new Promise<undefined>(resolve=>{
+      timer=setTimeout(()=>resolve(undefined),ms);
+    })]);
+  }catch{return undefined}
+  finally{clearTimeout(timer)}
+}
+
+export function savedBaseballSlate(result:any,slots:string[]){
+  const saved={...result};
+  for(const key of slots)saved[key]=result[key]?{...result[key],result:"pending"}:null;
+  return saved;
+}
 
 /** Exclude static and partial DvP tables, including cached prior seasons. */
 export function verifiedPosition(dvp:NflDvp|null,team:string,pos:NflPos,now:number){
   if(!dvp||dvp.season!==matchupSeason("NFL",now))return null;
   const age=now-Date.parse(dvp.computedAt);
-  const x=dvp.teams[team]?.[pos];
-  if(!(age>=0&&age<MATCHUP_TTL)||!x||!(x.observedGames>=4&&x.observedGames===x.games)||
-    !Number.isInteger(x.rank)||x.rank<1||x.rank>32||!Number.isFinite(x.ydsPg))return null;
-  return x;
+  if(!(age>=0&&age<MATCHUP_TTL))return null;
+  const rows=Object.values(dvp.teams??{}).map(r=>r?.[pos]);
+  if(rows.length!==32||!rows.every(x=>x&&x.observedGames>=4&&x.observedGames===x.games&&
+    Number.isInteger(x.rank)&&x.rank>=1&&x.rank<=32&&Number.isFinite(x.ydsPg))||
+    new Set(rows.map(x=>x.rank)).size!==32)return null;
+  return dvp.teams[team]?.[pos]??null;
 }
 
 /** Replace the old offense-minus-offense term, never add a second bonus.
@@ -39,4 +57,33 @@ export function battingOps(stat:any){
 }
 export function opposingStaff(era:number,baseline:number){
   return (era-baseline)*.15;
+}
+
+export function teamBatting(stats:{name:string;displayValue?:string}[]){
+  const stat=(label:string)=>stats.find(x=>x.name===label)?.displayValue??"—";
+  const obp=stat("onBasePct"),slg=stat("slugAvg");
+  return {obp,slg,ops:battingOps({obp,slg})?.toFixed(3)??"—"};
+}
+
+/** A book's identifier isn't necessarily the official MLB gamePk. Match
+ * both clubs and the start on the Central slate; never reuse a team price. */
+export function fixtureMoneylines(game:any,slate:any[],offers:any[]){
+  const at=Date.parse(game.gameDate);
+  const key=(s:string)=>teamKey("MLB",s??"");
+  const home=key(game.teams?.home?.team?.name),away=key(game.teams?.away?.team?.name);
+  if(!Number.isFinite(at)||!home||!away||home===away)return null;
+  const near=(start:string)=>Math.abs(Date.parse(start)-at)<=15*60_000&&matchupDay(Date.parse(start))===matchupDay(at);
+  if(slate.filter(g=>near(g.gameDate)&&key(g.teams?.home?.team?.name)===home&&key(g.teams?.away?.team?.name)===away).length!==1)return null;
+  const matches=offers.filter(x=>near(x.commence_time)&&key(x.home_team)===home&&key(x.away_team)===away&&
+    (x.gamePk==null||String(x.gamePk)===String(game.gamePk)));
+  if(matches.length!==1)return null;
+  const outcomes=matches[0].bookmakers?.[0]?.markets?.find((m:any)=>m.key==="h2h")?.outcomes;
+  if(!Array.isArray(outcomes)||outcomes.length!==2)return null;
+  const quote=(team:string)=>{
+    const ml=outcomes.find(x=>key(x.name)===team)?.price;
+    if(!Number.isInteger(ml)||Math.abs(ml)<100)return null;
+    return {ml,impliedProb:ml>0?100/(ml+100):-ml/(100-ml)};
+  };
+  const h=quote(home),a=quote(away);
+  return h&&a?{home:h,away:a}:null;
 }

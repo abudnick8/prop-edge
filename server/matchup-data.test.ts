@@ -23,13 +23,30 @@ test("deduplicates reads, expires tables at TTL, rejects wrong season, no offsea
   let clock=now,reads=0;
   const data=createMatchupData(async path=>{reads++;return path.includes("scoreboard")?{events:[event]}:table},()=>clock);
   const [a,b]=await Promise.all([data.slate("NBA",day),data.slate("NBA",day)]);
-  assert.equal(reads,2);assert.deepEqual(a,b);
+  assert.equal(reads,4);assert.deepEqual(a,b);
   assert.equal(a.games[0].matchupReview.status,"ok");
   assert.match((await data.slate("MLB",day)).note!,/out of season/);
-  assert.equal(reads,2);
+  assert.equal(reads,4);
   clock+=MATCHUP_TTL;
-  await data.table("NBA");assert.equal(reads,4);
+  await data.table("NBA");assert.equal(reads,7);
   assert.deepEqual(standingsRows("NBA",2026,table),[]);
+});
+test("standings must precede the two fresh slate checks; partial event lists never populate the league cache",async()=>{
+  const paths:string[]=[];
+  const data=createMatchupData(async path=>{
+    paths.push(path);
+    return path.includes("scoreboard")?{events:path.includes("web.api")?[]:[event]}:table;
+  },()=>now);
+  assert.equal((await data.table("NBA")).data,undefined);
+  assert.match(paths[0],/standings/);assert.equal(paths.length,3);
+});
+test("same-day live, delayed and unverifiable records suppress affected teams only",()=>{
+  for(const row of [{...event,status:{type:{state:"in"}}},{...event,date:"2027-01-01T16:00Z"},
+    {...event,competitions:[{competitors:event.competitions[0].competitors.map(c=>({...c,records:[]}))}]}]){
+    const teams=standingsRows("NBA",2027,table);
+    assert.ok(beforeToday("NBA",teams,[row],day,2027,now));
+    assert.deepEqual(teams.filter(t=>t.pending).map(t=>t.code),["T0","T1"]);
+  }
 });
 test("today's earlier finals are removed from the baseline, not live games",()=>{
   const teams=standingsRows("NBA",2027,table);

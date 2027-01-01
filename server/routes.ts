@@ -22,8 +22,8 @@ import { storage } from "./storage";
 import { registerCoverage } from "./coverage-job";
 import { createMatchupData, registerMatchups } from "./matchup-data";
 import { simulateMLBGame } from "./mlb-team-simulation";
-import { matchupLookup,reviewMatchup,teamKey } from "../shared/matchup";
-import { battingOps,realStat,scoringContribution,verifiedPosition,positionalContribution } from "./team-review";
+import { matchupLookup,reviewMatchup } from "../shared/matchup";
+import { battingOps,teamBatting,fixtureMoneylines,optionalReview,savedBaseballSlate,realStat,scoringContribution,verifiedPosition,positionalContribution } from "./team-review";
 import { exactPropResult } from "./coverage";
 import { runScan, fetchLivePrices, computeSharpMoneyScore, tagUrgency } from "./scanner";
 import { broadcast } from "./ws";
@@ -17897,7 +17897,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       getLiveNflRosterTiers(),
       getDraftKingsNflPropLines(),
       getEspnNflIdIndex(),
-      Promise.race([computeNflDvp().catch(()=>null),new Promise<null>(resolve=>setTimeout(()=>resolve(null),3000).unref())]),
+      optionalReview(computeNflDvp).then(x=>x??null),
     ]);
     const espnId = (playerName: string) => espnIdIndex[normalizeNflPlayerName(playerName)];
 
@@ -21109,7 +21109,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
 
           return {
             teamId, teamName,
-            avg: toVal(bat, "avg"), ops: toVal(bat, "OPS"), obp: toVal(bat, "onBasePct"), slg: toVal(bat, "slugAvg"),
+            avg: toVal(bat, "avg"), ...teamBatting(bat),
             runsPerGame: parseFloat((runs / gp).toFixed(2)),
             hrPerGame:   parseFloat((hrs  / gp).toFixed(2)),
             kPct: parseFloat((ks  / pas * 100).toFixed(1)),
@@ -21704,23 +21704,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       // Only save if we have a valid primary pick AND there isn't already a valid entry for today
       const existingToday = mlbDailyPicksHistory[todayStr];
       if (primary?.pickTeam && mlbGames.length > 0 && (!existingToday || !existingToday.primary?.pickTeam)) {
-        const mlbPickSnap = (p: any) => p ? ({
-          matchupReview:p.matchupReview,matchupDecision:p.matchupDecision,
-          pickTeam: p.pickTeam, oppTeam: p.oppTeam, homeTeam: p.homeTeam, awayTeam: p.awayTeam,
-          pickSide: p.pickSide, pickML: p.pickML, spread: p.spread, total: p.total,
-          grade: p.grade, score: p.score, result: "pending",
-          reasons: p.reasons ?? [],
-          commenceTime: p.commenceTime ?? null,
-          weatherNote: p.weatherNote ?? null,
-          sharpScore: p.sharpScore ?? 0,
-          sharpDirection: p.sharpDirection ?? null,
-          analysis: p.analysis ?? null,
-        }) : null;
-        mlbDailyPicksHistory[todayStr] = {
-          date: todayStr,
-          primary: mlbPickSnap(primary),
-          runnerUp: mlbPickSnap(runnerUp),
-        };
+        mlbDailyPicksHistory[todayStr]=savedBaseballSlate(result,["primary","runnerUp"]);
         await saveMlbDailyPicks();
       }
       _mlbDailyPickCache = { data: result, ts: now, date: todayStr };
@@ -22000,34 +21984,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       } catch (e: any) { console.warn("[TeamWin] Savant CSV error:", e.message); }
 
       // ── 3. Odds API moneylines ────────────────────────────────────────────
-      let oddsMap: Record<string, { ml: number | null; impliedProb: number }> = {};
-      try {
-        {
-          for (const game of await fetchFreeOdds("mlb")) {
-            const bookmaker = (game.bookmakers ?? [])[0];
-            if (!bookmaker) continue;
-            const market = (bookmaker.markets ?? []).find((m: any) => m.key === "h2h");
-            if (!market) continue;
-            for (const outcome of (market.outcomes ?? [])) {
-              const name = (outcome.name ?? "").toLowerCase();
-              const price = outcome.price ?? 0;
-              if(name&&price)oddsMap[name] = { ml: price, impliedProb: impliedProbFromML(price) };
-            }
-          }
-        }
-      } catch (e: any) { console.warn("[TeamWin] Odds API error:", e.message); }
-      // Fallback: Action Network consensus moneylines (free, no key).
-      if (Object.keys(oddsMap).length === 0) {
-        try {
-          for (const game of await actionNetworkAsOddsApi("mlb")) {
-            const market = (game.bookmakers?.[0]?.markets ?? []).find((m: any) => m.key === "h2h");
-            for (const outcome of (market?.outcomes ?? [])) {
-              const name = (outcome.name ?? "").toLowerCase(); const price = outcome.price ?? 0;
-              if (name && price) oddsMap[name] = { ml: price, impliedProb: impliedProbFromML(price) };
-            }
-          }
-        } catch (e: any) { console.warn("[TeamWin] Action Network error:", e.message); }
-      }
+      const free=await fetchFreeOdds("mlb").catch(()=>[]);
+      const offers=free.length?free:await actionNetworkAsOddsApi("mlb").catch(()=>[]);
 
       // ── 4. Score each game ───────────────────────────────────────────────
       const scoredGames: any[] = [];
@@ -22159,8 +22117,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           ]);
 
           // ── f. Market Edge (15%) ───────────────────────────────────────
-          const oddsFor=(name:string)=>Object.entries(oddsMap).find(([k])=>teamKey("MLB",k)===teamKey("MLB",name))?.[1];
-          const homeOdds=oddsFor(homeTeam),awayOdds=oddsFor(awayTeam);
+          const prices=fixtureMoneylines(game,mlbGames,offers);
+          const homeOdds=prices?.home,awayOdds=prices?.away;
 
           if(homeBullpenScore===null||awayBullpenScore===null||homeLineupEdge===null||awayLineupEdge===null||
               homeOffenseScore===null||awayOffenseScore===null||!homeOdds||!awayOdds){
@@ -22539,11 +22497,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       // Save to history (once per day, don't overwrite)
       const existingToday = mlbTeamWinsHistory[todayStr];
       if (pick1?.pickTeam && (!existingToday?.pick1?.pickTeam)) {
-        mlbTeamWinsHistory[todayStr] = {
-          date: todayStr,
-          pick1: pick1 ? { ...pick1, result: "pending" } : null,
-          pick2: pick2 ? { ...pick2, result: "pending" } : null,
-        };
+        mlbTeamWinsHistory[todayStr]=savedBaseballSlate(result,["pick1","pick2"]);
         await saveMlbTeamWins();
       }
 
@@ -23003,7 +22957,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
 
       // Helper to get defensive matchup rank for a team (look up by team display name)
       const [liveDvpPow,nflBoard]=await Promise.all([
-        computeNflDvp().catch(()=>null),matchupData.board(["NFL"]).catch(()=>undefined)
+        optionalReview(computeNflDvp).then(x=>x??null),optionalReview(()=>matchupData.board(["NFL"]))
       ]);
       const nflReview=matchupLookup(nflBoard,Date.now());
       function getNflDefRanks(teamName: string) {

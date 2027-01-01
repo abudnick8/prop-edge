@@ -49,7 +49,26 @@ function fixture(e:any){
 /** ESPN standings can already include an earlier final from today's slate.
  * Remove those games, including both halves of any doubleheader, only when
  * the reported postgame record proves inclusion. Never subtract a live score. */
-export function beforeToday(sport:MatchupSport,teams:TeamProfile[],events:any[],day:string,year:number){
+const recordGames=(c:any)=>{
+  const summary=c.records?.find((x:any)=>x.type==="total")?.summary??c.records?.[0]?.summary;
+  return /^\d+-\d+(-\d+)?$/.test(summary)?summary.split("-").reduce((sum:number,v:string)=>sum+Number(v),0):NaN;
+};
+export function beforeToday(sport:MatchupSport,teams:TeamProfile[],events:any[],day:string,year:number,now=0){
+  for(const event of events){
+    const ms=Date.parse(event.date);
+    if(!Number.isFinite(ms))return false;
+    if(matchupDay(ms)!==day||event.season?.type===3)continue;
+    if(event.season?.year!==year||event.season?.type!==2)return false;
+    const status=event.status?.type;
+    if(status?.completed===true&&status.state==="post")continue;
+    if(status?.completed===true)return false;
+    const {away,home}=fixture(event);
+    for(const club of [away,home]){
+      const row=teams.find(t=>t.code===club?.team?.abbreviation);
+      if(!row)return false;
+      if(status?.state!=="pre"||ms<=now||row.games!==recordGames(club))row.pending=true;
+    }
+  }
   const ordered=events.filter(e=>e.season?.year===year&&e.season?.type===2&&e.status?.type?.completed===true&&
     matchupDay(Date.parse(e.date))===day).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
   for(const event of ordered){
@@ -57,9 +76,7 @@ export function beforeToday(sport:MatchupSport,teams:TeamProfile[],events:any[],
     if(!away||!home||!/^[0-9]+$/.test(away.score)||!/^[0-9]+$/.test(home.score))return false;
     const sides=[away,home].map(c=>{
       const row=teams.find(t=>t.code===c.team.abbreviation);
-      const summary=c.records?.find((x:any)=>x.type==="total")?.summary??c.records?.[0]?.summary;
-      const games=/^\d+-\d+(-\d+)?$/.test(summary)?summary.split("-").reduce((sum:number,v:string)=>sum+Number(v),0):NaN;
-      return {row,games};
+      return {row,games:recordGames(c)};
     });
     if(sides.every(({row,games})=>row&&row.games===games-1))continue;
     for(const [i,{row,games}] of Array.from(sides.entries())){
@@ -70,6 +87,23 @@ export function beforeToday(sport:MatchupSport,teams:TeamProfile[],events:any[],
     }
   }
   return validTable(sport,teams);
+}
+
+// Check both ESPN scoreboard surfaces for the identical slate and event
+// states. They are one provider, not two independent scoring sources.
+function confirmedSchedule(primary:any,mirror:any,day:string){
+  const ids=(d:any)=>{
+    if(!Array.isArray(d?.events)||d.events.length>=100)return null;
+    if(!d.events.length&&d.leagues?.[0]?.calendar?.some((x:any)=>typeof x==="string"&&x.startsWith(day)))return null;
+    const keys=d.events.map((e:any)=>{
+      const {home,away}=fixture(e);
+      return [e.id,e.date,home?.team?.abbreviation,away?.team?.abbreviation,e.status?.type?.state,
+        e.status?.type?.completed?home?.score+":"+away?.score:""].join("|");
+    });
+    return new Set(keys).size===keys.length?JSON.stringify(keys.sort()):null;
+  };
+  const key=ids(primary);
+  return key&&key===ids(mirror)?primary.events:null;
 }
 
 function crossCheck(data:LeagueProfiles,alternate:any){
@@ -130,14 +164,20 @@ export function createMatchupData(load:Load=json,clock=Date.now,nflScores?:NflSc
       try{
         const other=sport==="NHL"?load(nhl):sport==="MLB"?load(mlb(year)):
           sport==="NFL"&&nflScores?nflScores():Promise.resolve(null);
-        const [d,games,alt]=await Promise.all([load(standings(sport)),events(sport,day),
+        const scheduleUrl=schedule(sport,day);
+        // Never pair newly fetched standings with a five-minute-old slate.
+        const fresh=load(standings(sport)).then(async d=>{
+          const [primary,mirror]=await Promise.all([load(scheduleUrl),load(scheduleUrl.replace("site.api.","site.web.api."))]);
+          return {d,games:confirmedSchedule(primary,mirror,day)};
+        });
+        const [{d,games},alt]=await Promise.all([fresh,
           Promise.race([other.catch(()=>null),new Promise<null>(resolve=>setTimeout(()=>resolve(null),3500).unref())])]);
         const teams=standingsRows(sport,year,d);
         if(!teams.length||!games)return {note:unavailable};
         const data={sport,teams,season:year,asOf:new Date(now).toISOString(),sources:[standings(sport),schedule(sport,day)]};
         const checked=alt?crossCheck(data,alt):0;
         if(sport==="MLB"&&!checked)return {note:"MLB has no confirmed games for this season."};
-        if(!beforeToday(sport,teams,games,day,year))return {note:"Awaiting a consistent pregame scoring table."};
+        if(!beforeToday(sport,teams,games,day,year,clock()))return {note:"Awaiting a consistent pregame scoring table."};
         return {data};
       }catch{return {note:unavailable}}
     },x=>!x.data);

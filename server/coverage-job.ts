@@ -4,6 +4,7 @@ import type {Coverage,Feed,Learning} from "../shared/coverage";
 import {scan,grade} from "./coverage";
 import {observedFeed} from "./brain-board";
 import type {MatchupBoard} from "../shared/matchup";
+import {optionalReview} from "./team-review";
 
 type Query=(sql:string,args?:any[])=>Promise<{rows:any[]}>;
 type Batch=ReturnType<typeof scan>;
@@ -98,7 +99,7 @@ export async function readCoverage(get:(path:string)=>Promise<any>,bets:()=>Prom
       return {name,state:"ok",count:visible.length};
     }catch{return {name,state:"failed",count:0}}
   }));
-  const comparison=profiles&&Object.values(data).some(list=>list.length)?await profiles().catch(()=>undefined):undefined;
+  const comparison=profiles&&Object.values(data).some(list=>list.length)?await optionalReview(profiles):undefined;
   const now=Date.now(),at=new Date(now).toISOString();
   const batch=scan(data,now,lookup,comparison);
   const learning=query?await journal(query,batch,at).catch(()=>null):null;
