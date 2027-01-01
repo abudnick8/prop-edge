@@ -38,7 +38,8 @@ test("public board publishes only safe metadata from a complete Brain read", asy
   const request = globalThis.fetch;
   let failed = true;
   t.mock.method(globalThis, "fetch", async (url: string) =>
-    failed ? new Response(null, { status: 500 }) : Response.json(url.includes("movement?") ? [] : { private: "hidden" }));
+    url.endsWith("/matchup/board")?new Response(null,{status:503}):
+      failed ? new Response(null, { status: 500 }) : Response.json(url.includes("movement?") ? [] : { private: "hidden" }));
   const stop = registerOfficialBoard(app, { range: async () => [] } as unknown as EvidenceStore,
     () => ({ private: "hidden" }), () => {});
   const server = app.listen(0, "127.0.0.1");
@@ -51,10 +52,18 @@ test("public board publishes only safe metadata from a complete Brain read", asy
   assert.equal(result.status, 200);
   const board = await result.json();
   assert.deepEqual(board.inputs.map((i: { key: string }) => i.key),
-    ["fade","lm","pow","props","bts","btsStreak","btsAnalytics","propsGraded","track"]);
+    ["fade","lm","pow","props","bts","btsStreak","btsAnalytics","propsGraded","matchup","track"]);
   for (const i of board.inputs) {
     assert.deepEqual(Object.keys(i).sort(), ["cached","key","label","readAt"]);
     assert.ok(i.label && Date.parse(i.readAt) <= Date.parse(board.asOf));
   }
   assert.doesNotMatch(JSON.stringify(board), /hidden/);
+});
+
+test("optional matchup outage does not prevent a full official input read",async t=>{
+  t.mock.method(globalThis,"fetch",async (url:string)=>url.endsWith("/matchup/board")?
+    new Response(null,{status:503}):Response.json([]));
+  const result=await createBoardBrain(()=>({}))();
+  assert.deepEqual((result.data as any).matchup.leagues,{});
+  assert.ok(result.inputs.find(i=>i.key==="matchup"));
 });

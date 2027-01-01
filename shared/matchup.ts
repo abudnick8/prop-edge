@@ -19,13 +19,18 @@ export type Matchup={
 export type MatchupPick={market:"moneyline"|"spread"|"total"|"prop";side:"away"|"home"|"over"|"under";line?:number|null};
 export type MatchupVerdict={verdict:"supports"|"neutral"|"against"|"unavailable";text:string};
 export type MatchupEvidence={matchupReview?:Matchup;matchupDecision?:MatchupVerdict};
+export function reviewMatchup(lookup:ReturnType<typeof matchupLookup>,sport:MatchupSport,
+  away:string,home:string,start:string,pick:MatchupPick){
+  const matchupReview=lookup(sport,away,home,start);
+  return {matchupReview,matchupDecision:matchupVerdict(matchupReview,pick)};
+}
 export type MatchupGame={sport:MatchupSport;gameTime:string;awayTeam:string;homeTeam:string;matchupReview:Matchup};
 export type MatchupSlate={day:string;sport:MatchupSport;games:MatchupGame[];note?:string};
 
 // Descriptive bands in points, goals or runs. No tier or stake effects here.
 export const MATCHUP_BANDS={
   NFL:{minGames:4,ml:6.5,spread:4,total:3.5,homeMargin:0},NBA:{minGames:10,ml:4.5,spread:3,total:3.5,homeMargin:0},
-  NHL:{minGames:10,ml:0.65,spread:0.95,total:0.30,homeMargin:0},MLB:{minGames:15,ml:0.5,spread:0.5,total:1,homeMargin:0},
+  NHL:{minGames:10,ml:0.65,spread:0.95,total:0.30,homeMargin:0},MLB:{minGames:20,ml:1,spread:0.9,total:0.8,homeMargin:0},
 } as const;
 export type MatchupPolicy="display"|"demote"|"pass";
 export const MATCHUP_POLICY:Record<MatchupSport,Record<MatchupPick["market"],MatchupPolicy>>={
@@ -76,10 +81,11 @@ export function matchupLookup(board:MatchupBoard|undefined,now:number){
     const data=board?.leagues?.[sport];
     const time=Date.parse(start);
     if(!(time>now))return no("Pregame comparison unavailable after start.");
-    if(!data||data.sport!==sport||!Array.isArray(data.teams)||data.season!==matchupSeason(sport,now)||
+    if(!data||data.sport!==sport||!Array.isArray(data.teams)||!data.teams.every(t=>t&&typeof t.name==="string"&&typeof t.code==="string")||
+      !Array.isArray(data.sources)||!data.sources.every(x=>typeof x==="string")||data.season!==matchupSeason(sport,now)||
       data.season!==matchupSeason(sport,time)||!Number.isFinite(Date.parse(data.asOf))||
       matchupDay(Date.parse(data.asOf))!==matchupDay(now))
-      return no(board?.notes?.[sport]||"No current-season scoring data.");
+      return no(typeof board?.notes?.[sport]==="string"?board.notes[sport]!:"No current-season scoring data.");
     const find=(name:string)=>{
       const q=teamKey(sport,name);
       const found=data.teams.filter(t=>teamKey(sport,t.name)===q||teamKey(sport,t.code)===q);
@@ -171,7 +177,8 @@ export function leagueComparison(data:LeagueProfiles){
     const rates=(t:TeamProfile)=>({ppg:forRate(t),papg:againstRate(t)});
     return {sport,asOf,sources,leagueAverage:round(avg),homeAdjustment,
       status:eligible?"ok":"limited",games:{away:away.games,home:home.games},
-      note:eligible?undefined:"Need "+band.minGames+" completed regular-season games per team.",
+      note:!eligible?"Need "+band.minGames+" completed regular-season games per team.":
+        sources.every(url=>url.includes(".espn.com/"))?"One source: ESPN regular-season data.":undefined,
       away:direction(away,home,eligible),home:direction(home,away,eligible),
       projected:eligible?projectMatchup(sport,avg,rates(away),rates(home),neutral):null};
   };
@@ -191,7 +198,7 @@ export function matchupVerdict(m:Matchup|null|undefined,pick:MatchupPick):Matchu
   const difference=total?(p.total-line!)*(pick.side==="over"?1:-1):
     margin+(pick.market==="spread"?line!:0);
   const threshold=total?band.total:pick.market==="spread"?band.spread:band.ml;
-  const verdict=Math.abs(difference)<threshold?"neutral":difference>0?"supports":"against";
+  const verdict=Math.abs(difference)+1e-10<threshold?"neutral":difference>0?"supports":"against";
   const team=pick.side==="home"?m.home.team:m.away.team;
   const text=total?"Projected "+decimal(p.total)+" "+matchupUnit(m.sport)+" vs "+pick.side+" "+decimal(line!):
     team+" projected margin "+signed(margin)+(pick.market==="spread"?" vs spread "+signed(line!):"");

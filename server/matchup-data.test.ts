@@ -8,6 +8,14 @@ const now=Date.parse("2027-01-01T18:00Z"),day="2027-01-01";
 const entries=Array.from({length:30},(_,i)=>({team:{displayName:"Team "+i,abbreviation:"T"+i},
   stats:Object.entries({wins:5,losses:5,pointsFor:1100,pointsAgainst:1100}).map(([name,value])=>({name,value}))}));
 const table={season:{year:2027},children:[{standings:{season:2027,seasonType:2,entries}}]};
+test("MLB current banner with previous standings or empty StatsAPI season is unavailable",async()=>{
+  const rows=entries.map(e=>({...e,stats:[...e.stats,{name:"gamesPlayed",value:10}]}));
+  const mlb=(season:number)=>({...table,children:[{standings:{season,seasonType:2,entries:rows}}]});
+  assert.deepEqual(standingsRows("MLB",2027,mlb(2026)),[]);
+  const data=createMatchupData(async path=>path.includes("scoreboard")?{events:[]}:
+    path.includes("statsapi")?{records:[]}:mlb(2027),()=>Date.parse("2027-04-02T18:00Z"));
+  assert.equal((await data.table("MLB")).data,undefined);
+});
 const event={date:"2027-01-01T23:00Z",season:{year:2027,type:2},status:{type:{state:"pre"}},
   competitions:[{competitors:entries.slice(0,2).map(({team},i)=>({team,homeAway:i?"home":"away",
     records:[{type:"total",summary:"5-5"}],score:i?"110":"100"}))}]};

@@ -9,7 +9,7 @@ const espn="https://site.api.espn.com/apis/";
 const standings=(s:MatchupSport)=>espn+"v2/sports/"+paths[s]+"/standings";
 const schedule=(s:MatchupSport,d:string)=>espn+"site/v2/sports/"+paths[s]+"/scoreboard?dates="+d.replaceAll("-","")+"&limit=100";
 const nhl="https://api-web.nhle.com/v1/standings/now";
-const mlb=(season:number)=>"https://statsapi.mlb.com/api/v1/standings?leagueId=103,104&season="+season+"&standingsTypes=regularSeason";
+const mlb=(season:number)=>"https://statsapi.mlb.com/api/v1/standings?leagueId=103,104&season="+season+"&standingsTypes=regularSeason&hydrate=team";
 const nfl="https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard";
 const unavailable="Current regular-season scoring data unavailable.";
 type Load=(url:string)=>Promise<any>;
@@ -91,12 +91,16 @@ function crossCheck(data:LeagueProfiles,alternate:any){
     const key=teamKey(sport,sport==="MLB"?row.name:row.code);
     const other=entries.find(x=>x.id&&teamKey(sport,x.id)===key);
     // A feed with a game in hand is not a comparison of the same sample.
-    if(!other||row.games!==other.games||![other.scored,other.allowed].every(Number.isFinite))continue;
+    if(!other||row.games!==other.games||![other.scored,other.allowed].every(Number.isFinite)){
+      if(sport==="MLB")row.conflict=true;
+      continue;
+    }
     checked++;
     const tolerance=sport==="NFL"?row.games*0.051:0;
     if(Math.abs(row.scored-other.scored)>tolerance||Math.abs(row.allowed-other.allowed)>tolerance)row.conflict=true;
   }
   if(checked)data.sources.push(sport==="NFL"?nfl:sport==="NHL"?nhl:mlb(season));
+  return checked;
 }
 
 function memo<T>(clock:()=>number,ttl:number){
@@ -131,7 +135,8 @@ export function createMatchupData(load:Load=json,clock=Date.now,nflScores?:NflSc
         const teams=standingsRows(sport,year,d);
         if(!teams.length||!games)return {note:unavailable};
         const data={sport,teams,season:year,asOf:new Date(now).toISOString(),sources:[standings(sport),schedule(sport,day)]};
-        if(alt)crossCheck(data,alt);
+        const checked=alt?crossCheck(data,alt):0;
+        if(sport==="MLB"&&!checked)return {note:"MLB has no confirmed games for this season."};
         if(!beforeToday(sport,teams,games,day,year))return {note:"Awaiting a consistent pregame scoring table."};
         return {data};
       }catch{return {note:unavailable}}

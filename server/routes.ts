@@ -21,6 +21,9 @@ import { Server } from "http";
 import { storage } from "./storage";
 import { registerCoverage } from "./coverage-job";
 import { createMatchupData, registerMatchups } from "./matchup-data";
+import { simulateMLBGame } from "./mlb-team-simulation";
+import { matchupLookup,reviewMatchup,teamKey } from "../shared/matchup";
+import { battingOps,realStat,scoringContribution,verifiedPosition,positionalContribution } from "./team-review";
 import { exactPropResult } from "./coverage";
 import { runScan, fetchLivePrices, computeSharpMoneyScore, tagUrgency } from "./scanner";
 import { broadcast } from "./ws";
@@ -1554,9 +1557,9 @@ export function computeMoneyballV2(p: any): { mbScore: number; mbGrade: string }
 }
 
 export async function registerRoutes(httpServer: Server, app: Express) {
-  registerCoverage(app,httpServer,()=>storage.getBets(),db.query,()=>Object.values(nflPropPicks));
   const matchupData=createMatchupData(undefined,Date.now,getNflTeamScoring);
   registerMatchups(app,matchupData);
+  registerCoverage(app,httpServer,()=>storage.getBets(),db.query,()=>Object.values(nflPropPicks),matchupData.board);
   // ── Build version endpoint — used by PWA to detect stale cache and force reload ──
   const BUILD_HASH = process.env.BUILD_HASH ?? Date.now().toString(36);
   app.get("/api/version", (_req, res) => {
@@ -17890,10 +17893,11 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     // LIVE current rosters from Sleeper (catches trades/depth-chart changes).
     const rows: PropRow[] = [];
     const bookPct = 53.5; // standard -115 vig-implied probability, used ONLY when DraftKings has no posted line yet
-    const [liveRosters, dkLines, espnIdIndex] = await Promise.all([
+    const [liveRosters, dkLines, espnIdIndex,liveDefense] = await Promise.all([
       getLiveNflRosterTiers(),
       getDraftKingsNflPropLines(),
       getEspnNflIdIndex(),
+      Promise.race([computeNflDvp().catch(()=>null),new Promise<null>(resolve=>setTimeout(()=>resolve(null),3000).unref())]),
     ]);
     const espnId = (playerName: string) => espnIdIndex[normalizeNflPlayerName(playerName)];
 
@@ -17906,6 +17910,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         // "WSH" vs Sleeper's "WAS") — normalize before the roster lookup.
         const ABBR_ALIAS: Record<string, string> = { WSH: "WAS", JAC: "JAX", LA: "LAR" };
         const rosterKey = ABBR_ALIAS[teamAbbr] ?? teamAbbr;
+        const defenseRank=(pos:"QB"|"RB"|"WR"|"TE")=>verifiedPosition(liveDefense,fixNflAbbr(oppAbbr),pos,Date.now())?.rank??null;
         // Accuracy first: never revive a stale static depth chart when the
         // live roster source cannot verify a team.
         const roster = liveRosters[rosterKey];
@@ -17943,7 +17948,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
             pickSide: qbPick.pickSide, bookPct: qbPick.bookPct, modelPct: qbPick.modelPct,
             edge: qbPick.edge, confidence: qbPick.confidence,
             lastNGames: qbYds,
-            redZoneShare: null, targetShare: null, defRank: null,
+            redZoneShare: null, targetShare: null, defRank: defenseRank("QB"),
             weather: game.weather, gameTime: game.gameTime, homeAway: side,
             onDraftKings: qbDk.onDraftKings, priceAmerican: qbPick.pickSide === "Over" ? qbDk.overOdds : qbDk.underOdds,
             notes: `Pick: ${qbPick.pickSide.toUpperCase()} ${qbDk.line}. ${roster.qb} averaged ${Math.round(qbMean)} pass yds over the last ${qbYds.length} real games. The model gives the ${qbPick.pickSide.toLowerCase()} a ${qbPick.modelPct}% chance versus the book's ${qbPick.bookPct}% at the ${qbDk.onDraftKings ? "DraftKings" : "model-estimated"} line.`,
@@ -17968,7 +17973,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
             pickSide: rb1Pick.pickSide, bookPct: rb1Pick.bookPct, modelPct: rb1Pick.modelPct,
             edge: rb1Pick.edge, confidence: rb1Pick.confidence,
             lastNGames: rb1Yds,
-            redZoneShare: null, targetShare: null, defRank: null,
+            redZoneShare: null, targetShare: null, defRank: defenseRank("RB"),
             weather: game.weather, gameTime: game.gameTime, homeAway: side,
             onDraftKings: rb1Dk.onDraftKings, priceAmerican: rb1Pick.pickSide === "Over" ? rb1Dk.overOdds : rb1Dk.underOdds,
             notes: `Pick: ${rb1Pick.pickSide.toUpperCase()} ${rb1Dk.line}. ${roster.rb1} averaged ${Math.round(rb1Mean)} rush yds over the last ${rb1Yds.length} real games. The model gives the ${rb1Pick.pickSide.toLowerCase()} a ${rb1Pick.modelPct}% chance versus the book's ${rb1Pick.bookPct}% at the ${rb1Dk.onDraftKings ? "DraftKings" : "model-estimated"} line.`,
@@ -17988,7 +17993,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
                 pickSide: "Over", bookPct: rb1TDPick.bookPct, modelPct: rb1TDPick.modelPct,
                 edge: rb1TDPick.edge, confidence: rb1TDPick.confidence,
                 lastNGames: rb1TDs,
-                redZoneShare: null, targetShare: null, defRank: null,
+                redZoneShare: null, targetShare: null, defRank: defenseRank("RB"),
                 weather: game.weather, gameTime: game.gameTime, homeAway: side,
                 onDraftKings: rb1TDDk.onDraftKings, priceAmerican: rb1TDDk.line === 0.5 ? rb1TDDk.overOdds : null,
                 notes: `Pick: OVER 0.5 anytime TD. ${roster.rb1} scored in ${rb1TDPick.scoredGames} of the last ${rb1TDs.length} games and averaged ${rb1TDLambda.toFixed(2)} rushing TDs. The RB1 role and ${impliedTeamTotal.toFixed(1)} implied team points produce a ${rb1TDPick.contextPct}% scoring baseline. TDs are high-variance, so the model only publishes the Over when its ${rb1TDPick.modelPct}% estimate beats the book's ${rb1TDPick.bookPct}%.`,
@@ -18017,7 +18022,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
               pickSide: pick.pickSide, bookPct: pick.bookPct, modelPct: pick.modelPct,
               edge: pick.edge, confidence: pick.confidence,
               lastNGames: recYds,
-              redZoneShare: null, targetShare: null, defRank: null,
+              redZoneShare: null, targetShare: null, defRank: defenseRank(tag==="TE1"?"TE":"WR"),
               weather: game.weather, gameTime: game.gameTime, homeAway: side,
               onDraftKings: dk.onDraftKings, priceAmerican: pick.pickSide === "Over" ? dk.overOdds : dk.underOdds,
               notes: `Pick: ${pick.pickSide.toUpperCase()} ${dk.line}. ${playerName} (${tag}) averaged ${Math.round(mean)} receiving yds over the last ${recYds.length} real games. The model gives the ${pick.pickSide.toLowerCase()} a ${pick.modelPct}% chance versus the book's ${pick.bookPct}% at the ${dk.onDraftKings ? "DraftKings" : "model-estimated"} line.`,
@@ -18037,7 +18042,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
               pickSide: pickR.pickSide, bookPct: pickR.bookPct, modelPct: pickR.modelPct,
               edge: pickR.edge, confidence: pickR.confidence,
               lastNGames: recs,
-              redZoneShare: null, targetShare: null, defRank: null,
+              redZoneShare: null, targetShare: null, defRank: defenseRank(tag==="TE1"?"TE":"WR"),
               weather: game.weather, gameTime: game.gameTime, homeAway: side,
               onDraftKings: dkR.onDraftKings, priceAmerican: pickR.pickSide === "Over" ? dkR.overOdds : dkR.underOdds,
               notes: `Pick: ${pickR.pickSide.toUpperCase()} ${dkR.line}. ${playerName} (${tag}) averaged ${meanR.toFixed(1)} receptions over the last ${recs.length} real games. The model gives the ${pickR.pickSide.toLowerCase()} a ${pickR.modelPct}% chance versus the book's ${pickR.bookPct}% at the ${dkR.onDraftKings ? "DraftKings" : "model-estimated"} line.`,
@@ -18057,7 +18062,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
                 pickSide: "Over", bookPct: pickTd.bookPct, modelPct: pickTd.modelPct,
                 edge: pickTd.edge, confidence: pickTd.confidence,
                 lastNGames: tds,
-                redZoneShare: null, targetShare: null, defRank: null,
+                redZoneShare: null, targetShare: null, defRank: defenseRank(tag==="TE1"?"TE":"WR"),
                 weather: game.weather, gameTime: game.gameTime, homeAway: side,
                 onDraftKings: dkTd.onDraftKings, priceAmerican: dkTd.line === 0.5 ? dkTd.overOdds : null,
                 notes: `Pick: OVER 0.5 anytime TD. ${playerName} (${tag}) scored in ${pickTd.scoredGames} of the last ${tds.length} games and averaged ${lambda.toFixed(2)} receiving TDs. The ${tag} role and ${impliedTeamTotal.toFixed(1)} implied team points produce a ${pickTd.contextPct}% scoring baseline. TDs are high-variance, so the model only publishes the Over when its ${pickTd.modelPct}% estimate beats the book's ${pickTd.bookPct}%.`,
@@ -21009,6 +21014,10 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       const now = Date.now();
       const TTL = 20 * 60 * 1000;
       const LOCK_BEFORE_MS = 15 * 60 * 1000; // 15 min before first pitch
+      const savedDaily=mlbDailyPicksHistory[todayStr];
+      if(savedDaily?.primary?.pickTeam)return res.json({
+        ...savedDaily,history:mlbDailyPicksHistory,locked:true,
+      });
 
       // If we have a cached pick for today, check whether we're past the lock window
       const forceRefresh = req.query.refresh === "1";
@@ -21063,7 +21072,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       async function fetchMlbTeamStats(teamId: number, teamName: string): Promise<MlbTeamStats | null> {
         try {
           const r = await fetch(
-            `https://sports.core.api.espn.com/v2/sports/baseball/leagues/mlb/seasons/2026/types/2/teams/${teamId}/statistics`,
+            `https://sports.core.api.espn.com/v2/sports/baseball/leagues/mlb/seasons/${todayStr.slice(0,4)}/types/2/teams/${teamId}/statistics`,
             { signal: AbortSignal.timeout(6000) }
           );
           if (!r.ok) return null;
@@ -21207,144 +21216,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       ]);
 
 
-      // ══════════════════════════════════════════════════════════════════
-      // MONTE CARLO SIMULATION ENGINE — 100 game simulations per matchup
-      // Uses Poisson distribution for run scoring based on:
-      //   - Team runs/game (season), adjusted for starter ERA vs team ERA,
-      //     park factor, home field, weather, and bullpen quality.
-      // Returns { pickWinPct, oppWinPct, simPickAvg, simOppAvg,
-      //           picksWon, pushes, totalSims, predictedPickScore, predictedOppScore }
-      // ══════════════════════════════════════════════════════════════════
-
-      // Park run factors (1.0 = neutral). Hitter-friendly > 1, pitcher-friendly < 1.
-      const MLB_PARK_FACTORS: Record<string, number> = {
-        "Colorado Rockies":    1.18, "Boston Red Sox":      1.12, "Cincinnati Reds":     1.11,
-        "Texas Rangers":       1.09, "Chicago Cubs":        1.08, "Philadelphia Phillies":1.07,
-        "Baltimore Orioles":   1.06, "New York Yankees":    1.05, "Toronto Blue Jays":   1.05,
-        "Cleveland Guardians": 1.03, "Houston Astros":      1.02, "Los Angeles Dodgers": 1.01,
-        "Kansas City Royals":  1.01, "Washington Nationals":1.01, "Detroit Tigers":      0.99,
-        "Miami Marlins":       0.97, "Tampa Bay Rays":      0.97, "Chicago White Sox":   0.97,
-        "Oakland Athletics":   0.97, "Pittsburgh Pirates":  0.97, "Minnesota Twins":     0.98,
-        "Seattle Mariners":    0.95, "San Diego Padres":    0.95, "New York Mets":       0.98,
-        "San Francisco Giants":0.94, "Los Angeles Angels":  0.99, "St. Louis Cardinals": 0.99,
-        "Arizona Diamondbacks":1.04, "Atlanta Braves":      1.02, "Milwaukee Brewers":   0.98,
-      };
-
-      // Poisson random variate (Knuth algorithm)
-      function poissonRand(lambda: number): number {
-        if (lambda <= 0) return 0;
-        const L = Math.exp(-lambda);
-        let k = 0, p = 1.0;
-        do { k++; p *= Math.random(); } while (p > L);
-        return k - 1;
-      }
-
-      interface SimResult {
-        pickWinPct: number; oppWinPct: number; pushPct: number;
-        simPickAvg: number; simOppAvg: number;
-        predictedPickScore: number; predictedOppScore: number;
-        simWinPctLabel: string; sims: number;
-      }
-
-      function simulateMLBGame(params: {
-        pickTeam: string; oppTeam: string;
-        pickStats: any; oppStats: any;
-        pickStarter: any; oppStarter: any;
-        pickSide: "home" | "away";
-        total: number | null; weatherData: any;
-        sims?: number;
-      }): SimResult {
-        const N = params.sims ?? 100;
-        const { pickTeam, oppTeam, pickStats, oppStats, pickStarter, oppStarter, pickSide, total, weatherData } = params;
-
-        // ── Base run expectancy ────────────────────────────────────────
-        // Use team runs/game, fallback to league average (4.55 R/G)
-        const leagueAvg = 4.55;
-        const pickBaseRpg = (pickStats?.runsPerGame && pickStats.runsPerGame > 0) ? pickStats.runsPerGame : leagueAvg;
-        const oppBaseRpg  = (oppStats?.runsPerGame  && oppStats.runsPerGame  > 0) ? oppStats.runsPerGame  : leagueAvg;
-
-        // ── Starter ERA adjustment ────────────────────────────────────
-        // Starter suppresses scoring relative to team ERA baseline (4.50)
-        const leagueEra  = 4.50;
-        const pickStartEra = (pickStarter?.era && pickStarter.era !== "—") ? parseFloat(pickStarter.era) || leagueEra : leagueEra;
-        const oppStartEra  = (oppStarter?.era  && oppStarter.era  !== "—") ? parseFloat(oppStarter.era)  || leagueEra : leagueEra;
-
-        // Opponent scores fewer runs when facing a good starter
-        // Adjustment: ERA above/below league avg shifts lambda by ~0.4 per ERA point
-        const pickStarterSuppress = (leagueEra - oppStartEra) * 0.40; // opponent's starter vs pick's offense
-        const oppStarterSuppress  = (leagueEra - pickStartEra) * 0.40; // pick's starter vs opp's offense
-
-        // ── Park factor ───────────────────────────────────────────────
-        const homeTeam = pickSide === "home" ? pickTeam : oppTeam;
-        const parkFactor = MLB_PARK_FACTORS[homeTeam] ?? 1.0;
-
-        // ── Home field bump ───────────────────────────────────────────
-        const pickHomeBump = pickSide === "home" ? 0.18 : -0.08;
-        const oppHomeBump  = pickSide === "away" ? 0.18 : -0.08;
-
-        // ── Weather adjustments ───────────────────────────────────────
-        let weatherAdj = 0;
-        if (weatherData && !weatherData.isDome) {
-          if (weatherData.windIn  && weatherData.windMph >= 10) weatherAdj -= 0.25;
-          if (weatherData.windOut && weatherData.windMph >= 10) weatherAdj += 0.25;
-          if (weatherData.tempF <= 45) weatherAdj -= 0.30;
-          if (weatherData.tempF >= 85) weatherAdj += 0.15;
-          if ((weatherData.precipInches ?? 0) >= 0.1) weatherAdj -= 0.40;
-        }
-
-        // ── Team ERA / bullpen quality ────────────────────────────────
-        const pickTeamEra  = (pickStats?.teamEra  && pickStats.teamEra  !== "—") ? parseFloat(pickStats.teamEra)  || leagueEra : leagueEra;
-        const oppTeamEra   = (oppStats?.teamEra   && oppStats.teamEra   !== "—") ? parseFloat(oppStats.teamEra)   || leagueEra : leagueEra;
-        // Bullpen quality: team ERA vs league avg adjusts run allowed beyond starter
-        const pickBullpenAdj = (leagueEra - pickTeamEra) * 0.15;
-        const oppBullpenAdj  = (leagueEra - oppTeamEra)  * 0.15;
-
-        // ── Total line context ─────────────────────────────────────────
-        // If market total is set, nudge lambdas so combined expectations are reasonable
-        let totalScaleAdj = 1.0;
-        if (total !== null && total > 0) {
-          const rawCombined = (pickBaseRpg + pickStarterSuppress + pickHomeBump + pickBullpenAdj + weatherAdj)
-                            + (oppBaseRpg  + oppStarterSuppress  + oppHomeBump  + oppBullpenAdj  + weatherAdj);
-          if (rawCombined > 0) totalScaleAdj = (total / rawCombined) * 0.5 + 0.5; // blend 50/50 with raw
-        }
-
-        // ── Final Poisson lambdas ──────────────────────────────────────
-        const pickLambda = Math.max(2.0, (pickBaseRpg + pickStarterSuppress + pickHomeBump + pickBullpenAdj + weatherAdj) * parkFactor * totalScaleAdj);
-        const oppLambda  = Math.max(2.0, (oppBaseRpg  + oppStarterSuppress  + oppHomeBump  + oppBullpenAdj  + weatherAdj) * parkFactor * totalScaleAdj);
-
-        // ── Run 100 simulations ───────────────────────────────────────
-        let pickWins = 0, oppWins = 0, pushes = 0;
-        const pickScores: number[] = [], oppScores: number[] = [];
-        for (let i = 0; i < N; i++) {
-          const ps = poissonRand(pickLambda);
-          const os = poissonRand(oppLambda);
-          pickScores.push(ps);
-          oppScores.push(os);
-          if (ps > os) pickWins++;
-          else if (os > ps) oppWins++;
-          else pushes++;
-        }
-
-        // Median scores (sorted mid-point)
-        const sortedPick = [...pickScores].sort((a, b) => a - b);
-        const sortedOpp  = [...oppScores].sort((a, b) => a - b);
-        const medPick = sortedPick[Math.floor(N / 2)];
-        const medOpp  = sortedOpp[Math.floor(N / 2)];
-        const avgPick = parseFloat((pickScores.reduce((s, v) => s + v, 0) / N).toFixed(1));
-        const avgOpp  = parseFloat((oppScores.reduce((s, v) => s + v, 0) / N).toFixed(1));
-
-        const pickWinPct = parseFloat(((pickWins / N) * 100).toFixed(1));
-        const oppWinPct  = parseFloat(((oppWins  / N) * 100).toFixed(1));
-        const pushPct    = parseFloat(((pushes   / N) * 100).toFixed(1));
-
-        return {
-          pickWinPct, oppWinPct, pushPct,
-          simPickAvg: avgPick, simOppAvg: avgOpp,
-          predictedPickScore: medPick, predictedOppScore: medOpp,
-          simWinPctLabel: `${pickWinPct}% (${pickWins}/${N} sims)`,
-          sims: N,
-        };
-      }
+      const mlbReview=matchupLookup(await matchupData.board(["MLB"]).catch(()=>undefined),Date.now());
 
       // ── Score each game ────────────────────────────────────────────────
       const scoredGames: any[] = [];
@@ -21357,6 +21229,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       };
 
       for (const game of mlbGames) {
+        if(!(Date.parse(game.commence_time)>Date.now()+LOCK_BEFORE_MS))continue;
         const homeTeam = game.home_team ?? "";
         const awayTeam = game.away_team ?? "";
         let spreadHome: number | null = null, total: number | null = null;
@@ -21715,23 +21588,18 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         }
 
         // 4. TEAM OFFENSE vs OPPONENT PITCHING
-        analysis.offenseVsPitching = { pickTeamBatting: pickStats, oppTeamPitching: oppStats };
+        const evidence=reviewMatchup(mlbReview,"MLB",awayTeam,homeTeam,game.commence_time,{market:"moneyline",side:pickSide});
+        analysis.offenseVsPitching = { pickTeamBatting: pickStats, oppTeamPitching: oppStats, ...evidence };
+        score+=scoringContribution(evidence.matchupReview,pickSide);
+        reasons.push(evidence.matchupDecision.text);
         if (pickStats && oppStats) {
-          const pickOps  = parseFloat(pickStats.ops)  || 0.700;
-          const oppEraNum = parseFloat(oppStats.teamEra) || 4.50;
-          const pickRpg  = pickStats.runsPerGame;
-          const oppRpg   = oppStats.runsPerGame; // how many runs opp scores
+          const pickOps=realStat(pickStats.ops)??NaN;
+          const oppEraNum=realStat(oppStats.teamEra)??NaN;
           const pickWinPct = pickStats.winPct;
-
-          // Runs per game differential
-          const rpgAdv = pickRpg - oppRpg;
-          if (rpgAdv >= 0.8) { score += 8; reasons.push(`Scoring advantage: ${pickTeam} averages ${pickRpg} R/G vs ${oppTeam}'s ${oppRpg} R/G`); }
-          else if (rpgAdv >= 0.3) { score += 4; reasons.push(`Slight scoring edge: ${pickTeam} (${pickRpg} R/G) vs ${oppTeam} (${oppRpg} R/G)`); }
-          else if (rpgAdv <= -0.8) { score -= 6; reasons.push(`Scoring concern: ${pickTeam} (${pickRpg} R/G) vs ${oppTeam} (${oppRpg} R/G) — offense deficit`); }
 
           // Pick team OPS vs opponent team ERA
           if (pickOps >= 0.780 && oppEraNum >= 4.50) { score += 6; reasons.push(`${pickTeam} lineup (OPS ${pickStats.ops}) attacking a vulnerable rotation (ERA ${oppStats.teamEra})`); }
-          else if (pickOps >= 0.760) { score += 3; reasons.push(`${pickTeam} strong lineup: OPS ${pickStats.ops}, ${pickRpg} R/G`); }
+          else if (pickOps >= 0.760) { score += 3; reasons.push(`${pickTeam} strong lineup: OPS ${pickStats.ops}, ${pickStats.runsPerGame} R/G`); }
           else if (pickOps <= 0.700) { score -= 3; reasons.push(`${pickTeam} lineup concern: OPS ${pickStats.ops} — below league average offense`); }
 
           // Win percentage confidence
@@ -21805,6 +21673,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         const grade = score >= 83 ? "A" : score >= 73 ? "B+" : score >= 63 ? "B" : score >= 53 ? "C+" : "C";
 
         scoredGames.push({
+          ...evidence,
           homeTeam, awayTeam, pickTeam, oppTeam, pickSide, pickML, spread: spreadHome, total,
           score, grade, reasons, weatherNote, sharpScore, sharpDirection, publicBetPct,
           commenceTime: game.commence_time ?? null,
@@ -21836,6 +21705,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       const existingToday = mlbDailyPicksHistory[todayStr];
       if (primary?.pickTeam && mlbGames.length > 0 && (!existingToday || !existingToday.primary?.pickTeam)) {
         const mlbPickSnap = (p: any) => p ? ({
+          matchupReview:p.matchupReview,matchupDecision:p.matchupDecision,
           pickTeam: p.pickTeam, oppTeam: p.oppTeam, homeTeam: p.homeTeam, awayTeam: p.awayTeam,
           pickSide: p.pickSide, pickML: p.pickML, spread: p.spread, total: p.total,
           grade: p.grade, score: p.score, result: "pending",
@@ -22049,17 +21919,11 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   let _mlbTeamWinsCache: { data: any; ts: number; date: string } | null = null;
 
   // ── scoring helpers ────────────────────────────────────────────────────────
-  function scoreStarterEdge(savant: any): number {
-    // xERA: elite <=2.50→100, avg 4.00→50, terrible >=5.50→0
-    const xera = parseFloat(savant?.xera ?? "0") || null;
-    const xeraScore = xera !== null
-      ? Math.max(0, Math.min(100, Math.round((5.50 - xera) / (5.50 - 2.50) * 100)))
-      : 50;
-    // K%: elite >=28→100, avg 20→50, poor <=12→0
-    const kPct = parseFloat(savant?.k_percent ?? "0") || 0;
+  function scoreStarterEdge(savant: any): number|null {
+    const xera=realStat(savant?.xera),kPct=realStat(savant?.k_percent),barrel=realStat(savant?.barrel_batted_rate);
+    if(xera===null||kPct===null||barrel===null)return null;
+    const xeraScore=Math.max(0,Math.min(100,Math.round((5.5-xera)/3*100)));
     const kScore = Math.max(0, Math.min(100, Math.round((kPct - 12) / (28 - 12) * 100)));
-    // Barrel allowed: low is good. <=4%→100, avg 8%→50, >=14%→0
-    const barrel = parseFloat(savant?.barrel_batted_rate ?? "8") || 8;
     const barrelScore = Math.max(0, Math.min(100, Math.round((14 - barrel) / (14 - 4) * 100)));
     return Math.round(xeraScore * 0.50 + kScore * 0.30 + barrelScore * 0.20);
   }
@@ -22089,6 +21953,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       const TTL = 20 * 60 * 1000;
 
       // Cache check
+      const savedWins=mlbTeamWinsHistory[todayStr];
+      if(savedWins?.pick1?.pickTeam)return res.json({...savedWins,history:mlbTeamWinsHistory,locked:true});
       if (_mlbTeamWinsCache && _mlbTeamWinsCache.date === todayStr) {
         const allPicks = [_mlbTeamWinsCache.data.pick1, _mlbTeamWinsCache.data.pick2].filter(Boolean);
         const earliestMs = allPicks.reduce((min: number, p: any) => {
@@ -22109,7 +21975,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       const mlbGames: any[] = (slateResp.data?.dates ?? []).flatMap((d: any) => d.games ?? []);
       const futureGames = mlbGames.filter((g: any) => {
         const st = g.status?.abstractGameState ?? "";
-        return st !== "Final" && st !== "Live";
+        return st==="Preview"&&Date.parse(g.gameDate)>Date.now()+15*60_000;
       });
       if (futureGames.length === 0) {
         return res.json({ pick1: null, pick2: null, date: todayStr, gamesAnalyzed: 0, history: mlbTeamWinsHistory, locked: false });
@@ -22119,7 +21985,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       let localPitcherSavant: Record<string, any> = {};
       try {
         const csvResp = await axios.get(
-          `https://baseballsavant.mlb.com/leaderboard/custom?year=2026&type=pitcher&filter=&sort=4&sortDir=desc&min=25&selections=xera,xwoba,k_percent,barrel_batted_rate,whiff_percent&csv=true`,
+          `https://baseballsavant.mlb.com/leaderboard/custom?year=${todayStr.slice(0,4)}&type=pitcher&filter=&sort=4&sortDir=desc&min=25&selections=xera,xwoba,k_percent,barrel_batted_rate,whiff_percent&csv=true`,
           { timeout: 12000, responseType: "text" }
         );
         const csvLines = (csvResp.data as string).split("\n").filter(Boolean);
@@ -22145,7 +22011,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
             for (const outcome of (market.outcomes ?? [])) {
               const name = (outcome.name ?? "").toLowerCase();
               const price = outcome.price ?? 0;
-              oddsMap[name] = { ml: price, impliedProb: impliedProbFromML(price) };
+              if(name&&price)oddsMap[name] = { ml: price, impliedProb: impliedProbFromML(price) };
             }
           }
         }
@@ -22165,6 +22031,18 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
 
       // ── 4. Score each game ───────────────────────────────────────────────
       const scoredGames: any[] = [];
+      const winsReview=matchupLookup(await matchupData.board(["MLB"]).catch(()=>undefined),Date.now());
+      const unavailableGames:number[]=[];
+      const season=todayStr.slice(0,4);
+      const starter=async(id:number)=>{
+        if(!id)return null;
+        try{
+          const {data}=await axios.get(`https://statsapi.mlb.com/api/v1/people/${id}?hydrate=stats(group=[pitching],type=[season],season=${season})`,{timeout:6000});
+          const p=data?.people?.[0],stat=p?.stats?.[0]?.splits?.[0]?.stat;
+          if(!["R","L"].includes(p?.pitchHand?.code)||!stat)return null;
+          return {pitchHand:p.pitchHand.code,era:realStat(stat.era),k9:realStat(stat.strikeoutsPer9Inn),whip:realStat(stat.whip)};
+        }catch{return null;}
+      }
 
       for (const game of futureGames) {
         try {
@@ -22195,18 +22073,14 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           const awayStarterEdge = scoreStarterEdge(awayPSavant); // away starter vs home batters
 
           // ── b. Pitcher season stats (ERA, K/9, WHIP) ──────────────────
-          let homePitcherStats: any = null, awayPitcherStats: any = null;
-          try {
-            if (homePitcherId) homePitcherStats = await getPitcherSeasonStats(homePitcherId);
-          } catch { /* non-blocking */ }
-          try {
-            if (awayPitcherId) awayPitcherStats = await getPitcherSeasonStats(awayPitcherId);
-          } catch { /* non-blocking */ }
+          const [homePitcherStats,awayPitcherStats]=await Promise.all([starter(homePitcherId),starter(awayPitcherId)]);
+          if(!homePitcherStats||!awayPitcherStats||homePitcherStats.era===null||awayPitcherStats.era===null||
+              homeStarterEdge===null||awayStarterEdge===null){unavailableGames.push(gamePk);continue;}
 
           // ── c. Lineup offense vs pitcher hand (20%) ────────────────────
           // Fetch lineup splits for both sides
-          async function getTeamOffenseVsHand(lineupPlayers: any[], pitcherHand: string): Promise<number> {
-            if (!lineupPlayers || lineupPlayers.length === 0) return 50;
+          async function getTeamOffenseVsHand(lineupPlayers: any[], pitcherHand: string): Promise<number|null> {
+            if (!lineupPlayers?.length) return null;
             const sitCode = pitcherHand === "L" ? "vl" : "vr";
             let totalOps = 0, count = 0;
             const sample = lineupPlayers.slice(0, 6);
@@ -22215,19 +22089,16 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
               if (!pid) return;
               try {
                 const r = await axios.get(
-                  `https://statsapi.mlb.com/api/v1/people?personIds=${pid}&hydrate=stats(group=[hitting],type=[statSplits],sitCodes=[${sitCode}],season=2026)`,
+                  `https://statsapi.mlb.com/api/v1/people?personIds=${pid}&hydrate=stats(group=[hitting],type=[statSplits],sitCodes=[${sitCode}],season=${season})`,
                   { timeout: 6000 }
                 );
                 const splits = r.data?.people?.[0]?.stats?.[0]?.splits ?? [];
-                const stat = splits[0]?.stat;
-                if (!stat) return;
-                const obp = parseFloat(stat.obp ?? "0") || 0;
-                const slg = parseFloat(stat.slg ?? "0") || 0;
-                const ops = obp + slg;
-                if (ops > 0) { totalOps += ops; count++; }
+                const stat=splits.find((s:any)=>s.split?.code===sitCode&&String(s.season)===season)?.stat;
+                const ops=battingOps(stat);
+                if(ops!==null&&Number(stat.plateAppearances)>0){totalOps+=ops;count++;}
               } catch { /* skip */ }
             }));
-            if (count === 0) return 50;
+            if(count<3)return null;
             const avgOps = totalOps / count;
             // Normalize: .600 OPS = 0, .750 = 50, .900 = 100
             return Math.max(0, Math.min(100, Math.round((avgOps - 0.600) / (0.900 - 0.600) * 100)));
@@ -22235,8 +22106,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
 
           const homeLineup: any[] = game.lineups?.homePlayers ?? [];
           const awayLineup: any[] = game.lineups?.awayPlayers ?? [];
-          const homePitcherHand = awayPitcherStats?.pitchHand ?? "R"; // away pitcher faces home batters
-          const awayPitcherHand = homePitcherStats?.pitchHand ?? "R"; // home pitcher faces away batters
+          const homePitcherHand = awayPitcherStats.pitchHand;
+          const awayPitcherHand = homePitcherStats.pitchHand;
 
           // homeOffenseScore = how well home batters hit vs away pitcher's hand
           // awayOffenseScore = how well away batters hit vs home pitcher's hand
@@ -22246,66 +22117,57 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           ]);
 
           // ── d. Bullpen Edge (20%) ──────────────────────────────────────
-          async function getBullpenScore(teamId: number): Promise<number> {
+          async function getBullpenScore(teamId: number): Promise<number|null> {
             try {
               const r = await axios.get(
-                `https://statsapi.mlb.com/api/v1/teams/${teamId}/stats?stats=season&group=pitching&season=2026&gameType=R`,
+                `https://statsapi.mlb.com/api/v1/teams/${teamId}/stats?stats=season&group=pitching&season=${season}&gameType=R`,
                 { timeout: 6000 }
               );
               const stat = r.data?.stats?.[0]?.splits?.[0]?.stat ?? {};
-              const era = parseFloat(stat.era ?? "5.00") || 5.00;
+              const era=realStat(stat.era);
+              if(era===null||!(Number(stat.gamesPlayed)>0))return null;
               // Normalize: ERA 2.50→100, 4.00→50, 6.00→0
               return Math.max(0, Math.min(100, Math.round((6.00 - era) / (6.00 - 2.50) * 100)));
-            } catch { return 50; }
+            } catch { return null; }
           }
 
           const homeTeamId = homeTeamObj?.team?.id;
           const awayTeamId = awayTeamObj?.team?.id;
           const [homeBullpenScore, awayBullpenScore] = await Promise.all([
-            homeTeamId ? getBullpenScore(homeTeamId) : Promise.resolve(50),
-            awayTeamId ? getBullpenScore(awayTeamId) : Promise.resolve(50),
+            homeTeamId ? getBullpenScore(homeTeamId) : Promise.resolve(null),
+            awayTeamId ? getBullpenScore(awayTeamId) : Promise.resolve(null),
           ]);
 
           // ── e. Team season offense record (10% lineup edge) ──────────
-          async function getTeamOffenseRecord(teamId: number): Promise<number> {
+          async function getTeamOffenseRecord(teamId: number): Promise<number|null> {
             try {
               const r = await axios.get(
-                `https://statsapi.mlb.com/api/v1/teams/${teamId}/stats?stats=season&group=hitting&season=2026&gameType=R`,
+                `https://statsapi.mlb.com/api/v1/teams/${teamId}/stats?stats=season&group=hitting&season=${season}&gameType=R`,
                 { timeout: 6000 }
               );
               const stat = r.data?.stats?.[0]?.splits?.[0]?.stat ?? {};
-              const avg = parseFloat(stat.avg ?? "0.250") || 0.250;
-              const slg = parseFloat(stat.slg ?? "0.400") || 0.400;
-              const ops = avg + slg;
+              const ops=battingOps(stat);
+              if(ops===null||!(Number(stat.gamesPlayed)>0))return null;
               // Normalize: OPS .650→0, .750→50, .900→100
               return Math.max(0, Math.min(100, Math.round((ops - 0.650) / (0.900 - 0.650) * 100)));
-            } catch { return 50; }
+            } catch { return null; }
           }
 
           const [homeLineupEdge, awayLineupEdge] = await Promise.all([
-            homeTeamId ? getTeamOffenseRecord(homeTeamId) : Promise.resolve(50),
-            awayTeamId ? getTeamOffenseRecord(awayTeamId) : Promise.resolve(50),
+            homeTeamId ? getTeamOffenseRecord(homeTeamId) : Promise.resolve(null),
+            awayTeamId ? getTeamOffenseRecord(awayTeamId) : Promise.resolve(null),
           ]);
 
           // ── f. Market Edge (15%) ───────────────────────────────────────
-          const homeKey = homeTeam.toLowerCase();
-          const awayKey = awayTeam.toLowerCase();
-          const homeOdds = (() => {
-            for (const [k, v] of Object.entries(oddsMap)) {
-              if (homeKey.split(" ").some(w => k.includes(w.toLowerCase()))) return v;
-            }
-            return null;
-          })();
-          const awayOdds = (() => {
-            for (const [k, v] of Object.entries(oddsMap)) {
-              if (awayKey.split(" ").some(w => k.includes(w.toLowerCase()))) return v;
-            }
-            return null;
-          })();
+          const oddsFor=(name:string)=>Object.entries(oddsMap).find(([k])=>teamKey("MLB",k)===teamKey("MLB",name))?.[1];
+          const homeOdds=oddsFor(homeTeam),awayOdds=oddsFor(awayTeam);
 
-          // Market score: implied probability → 0-100
-          const homeMarketScore = homeOdds ? Math.round(homeOdds.impliedProb * 100) : 50;
-          const awayMarketScore = awayOdds ? Math.round(awayOdds.impliedProb * 100) : 50;
+          if(homeBullpenScore===null||awayBullpenScore===null||homeLineupEdge===null||awayLineupEdge===null||
+              homeOffenseScore===null||awayOffenseScore===null||!homeOdds||!awayOdds){
+            unavailableGames.push(gamePk);continue;
+          }
+          const homeMarketScore=Math.round(homeOdds.impliedProb*100);
+          const awayMarketScore=Math.round(awayOdds.impliedProb*100);
 
           // ── g. Environment (5%) ────────────────────────────────────────
           const parkFactor = await getParkFactor(venue).catch(() => 1.0);
@@ -22488,6 +22350,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           const impliedWinProb = finalImpliedWinProb;
 
           scoredGames.push({
+            ...reviewMatchup(winsReview,"MLB",awayTeam,homeTeam,commenceTime,{market:"moneyline",side:finalPickSide}),
             gamePk,
             commenceTime,
             homeTeam,
@@ -22669,7 +22532,9 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       const pick1 = scoredGames[0] ?? null;
       const pick2 = scoredGames[1] ?? null;
 
-      const result = { date: todayStr, pick1, pick2, gamesAnalyzed: futureGames.length, fetchedAt: new Date().toISOString() };
+      const result = { date:todayStr,pick1,pick2,gamesAnalyzed:futureGames.length-unavailableGames.length,
+        unavailableGames,note:unavailableGames.length?"Incomplete starter, lineup, team or market data. These games were not scored.":undefined,
+        fetchedAt:new Date().toISOString() };
 
       // Save to history (once per day, don't overwrite)
       const existingToday = mlbTeamWinsHistory[todayStr];
@@ -22845,8 +22710,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
 
       // ── WEEKLY LOCK: once this week's picks are saved to history, serve them frozen ──
       if (
-        nflWeeklyPicksHistory[weekLabel]?.primary &&
-        nflWeeklyPicksHistory[weekLabel].rosterVersion === 2
+        nflWeeklyPicksHistory[weekLabel]?.primary
       ) {
         const weekEntry = nflWeeklyPicksHistory[weekLabel];
         const frozenNfl = {
@@ -22905,7 +22769,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         ppg: number; passingYpg: number; rushingYpg: number; totalYpg: number;
         passCompPct: string; qbRating: string; turnoversGiven: number;
         // Defense (points/yards allowed)
-        defPpgAllowed: number; defPassYpgAllowed: number; defRushYpgAllowed: number; defTotalYpgAllowed: number;
+        defPpgAllowed: number|null; defPassYpgAllowed: number; defRushYpgAllowed: number; defTotalYpgAllowed: number;
         sacksFor: number; interceptions: number;
         // Record
         wins: number; losses: number; winPct: number; homeRecord: string; roadRecord: string;
@@ -22947,7 +22811,8 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           let wins = 0, losses = 0, homeRecord = "—", roadRecord = "—";
           if (recR.ok) {
             const recD: any = await recR.json();
-            const summary: string = recD?.team?.record ?? "";
+            const record=recD?.team?.record;
+            const summary:string=typeof record==="string"?record:record?.items?.find((item:any)=>item.type==="total")?.summary??"";
             if (summary.includes("-")) { const [w, l] = summary.split("-").map(Number); wins = w || 0; losses = l || 0; }
             const standSummary: string = recD?.team?.standingSummary ?? "";
             // Try next event for schedule context
@@ -22962,7 +22827,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
             passCompPct: parseFloat((completions / attempts * 100).toFixed(1)) + "%",
             qbRating: toVal(passing, "ESPNQBRating") !== "—" ? toVal(passing, "ESPNQBRating") : "—",
             turnoversGiven: ints + fumbles,
-            defPpgAllowed: 0,       // Will need opponent scoring — approximated below
+            defPpgAllowed: null,
             defPassYpgAllowed: 0,
             defRushYpgAllowed: 0,
             defTotalYpgAllowed: 0,
@@ -23100,47 +22965,6 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         return false;
       }
 
-      // ── NFL Key Players & Defensive Matchup Ranks ─────────────────────────
-      // Compact defensive matchup ranks per team (rank 1=best defense vs that pos)
-      const NFL_DEF_RANKS: Record<string, { QB: number; RB: number; WR: number; TE: number;
-        QB_ypg: number; RB_ypg: number; WR_ypg: number; TE_ypg: number;
-        QB_why: string; RB_why: string; WR_why: string; TE_why: string;
-        QB_keys: string[]; RB_keys: string[]; WR_keys: string[]; TE_keys: string[];
-      }> = {
-        "ARI": { QB: 28, QB_ypg: 278, QB_why: "Leaky secondary; blitz-heavy scheme creates big-play risk", QB_keys: ["Isaiah Simmons","Marco Wilson"], RB: 24, RB_ypg: 118, RB_why: "Light box counts leave edge running lanes open", RB_keys: ["Dennis Gardeck","Zaven Collins"], WR: 26, WR_ypg: 148, WR_why: "No true shutdown corner; CB2/CB3 exploitable vs speed", WR_keys: ["Byron Murphy","Starling Thomas V"], TE: 22, TE_ypg: 72, TE_why: "Zone over-focuses on WR depth; seam/cross routes open for TEs", TE_keys: ["Zaven Collins"] },
-        "ATL": { QB: 18, QB_ypg: 248, QB_why: "Terrell shuts one side but safety help inconsistent", QB_keys: ["A.J. Terrell","Jessie Bates III"], RB: 14, RB_ypg: 102, RB_why: "Interior DL clogs run lanes; perimeter runs still viable", RB_keys: ["Grady Jarrett","David Onyemata"], WR: 16, WR_ypg: 128, WR_why: "Terrell is lockdown CB1; slot exploitable", WR_keys: ["A.J. Terrell","Clark Phillips III"], TE: 20, TE_ypg: 68, TE_why: "Zone-heavy scheme but LBs struggle in man coverage on move TEs", TE_keys: ["Jessie Bates III","David Onyemata"] },
-        "BAL": { QB: 5, QB_ypg: 198, QB_why: "Elite LB coverage limits checkdowns; Humphrey blankets WR1s", QB_keys: ["Roquan Smith","Marlon Humphrey"], RB: 8, RB_ypg: 88, RB_why: "Madubuike and Broderick Washington stuff A-gaps; RBs sub-3.5 YPC", RB_keys: ["Justin Madubuike","Roquan Smith"], WR: 4, WR_ypg: 172, WR_why: "Hamilton erases crossers; Humphrey CB1. WRs consistently underperform", WR_keys: ["Marlon Humphrey","Kyle Hamilton"], TE: 7, TE_ypg: 48, TE_why: "Hamilton eliminates seam routes single-handedly", TE_keys: ["Kyle Hamilton","Roquan Smith"] },
-        "BUF": { QB: 12, QB_ypg: 232, QB_why: "Above-avg secondary but Milano absence creates variance", QB_keys: ["Matt Milano","Rasul Douglas"], RB: 18, RB_ypg: 108, RB_why: "Solid interior but edge inconsistent; wide-zone RBs find cutback lanes", RB_keys: ["DaQuan Jones","Poona Ford"], WR: 15, WR_ypg: 122, WR_why: "Douglas opportunistic; slot serviceable; deep ball limited by White", WR_keys: ["Rasul Douglas","Tre'Davious White"], TE: 14, TE_ypg: 58, TE_why: "Safety tandem covers seams; LB coverage on in-line TEs is a weak point", TE_keys: ["Micah Hyde","Damar Hamlin"] },
-        "CAR": { QB: 29, QB_ypg: 284, QB_why: "Rebuilding; young secondary gets torched weekly. QBs ~300 YPG vs CAR", QB_keys: ["Jaycee Horn","Jeremy Chinn"], RB: 27, RB_ypg: 128, RB_why: "DT depth issues leave B-gap lanes wide open", RB_keys: ["Derrick Brown","Yetur Gross-Matos"], WR: 30, WR_ypg: 158, WR_why: "Horn is good but rest of CB room porous; WR2/slot post WR1 lines", WR_keys: ["Jaycee Horn","Donte Jackson"], TE: 28, TE_ypg: 88, TE_why: "LB corps struggles in coverage; TEs with move skills have a field day", TE_keys: ["Shaq Thompson","Frankie Luvu"] },
-        "CHI": { QB: 20, QB_ypg: 252, QB_why: "Johnson CB1 solid but interior LB coverage creates checkdowns", QB_keys: ["Tremaine Edmunds","Jaylon Johnson"], RB: 16, RB_ypg: 105, RB_why: "Sweat collapses edge; Dexter improving. Speed backs find space", RB_keys: ["Montez Sweat","Gervon Dexter"], WR: 18, WR_ypg: 134, WR_why: "Johnson handles WR1; slot (Gordon) inconsistent — best target is slot WR", WR_keys: ["Jaylon Johnson","Kyler Gordon"], TE: 17, TE_ypg: 62, TE_why: "Edmunds handles seam but middle zones are soft; RZ TEs get looks", TE_keys: ["Tremaine Edmunds"] },
-        "CIN": { QB: 10, QB_ypg: 228, QB_why: "Hendrickson elite pressure limits QB comfort and pocket time", QB_keys: ["Trey Hendrickson","Sam Hubbard"], RB: 12, RB_ypg: 98, RB_why: "DT rotation holds gaps; pass-catching RBs still see checkdown targets", RB_keys: ["B.J. Hill","Sheldon Rankins"], WR: 11, WR_ypg: 118, WR_why: "Slot (Hilton) elite. WR1 vs Taylor-Britt exploitable; avoid slot", WR_keys: ["Mike Hilton","Cam Taylor-Britt"], TE: 9, TE_ypg: 52, TE_why: "Two-LB shell limits seam access; TEs below-average most weeks", TE_keys: ["Logan Wilson","Germaine Pratt"] },
-        "CLE": { QB: 8, QB_ypg: 214, QB_why: "Garrett best pass rusher in NFL; QBs under constant pressure", QB_keys: ["Myles Garrett","Za'Darius Smith"], RB: 6, RB_ypg: 84, RB_why: "Tomlinson controls A-gaps; Garrett turns corner on outside runs. RBs 3.3 YPC", RB_keys: ["Myles Garrett","Dalvin Tomlinson"], WR: 7, WR_ypg: 108, WR_why: "Ward lockdown CB1 when healthy; Emerson reliable CB2", WR_keys: ["Denzel Ward","Martin Emerson Jr."], TE: 11, TE_ypg: 55, TE_why: "JOK excels vs TEs in space; in-line blocked but move TEs find occasional seams", TE_keys: ["Jeremiah Owusu-Koramoah"] },
-        "DAL": { QB: 14, QB_ypg: 238, QB_why: "Diggs gambles for picks — boom-or-bust vs WR1s. Mid QBs can produce", QB_keys: ["Trevon Diggs","DaRon Bland"], RB: 10, RB_ypg: 95, RB_why: "Parsons disrupts backfield constantly; RBs sub-4.0 YPC vs DAL", RB_keys: ["Micah Parsons","Osa Odighizuwa"], WR: 13, WR_ypg: 120, WR_why: "Diggs high-risk coverage creates variance; WR1s vs Bland are the target", WR_keys: ["Trevon Diggs","DaRon Bland"], TE: 16, TE_ypg: 60, TE_why: "LB coverage middle-tier; TEs with route variety exploit zone gaps on 3rd downs", TE_keys: ["Leighton Vander Esch","Damone Clark"] },
-        "DEN": { QB: 6, QB_ypg: 202, QB_why: "Surtain arguably best CB in football; QBs avoid his side entirely", QB_keys: ["Patrick Surtain II","Nik Bonitto"], RB: 9, RB_ypg: 90, RB_why: "Stout run defense; Williams and Jones seal interior. RBs 3.6 YPC vs DEN", RB_keys: ["Jonah Williams","D.J. Jones"], WR: 5, WR_ypg: 104, WR_why: "Surtain eliminates WR1 production. McMillian handles slot", WR_keys: ["Patrick Surtain II","Ja'Quan McMillian"], TE: 8, TE_ypg: 50, TE_why: "LB coverage above average; TEs held under 50 YPG. RZ TE targets limited", TE_keys: ["Alex Singleton","Josey Jewell"] },
-        "DET": { QB: 22, QB_ypg: 258, QB_why: "Secondary struggles beyond 15 yards; QBs exploit intermediate-deep routes", QB_keys: ["Emmanuel Moseley","Carlton Davis III"], RB: 20, RB_ypg: 112, RB_why: "Good interior DL but edge contain inconsistent; outside zone runs find creases", RB_keys: ["Alim McNeill","Levi Onwuzurike"], WR: 21, WR_ypg: 138, WR_why: "Davis CB1 solid but Branch in slot can be attacked; WR2/slot produce well vs DET", WR_keys: ["Carlton Davis III","Brian Branch"], TE: 19, TE_ypg: 65, TE_why: "LBs have decent range but TEs on crossing routes exploit middle zones", TE_keys: ["Alex Anzalone","Malcolm Rodriguez"] },
-        "GB":  { QB: 16, QB_ypg: 242, QB_why: "Alexander elite when healthy; injury history creates CB2 exposure", QB_keys: ["Jaire Alexander","Quay Walker"], RB: 19, RB_ypg: 110, RB_why: "Clark disruptive but DT depth drops sharply; power runs find creases", RB_keys: ["Kenny Clark","Devonte Wyatt"], WR: 17, WR_ypg: 130, WR_why: "Alexander vs WR1 elite; attack Stokes and slot coverage", WR_keys: ["Jaire Alexander","Eric Stokes"], TE: 15, TE_ypg: 60, TE_why: "LB tandem handles seam adequately; TEs with RZ usage find value", TE_keys: ["Quay Walker","De'Vondre Campbell"] },
-        "HOU": { QB: 11, QB_ypg: 230, QB_why: "Anderson pressure forces quick decisions; Stingley limits WR1 but slot exploitable", QB_keys: ["Will Anderson Jr.","Derek Stingley Jr."], RB: 7, RB_ypg: 86, RB_why: "Anderson blows up inside runs at LOS; stout run front limits all RB types", RB_keys: ["Sheldon Rankins","Will Anderson Jr."], WR: 10, WR_ypg: 116, WR_why: "Stingley lockdown corner; Nelson serviceable. WRs avg 116 YPG vs HOU", WR_keys: ["Derek Stingley Jr.","Steven Nelson"], TE: 12, TE_ypg: 56, TE_why: "Safety depth limits TE over-middle; adequate but not elite TE coverage", TE_keys: ["Eric Murray","Jimmie Ward"] },
-        "IND": { QB: 25, QB_ypg: 268, QB_why: "Aging CB room exposed; Gilmore's coverage range declining", QB_keys: ["Kenny Moore II","Stephon Gilmore"], RB: 22, RB_ypg: 115, RB_why: "Buckner elite but rest of DL creates gap issues; RBs bounce and find edge lanes", RB_keys: ["DeForest Buckner","Grover Stewart"], WR: 24, WR_ypg: 142, WR_why: "CB depth a major concern; WR2s/slot consistently outperform projections vs IND", WR_keys: ["Kenny Moore II","Isaiah Rodgers"], TE: 26, TE_ypg: 80, TE_why: "LB coverage in space is clear weakness; TEs with route-running are prime targets", TE_keys: ["Zaire Franklin","E.J. Speed"] },
-        "JAX": { QB: 27, QB_ypg: 275, QB_why: "Campbell inconsistent; Williams ages poorly. QBs find easy completions vs soft zones", QB_keys: ["Tyson Campbell","Darious Williams"], RB: 25, RB_ypg: 122, RB_why: "Oluokun fills gaps but Walker edge setting poor; outside runs gain yards", RB_keys: ["Foye Oluokun","Travon Walker"], WR: 28, WR_ypg: 152, WR_why: "Williams getting beat regularly; WR1s post top-10 lines vs JAX", WR_keys: ["Tyson Campbell","Darious Williams"], TE: 24, TE_ypg: 78, TE_why: "LB coverage in space leaves seam routes available; TEs with target share routinely score", TE_keys: ["Foyesade Oluokun","Josh Allen (LB)"] },
-        "KC":  { QB: 3, QB_ypg: 192, QB_why: "Jones disrupts every passing concept; McDuffie elite young CB", QB_keys: ["Chris Jones","Trent McDuffie"], RB: 5, RB_ypg: 82, RB_why: "Jones collapses rushing lanes single-handedly; RBs 3.4 YPC vs KC", RB_keys: ["Chris Jones","Nick Bolton"], WR: 2, WR_ypg: 98, WR_why: "Elite CB tandem; opponents' WR1 and WR2 both suppressed. Hardest AFC WR matchup", WR_keys: ["Trent McDuffie","L'Jarius Sneed"], TE: 4, TE_ypg: 44, TE_why: "Bolton and Tranquill above-avg in coverage; TEs sub-45 YPG vs KC", TE_keys: ["Nick Bolton","Drue Tranquill"] },
-        "LAC": { QB: 17, QB_ypg: 245, QB_why: "James elite but Jackson aging; good top-to-bottom not dominant", QB_keys: ["Derwin James","J.C. Jackson"], RB: 15, RB_ypg: 103, RB_why: "Serviceable run D; interior sealed but perimeter contain inconsistent", RB_keys: ["Austin Johnson","Morgan Fox"], WR: 19, WR_ypg: 136, WR_why: "Samuel covers WR1 effectively; Taylor average in slot. WR2 matchups productive", WR_keys: ["Asante Samuel Jr.","Ja'Sir Taylor"], TE: 18, TE_ypg: 63, TE_why: "James patrols middle but zone gaps underneath; TEs find consistent PPR floor", TE_keys: ["Derwin James"] },
-        "LAR": { QB: 21, QB_ypg: 255, QB_why: "Ramsey era over; CB room rebuilding. Intermediate passing finds success", QB_keys: ["Jalen Ramsey","Ahkello Witherspoon"], RB: 17, RB_ypg: 107, RB_why: "Wagner calls run fits well but without Donald interior is patchwork", RB_keys: ["Bobby Wagner","Aaron Donald (ret.)"], WR: 22, WR_ypg: 140, WR_why: "Young CB room exploited by experienced WRs; Kendrick improving but WR1/2 post solid lines", WR_keys: ["Derion Kendrick","Cobie Durant"], TE: 21, TE_ypg: 70, TE_why: "Wagner covers TEs in zone decently; RZ TE targets available but not elite", TE_keys: ["Bobby Wagner","Troy Reeder"] },
-        "LV":  { QB: 30, QB_ypg: 288, QB_why: "One of the worst secondaries; QBs routinely hit 300+ YPG. Dream matchup vs LV", QB_keys: ["Nate Hobbs","Jack Jones"], RB: 28, RB_ypg: 130, RB_why: "Interior DL rotation thin; gaps open quickly. RBs post career games vs LV", RB_keys: ["Adam Butler","Jerry Tillery"], WR: 29, WR_ypg: 155, WR_why: "Jones gets torched in man; WR1/2/3 all post big numbers. Best WR streaming matchup", WR_keys: ["Nate Hobbs","Jack Jones"], TE: 30, TE_ypg: 90, TE_why: "LB coverage in space abysmal; seam routes, crosses, RZ targets all available", TE_keys: ["Divine Deablo","Luke Masterson"] },
-        "MIA": { QB: 15, QB_ypg: 240, QB_why: "Howard still elite but aging; Ramsey injury history concern", QB_keys: ["Jalen Ramsey","Xavien Howard"], RB: 11, RB_ypg: 96, RB_why: "Sieler disruptive interior; outside runs contained by edge discipline", RB_keys: ["Zach Sieler","Christian Wilkins"], WR: 14, WR_ypg: 122, WR_why: "Howard covers WR1; slot (Kohou) exploitable on quick routes and YAC", WR_keys: ["Xavien Howard","Kader Kohou"], TE: 13, TE_ypg: 57, TE_why: "Safety tandem limits TE seam targets; adequate TE coverage but RZ looks available", TE_keys: ["Jevon Holland","DeShon Elliott"] },
-        "MIN": { QB: 9, QB_ypg: 220, QB_why: "Flores' scheme generates pressure without blitzing; Murphy elite run-stuffer/CB1", QB_keys: ["Byron Murphy Jr.","Brian Flores (DC)"], RB: 13, RB_ypg: 100, RB_why: "Edge rush collapses outside runs; receiving backs find targets", RB_keys: ["Jonathan Greenard","Dean Lowry"], WR: 8, WR_ypg: 112, WR_why: "Murphy's physicality disrupts WR releases at line; zone limits big plays", WR_keys: ["Byron Murphy Jr.","Shaquill Griffin"], TE: 10, TE_ypg: 53, TE_why: "Hicks and Pace cover TEs in disciplined zone; seams get bracketed", TE_keys: ["Jordan Hicks","Ivan Pace Jr."] },
-        "NE":  { QB: 4, QB_ypg: 195, QB_why: "Gonzalez next elite Patriot CB; NE scheme limits QB efficiency league-wide", QB_keys: ["Christian Gonzalez","Jonathan Jones"], RB: 3, RB_ypg: 78, RB_why: "Barmore elite interior disruptor; Godchaux seals A-gaps. RBs 3.2 YPC vs NE", RB_keys: ["Christian Barmore","Davon Godchaux"], WR: 6, WR_ypg: 106, WR_why: "NE scheme confuses WR routes; Gonzalez holds WR1s under 60 YPG on average", WR_keys: ["Christian Gonzalez","Jonathan Jones"], TE: 3, TE_ypg: 42, TE_why: "LB tandem specifically coached for TE coverage; lowest TE yards allowed/game in AFC", TE_keys: ["Mack Wilson Sr.","Jahlani Tavai"] },
-        "NO":  { QB: 13, QB_ypg: 236, QB_why: "Lattimore elite when available; injury history concern. Adebo exploitable on deep routes", QB_keys: ["Marshon Lattimore","Paulson Adebo"], RB: 21, RB_ypg: 113, RB_why: "Onyemata/Bresee interior thin; RBs find running room and NO allows 4.1 YPC", RB_keys: ["David Onyemata","Bryan Bresee"], WR: 12, WR_ypg: 119, WR_why: "Lattimore eliminates WR1; Taylor solid CB2. Slot and WR2 are opportunity window vs NO", WR_keys: ["Marshon Lattimore","Alontae Taylor"], TE: 23, TE_ypg: 75, TE_why: "Davis aging; Werner inconsistent. Seam routes exploited more in recent weeks", TE_keys: ["Pete Werner","Demario Davis"] },
-        "NYG": { QB: 26, QB_ypg: 272, QB_why: "Jackson injury history leaves CB2/3 exposed; QBs produce big in 2-minute drill", QB_keys: ["Adoree' Jackson","Cor'Dale Flott"], RB: 32, RB_ypg: 135, RB_why: "Lawrence can't fix everything alone; LBs struggle to fill gaps. RBs avg 4.5 YPC — worst in NFC", RB_keys: ["Kayvon Thibodeaux","Dexter Lawrence"], WR: 27, WR_ypg: 150, WR_why: "Holmes overmatched vs speed WRs; WR2/3 targets routinely reach 80+ yards", WR_keys: ["Adoree' Jackson","Darnay Holmes"], TE: 29, TE_ypg: 86, TE_why: "LB coverage in space major weakness; TEs with receiving roles avg 80+ YPG vs NYG", TE_keys: ["Bobby Okereke","Isaiah Simmons"] },
-        "NYJ": { QB: 2, QB_ypg: 188, QB_why: "Gardner may be best CB in football; Reed elite CB2. QBs forced into checkdowns only", QB_keys: ["Sauce Gardner","D.J. Reed"], RB: 4, RB_ypg: 80, RB_why: "Williams dominates interior; RBs can't find cutback lanes. Sub-3.4 YPC vs NYJ", RB_keys: ["Quinnen Williams","Al Woods"], WR: 3, WR_ypg: 100, WR_why: "Gardner/Reed tandem toughest WR matchup in NFL; even elite WR1s modest lines", WR_keys: ["Sauce Gardner","D.J. Reed"], TE: 2, TE_ypg: 40, TE_why: "Mosley/Williams tandem best LB coverage pair in league; TEs sub-40 YPG", TE_keys: ["C.J. Mosley","Quincy Williams"] },
-        "PHI": { QB: 7, QB_ypg: 210, QB_why: "Elite CB tandem; Slay locks WR1s. Pass rush (Sweat/Reddick) forces quick decisions", QB_keys: ["Darius Slay","James Bradberry"], RB: 2, RB_ypg: 75, RB_why: "Davis and Carter arguably best DT duo in football. RBs 3.1 YPC — 2nd lowest in NFL", RB_keys: ["Jordan Davis","Jalen Carter"], WR: 9, WR_ypg: 114, WR_why: "Slay vs WR1 elite; Bradberry handles WR2. Slot coverage slightly weaker", WR_keys: ["Darius Slay","James Bradberry"], TE: 6, TE_ypg: 46, TE_why: "Dean and Baun provide excellent seam coverage; TEs sub-50 YPG regularly", TE_keys: ["Nakobe Dean","Zack Baun"] },
-        "PIT": { QB: 1, QB_ypg: 182, QB_why: "Watt most disruptive player in football; Fitzpatrick erases deep routes. QBs avg 182 YPG vs PIT", QB_keys: ["T.J. Watt","Minkah Fitzpatrick"], RB: 1, RB_ypg: 72, RB_why: "Heyward and Watt shut down every run concept. RBs 3.0 YPC — lowest in NFL", RB_keys: ["T.J. Watt","Cam Heyward"], WR: 1, WR_ypg: 92, WR_why: "Porter Jr. emerging shutdown corner; Fitzpatrick roams centerfield. Hardest WR matchup in football", WR_keys: ["Joey Porter Jr.","Minkah Fitzpatrick"], TE: 1, TE_ypg: 38, TE_why: "Queen and Holcomb elite coverage LBs; TEs avg 38 YPG vs PIT — lowest in NFL", TE_keys: ["Patrick Queen","Cole Holcomb"] },
-        "SEA": { QB: 23, QB_ypg: 260, QB_why: "Witherspoon physical press CB but Woolen gambles; QBs exploit free-release side", QB_keys: ["Devon Witherspoon","Riq Woolen"], RB: 23, RB_ypg: 116, RB_why: "Williams space eater not gap penetrator; power RBs find room, speed backs hit edges", RB_keys: ["Leonard Williams","Al Woods"], WR: 23, WR_ypg: 143, WR_why: "Woolen gambling style creates variance; WR1s held but WR2s exploit gambles", WR_keys: ["Devon Witherspoon","Riq Woolen"], TE: 25, TE_ypg: 79, TE_why: "LB coverage has declined; seam routes and crossing patterns consistent TE production vs SEA", TE_keys: ["Jerome Baker","Tyrel Dodson"] },
-        "SF":  { QB: 19, QB_ypg: 250, QB_why: "Ward good but SF relies on front-four; when contained secondary is beatable", QB_keys: ["Charvarius Ward","Tashaun Gipson"], RB: 26, RB_ypg: 125, RB_why: "Hargrave departure exposed interior; RBs avg 4.2 YPC vs SF lately", RB_keys: ["Arik Armstead","Javon Hargrave"], WR: 20, WR_ypg: 137, WR_why: "Ward contains WR1; Lenoir in slot solid. WR2 production consistent target vs SF", WR_keys: ["Charvarius Ward","Deommodore Lenoir"], TE: 27, TE_ypg: 82, TE_why: "Both Warner and Greenlaw nursing injuries; TE coverage has dropped sharply", TE_keys: ["Fred Warner","Dre Greenlaw"] },
-        "TB":  { QB: 24, QB_ypg: 262, QB_why: "Winfield elite but Davis ages; QBs find opposite side reliably", QB_keys: ["Carlton Davis","Antoine Winfield Jr."], RB: 29, RB_ypg: 132, RB_why: "Vea can't do it alone; run D team-wide problem. RBs routinely 100+ yards vs TB", RB_keys: ["Vita Vea","Logan Hall"], WR: 25, WR_ypg: 145, WR_why: "McCollum developing but gets exposed by speed; slot also weak. High WR production vs TB", WR_keys: ["Carlton Davis","Zyon McCollum"], TE: 20, TE_ypg: 68, TE_why: "Winfield covers seams; zone underneath leaks to tight ends in red zone", TE_keys: ["Antoine Winfield Jr.","SirVocea Dennis"] },
-        "TEN": { QB: 31, QB_ypg: 292, QB_why: "Worst pass defense in AFC; secondary getting torched weekly. Every QB is a streamer vs TEN", QB_keys: ["L'Jarius Sneed","Theo Jackson"], RB: 31, RB_ypg: 138, RB_why: "Even Simmons can't save run defense alone; RBs avg 4.6 YPC vs TEN", RB_keys: ["Jeffery Simmons","Teair Tart"], WR: 31, WR_ypg: 162, WR_why: "Complete CB room collapse; WR1s, WR2s, WR3s all post big lines vs TEN", WR_keys: ["Sean Murphy-Bunting","Caleb Farley"], TE: 32, TE_ypg: 96, TE_why: "Worst TE defense in NFL; Cunningham/Long can't cover NFL TEs. Prime streaming spot", TE_keys: ["Zach Cunningham","David Long Jr."] },
-        "WAS": { QB: 32, QB_ypg: 295, QB_why: "Forbes still adjusting; Fuller aging out. WAS allows the most QB yards in the league", QB_keys: ["Emmanuel Forbes","Kendall Fuller"], RB: 32, RB_ypg: 142, RB_why: "Payne and Allen good but LB/secondary run-support non-existent. Highest RB YPC allowed", RB_keys: ["Daron Payne","Jonathan Allen"], WR: 32, WR_ypg: 165, WR_why: "Porous coverage at every level; WRs of all types post career-best lines vs WAS", WR_keys: ["Emmanuel Forbes","Danny Johnson"], TE: 20, TE_ypg: 68, TE_why: "Wagner brings surprising TE coverage competence; LBs plug seam routes adequately", TE_keys: ["Cody Barton","Bobby Wagner"] },
-      };
-
       // ── NFL Key Offensive Players per team (name → role) ──────────────────
       // Pull the current depth chart before building weekly projection analysis.
       // The static map is retained only as an outage fallback.
@@ -23178,7 +23002,10 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       }
 
       // Helper to get defensive matchup rank for a team (look up by team display name)
-      const liveDvpPow = await computeNflDvp().catch(() => null);
+      const [liveDvpPow,nflBoard]=await Promise.all([
+        computeNflDvp().catch(()=>null),matchupData.board(["NFL"]).catch(()=>undefined)
+      ]);
+      const nflReview=matchupLookup(nflBoard,Date.now());
       function getNflDefRanks(teamName: string) {
         const TEAM_NAME_TO_ABBR: Record<string, string> = {
           "Kansas City Chiefs": "KC", "Buffalo Bills": "BUF", "Baltimore Ravens": "BAL",
@@ -23197,13 +23024,14 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           Object.entries(TEAM_NAME_TO_ABBR).find(([k]) => teamName.includes(k.split(" ").pop()!))?.at(1) as string | undefined ??
           null;
         if (!abbr) return null;
-        const base = NFL_DEF_RANKS[abbr]; const L = liveDvpPow?.teams?.[abbr];
-        if (!L) return base ?? null;
-        // Real season numbers replace the hand-written ranks / yards / notes.
-        const o: any = { ...(base ?? {}) };
+        const o: any = {};
         for (const pos of ["QB", "RB", "WR", "TE"] as const) {
-          o[pos] = L[pos].rank; o[`${pos}_ypg`] = L[pos].ydsPg; o[`${pos}_why`] = L[pos].why;
-          o[`${pos}_keys`] = L[pos].keyDefenders.length ? L[pos].keyDefenders.map(k => k.replace(/ \(.*\)$/, "")) : (base as any)?.[`${pos}_keys`] ?? [];
+          const current=verifiedPosition(liveDvpPow,fixNflAbbr(abbr),pos,Date.now());
+          if(!current)return null;
+          o[pos]=current.rank;
+          o[pos+"_ypg"]=current.ydsPg;
+          o[pos+"_why"]=current.why;
+          o[pos+"_keys"]=current.keyDefenders.map(k=>k.replace(/ \(.*\)$/, ""));
         }
         return o;
       }
@@ -23211,6 +23039,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       const scoredNfl: any[] = [];
 
       for (const game of nflGames) {
+        if(!(Date.parse(game.commence_time)>Date.now()+LOCK_BEFORE_MS))continue;
         const homeTeam = game.home_team ?? "";
         const awayTeam = game.away_team ?? "";
 
@@ -23392,23 +23221,20 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         }
 
         // 3. OFFENSE vs DEFENSE MATCHUP
-        analysis.offenseDefense = { pickStats, oppStats };
+        const evidence=reviewMatchup(nflReview,"NFL",awayTeam,homeTeam,game.commence_time,{market:"moneyline",side:pickSide});
+        const m=evidence.matchupReview;
+        const other=pickSide==="home"?"away":"home";
+        const display=(stats:NflTeamStats|null,side:"home"|"away",opponent:"home"|"away")=>({
+          ...stats,ppg:m[side].offense.value??stats?.ppg??null,defPpgAllowed:m[opponent].opposingDefense.value,
+        });
+        analysis.offenseDefense = { pickStats:display(pickStats,pickSide,other), oppStats:display(oppStats,other,pickSide) };
         analysis.keyPlayers = { pick: pickKeyPlayers, opp: oppKeyPlayers };
-        analysis.defMatchup = { pickDef: pickDefRanks, oppDef: oppDefRanks };
+        analysis.defMatchup = { pickDef: pickDefRanks, oppDef: oppDefRanks,
+          source:pickDefRanks&&oppDefRanks?"Live defense vs position":"Unavailable",asOf:liveDvpPow?.computedAt??null };
+        score+=scoringContribution(m,pickSide);
+        reasons.push(evidence.matchupDecision.text);
 
         if (pickStats && oppStats) {
-          // Scoring offense vs defense
-          const ppgAdv = pickStats.ppg - oppStats.ppg; // positive = pick team scores more
-          if (ppgAdv >= 7)  { score += 10; reasons.push(`Scoring dominance: ${pickTeam} averages ${pickStats.ppg} PPG vs ${oppTeam} ${oppStats.ppg} PPG`); }
-          else if (ppgAdv >= 3)  { score += 6;  reasons.push(`Scoring edge: ${pickTeam} (${pickStats.ppg} PPG) vs ${oppTeam} (${oppStats.ppg} PPG)`); }
-          else if (ppgAdv <= -7) { score -= 8;  reasons.push(`Scoring deficit: ${pickTeam} (${pickStats.ppg} PPG) well behind ${oppTeam} (${oppStats.ppg} PPG)`); }
-          else if (ppgAdv <= -3) { score -= 4;  reasons.push(`Slight scoring deficit vs ${oppTeam} (${oppStats.ppg} vs ${pickStats.ppg} PPG)`); }
-
-          // Passing offense vs opponent sacks
-          const passAdv = pickStats.passingYpg - oppStats.passingYpg;
-          if (passAdv >= 40) { score += 5; reasons.push(`${pickTeam} passing advantage: ${pickStats.passingYpg} pass yds/g vs ${oppTeam}'s ${oppStats.passingYpg}`); }
-          else if (passAdv <= -40) { score -= 4; reasons.push(`Passing deficit vs ${oppTeam}: ${pickStats.passingYpg} vs ${oppStats.passingYpg} yds/g`); }
-
           // Turnover threat
           if (pickStats.turnoversGiven >= 20) { score -= 5; reasons.push(`Turnover concern: ${pickTeam} has given away ${pickStats.turnoversGiven} turnovers this season`); }
           else if (pickStats.turnoversGiven <= 8) { score += 4; reasons.push(`Ball security strength: ${pickTeam} only ${pickStats.turnoversGiven} turnovers this season`); }
@@ -23419,36 +23245,15 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
 
           // Win percentage
           if (pickStats.winPct >= 0.600) { score += 5; reasons.push(`${pickTeam} elite record: ${Math.round(pickStats.winPct * 100)}% win rate`); }
-          else if (pickStats.winPct <= 0.380) { score -= 5; reasons.push(`${pickTeam} poor record: ${Math.round(pickStats.winPct * 100)}% win rate`); }
+          else if (pickStats.wins+pickStats.losses>0&&pickStats.winPct <= 0.380) { score -= 5; reasons.push(`${pickTeam} poor record: ${Math.round(pickStats.winPct * 100)}% win rate`); }
         }
 
-        // 3b. POSITIONAL MATCHUP ANALYSIS (pick team offense vs opp defense)
-        if (oppDefRanks) {
-          // QB matchup: how good is the opponent's defense vs QB?
-          if (oppDefRanks.QB <= 8) {
-            score -= 4;
-            reasons.push(`${pickTeam} QB faces elite pass defense (Rank ${oppDefRanks.QB} vs QB, ${oppDefRanks.QB_ypg} YPG allowed) — ${oppDefRanks.QB_why}`);
-          } else if (oppDefRanks.QB >= 25) {
-            score += 5;
-            reasons.push(`${pickTeam} QB faces vulnerable pass defense (Rank ${oppDefRanks.QB} vs QB, ${oppDefRanks.QB_ypg} YPG allowed) — ${oppDefRanks.QB_why}`);
-          }
-          // WR matchup
-          if (oppDefRanks.WR <= 6) {
-            score -= 3;
-            reasons.push(`${oppTeam} elite CB coverage (Rank ${oppDefRanks.WR} vs WR) — ${pickKeyPlayers?.wr1 ? pickKeyPlayers.wr1 + " will be tested" : "WRs will face tough coverage"}`);
-          } else if (oppDefRanks.WR >= 24) {
-            score += 4;
-            reasons.push(`${pickTeam} WRs face weak secondary (Rank ${oppDefRanks.WR} vs WR, ${oppDefRanks.WR_ypg} YPG allowed) — favorable receiving matchup`);
-          }
-          // RB matchup
-          if (oppDefRanks.RB <= 5) {
-            score -= 2;
-            reasons.push(`${oppTeam} stout run defense (Rank ${oppDefRanks.RB} vs RB) — ${pickKeyPlayers?.rb ? pickKeyPlayers.rb + " faces a tough matchup" : "rushing game may struggle"}`);
-          } else if (oppDefRanks.RB >= 26) {
-            score += 3;
-            reasons.push(`${pickTeam} RB faces porous run defense (Rank ${oppDefRanks.RB} vs RB) — ${pickKeyPlayers?.rb ? pickKeyPlayers.rb + " should have a big day" : "ground game should thrive"}`);
-          }
-        }
+        // Apply the same opposing positional tests in each direction.
+        if(pickDefRanks&&oppDefRanks){
+          score+=positionalContribution(pickDefRanks,oppDefRanks);
+          const ranks=(d:any)=>[d.QB,d.WR,d.RB].join("/");
+          reasons.push("Defense faced (QB/WR/RB ranks): "+pickTeam+" vs "+ranks(oppDefRanks)+"; "+oppTeam+" vs "+ranks(pickDefRanks));
+        }else reasons.push("Live defensive position ranks unavailable.");
 
         // 4. HOME FIELD
         analysis.homeField = { pickSide, homeRecord: pickSide === "home" ? pickStats?.homeRecord : null, roadRecord: pickSide === "away" ? pickStats?.roadRecord : null };
@@ -23552,12 +23357,13 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
         }
 
         scoredNfl.push({
+          ...evidence,
           homeTeam, awayTeam, pickTeam, oppTeam, pickSide, pickML, spread: spreadHome, total,
           score, grade, modelWinPct, reasons, weatherNote, sharpScore, sharpDirection, publicBetPct,
           commenceTime: game.commence_time ?? null, injuryNote,
           analysis: {
             ...analysis,
-            pickStats, oppStats, pickInjuries, oppInjuries,
+            ...analysis.offenseDefense, pickInjuries, oppInjuries,
             keyPlayers: analysis.keyPlayers,
             defMatchup: analysis.defMatchup,
           },
@@ -23573,7 +23379,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
       if (
         nflPrimary &&
         nflGames.length > 0 &&
-        (!nflWeeklyPicksHistory[weekLabel] || nflWeeklyPicksHistory[weekLabel].rosterVersion !== 2)
+        !nflWeeklyPicksHistory[weekLabel]?.primary
       ) {
         const nflPickSnap = (p: any) => p ? ({
           ...p,

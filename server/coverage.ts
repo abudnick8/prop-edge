@@ -2,6 +2,7 @@ import {club,decimal,iso,priceCheck,validPrice} from "./ml-pricing";
 import {NFL_TEAMS} from "./club-directory";
 import {conflict} from "../shared/signal-conflict";
 import type {Game,ScanRow,Action,Side,Market,ScanResult} from "../shared/coverage";
+import {matchupLookup,reviewMatchup,supportedSport,type MatchupBoard} from "../shared/matchup";
 
 type Input = Record<string,any[]>;
 type Score = {away:number;home:number};
@@ -30,7 +31,10 @@ export function decide(r:ScanRow,locked:boolean){
   const check=priceCheck(r.price,r.model);
   r.ev=check.ev;
   r.required=check.required;
-  function set(action:Action,reason:string){r.action=action;r.reason=reason}
+  function set(action:Action,reason:string){
+    r.action=action;
+    r.reason=reason+(!locked&&r.matchupDecision?" Matchup: "+r.matchupDecision.text:"");
+  }
   if(locked)return set("LOCKED","Start reached or game unavailable. No new entries.");
   if(r.conflict)return set("PASS","Conflicting quotes or money and line signals. Do not rely on this line.");
   if(r.market!=="moneyline"&&r.line==null)return set("WAITING","No posted line.");
@@ -87,7 +91,7 @@ export function retrospective(r:ScanRow,score:Score):ScanResult{
   return diff>0?"win":diff<0?"loss":"push";
 }
 
-export function scan(data:Input,now:number,ledger?:()=>any[]){
+export function scan(data:Input,now:number,ledger?:()=>any[],profiles?:MatchupBoard){
   const games=new Map<string,Game>(), rows=new Map<string,ScanRow>();
   const locked=new Set<string>(), conflicts=new Set<string>(), finals=new Map<string,Score>();
   const disputed=new Set<string>();
@@ -262,10 +266,16 @@ export function scan(data:Input,now:number,ledger?:()=>any[]){
     }else miss("open market");
   }
   const result=Array.from(rows.values());
+  const compare=matchupLookup(profiles,now);
   for(const r of result){
     r.conflict||=conflicts.has(r.fixture);
     if(r.conflict)r.price=null;
-    decide(r,locked.has(r.fixture)||Date.parse(r.start)<=now);
+    const closed=locked.has(r.fixture)||Date.parse(r.start)<=now;
+    // The six team sides carry both directions. Never copy the same profile
+    // into thousands of individual props or turn it into a player signal.
+    if(!closed&&profiles&&r.market!=="prop"&&supportedSport(r.sport))
+      Object.assign(r,reviewMatchup(compare,r.sport,r.away,r.home,r.start,r));
+    decide(r,closed);
     if(r.action==="LOCKED"){
       const key=r.fixture,score=finals.get(key);
       if(held.has(key)||disputed.has(key)||live.has(key)&&finished.has(key))r.outcome="ungraded";

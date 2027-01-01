@@ -17,7 +17,8 @@ const {baseballForm}=await import("./mlb-trial-form");
 const {baseballComparison,mlbVersion,linkedSplit,settlement,termResult}=await import("./mlb-trial-model");
 const {baseballEvents,summarize,registerScorecard}=await import("./ml-scorecard");
 const {signJWT}=await import("./auth");
-const now=Date.now();
+// The synthetic 11-day history must lie inside one regular season, even on Jan 1.
+const now=Date.parse("2026-07-10T18:00:00Z");
 const g={sport:"mlb" as const,event:"mlb123",home:"New York Yankees",away:"Tampa Bay Rays",start:iso(now+90*minute)};
 const day=etDay(Date.parse(g.start)),season=Number(day.slice(0,4));
 const shift=(n:number)=>iso(Date.parse(day)-n*86400000).slice(0,10);

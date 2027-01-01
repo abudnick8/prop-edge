@@ -223,7 +223,15 @@ export function lockBoard(current: CurrentCard[], held: HeldOriginal[], data: Re
         ? { tier: o.card.tier, rawTier: o.card.rawTier ?? o.card.tier, displayTier: o.card.displayTier, stakeUnits: o.card.stakeUnits, stakeNote: o.card.stakeNote, priceGate: o.card.priceGate } : {};
       // A held prop card's saved record line goes stale; show the live graded count (display only).
       const liveRecord = !cur && base.source === "NFL Prop" ? { record: propsRecordText(data.propsGraded) } : {};
-      out.push({ ...atSavedLine(base,o), ...savedTier, ...liveRecord, pick: o.pick, odds: fmtOdds(o.priceAmerican), gameTime: o.gameTime, permanentId: o.id, status,
+      const terms={...atSavedLine(base,o)};
+      // The live comparison may refer to a different line or later season stats.
+      // Never replace a held review or backfill a card captured before reviews.
+      const frozen={matchupReview:o.card?.matchupReview,matchupDecision:o.card?.matchupDecision};
+      if(cur&&terms.reasons.some(s=>s.startsWith("Matchup: "))){
+        const original=o.card?.reasons?.filter(s=>s.startsWith("Matchup: "))??[];
+        terms.reasons=[...terms.reasons.filter(s=>!s.startsWith("Matchup: ")),...original];
+      }
+      out.push({ ...terms,...frozen,...savedTier, ...liveRecord, pick: o.pick, odds: fmtOdds(o.priceAmerican), gameTime: o.gameTime, permanentId: o.id, status,
         ...(status.reason===CONFLICT?{priceGate:"PASS" as const,howTo:undefined,riskUnits:0,stakeUnits:0}:{}),
         grade: { ...base.grade, line: o.line } });
     }

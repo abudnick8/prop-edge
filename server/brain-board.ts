@@ -10,6 +10,7 @@ const feeds: readonly Feed[] = [
   { key: "btsStreak", label: "Clubhouse IQ streak", path: "/api/bts/ciq-streak", ttl: 900_000 },
   { key: "btsAnalytics", label: "Beat the Streak analytics", path: "/api/bts-analytics", ttl: 1_800_000 },
   { key: "propsGraded", label: "Graded NFL props", path: "/api/nfl/props/graded", ttl: 1_800_000 },
+  { key: "matchup", label: "Offense vs defense", path: "/api/matchup/board" },
 ];
 
 export type BrainInput = { key: string; label: string; readAt: string; cached: boolean };
@@ -33,16 +34,23 @@ export function createBoardBrain(track: () => unknown, now = Date.now) {
       if (prev && now() < prev.until) {
         return { data: prev.data, input: { key, label, readAt: prev.readAt, cached: true } };
       }
-      const res = await fetch(base + path, { signal: AbortSignal.timeout(90_000) });
-      if (!res.ok) throw Error(key + " returned " + res.status);
-      const data: unknown = await res.json();
+      let data:unknown;
+      try {
+        const res = await fetch(base + path, { signal: AbortSignal.timeout(key==="matchup"?5000:90_000) });
+        if (!res.ok) throw Error(key + " returned " + res.status);
+        data = await res.json();
+      } catch(error) {
+        // Context alone can fail without blocking capture of a real ticket.
+        if(key!=="matchup")throw error;
+        data={leagues:{},notes:{}};
+      }
       const at = now();
       if(["lm","pow","props","bts"].includes(key))observed.set(path,{at,data});
       const readAt = new Date(at).toISOString();
       if (ttl) cache.set(key, { data, readAt, until: at + ttl });
       return { data, input: { key, label, readAt, cached: false } };
     }));
-    // Fail the entire refresh on any read error. Never publish a partial
+    // Fail the entire refresh on a required read error. Never publish a partial
     // manifest or include private payloads or request paths in public metadata.
     const data = { ...Object.fromEntries(rows.map(r => [r.input.key, r.data])), track: track() };
     const inputs: BrainInput[] = rows.map(r => r.input);

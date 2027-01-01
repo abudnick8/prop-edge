@@ -20,7 +20,7 @@ export type BetTier = "Verified" | "Strong" | "Lean" | "Tracking" | "Unverified"
 export const TIER_ORDER: Record<BetTier, number> = { Verified: 0, Strong: 1, Lean: 2, Tracking: 2.5, Unverified: 3 };
 export const TRACKING_TIER_LABEL = "Tracking";
 
-import type {MatchupEvidence} from "./matchup";
+import {matchupLookup,reviewMatchup,supportedSport,type MatchupEvidence} from "./matchup";
 export interface BestBet extends MatchupEvidence {
   riskUnits?:number;
   reviewPR?:number;
@@ -277,7 +277,7 @@ export function propsRecordText(propsGraded: any): string | undefined {
   return pg.w + pg.l > 0 ? `Props graded ${pg.w}-${pg.l} (${pg.pct}%)` : "Props graded 0-0 so far";
 }
 
-export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytics, track, propsGraded}: Record<string, any>, strictMoneylines=false, now=Date.now()): BestBet[] {
+export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytics, track, propsGraded,matchup:profiles}: Record<string, any>, strictMoneylines=false, now=Date.now()): BestBet[] {
     // Highest-confidence picks only:
     //   • every Verified Strategy hit (team bets)
     //   • NFL: Pick of the Week + Runner-Up (top 2)
@@ -484,6 +484,7 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
     // 30+ graded picks at 70%+ and positive units; a source under 70% after 30 graded picks cannot be Strong.
     // Applies to cards built now. Saved originals keep their recorded tier (shared/board-lock.ts).
     const byCategory: Record<string, Rec> = tr?.byCategory ?? {};
+    const compare=matchupLookup(profiles,now);
     for (const b of out) {
       const cat = cardCategory(b);
       b.category = cat.key;
@@ -497,6 +498,25 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
       b.priceCheck = priceCheckFor(b.odds, b.grade?.market, hitRateFor(b, { byCategory, pregame: strat?.pregame, archive: strat ? { w: strat.w, l: strat.l } : null }));
       const stake = stakeFor(b, false);
       if (stake.note) { b.stakeUnits = stake.units; b.stakeNote = stake.note; }
+      if(!profiles||!supportedSport(b.sport)||!b.grade)continue;
+      const g=b.grade,prop=g.kind==="prop",hitter=g.kind==="bts";
+      const player=hitter?btsSorted.find(p=>p.playerId===g.playerId):undefined;
+      const start=hitter&&Number.isFinite(player?.game?.gameStartMs)?
+        new Date(player.game.gameStartMs).toISOString():b.gameTime;
+      if(g.kind==="pow"&&pow.locked){
+        const saved=pow[g.which];
+        if(saved?.matchupReview&&saved?.matchupDecision)
+          Object.assign(b,{matchupReview:saved.matchupReview,matchupDecision:saved.matchupDecision});
+        continue;
+      }
+      if(!start||!(Date.parse(start)>now)||player?.locked)continue;
+      const names=String(hitter?player?.game?.matchup:b.matchup).split(prop?" vs ":" @ ");
+      if(prop&&g.homeAway==="home")names.reverse();
+      const market=prop||hitter?"prop":g.market==="ml"?"moneyline":g.market;
+      if(names.length!==2||prop&&!["away","home"].includes(g.homeAway)||
+        !["moneyline","spread","total","prop"].includes(market))continue;
+      Object.assign(b,reviewMatchup(compare,b.sport,names[0],names[1],start,
+        {market,side:g.side??"over",line:g.line}));
     }
 
     return out.sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || b.score - a.score);
