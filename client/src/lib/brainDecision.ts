@@ -8,6 +8,10 @@ export type BoardInput={key:string;label:string;readAt:string;cached:boolean};
 export type Publication={bets:BestBet[];asOf?:string;strictMoneylines?:boolean;v2?:boolean;inputs?:BoardInput[]};
 export type Research={games:Check[];at?:string;delayed?:boolean};
 
+export function showTimingNote(bet:BestBet,action:string,red:boolean,now=Date.now()){
+  return action==="BET"&&!red&&bet.grade?.kind!=="prop"&&bet.status?.state!=="started"&&Date.parse(bet.gameTime??"")>now;
+}
+
 export function previewAction(row:Entry){
   if(!row.bet)return "PAPER ONLY";
   return row.replacement?"SWITCH":row.bucket==="recommended"?"BET":row.bucket==="pass"?"PASS":"WATCH ONLY";
