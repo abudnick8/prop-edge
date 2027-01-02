@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import axios from "axios";
-import {etDay,snapshotDDL,runSnapshot} from "./odds-snapshots";
-import {tapeDue,tapeBudget,tapeGames,tapeLabel,runTape} from "./price-tape";
+import {etDay,snapshotDDL,monthKey,reportedRemaining} from "./odds-snapshots";
+import {tapeDue,tapeBudget,tapeGames,tapeLabel,runTape,tapeRemaining} from "./price-tape";
 import {pregameDDL,capturePaper,gradePaper,paperReport,paperId,playedYesterday} from "./pregame-paper";
 import {lateMove,moneyline,paperGrade,paperStats,restedTeam} from "../shared/pregame-paper";
 import {countedPick} from "../shared/best-bets-track";
@@ -127,11 +127,26 @@ test("Postgres: restart claims, isolated tape, live-only entry, permanent gradin
   for(const sql of [...snapshotDDL,...pregameDDL,...pregameDDL])await q(sql);
   const now=Date.now(),start=now+1440*min;
   let calls=0;
-  t.mock.method(axios,"get",async()=>{calls++;return {status:200,headers:{"x-requests-remaining":499},
-    data:calls===1?[]:[{...quotes(-3),commence_time:iso(start)}]}});
-  await runSnapshot(q,{sport:"nfl",planKey:"warm",kind:"early",targetStart:null},now);
+  t.mock.method(axios,"get",async()=>{calls++;return {status:200,headers:{"x-requests-remaining":480},
+    data:[{...quotes(-3),commence_time:iso(start)}]}});
+  const saved=async(key:string,month:string,status:string,remaining:number|null,age:number)=>
+    q(`INSERT INTO odds_api_calls(plan_key,sport,kind,month,status,requests_remaining,claimed_at)
+      VALUES($1,'nba','early',$2,$3,$4,$5)`,[key,month,status,remaining,iso(now-age*min)]);
+  const attempt=()=>runTape(q,{nfl:[event(1440,now)]},now,new Set());
+  assert.equal(reportedRemaining(),null);
+  assert.equal(await attempt(),undefined);
+  await saved("stale",monthKey(Date.parse(monthKey(now)+"-01T00:00Z")-1),"ok",499,1);
+  await saved("failed",monthKey(now),"error",499,1);
+  assert.equal(await attempt(),undefined);
+  await saved("low",monthKey(now),"ok",50,5);
+  assert.equal(await attempt(),undefined);
+  assert.equal(calls,0);
+  await saved("current",monthKey(now),"ok",482,3);
+  assert.equal(await tapeRemaining(q,now),482);
+  assert.equal(reportedRemaining(),null);
   for(let n=0;n<2;n++)await runTape(q,{nfl:[event(1440,now)]},now,new Set());
-  assert.equal(calls,2);
+  assert.equal(calls,1);
+  assert.equal(await tapeRemaining(async()=>{throw Error("live value must win")},now),480);
   assert.equal((await q("SELECT * FROM odds_api_snapshots")).rows.length,0);
   assert.equal((await q("SELECT credits FROM odds_api_calls WHERE kind='tape'")).rows[0].credits,2);
   assert.equal((await tapeGames(q,"nfl",etDay(start)))[0].points[0].homeSpread,-3);
