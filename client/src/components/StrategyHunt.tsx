@@ -25,6 +25,7 @@ import {
   type HuntIdeaView,
   type HuntMetrics,
   type HuntReport,
+  type HuntTarget,
 } from "@/lib/strategyHunt";
 
 export interface StrategyHuntProps {
@@ -37,7 +38,7 @@ interface PendingConfirm {
   action: HuntAction;
   label: string;
   detail: string;
-  idea?: Pick<HuntIdeaView, "id" | "version">;
+  idea?: HuntTarget;
 }
 
 async function fetchHuntReport(): Promise<HuntReport> {
@@ -50,7 +51,7 @@ async function fetchHuntReport(): Promise<HuntReport> {
 
 async function postHuntEvent(
   action: HuntAction,
-  idea?: Pick<HuntIdeaView, "id" | "version"> | null,
+  idea?: HuntTarget | null,
 ): Promise<{ ok?: boolean; error?: string }> {
   const token = typeof window !== "undefined" ? localStorage.getItem("ciq_token") : null;
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -210,7 +211,9 @@ function IdeaCard({
   const pctDone = progressPct(graded, HUNT_GRADED_TARGET);
   const approveKey = `approve-${idea.id}-${idea.version}`;
   const fundKey = `fund-${idea.id}-${idea.version}`;
-  const cardPending = pending && (pending.key === approveKey || pending.key === fundKey) ? pending : null;
+  const raiseKey = `raise-${idea.id}-${idea.version}-${idea.nextRiskPct}`;
+  const raiseLabel = `Raise paper risk to ${idea.nextRiskPct?.toFixed(2)}%`;
+  const cardPending = pending && [approveKey,fundKey,raiseKey].includes(pending.key) ? pending : null;
   const visibleEntries = idea.entries.slice(0, 4);
   const extraEntries = idea.entries.slice(4);
 
@@ -296,6 +299,16 @@ function IdeaCard({
         </div>
       </details>
 
+      {idea.evidence && (
+        <details className="sh-details">
+          <summary>Test results and decision checks</summary>
+          <div className="sh-details-body">
+            <p>{idea.evidence.source} · {idea.evidence.range}</p>
+            <ul className="sh-list">{idea.evidence.gates.map(g=>
+              <li key={g.name}>{g.name}{g.name.includes("not applicable")?"":g.pass?": Passed":": Failed"}</li>)}</ul>
+          </div>
+        </details>
+      )}
       <div className="sh-metrics-pair">
         <MetricsColumn title="At saved price" subtitle="Recorded quote at entry" metrics={idea.saved} />
         <MetricsColumn title="2 cents worse" subtitle="2 cents of chance worse" metrics={idea.worse} />
@@ -318,7 +331,7 @@ function IdeaCard({
       <div className="sh-account-bar" role="group" aria-label="Paper account and risk">
         <div>
           <span>Risk level</span>
-          <b>{formatPct(idea.riskPct)}</b>
+          <b>{idea.riskPct.toFixed(2)}%</b>
         </div>
         <div>
           <span>Paper account</span>
@@ -345,6 +358,7 @@ function IdeaCard({
                   <div className="sh-entry-main">
                     <b>{entry.play}</b>
                     <small>{formatStamp(entry.start)}</small>
+                    {entry.clvNote && <small>{entry.clvNote}</small>}
                   </div>
                   <strong className="sh-chip" data-state={entryBadgeState(entry.result)}>
                     {entryBadgeLabel(entry.result)}
@@ -361,6 +375,7 @@ function IdeaCard({
                       <div className="sh-entry-main">
                         <b>{entry.play}</b>
                         <small>{formatStamp(entry.start)}</small>
+                        {entry.clvNote && <small>{entry.clvNote}</small>}
                       </div>
                       <strong className="sh-chip" data-state={entryBadgeState(entry.result)}>
                         {entryBadgeLabel(entry.result)}
@@ -374,9 +389,17 @@ function IdeaCard({
         )}
       </div>
 
-      {isOwner && (idea.canApprove || idea.canFund) && (
+      {isOwner && (idea.canApprove || idea.canFund || idea.canRaise) && (
         <div className="sh-owner-controls" role="group" aria-label={`Owner actions for ${idea.name}`}>
           <div className="sh-btn-row">
+            {idea.canRaise && idea.nextRiskPct != null && (
+              <button type="button" className="sh-btn sh-btn-primary" disabled={busy}
+                onClick={()=>onRequestAction({key:raiseKey,action:"raise_risk",label:raiseLabel,
+                  detail:raiseLabel+" for "+idea.name+" (v"+idea.version+")? This applies only to future paper entries.",
+                  idea:{id:idea.id,version:idea.version,nextRiskPct:idea.nextRiskPct}})}>
+                {raiseLabel}
+              </button>
+            )}
             {idea.canApprove && (
               <button
                 type="button"

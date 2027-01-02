@@ -10,8 +10,8 @@ export type HuntIdeaView={
   premortem:{savedAt:string;likelyLoss:string;worstLoss:string;warnings:{text:string;quickCheck?:string;rejectIf?:string;assessment?:string}[]};
   evidenceLine?:string;
   evidence:HuntEvidence|null;saved:HuntMetrics;worse:HuntMetrics;riskPct:number;account:number;blocked:number;
-  canApprove:boolean;canFund:boolean;approved:boolean;
-  entries:{id:string;play:string;start:string;result:string|null;tier:"Tracking";stake:0}[];
+  canApprove:boolean;canFund:boolean;approved:boolean;canRaise:boolean;nextRiskPct:number|null;
+  entries:{id:string;play:string;start:string;result:string|null;tier:"Tracking";stake:0;clvNote?:string}[];
 };
 export type HuntSurprise={day:string;type:string;expected:string;actual:string;evidence:string};
 export type HuntBracket={startDay:string;day:number;round:string;matches:{

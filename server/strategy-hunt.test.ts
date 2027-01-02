@@ -71,6 +71,7 @@ test("insert-only PostgreSQL: newest tape to pending entry to ESPN overtime fina
   assert.equal((await q("SELECT * FROM pregame_paper_grades")).rows.length,0);
   for(let i=0;i<2;i++)await gradePaper(due,async()=>({events:[final(start,3,2)]}),true);
   const graded=(await huntReport(q,now,ideas)).ideas[0];
+  assert.equal(graded.entries[0].clvNote,"CLV to the close");
   assert.equal(graded.saved.bets,1);assert.equal(graded.entries[0].result,"WIN");
   assert.ok(graded.account>10000&&graded.worse.units<graded.saved.units&&graded.saved.averageClv!>0);
   assert.equal(await ownerEvent(q,{action:"approve_ticket",id:nhl.id,version:1},now,ideas),false);
@@ -89,11 +90,11 @@ test("insert-only PostgreSQL: newest tape to pending entry to ESPN overtime fina
   assert.equal(await ownerEvent(q,{action:"start_tournament"},now,tickets),false);
   assert.equal(await ownerEvent(q,{action:"fund",id:tickets[0].id,version:1},now,tickets),false);
   assert.equal((await ledger(q,now,tickets)).bracket?.day,0);
-  // Synthetic round results: ten winning grades per entrant per round.
+  // Ninety earlier forward settlements, then ten per tournament round.
   for(const i of tickets){
     await q(`WITH rounds AS (
-      SELECT n,($2::timestamptz + (CASE WHEN n<=10 THEN 2 ELSE 16 END)*interval '1 day') AS at
-      FROM generate_series(1,20) n
+      SELECT n,($2::timestamptz + (CASE WHEN n<=10 THEN 2 WHEN n<=20 THEN 16 ELSE -70 END)*interval '1 day') AS at
+      FROM generate_series(1,110) n
     ), entrants AS (
       INSERT INTO pregame_paper(id,rule,version,sport,event_id,away,home,start_at,side,price,books,
         entry_captured_at,checkpoint,inputs,created_at)
@@ -105,11 +106,30 @@ test("insert-only PostgreSQL: newest tape to pending entry to ESPN overtime fina
   const finish=now+30*86400000;
   const finalists=await huntReport(q,finish,tickets);
   assert.equal(finalists.bracket?.finalists.length,2);
-  assert.ok(finalists.ideas.every(i=>i.canFund&&i.stage==="Finalist"));
+  assert.ok(finalists.ideas.every(i=>i.canFund&&i.stage==="Finalist"&&i.riskPct===0.2&&!i.canRaise));
+  assert.ok(finalists.morning.news.includes("Finalist: "+tickets[0].name));
+  assert.ok(finalists.morning.news.every(s=>!s.includes("test_")));
   const fund={action:"fund",id:tickets[0].id,version:1};
+  const raise={action:"raise_risk",id:fund.id,version:1,riskPct:0.4};
+  assert.equal(await ownerEvent(q,raise,finish,tickets),false);
   assert.equal(await ownerEvent(q,fund,finish,tickets),true);
   assert.equal(await ownerEvent(q,fund,finish,tickets),false);
-  assert.deepEqual((await huntReport(q,finish,tickets)).ideas.map(i=>i.stage),["Funded on paper","Finalist"]);
+  const funded=await huntReport(q,finish,tickets);
+  assert.deepEqual(funded.ideas.map(i=>i.stage),["Funded on paper","Finalist"]);
+  assert.equal(funded.ideas[0].riskPct,0.3);
+  assert.ok(funded.morning.decisions.some(x=>x.startsWith("Raise paper risk to 0.40%")));
+  for(const invalid of [{riskPct:0.5},{riskPct:undefined},{version:2},{id:undefined}]){
+    assert.equal(await ownerEvent(q,{...raise,...invalid},finish,tickets),false);
+  }
+  for(const riskPct of [0.4,0.5]){
+    const action={...raise,riskPct};
+    assert.equal(await ownerEvent(q,action,finish,tickets),true);
+    assert.equal(await ownerEvent(q,action,finish,tickets),false);
+    const refreshed=(await huntReport(q,finish,tickets)).ideas[0];
+    assert.equal(refreshed.riskPct,riskPct);
+    assert.equal(refreshed.canRaise,riskPct===0.4);
+  }
+  assert.equal((await q("SELECT * FROM hunt_events WHERE action='raise_risk'")).rows.length,2);
   // A rejection is authoritative even if the seed later claims ticket readiness.
   await q("INSERT INTO hunt_verdicts(idea,passed,reason) VALUES($1,false,'Failed the first split')",
     [nhl.id+":1"]);
@@ -126,4 +146,43 @@ test("insert-only PostgreSQL: newest tape to pending entry to ESPN overtime fina
       table==="hunt_brackets"?"slots=slots":table==="hunt_blocked"?"reason=reason":"day=day"),"DELETE FROM "+table,"TRUNCATE "+table+" CASCADE"])
       await assert.rejects(q(stmt),/insert-only/);
   }
+});
+
+test("NBA Hunt prefers true close, else latest paired reading in last 90 minutes; no proxy for original paper rule",{
+  skip:!process.env.COVERAGE_TEST_PGLITE},async t=>{
+  const {PGlite}=await import(process.env.COVERAGE_TEST_PGLITE!);
+  const db=new PGlite(),q:Query=db.query.bind(db);
+  t.after(()=>db.close());
+  for(const sql of [...snapshotDDL,...pregameDDL])await q(sql);
+  const start=new Date(Date.now()-180*min),at=(left:number)=>new Date(+start-left*min);
+  const reading=async(id:string,left:number,kind:string,price:number|null)=>{
+    const plan=id+kind+left,tape=kind==="t1";
+    await q("INSERT INTO odds_api_calls(plan_key,sport,kind,month) VALUES($1,'nba',$2,'test')",[plan,kind]);
+    await q(`INSERT INTO ${tape?"price_tape":"odds_api_snapshots"}
+      (plan_key,sport,event_id,commence_time,away_team,home_team,captured_at,minutes_to_start,bookmakers,${tape?"checkpoint":"is_close"})
+      VALUES($1,'nba',$2,$3,'Away','Home',$4,$5,$6,$7)`,
+      [plan,id,start,at(left),left,JSON.stringify(price?books(price):[]),tape?kind:kind==="close"]);
+  };
+  for(const id of ["legacy","tape","newest","outside","exact","true","before"]){
+    const hunt=id!=="legacy",entry=at(id==="before"?50:360);
+    await q(`INSERT INTO pregame_paper(id,rule,version,sport,event_id,away,home,start_at,side,price,books,
+      entry_captured_at,checkpoint,inputs,created_at)
+      VALUES($1,$2,1,'nba',$1,'Away','Home',$3,'home',-110,5,$4,'t6',$5,$4)`,
+      [id,hunt?"NBA_SHARP_GAP_T6":"NBA_VS_B2B",start,entry,JSON.stringify({hunt,entryPct:50})]);
+    await reading(id,id==="outside"?91:id==="exact"?90:60,"t1",-125);
+    await reading(id,8,"close",id==="true"?-160:null);
+    if(id==="newest"||id==="true")await reading(id,30,"early",-130);
+    if(id==="before")await reading(id,50,"early",-130);
+  }
+  for(const hunt of [true,false])await gradePaper(q,async()=>({events:[final(start,100,97)]}),hunt);
+  const list=(await q("SELECT * FROM pregame_paper_grades")).rows;
+  const get=(id:string)=>list.find(r=>r.id===id);
+  for(const id of ["legacy","outside","before"])assert.equal(get(id).clv,null);
+  assert.equal(get("newest").final_score.clvSource,"snapshot");
+  assert.equal(get("newest").close_price,-130);
+  assert.equal(get("true").final_score.clvSource,"close");
+  assert.equal(get("true").close_price,-160);
+  assert.equal(get("tape").final_score.clvSource,"tape t1");
+  assert.match(get("tape").final_score.clvNote,/about 1 hour/);
+  assert.ok(get("exact").clv>0);
 });

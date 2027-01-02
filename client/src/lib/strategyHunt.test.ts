@@ -59,6 +59,8 @@ const sampleIdea: HuntIdeaView = {
   blocked: 2,
   canApprove: true,
   canFund: false,
+  canRaise:false,
+  nextRiskPct:null,
   approved: false,
   entries: [
     {
@@ -127,6 +129,8 @@ test("groupBracketRounds splits quarterfinals and semifinals and resolves idea n
   assert.equal(grouped.semifinals.length, 1);
   assert.equal(grouped.other.length, 0);
   assert.equal(resolveIdeaName("H1", [sampleIdea]), "NBA sharp side at 1h");
+  assert.equal(resolveIdeaName("H1:"+sampleIdea.version,[sampleIdea]),sampleIdea.name);
+  assert.equal(resolveIdeaName("H1:900",[sampleIdea]),"Archived idea");
   assert.equal(resolveIdeaName(null, [sampleIdea]), "Open slot");
 });
 
@@ -141,7 +145,13 @@ test("entryBadge helpers map WIN, LOSS, PUSH, and null to Pending", () => {
   assert.equal(entryBadgeState(null), "");
 });
 
-test("buildHuntEventBody includes id and version only for approve_ticket and fund", () => {
+test("raise approval binds a single version and explicit target level",()=>{
+  for(const level of [.4,.5])assert.deepEqual(buildHuntEventBody("raise_risk",{id:"H1",version:2,nextRiskPct:level}),
+    {action:"raise_risk",id:"H1",version:2,riskPct:level});
+  assert.throws(()=>buildHuntEventBody("raise_risk",{id:"H1",version:1}));
+  assert.throws(()=>buildHuntEventBody("raise_risk",{id:"H1",version:1,nextRiskPct:.6}));
+});
+test("owner controls only send idea identity for targeted actions", () => {
   assert.deepEqual(buildHuntEventBody("stop"), { action: "stop" });
   assert.deepEqual(buildHuntEventBody("resume"), { action: "resume" });
   assert.deepEqual(buildHuntEventBody("start_tournament"), { action: "start_tournament" });

@@ -3,12 +3,14 @@ export type {HuntMetrics,HuntBracket,HuntIdeaView,HuntReport} from "../../../sha
 export type HuntBracketMatch=HuntBracket["matches"][number];
 type HuntEntry=HuntIdeaView["entries"][number];
 
-export type HuntAction = "approve_ticket" | "fund" | "stop" | "resume" | "start_tournament";
+export type HuntAction = "approve_ticket" | "fund" | "raise_risk" | "stop" | "resume" | "start_tournament";
+export type HuntTarget = Pick<HuntIdeaView,"id"|"version"> & {nextRiskPct?:number|null};
 
 export interface HuntEventBody {
   action: HuntAction;
   id?: string;
   version?: number;
+  riskPct?: number;
   note?: string;
 }
 
@@ -152,16 +154,20 @@ export function stageTone(stage: string): "LEAN" | "WATCH" | "PASS" | "" {
 
 export function buildHuntEventBody(
   action: HuntAction,
-  idea?: Pick<HuntIdeaView, "id" | "version"> | null,
+  idea?: HuntTarget | null,
   note?: string,
 ): HuntEventBody {
   const body: HuntEventBody = { action };
-  if (action === "approve_ticket" || action === "fund") {
+  if (action === "approve_ticket" || action === "fund" || action === "raise_risk") {
     if (!idea?.id || typeof idea.version !== "number") {
       throw new Error(`Action ${action} requires idea id and version.`);
     }
     body.id = idea.id;
     body.version = idea.version;
+    if (action === "raise_risk") {
+      if (idea.nextRiskPct !== 0.4 && idea.nextRiskPct !== 0.5) throw new Error("Choose the paper risk level.");
+      body.riskPct = idea.nextRiskPct;
+    }
   }
   if (note && note.trim()) {
     body.note = note.trim();
@@ -172,5 +178,5 @@ export function buildHuntEventBody(
 export function resolveIdeaName(idOrName: string | null, ideas: HuntIdeaView[]): string {
   if (!idOrName) return "Open slot";
   const match = ideas.find((x) => x.id === idOrName || x.id+":"+x.version===idOrName);
-  return match ? match.name : idOrName;
+  return match ? match.name : /:\d+$/.test(idOrName) ? "Archived idea" : idOrName;
 }

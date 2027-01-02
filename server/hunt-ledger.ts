@@ -14,8 +14,10 @@ export const huntDDL=[
     id text PRIMARY KEY,idea text NOT NULL,event_id text NOT NULL,reason text NOT NULL,
     breach boolean NOT NULL,created_at timestamptz NOT NULL DEFAULT clock_timestamp())`,
   `CREATE TABLE IF NOT EXISTS hunt_events(
-    id bigserial PRIMARY KEY,action text NOT NULL CHECK(action IN ('approve_ticket','start_tournament','fund','stop','resume')),
-    idea text,note text NOT NULL,created_at timestamptz NOT NULL DEFAULT clock_timestamp())`,
+    id bigserial PRIMARY KEY,action text NOT NULL CHECK(action IN ('approve_ticket','start_tournament','fund','raise_risk','stop','resume')),
+    idea text,note text NOT NULL,risk_pct float8,graded_count int,created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    CHECK(action<>'raise_risk' OR (idea IS NOT NULL AND risk_pct IS NOT NULL AND risk_pct IN (0.4,0.5) AND graded_count IS NOT NULL)),
+    UNIQUE(idea,risk_pct,graded_count))`,
   `CREATE TABLE IF NOT EXISTS hunt_brackets(
     id bigint PRIMARY KEY REFERENCES hunt_events(id),start_day text UNIQUE NOT NULL,slots jsonb NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS hunt_verdicts(
@@ -43,14 +45,14 @@ const day=(date:Date)=>etDay(date.getTime());
 const game=(r:any)=>r.sport+":"+r.event_id;
 export async function ledger(q:Query,now:number,ideas=seed.ideas,freeze=false){
   const today=etDay(now);
-  const {rows}=await q(`SELECT p.*,g.outcome,g.units,g.clv,g.graded_at,p.rule||':'||p.version AS idea
+  const {rows}=await q(`SELECT p.*,g.outcome,g.units,g.clv,g.final_score,g.graded_at,p.rule||':'||p.version AS idea
     FROM pregame_paper p LEFT JOIN pregame_paper_grades g USING(id) WHERE p.inputs->>'hunt'='true'
     ORDER BY g.graded_at,p.created_at,p.id`);
   const bets=rows.filter(r=>r.outcome&&r.outcome!=="VOID").map((r):Settlement&{key:string;entered:string}=>({
     key:r.idea,entered:day(r.created_at),day:day(r.start_at),gradedDay:day(r.graded_at),price:r.price,
-    units:r.units,clv:r.clv,stake:r.inputs.paperStake}));
+    units:r.units,clv:r.clv,stake:r.inputs.paperStake,sharpGap:r.inputs.features?.sharpGap}));
   const open=rows.filter(r=>!r.outcome).map(r=>({key:r.idea,game:game(r),stake:r.inputs.paperStake,riskPct:r.inputs.riskPct}));
-  const events=(await q("SELECT action,idea FROM hunt_events ORDER BY id DESC")).rows;
+  const events=(await q("SELECT action,idea,risk_pct,graded_count FROM hunt_events ORDER BY id DESC")).rows;
   const stopped=hardStop()||events.find(e=>e.action==="stop"||e.action==="resume")?.action==="stop";
   const blocked=(await q("SELECT * FROM hunt_blocked ORDER BY created_at DESC")).rows;
   const verdicts=(await q("SELECT * FROM hunt_verdicts")).rows;
@@ -72,7 +74,8 @@ export async function ledger(q:Query,now:number,ideas=seed.ideas,freeze=false){
     const warnings=assessWarnings(idea,graded,observed,list.map(r=>day(r.start_at)));
     const warning=warnings.find(w=>"assessment" in w&&w.assessment==="Rejected");
     const cutoff=list.filter(r=>!r.outcome).reduce((limit,r)=>day(r.start_at)<limit?day(r.start_at):limit,today);
-    const gate=idea.lane==="forward"&&!prior?forwardGate(graded.filter(b=>b.day<cutoff)):null;
+    const minGap=idea.when.find(c=>c.feature==="sharpGap"&&(c.op===">="||c.op===">"))?.value;
+    const gate=idea.lane==="forward"&&!prior?forwardGate(graded.filter(b=>b.day<cutoff),minGap):null;
     const evaluated=prior?.gates??gate;
     const rejected=failed||(prior?!prior.passed:!!warning||gate?.pass===false);
     const passed=!rejected&&(idea.status==="ticket_ready"||prior?.passed===true||gate?.pass===true);
@@ -86,7 +89,8 @@ export async function ledger(q:Query,now:number,ideas=seed.ideas,freeze=false){
     const finalist=entered>=0&&brackets[entered].finalists.includes(key);
     const funded=finalist&&events.some(e=>e.idea===key&&e.action==="fund");
     const approved=passed&&events.some(e=>e.idea===key&&e.action==="approve_ticket");
-    const state=accountState(graded,today,finalist);
+    const raises=events.filter(e=>e.idea===key&&e.action==="raise_risk").map(e=>({level:e.risk_pct,after:e.graded_count}));
+    const state=accountState(graded,today,funded,raises);
     const stage=rejected?"Rejected":state.permanent?"Stopped":funded?"Funded on paper":finalist?"Finalist":
       lost||entered>=0&&!active?"Eliminated":active?"Tournament":approved?"Approved ticket":passed?"Ticket ready, needs owner approval":"Collecting";
     const blocks=blocked.filter(r=>r.idea===key);
@@ -98,15 +102,17 @@ export async function ledger(q:Query,now:number,ideas=seed.ideas,freeze=false){
         research:evaluated.research,hidden:evaluated.hidden,attempts:1,gates:evaluated.gates}:null),
       account:state.account,riskPct:state.riskPct,blocked:blocks.length,approved,
       canApprove:passed&&!approved&&!stopped&&!state.permanent,canFund:passed&&finalist&&!funded&&!stopped&&!state.permanent,
+      canRaise:passed&&funded&&!stopped&&state.nextRiskPct!=null,nextRiskPct:state.nextRiskPct,
       saved:results(graded),worse:results(graded,true),
       entries:list.sort((a,b)=>+b.created_at- +a.created_at).slice(0,20).map(r=>({
         id:r.id,play:r[r.side]+" "+(r.line==null?"ML":sign(r.line))+" at "+sign(r.price),
-        start:r.start_at.toISOString(),result:r.outcome,tier:"Tracking",stake:0}))
+        start:r.start_at.toISOString(),result:r.outcome,tier:"Tracking",stake:0,clvNote:r.final_score?.clvNote}))
     };
     states.push({key,idea,state,view,paused,waiting:approved&&entered<0&&!state.permanent,
       running:!rejected&&!lost&&(entered<0||active||funded)});
   }
   const waiting=states.filter(s=>s.waiting).map(s=>s.key);
+  if(states.filter(s=>s.view.stage==="Funded on paper").length>=2)for(const s of states)s.view.canFund=false;
   if(waiting.length>=8)for(const s of states)s.view.canApprove=false;
   const canStart=!stopped&&waiting.length>=2&&waiting.length<=8&&(!bracket||bracket.day>28);
   return {open,states,stopped,bracket,waiting,canStart};
@@ -116,10 +122,12 @@ export async function huntReport(q:Query,now:number,ideas:Idea[]=seed.ideas):Pro
   const {states,stopped,bracket,canStart}=await ledger(q,now,ideas);
   const {surprises,patterns,lastNight}=await nightReport(q,now);
   const views=states.map(s=>s.view);
-  const decisions=views.flatMap(v=>v.canApprove?["Approve ticket: "+v.name]:v.canFund?["Fund on paper: "+v.name]:[]);
+  const decisions=views.flatMap(v=>v.canApprove?["Approve ticket: "+v.name]:v.canFund?["Fund on paper: "+v.name]:
+    v.canRaise&&v.nextRiskPct?["Raise paper risk to "+v.nextRiskPct.toFixed(2)+"%: "+v.name]:[]);
   if(canStart)decisions.unshift("Start tournament");
   const paused=states.filter(s=>s.paused).map(s=>s.view.name+": "+s.paused);
-  const news=bracket?["Day "+bracket.day+": "+bracket.round,...bracket.finalists.map(k=>"Finalist: "+k)]:[];
+  const name=(k:string)=>states.find(s=>s.key===k)?.view.name??"Archived idea";
+  const news=bracket?["Day "+bracket.day+": "+bracket.round,...bracket.finalists.map(k=>"Finalist: "+name(k))]:[];
   const count=(stage:string)=>views.filter(v=>v.stage===stage).length;
   return {ideas:views,stopped,hardStop:hardStop(),canStart,bracket,surprises,patterns,rejectedFamilies,invalid:seed.invalid,
     morning:{surprises:lastNight,decisions:decisions.slice(0,3),paused,news},

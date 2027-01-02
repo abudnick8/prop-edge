@@ -33,32 +33,54 @@ test("two cents worse adds two probability points on both price signs, caps at 1
   assert.deepEqual([r.w,r.l,r.p],[1,1,1]);
 });
 
-test("risk ladder, fresh version ledger, winner start and penny floor",()=>{
-  assert.deepEqual(base,{account:10000,stake:20,riskPct:.2,dayLocked:false,permanent:false});
+const first={level:.4,after:70},second={level:.5,after:110},both=[first,second];
+test("only funded ideas with step-specific approvals can move beyond tournament risk",()=>{
+  assert.deepEqual(base,{account:10000,stake:20,riskPct:.2,nextRiskPct:null,dayLocked:false,permanent:false});
   assert.equal(accountState([],date(0),true).riskPct,.3);
-  for(const [n,days,pct] of [[69,60,.2],[70,60,.4],[109,60,.4],[110,59,.4],[110,60,.5]]){
-    assert.equal(accountState(many(n),date(days)).riskPct,pct);
+  for(const [n,days,pct] of [[69,60,.3],[70,60,.4],[109,60,.4],[110,59,.4],[110,60,.5]]){
+    assert.equal(accountState(many(n),date(days),false,both).riskPct,.2);
+    assert.equal(accountState(many(n),date(days),true).riskPct,.3);
+    assert.equal(accountState(many(n),date(days),true,both).riskPct,pct);
   }
+  assert.equal(accountState(many(69),date(60),true).nextRiskPct,null);
+  assert.equal(accountState(many(70),date(60),true).nextRiskPct,.4);
+  assert.equal(accountState(many(110),date(60),true,[second]).riskPct,.3);
+  assert.equal(accountState(many(110),date(60),true,[first]).riskPct,.4);
+  assert.equal(accountState(many(110),date(59),true,[first]).nextRiskPct,null);
+  assert.equal(accountState(many(109),date(60),true,[first]).nextRiskPct,null);
+  assert.equal(accountState(many(110),date(60),true,[first]).nextRiskPct,.5);
+  assert.equal(accountState(many(110),date(60),true,both).nextRiskPct,null);
   assert.equal(accountState([bet(1,{stake:19.99})],date(0)).stake,20.03);
-  assert.equal(accountState(many(70),date(1),true).riskPct,.4);
+  assert.equal(accountState(many(70),date(1),true,[first]).riskPct,.4);
   assert.equal(accountState(many(30,-1),date(0)).permanent,true);
   // Version partitioning belongs to the caller; no account state is shared.
   assert.deepEqual(accountState([],date(60)),base);
 });
 
-test("top level includes PF 1.4 and 4% drawdown, excludes just below/above",()=>{
-  const level=(stake:number,wins:number)=>accountState([
-    ...many(20,-1,0,{stake}),...many(90-wins,0),...many(wins)
-  ],date(60)).riskPct;
-  assert.equal(level(20,28),.5);
-  assert.equal(level(20,27),.4);
-  assert.equal(level(20.01,28),.4);
+test("both raises require PF 1.4 and at most 4% drawdown inclusive",()=>{
+  for(const n of [70,110]){
+    const level=(stake:number,wins:number)=>accountState([
+      ...many(20,-1,0,{stake}),...many(n-20-wins,0),...many(wins)
+    ],date(60),true,both);
+    assert.equal(level(20,28).riskPct,n===70?.4:.5);
+    for(const s of [level(20,27),level(20.01,28)]){
+      assert.equal(s.riskPct,.3);
+      assert.equal(s.nextRiskPct,null);
+    }
+  }
 });
 
 test("last 20 negative caps risk, exact zero does not, oldest grade falls out",()=>{
   const sample=[...many(90),...many(10),...many(10,-1)];
-  assert.equal(accountState(sample,date(60)).riskPct,.5);
-  assert.equal(accountState([...sample,bet(0)],date(60)).riskPct,.3);
+  assert.equal(accountState(sample,date(60),true,both).riskPct,.5);
+  const down=[...sample,bet(0)],recovered=[...down,...many(20)];
+  assert.equal(accountState(down,date(60),true,both).riskPct,.3);
+  assert.equal(accountState(down,date(60),true,both).nextRiskPct,null);
+  assert.equal(accountState(recovered,date(60),true,both).riskPct,.3);
+  assert.equal(accountState(recovered,date(60),true,both).nextRiskPct,.4);
+  const reapprove=[...both,{level:.4,after:recovered.length}];
+  assert.equal(accountState(recovered,date(60),true,reapprove).riskPct,.4);
+  assert.equal(accountState(recovered,date(60),true,[...reapprove,{level:.5,after:recovered.length}]).riskPct,.5);
   assert.equal(accountState(many(20,-1),date(1)).riskPct,.2);
 });
 
@@ -114,7 +136,7 @@ test("both PF gates use stressed payouts, at least 1.3; trimming the five bigges
   const h=many(30,1,1);
   const g=forwardGate([...a,...h])!;
   near(g.research.pf,1.3);
-  assert.deepEqual(g.gates.map(x=>x.pass),[true,true,true,true,false]);
+  assert.deepEqual(g.gates.map(x=>x.pass),[true,true,true,true,false,true]);
   assert.equal(g.pass,false);
   const under=(n:number,d:number)=>[...many(7,1,d),...many(5,-1,d),...many(n-12,0,d)];
   const poor=forwardGate([...under(80,0),...under(30,1)])!;
@@ -179,5 +201,16 @@ test("split by game day but preserve settlement order for path-dependent risk",(
 test("after removing five best wins, exactly zero stressed profit is not positive",()=>{
   // 13 even-money wins at stressed probability .52 exactly offset 12 losses.
   const g=forwardGate([...many(18),...many(12,-1),...many(50,0),...many(30,1,1)])!;
-  assert.deepEqual(g.gates.map(x=>x.pass),[true,true,true,true,false]);
+  assert.deepEqual(g.gates.map(x=>x.pass),[true,true,true,true,false,true]);
+});
+test("stricter settings gate uses 20 research bets at +20% gap, never borrows hidden results",()=>{
+  const sample=(w:number,l:number)=>[...many(w,1,0,{sharpGap:1.2}),...many(l,-1,0,{sharpGap:1.3}),
+    ...many(79-w-l,1,0,{sharpGap:1.199}),bet(),...many(30,1,1,{sharpGap:3})];
+  const no=forwardGate(sample(19,0))!;
+  assert.equal(no.pass,true);assert.match(no.gates[5].name,/not applicable/);
+  const thin=forwardGate(sample(19,0),1)!;
+  assert.equal(thin.pass,false);assert.match(thin.gates[5].name,/not enough bets/);
+  assert.equal(forwardGate(sample(20,0),1)!.pass,true);
+  assert.equal(forwardGate(sample(10,10),1)!.gates[5].pass,false);
+  assert.equal(forwardGate(sample(20,0),1.25)!.pass,false);
 });

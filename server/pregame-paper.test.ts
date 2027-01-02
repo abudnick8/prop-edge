@@ -27,9 +27,10 @@ test("checkpoint bounds, main-start ties, ET mornings and one call per tick acro
     assert.equal(plan(from-1),null);
     assert.equal(plan(to+1),null);
   }
-  const s={nfl:[event(1440),event(1440)],nba:[event(400)],mlb:[event(370)],nhl:[event(60)]};
+  const s={nfl:[event(1440),event(1440)],nba:[event(360)],mlb:[event(60)],nhl:[event(60)]};
   const seen=new Set<string>();
-  for(const key of ["nhl:tape:t1:2027-01-25","mlb:tape:t6:2027-01-25","nba:tape:morning:2027-01-25","nfl:tape:t24:"+iso(at+1440*min)]){
+  for(const key of ["nhl:tape:t1:2027-01-25","nba:tape:t6:2027-01-25","nba:tape:morning:2027-01-25",
+    "nfl:tape:t24:"+iso(at+1440*min),"mlb:tape:t1:2027-01-25"]){
     assert.equal(tapeDue(s,at,seen)?.planKey,key);
     seen.add(key);
   }
@@ -38,6 +39,15 @@ test("checkpoint bounds, main-start ties, ET mornings and one call per tick acro
   assert.equal(tapeDue({nba:[event(400)]},at+11*min,keys),null);
   assert.equal(tapeDue({nhl:[event(90),event(60)]},at,keys)?.checkpoint,"t1");
   assert.equal(tapeDue({nhl:[event(90),event(90),event(60)]},at,keys),null);
+});
+test("optional tape yields the next five credits without changing the common cap or floor",()=>{
+  for(const extra of [0,1,2,3,4,5,100]){
+    assert.equal(tapeBudget(at,1,341-extra,159+extra,450,false),true);
+    assert.equal(tapeBudget(at,1,341-extra,159+extra,450,true),extra>=5);
+  }
+  assert.equal(tapeBudget(at,1,337,500,450,true),false);
+  assert.equal(tapeBudget(at,1,0,163,450,true),false);
+  assert.equal(tapeBudget(at,2,341,159,450,false),false);
 });
 test("reserve includes today and 24 extra credits, capped at 450 and never uses unknown quota",()=>{
   assert.equal(tapeBudget(at,1,341,159,500),true);

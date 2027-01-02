@@ -74,20 +74,24 @@ export async function captureHunt(q:Query,plans:string[],ideas=seed.ideas,read=e
   }
 }
 
-const request=z.object({action:z.enum(["approve_ticket","start_tournament","fund","stop","resume"]),
+const request=z.object({action:z.enum(["approve_ticket","start_tournament","fund","raise_risk","stop","resume"]),
+  riskPct:z.union([z.literal(0.4),z.literal(0.5)]).optional(),
   id:z.string().max(64).optional(),version:z.number().int().positive().optional(),note:z.string().trim().max(500).default("")}).strict();
 export async function ownerEvent(q:Query,input:unknown,now=Date.now(),ideas=seed.ideas){
   const body=request.safeParse(input);
   if(!body.success||hardStop())return false;
-  const {action,note,id,version}=body.data;
+  const {action,note,id,version,riskPct}=body.data;
   const {waiting,states,canStart,stopped}=await ledger(q,now,ideas,true);
   const idea=states.find(s=>s.idea.id===id&&s.idea.version===version);
-  const targeted=action==="approve_ticket"||action==="fund";
-  if(!targeted&&(id!=null||version!=null))return false;
-  if(action==="stop"?stopped:action==="resume"?!stopped:action==="start_tournament"?!canStart:
-      action==="approve_ticket"?!idea?.view.canApprove:!idea?.view.canFund)return false;
-  const {rows}=await q(`INSERT INTO hunt_events(action,idea,note) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id`,
-    [action,idea?ideaKey(idea.idea):null,note]);
+  const targeted=action==="approve_ticket"||action==="fund"||action==="raise_risk";
+  if(!targeted&&(id!=null||version!=null)||action!=="raise_risk"&&riskPct!=null)return false;
+  const allowed={stop:!stopped,resume:stopped,start_tournament:canStart,approve_ticket:idea?.view.canApprove,
+    fund:idea?.view.canFund,raise_risk:idea?.view.canRaise&&riskPct===idea.view.nextRiskPct};
+  if(!allowed[action])return false;
+  const {rows}=await q(`INSERT INTO hunt_events(action,idea,note,risk_pct,graded_count)
+    VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`,
+    [action,idea?ideaKey(idea.idea):null,note,riskPct??null,riskPct?idea?.view.saved.bets:null]);
+  if(!rows.length)return false;
   if(action==="start_tournament"){
     const slots=draw(waiting,()=>randomInt(2**32)/2**32);
     // Begin on a full ET day. Never score games entered before the draw.

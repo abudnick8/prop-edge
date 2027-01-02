@@ -3,7 +3,8 @@ import type {HuntMetrics} from "./hunt-api";
 import type {Idea} from "./hunt-rules";
 
 // Percentages are in points; stakes are simulated dollars. Inputs in grade order.
-export type Settlement={day:string;gradedDay:string;units:number;price:number;stake:number;clv:number|null};
+export type Settlement={day:string;gradedDay:string;units:number;price:number;stake:number;clv:number|null;sharpGap?:number|null};
+export type RaiseApproval={level:number;after:number};
 export type Open={game:string;stake:number;riskPct:number};
 const sum=(xs:number[])=>xs.reduce((a,b)=>a+b,0);
 export function worseUnits(b:Settlement){
@@ -26,21 +27,35 @@ export function results(bets:Settlement[],stress=false):HuntMetrics{
 }
 const eps=1e-9;
 const pfAtLeast=(r:HuntMetrics,n:number)=>r.pf==null?r.units>eps:r.pf>=n-eps;
-export function accountState(bets:Settlement[],today:string,winner=false){
+export function accountState(bets:Settlement[],today:string,funded=false,raises:RaiseApproval[]=[]){
   const record=results(bets);
-  let account=10000,opening=account,dayLocked=false;
+  let account=10000,opening=account,dayLocked=false,rolling=0,lastLoss=0,n=0;
   for(const b of bets){
+    rolling+=b.units;
+    if(n>=20)rolling-=bets[n-20].units;
+    n++;
+    if(n>=20&&rolling< -eps)lastLoss=n;
     account+=b.stake*b.units;
     if(b.gradedDay!==today)opening=account;
     else if(account<=opening*0.985+eps)dayLocked=true;
   }
-  const days=bets.length?(Date.parse(today)-Date.parse(bets[0].day))/86400000:0;
-  let riskPct=winner?0.3:0.2;
-  if(bets.length>=70)riskPct=0.4;
-  if(bets.length>=110&&days>=60&&pfAtLeast(record,1.4)&&record.drawdownPct<=4+eps)riskPct=0.5;
-  if(bets.length>=20&&sum(bets.slice(-20).map(b=>b.units))< -eps)riskPct=Math.min(0.3,riskPct);
+  const first=bets.reduce((d,b)=>b.day<d?b.day:d,today);
+  const days=(Date.parse(today)-Date.parse(first))/86400000;
+  let riskPct=funded?0.3:0.2,nextRiskPct:number|null=null;
+  // Each authorization binds one step to a settled ledger prefix. Any later
+  // losing window cancels both authorizations, even after the window rolls off.
+  const approved=(level:number,min:number)=>raises.some(r=>r.level===level&&r.after>=min&&r.after>lastLoss&&r.after<=n);
+  if(funded&&n>=70&&lastLoss!==n&&pfAtLeast(record,1.4)&&record.drawdownPct<=4+eps){
+    if(!approved(0.4,70))nextRiskPct=0.4;
+    else{
+      riskPct=0.4;
+      if(n>=110&&days>=60){
+        if(approved(0.5,110))riskPct=0.5;else nextRiskPct=0.5;
+      }
+    }
+  }
   const stake=Math.floor(account*riskPct+1e-8)/100;
-  return {account,stake,riskPct,dayLocked,permanent:record.drawdownPct>=6-eps};
+  return {account,stake,riskPct,nextRiskPct:dayLocked?null:nextRiskPct,dayLocked,permanent:record.drawdownPct>=6-eps};
 }
 export function riskBlock(state:ReturnType<typeof accountState>,open:Open[],sameGame:Open[],stopped:boolean){
   if(stopped)return "Engine stopped";
@@ -53,7 +68,7 @@ export function riskBlock(state:ReturnType<typeof accountState>,open:Open[],same
 }
 
 // Never split an ET game day. Require complete, settled days passed by caller.
-export function forwardGate(bets:Settlement[]){
+export function forwardGate(bets:Settlement[],minGap?:number){
   const sorted=[...bets].sort((a,b)=>a.day.localeCompare(b.day));
   let split=80;
   while(split<sorted.length&&sorted[split-1].day===sorted[split].day)split++;
@@ -69,6 +84,11 @@ export function forwardGate(bets:Settlement[]){
     {name:"Research drawdown at most 8%",pass:a.drawdownPct<=8+eps},
     {name:"Later drawdown at most 8%",pass:b.drawdownPct<=8+eps},
     {name:"Research positive without five best wins",pass:trimmed>eps}];
+  const strict=research.filter(b=>minGap!=null&&b.sharpGap!=null&&b.sharpGap>=1.2*minGap-eps);
+  const label="Positive at a 20% stricter gap";
+  gates.push(minGap==null?{name:label+": not applicable",pass:true}:
+    strict.length<20?{name:label+": not enough bets ("+strict.length+" of 20)",pass:false}:
+      {name:label,pass:sum(strict.map(worseUnits))>eps});
   return {research:a,hidden:b,gates,pass:gates.every(g=>g.pass)};
 }
 
