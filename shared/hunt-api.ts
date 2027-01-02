@@ -7,7 +7,7 @@ export type HuntEvidence={source:string;range:string;research:HuntEvidenceSample
   attempts:number;gates:{name:string;pass:boolean}[]};
 export type HuntIdeaView={
   id:string;version:number;name:string;sport:string;description:string;stage:string;ruleText:string;reason:string;
-  premortem:{savedAt:string;likelyLoss:string;worstLoss:string;warnings:{text:string;quickCheck?:string;rejectIf?:string}[]};
+  premortem:{savedAt:string;likelyLoss:string;worstLoss:string;warnings:{text:string;quickCheck?:string;rejectIf?:string;assessment?:string}[]};
   evidenceLine?:string;
   evidence:HuntEvidence|null;saved:HuntMetrics;worse:HuntMetrics;riskPct:number;account:number;blocked:number;
   canApprove:boolean;canFund:boolean;approved:boolean;
