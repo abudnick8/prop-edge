@@ -10,6 +10,8 @@ const sample=z.object({bets:count,w:count,l:count,pf:num.nonnegative().nullable(
   .strict().refine(x=>x.w+x.l<=x.bets);
 const evidence=z.object({source:text,range:text,research:sample,hidden:sample,attempts:count.min(1),
   gates:z.array(z.object({name:text,pass:z.boolean()}).strict()).nonempty()}).strict();
+const backtest=z.object({rule:text,live:z.boolean(),seasons:text,w:count,l:count,needed:num.min(0).max(100),units:num,worseUnits:num,
+  result:z.enum(["Passed","Did not pass","Failed","Lost money"])}).strict().refine(x=>x.w+x.l>0);
 const schema=z.object({
   id:z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/),version:count.min(1).max(2147483647),name:text,description:text,
   sport:z.enum(["nba","nfl","nhl","mlb"]),market:z.enum(["moneyline","spread"]),
@@ -19,7 +21,7 @@ const schema=z.object({
   premortem:z.object({savedAt:z.string().datetime({offset:true}).refine(v=>Number.isFinite(Date.parse(v))),likelyLoss:text,worstLoss:text,
     warnings:z.array(z.union([condition.extend({text}),z.object({text,quickCheck:text,rejectIf:text,
       check:z.enum(["clv40","clusters60","volume30"])}).strict()]))}).strict(),
-  evidence:evidence.nullable(),evidenceLine:text.optional(),
+  evidence:evidence.nullable(),evidenceLine:text.optional(),backtests:z.array(backtest).nonempty().optional(),
   status:z.enum(["forward_study","ticket_ready","rejected"]),reason:text
 }).strict().refine(x=>x.sport==="nfl"||x.market!=="spread","Only NFL spreads are supported")
   .refine(x=>x.lane==="forward"?x.status!=="ticket_ready":!!x.evidence&&x.status!=="forward_study","Invalid lane or evidence")

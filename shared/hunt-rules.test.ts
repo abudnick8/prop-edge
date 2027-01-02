@@ -42,6 +42,20 @@ test("shipped NBA, NHL and NFL seeds are valid, frozen forward-only sharp ideas"
   }
 });
 
+test("seed backtest rows match the verified results, none passed, and an empty record is refused",()=>{
+  const nhl=seeds.ideas.find(i=>i.id==="NHL_SHARP_GAP_T1")!;
+  assert.deepEqual(nhl.backtests,[
+    {rule:"1-point gap",live:true,seasons:"2022-23 to 2024-25",w:190,l:113,needed:60.5,units:12.6,worseUnits:2.1,result:"Did not pass"},
+    {rule:"1-point gap",live:true,seasons:"2025-26",w:38,l:34,needed:56.6,units:-3.6,worseUnits:-6.1,result:"Lost money"},
+    {rule:"1.2-point gap",live:false,seasons:"2022-23 to 2024-25",w:116,l:57,needed:60.2,units:18.9,worseUnits:12.5,result:"Did not pass"},
+    {rule:"1.2-point gap",live:false,seasons:"2025-26",w:20,l:18,needed:56.4,units:-0.7,worseUnits:-2.1,result:"Failed"}
+  ]);
+  for(const i of seeds.ideas)assert.ok(i.backtests?.length&&i.backtests.every(b=>b.result!=="Passed"),i.id);
+  const empty=validateIdeas([{...nhl,backtests:[{...nhl.backtests![0],w:0,l:0}]}]);
+  assert.equal(empty.ideas.length,0);
+  assert.equal(empty.invalid.length,1);
+});
+
 test("invalid definitions fail individually, duplicates reject both versions, unknown keys are not stripped",()=>{
   assert.equal(validateIdeas({}).invalid.length,1);
   assert.equal(validateIdeas([nba,{...nba,version:2}]).invalid.length,2);

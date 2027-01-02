@@ -1,5 +1,5 @@
-import type {HuntMetrics,HuntBracket,HuntIdeaView,HuntReport} from "../../../shared/hunt-api";
-export type {HuntMetrics,HuntBracket,HuntIdeaView,HuntReport} from "../../../shared/hunt-api";
+import type {HuntBacktest,HuntMetrics,HuntBracket,HuntIdeaView,HuntReport} from "../../../shared/hunt-api";
+export type {HuntBacktest,HuntMetrics,HuntBracket,HuntIdeaView,HuntReport} from "../../../shared/hunt-api";
 export type HuntBracketMatch=HuntBracket["matches"][number];
 export type HuntSurprise=HuntReport["surprises"][number];
 type HuntEntry=HuntIdeaView["entries"][number];
@@ -74,6 +74,24 @@ export function formatDrawdown(metrics: HuntMetrics | null | undefined): string 
 export function formatRecord(m: HuntMetrics | null | undefined): string {
   if (!m) return "0-0-0";
   return `${m.w}-${m.l}-${m.p}`;
+}
+
+function formatUnits(v: number): string {
+  return `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
+}
+
+export function formatBacktest(b: HuntBacktest) {
+  const tone: "LEAN" | "WATCH" | "PASS" =
+    b.result === "Passed" ? "LEAN" : b.result === "Did not pass" ? "WATCH" : "PASS";
+  return {
+    ruleLabel: b.rule + (b.live ? " (the live rule)" : " (stricter version)"),
+    record: `${b.w}-${b.l}`,
+    winRate: formatPct((b.w / (b.w + b.l)) * 100),
+    needed: formatPct(b.needed),
+    units: formatUnits(b.units),
+    worseUnits: formatUnits(b.worseUnits),
+    tone,
+  };
 }
 
 export function formatMoney(v: number | null | undefined): string {
