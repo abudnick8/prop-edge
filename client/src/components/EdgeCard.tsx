@@ -7,6 +7,10 @@ import type { BestBet, BetTier } from "@/lib/bestBets";
 import { isRed } from "@shared/board-lock";
 import {cardAction} from "@/lib/brainDecision";
 export {cardAction};
+export function TimingNote({bet}:{bet:BestBet}){
+  if(bet.status?.state==="started"||!(Date.parse(bet.gameTime??"")>Date.now()))return null;
+  return <small style={{display:"block",color:"#64748b",fontSize:11,lineHeight:1.45}}>Timing: across 2,194 games in 2026, the average Robinhood price for a favorite changed by less than 1 cent from 48 hours out to the start. No need to rush or wait.</small>;
+}
 import { priceCheck } from "@shared/ticket-guidance";
 import { PickReasoning } from "@/components/PickCharts";
 import { MatchupReview } from "@/components/MatchupReview";
@@ -130,6 +134,7 @@ export function EdgeCard({ bet, decision, compact = false, expandable = false, g
             <span style={{ fontSize: 9.5, fontWeight: 900, color: t.color, letterSpacing: 0.4, marginRight: 5 }}>HOW TO BET</span>{bet.howTo}
           </div>
         )}
+        <TimingNote bet={bet}/>
         {!expandable && bet.record && <span style={{ fontSize: 11, fontWeight: 700, color: "#15803D" }}>Record: {bet.record}</span>}
         {!expandable && !compact && bet.reasons.length > 0 && <span style={{ fontSize: 10, fontWeight: 800, color: "#64748b", letterSpacing: 0.3 }}>WHY</span>}
         {!expandable && !compact && bet.reasons.slice(0, 3).map((r, i) => (
