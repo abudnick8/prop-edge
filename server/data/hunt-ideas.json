@@ -53,9 +53,9 @@
       ]
     },
     "evidence": null,
-    "status": "forward_study",
-    "reason": "Collecting new paper results only.",
-    "evidenceLine": "No backtest exists. Free history with Pinnacle prices by time of day is not available, so this can only be judged going forward."
+    "status": "rejected",
+    "reason": "Lost money in the multi-season backtest. No new paper entries.",
+    "evidenceLine": "Backtest, NBA 2022-23 to 2024-25: 122-129 (48.6%), needed 49.8% to break even, -4.3 units. Failed."
   },
   {
     "id": "NHL_SHARP_GAP_T1",
@@ -112,8 +112,8 @@
     },
     "evidence": null,
     "status": "forward_study",
-    "reason": "Collecting new paper results only.",
-    "evidenceLine": "No backtest exists. Free history with Pinnacle prices by time of day is not available, so this can only be judged going forward."
+    "reason": "Did not pass the backtest. Kept on paper at zero stake to collect new results.",
+    "evidenceLine": "Backtest, NHL 2022-23 to 2024-25: 190-113 (62.7%), needed 60.5% to break even, +12.6 units, about even at a slightly worse price. Did not pass. A stricter 1.2-point version went 20-18, -0.7 units, in 2025-26."
   },
   {
     "id": "NFL_SHARP_GAP_T24",
@@ -169,8 +169,8 @@
       ]
     },
     "evidence": null,
-    "status": "forward_study",
-    "reason": "Collecting new paper results only.",
-    "evidenceLine": "No backtest exists. Free history with Pinnacle prices by time of day is not available, so this can only be judged going forward."
+    "status": "rejected",
+    "reason": "Lost money in the multi-season backtest. No new paper entries.",
+    "evidenceLine": "Backtest, NFL 2020 to 2024: 73-78 (48.3%), needed 54.9% to break even, -24.0 units. Failed."
   }
 ]
