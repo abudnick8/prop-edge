@@ -5,10 +5,13 @@ export type HuntMetrics={
 export type HuntEvidenceSample={bets:number;w:number;l:number;pf:number|null;maxDrawdown:number;returnPct:number};
 export type HuntEvidence={source:string;range:string;research:HuntEvidenceSample;hidden:HuntEvidenceSample;
   attempts:number;gates:{name:string;pass:boolean}[]};
+export type HuntBacktest={rule:string;live:boolean;seasons:string;w:number;l:number;needed:number;units:number;worseUnits:number;
+  result:"Passed"|"Did not pass"|"Failed"|"Lost money"};
 export type HuntIdeaView={
   id:string;version:number;name:string;sport:string;description:string;stage:string;ruleText:string;reason:string;
   premortem:{savedAt:string;likelyLoss:string;worstLoss:string;warnings:{text:string;quickCheck?:string;rejectIf?:string;assessment?:string}[]};
   evidenceLine?:string;
+  backtests?:HuntBacktest[];
   evidence:HuntEvidence|null;saved:HuntMetrics;worse:HuntMetrics;riskPct:number;account:number;blocked:number;
   canApprove:boolean;canFund:boolean;approved:boolean;canRaise:boolean;nextRiskPct:number|null;
   entries:{id:string;play:string;start:string;result:string|null;tier:"Tracking";stake:0;clvNote?:string}[];

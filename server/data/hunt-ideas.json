@@ -55,7 +55,20 @@
     "evidence": null,
     "status": "rejected",
     "reason": "Lost money in the multi-season backtest. No new paper entries.",
-    "evidenceLine": "Backtest, NBA 2022-23 to 2024-25: 122-129 (48.6%), needed 49.8% to break even, -4.3 units. Failed."
+    "evidenceLine": "Backtest, NBA 2022-23 to 2024-25: 122-129 (48.6%), needed 49.8% to break even, -4.3 units. Failed.",
+    "backtests": [
+      {
+        "rule": "1-point gap",
+        "live": true,
+        "seasons": "2022-23 to 2024-25",
+        "w": 122,
+        "l": 129,
+        "needed": 49.8,
+        "units": -4.3,
+        "worseUnits": -15.5,
+        "result": "Failed"
+      }
+    ]
   },
   {
     "id": "NHL_SHARP_GAP_T1",
@@ -113,7 +126,53 @@
     "evidence": null,
     "status": "forward_study",
     "reason": "Did not pass the backtest. Kept on paper at zero stake to collect new results.",
-    "evidenceLine": "Backtest, NHL 2022-23 to 2024-25: 190-113 (62.7%), needed 60.5% to break even, +12.6 units, about even at a slightly worse price. Did not pass. A stricter 1.2-point version went 20-18, -0.7 units, in 2025-26."
+    "evidenceLine": "Backtest, NHL 2022-23 to 2024-25: 190-113 (62.7%), needed 60.5% to break even, +12.6 units, about even at a slightly worse price. Did not pass. A stricter 1.2-point version went 20-18, -0.7 units, in 2025-26.",
+    "backtests": [
+      {
+        "rule": "1-point gap",
+        "live": true,
+        "seasons": "2022-23 to 2024-25",
+        "w": 190,
+        "l": 113,
+        "needed": 60.5,
+        "units": 12.6,
+        "worseUnits": 2.1,
+        "result": "Did not pass"
+      },
+      {
+        "rule": "1-point gap",
+        "live": true,
+        "seasons": "2025-26",
+        "w": 38,
+        "l": 34,
+        "needed": 56.6,
+        "units": -3.6,
+        "worseUnits": -6.1,
+        "result": "Lost money"
+      },
+      {
+        "rule": "1.2-point gap",
+        "live": false,
+        "seasons": "2022-23 to 2024-25",
+        "w": 116,
+        "l": 57,
+        "needed": 60.2,
+        "units": 18.9,
+        "worseUnits": 12.5,
+        "result": "Did not pass"
+      },
+      {
+        "rule": "1.2-point gap",
+        "live": false,
+        "seasons": "2025-26",
+        "w": 20,
+        "l": 18,
+        "needed": 56.4,
+        "units": -0.7,
+        "worseUnits": -2.1,
+        "result": "Failed"
+      }
+    ]
   },
   {
     "id": "NFL_SHARP_GAP_T24",
@@ -171,6 +230,19 @@
     "evidence": null,
     "status": "rejected",
     "reason": "Lost money in the multi-season backtest. No new paper entries.",
-    "evidenceLine": "Backtest, NFL 2020 to 2024: 73-78 (48.3%), needed 54.9% to break even, -24.0 units. Failed."
+    "evidenceLine": "Backtest, NFL 2020 to 2024: 73-78 (48.3%), needed 54.9% to break even, -24.0 units. Failed.",
+    "backtests": [
+      {
+        "rule": "1-point gap",
+        "live": true,
+        "seasons": "2020 to 2024",
+        "w": 73,
+        "l": 78,
+        "needed": 54.9,
+        "units": -24,
+        "worseUnits": -28.6,
+        "result": "Failed"
+      }
+    ]
   }
 ]

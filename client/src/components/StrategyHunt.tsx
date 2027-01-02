@@ -7,6 +7,7 @@ import {
   entryBadgeLabel,
   entryBadgeState,
   filterIdeasBySport,
+  formatBacktest,
   formatClv,
   formatDrawdown,
   formatMoney,
@@ -24,6 +25,7 @@ import {
   resolveIdeaName,
   stageTone,
   type HuntAction,
+  type HuntBacktest,
   type HuntBracketMatch,
   type HuntIdeaView,
   type HuntMetrics,
@@ -119,6 +121,55 @@ function MetricsColumn({
         </div>
       </div>
     </div>
+  );
+}
+
+function BacktestRecords({ rows }: { rows: HuntBacktest[] }) {
+  return (
+    <section className="sh-backtests" aria-label="Backtest record">
+      <div className="sh-section-head">
+        <h4>Backtest record</h4>
+        <small>Past seasons at old sportsbook prices. Not counted in the paper results below.</small>
+      </div>
+      <ul className="sh-bt-list">
+        {rows.map((row) => {
+          const f = formatBacktest(row);
+          const direction = row.units > 0 ? "up" : row.units < 0 ? "down" : undefined;
+          return (
+            <li key={`${row.rule}-${row.live}-${row.seasons}`} className="sh-bt">
+              <div className="sh-bt-head">
+                <div>
+                  <b>{row.seasons}</b>
+                  <span>{f.ruleLabel}</span>
+                </div>
+                <strong className="sh-chip" data-state={f.tone}>
+                  {row.result}
+                </strong>
+              </div>
+              <div className="sh-bt-stats">
+                <div>
+                  <span>Record</span>
+                  <b>{f.record}</b>
+                </div>
+                <div>
+                  <span>Win rate</span>
+                  <b>{f.winRate}</b>
+                  <small>Needed {f.needed}</small>
+                </div>
+                <div>
+                  <span>Units</span>
+                  <b data-direction={direction}>{f.units}</b>
+                  <small>{f.worseUnits} at a worse price</small>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <small>
+        Needed is the win rate to break even. Worse price means paying 2 cents more per $1 contract.
+      </small>
+    </section>
   );
 }
 
@@ -249,8 +300,12 @@ function IdeaCard({
         <span className="sh-rule-label">Rule in plain words</span>
         <p>{formatRuleText(idea.ruleText)}</p>
         {idea.reason && <small className="sh-rule-reason">Status note: {idea.reason}</small>}
-        {idea.evidenceLine && <small className="sh-rule-reason">{idea.evidenceLine}</small>}
+        {idea.evidenceLine && !idea.backtests?.length && (
+          <small className="sh-rule-reason">{idea.evidenceLine}</small>
+        )}
       </div>
+
+      {idea.backtests?.length ? <BacktestRecords rows={idea.backtests} /> : null}
 
       <details className="sh-details">
         <summary>Premortem (two failure stories and warnings)</summary>
@@ -312,6 +367,10 @@ function IdeaCard({
           </div>
         </details>
       )}
+      <div className="sh-section-head">
+        <h4>Paper results so far</h4>
+        <small>New games only, tracked at zero stake.</small>
+      </div>
       <div className="sh-metrics-pair">
         <MetricsColumn title="At saved price" subtitle="Recorded quote at entry" metrics={idea.saved} />
         <MetricsColumn title="2 cents worse" subtitle="2 cents of chance worse" metrics={idea.worse} />
@@ -352,7 +411,11 @@ function IdeaCard({
           <small>{idea.entries.length} logged</small>
         </div>
         {idea.entries.length === 0 ? (
-          <p className="sh-empty-inline">No paper entries logged yet. This rule records only when it triggers.</p>
+          <p className="sh-empty-inline">
+            {idea.stage === "Rejected"
+              ? "No paper entries. This idea was rejected and takes no new ones."
+              : "No paper entries logged yet. This rule records only when it triggers."}
+          </p>
         ) : (
           <>
             <ul className="sh-entry-list" aria-label={`Latest entries for ${idea.name}`}>

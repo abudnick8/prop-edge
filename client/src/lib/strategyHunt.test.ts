@@ -8,6 +8,7 @@ import {
   entryBadgeLabel,
   entryBadgeState,
   filterIdeasBySport,
+  formatBacktest,
   formatClv,
   formatDrawdown,
   formatMoney,
@@ -256,3 +257,25 @@ test("formatRuleText rewrites sharp-gap and generic rule strings into plain word
   assert.match(generic, /at least 5 books posting/);
 });
 
+test("formatBacktest labels the live and stricter rules and signs the units", () => {
+  assert.deepEqual(
+    formatBacktest({
+      rule: "1-point gap", live: true, seasons: "2022-23 to 2024-25", w: 190, l: 113,
+      needed: 60.5, units: 12.6, worseUnits: 2.1, result: "Did not pass",
+    }),
+    {
+      ruleLabel: "1-point gap (the live rule)", record: "190-113", winRate: "62.7%",
+      needed: "60.5%", units: "+12.6", worseUnits: "+2.1", tone: "WATCH",
+    },
+  );
+  assert.deepEqual(
+    formatBacktest({
+      rule: "1.2-point gap", live: false, seasons: "2025-26", w: 20, l: 18,
+      needed: 56.4, units: -0.7, worseUnits: -2.1, result: "Failed",
+    }),
+    {
+      ruleLabel: "1.2-point gap (stricter version)", record: "20-18", winRate: "52.6%",
+      needed: "56.4%", units: "-0.7", worseUnits: "-2.1", tone: "PASS",
+    },
+  );
+});
