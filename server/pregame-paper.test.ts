@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import axios from "axios";
 import {etDay,snapshotDDL,runSnapshot} from "./odds-snapshots";
-import {tapeDue,tapeBudget,tapeGames,runTape} from "./price-tape";
+import {tapeDue,tapeBudget,tapeGames,tapeLabel,runTape} from "./price-tape";
 import {pregameDDL,capturePaper,gradePaper,paperReport,paperId,playedYesterday} from "./pregame-paper";
 import {lateMove,moneyline,paperGrade,paperStats,restedTeam} from "../shared/pregame-paper";
 import {countedPick} from "../shared/best-bets-track";
@@ -11,6 +11,12 @@ import {countedPick} from "../shared/best-bets-track";
 const min=60000,iso=(t:number)=>new Date(t).toISOString(),at=Date.parse("2027-01-25T15:00:00Z");
 const event=(m:number,now=at)=>({id:"abc",home_team:"Boston Celtics",away_team:"LA Clippers",commence_time:iso(now+m*min)});
 const keys=new Set<string>();
+test("early prices use whole elapsed units; named checkpoints keep their labels",()=>{
+  assert.deepEqual([9*1440+59,2880,2879,44*60+12,60,59.9,40].map(m=>tapeLabel("early",m)),
+    ["9d","2d","47h","44h","1h","59m","40m"]);
+  assert.deepEqual(["t24","t6","t1","morning","close"].map(c=>tapeLabel(c,12)),
+    ["24h","6h","1h","Morning","Close"]);
+});
 test("checkpoint bounds, main-start ties, ET mornings and one call per tick across sports",()=>{
   for(const [sport,from,to,point] of [["nfl",1380,1500,"t24"],["mlb",1440,1450,"t24"],
     ["nba",360,370,"t6"],["nhl",60,70,"t1"]] as const){
@@ -130,23 +136,41 @@ test("Postgres: restart claims, isolated tape, live-only entry, permanent gradin
   assert.equal((await q("SELECT credits FROM odds_api_calls WHERE kind='tape'")).rows[0].credits,2);
   assert.equal((await tapeGames(q,"nfl",etDay(start)))[0].points[0].homeSpread,-3);
   const future=now+8*min,close="nfl:close:"+iso(future);
-  for(const key of [close,"test-t24","nba-close"])await q("INSERT INTO odds_api_calls(plan_key,sport,kind,month) VALUES($1,'nfl','close','test')",[key]);
+  for(const key of [close,"test-t24","nba-close","nba-stale","drift","outside","early","late"])await q("INSERT INTO odds_api_calls(plan_key,sport,kind,month) VALUES($1,'nfl','close','test')",[key]);
   const insert=async(tape:boolean,plan:string,sport:string,kick:number,left:number,books:any,checkpoint:string)=>{
     await q(`INSERT INTO ${tape?"price_tape":"odds_api_snapshots"}(plan_key,sport,event_id,commence_time,home_team,away_team,captured_at,
       minutes_to_start,bookmakers,${tape?"checkpoint":"is_close"}) VALUES($1,$2,'game',$3,'Boston Celtics','LA Clippers',$4,$5,$6,$7)`,
-      [plan,sport,iso(kick),iso(kick-left*min),left,JSON.stringify(books.bookmakers),tape?checkpoint:true]);
+      [plan,sport,iso(kick),iso(kick-left*min),left,JSON.stringify(books.bookmakers),tape?checkpoint:checkpoint==="close"]);
   };
-  await insert(true,"test-t24","nfl",future,1440,quotes(-3),"t24");
+  // Earlier kickoff revision crosses midnight ET. Keep the full history on one day.
+  const midnight=Date.parse("2027-01-26T05:00Z");
+  await insert(false,"early","mlb",midnight,9*1440+1,quotes(0),"early");
+  await insert(false,"late","mlb",midnight-min,40,quotes(0),"early");
+  assert.deepEqual(await tapeGames(q,"mlb","2027-01-26"),[]);
+  const history=await tapeGames(q,"mlb","2027-01-25");
+  assert.equal(history.length,1);
+  assert.equal(history[0].start,iso(midnight-min));
+  assert.deepEqual(history[0].points.map(p=>[p.label,p.minutesToStart]),[["9d",12960],["40m",40]]);
   await insert(false,close,"nfl",future,9,quotes(-4),"close");
+  // A stale kickoff with a plausible capture time and a close-relative 26h+1m
+  // reading must both be rejected before the valid one-minute drift is added.
+  await insert(true,"drift","nfl",future+181*min,1440+181,quotes(-3),"t24");
+  await insert(true,"outside","nfl",future-min,1560,quotes(-3),"t24");
+  await capturePaper(q,close);
+  assert.equal((await q("SELECT * FROM pregame_paper")).rows.length,0);
+  await insert(true,"test-t24","nfl",future+min,1440,quotes(-3),"t24");
   await capturePaper(q,close);await capturePaper(q,close);
   assert.equal((await q("SELECT * FROM pregame_paper")).rows.length,1);
-  const points=(await tapeGames(q,"nfl",etDay(future))).find(g=>g.eventId==="game")!.points;
-  assert.deepEqual(points.map(x=>x.checkpoint),["t24","close"]);
+  const games=(await tapeGames(q,"nfl",etDay(future))).filter(g=>g.eventId==="game");
+  assert.equal(games.length,1);
+  assert.equal(games[0].start,iso(future));
+  assert.deepEqual(games[0].points.map(x=>[x.label,x.minutesToStart]),[["24h",1561],["24h",1440],["24h",1439],["Close",9]]);
   const past=now-3600000,day=etDay(past),morning="nba:tape:morning:"+day;
   await q("INSERT INTO odds_api_calls(plan_key,sport,kind,month) VALUES($1,'nba','tape','test')",[morning]);
   await insert(true,morning,"nba",past,100,quotes(0),"morning");
   await capturePaper(q,morning,async()=>{throw Error("no backfill")});
-  await insert(false,"nba-close","nba",past,8,quotes(0,-160,140),"close");
+  await insert(false,"nba-close","nba",past+min,8,quotes(0,-160,140),"close");
+  await insert(false,"nba-stale","nba",past+181*min,8,quotes(0,140,-160),"close");
   const pct=moneyline(quotes(0)).homePct!;
   await q(`INSERT INTO pregame_paper VALUES ('past','NBA_VS_B2B',1,'nba','game','LA Clippers','Boston Celtics',$1,'home',null,-120,3,$2,'morning',$3,$2)`,
     [iso(past),iso(past-100*min),JSON.stringify({entryPct:pct})]);

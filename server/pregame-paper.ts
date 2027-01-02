@@ -68,8 +68,9 @@ export async function capturePaper(q:Query,planKey:string,read=espnScoreboard){
   if(!enabled())return;
   if(planKey.startsWith("nfl:close:")){
     const {rows}=await q(`SELECT c.*,t.bookmakers AS previous,t.captured_at AS early_at
-      FROM odds_api_snapshots c JOIN price_tape t USING(sport,event_id,commence_time,home_team,away_team)
+      FROM odds_api_snapshots c JOIN price_tape t USING(sport,event_id,home_team,away_team)
       WHERE c.plan_key=$1 AND c.sport='nfl' AND c.is_close AND t.checkpoint='t24'
+        AND t.commence_time BETWEEN c.commence_time - interval '3 hours' AND c.commence_time + interval '3 hours'
         AND c.commence_time>clock_timestamp()`,[planKey]);
     for(const r of rows){
       const left=(t:string)=>(+new Date(r.commence_time)- +new Date(t))/60000;
@@ -95,7 +96,8 @@ export async function gradePaper(q:Query,read=espnScoreboard){
   if(!enabled())return;
   const {rows}=await q(`SELECT p.*,c.bookmakers FROM pregame_paper p
     LEFT JOIN LATERAL (SELECT bookmakers FROM odds_api_snapshots s
-      WHERE s.sport=p.sport AND s.event_id=p.event_id AND s.commence_time=p.start_at AND s.is_close
+      WHERE s.sport=p.sport AND s.event_id=p.event_id AND s.is_close
+      AND s.commence_time BETWEEN p.start_at - interval '3 hours' AND p.start_at + interval '3 hours'
       AND s.home_team=p.home AND s.away_team=p.away AND s.captured_at>p.entry_captured_at
       AND EXISTS(SELECT 1 FROM jsonb_array_elements(s.bookmakers) b,jsonb_array_elements(b->'markets') m WHERE m->>'key'='h2h')
       ORDER BY captured_at DESC LIMIT 1) c ON p.sport='nba'

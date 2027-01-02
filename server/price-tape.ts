@@ -73,22 +73,38 @@ export async function runTape(q:Query,schedule:Schedule,now:number,taken:Set<str
   if(status==="ok")return due;
 }
 
+const fixedLabels:Record<string,string>={t24:"24h",t6:"6h",t1:"1h",morning:"Morning",close:"Close"};
+export function tapeLabel(checkpoint:string,minutes:number){
+  return fixedLabels[checkpoint]??(minutes>=2880?Math.floor(minutes/1440)+"d":
+    minutes>=60?Math.floor(minutes/60)+"h":Math.floor(minutes)+"m");
+}
+
 export async function tapeGames(q:Query,sport:string,day:string){
   const filter="(commence_time AT TIME ZONE 'America/New_York')::date=$1::date AND ($2='all' OR sport=$2)";
-  const cols="sport,event_id,commence_time,away_team,home_team,captured_at,minutes_to_start,bookmakers";
-  const {rows}=await q(`SELECT ${cols},checkpoint FROM price_tape WHERE ${filter}
-    UNION ALL SELECT ${cols},CASE WHEN is_close THEN 'close' ELSE 'early' END FROM odds_api_snapshots
-    WHERE ${filter} ORDER BY commence_time,event_id,captured_at`,[day,sport]);
+  const cols="sport,event_id,commence_time,away_team,home_team,captured_at,bookmakers";
+  // Fetch all readings for candidate events, including drift across ET midnight.
+  // The last capture determines the game's day even if kickoff moved earlier.
+  const {rows}=await q(`WITH candidates AS (
+    SELECT sport,event_id FROM price_tape WHERE ${filter}
+    UNION SELECT sport,event_id FROM odds_api_snapshots WHERE ${filter}
+  ) SELECT ${cols},checkpoint FROM price_tape JOIN candidates USING(sport,event_id)
+    UNION ALL SELECT ${cols},CASE WHEN is_close THEN 'close' ELSE 'early' END
+    FROM odds_api_snapshots JOIN candidates USING(sport,event_id)
+    ORDER BY captured_at DESC,commence_time DESC`,[day,sport]);
   const games=new Map<string,TapeGame>();
   for(const r of rows){
-    const key=[r.sport,r.event_id,+new Date(r.commence_time)].join(":");
+    const key=[r.sport,r.event_id].join(":");
     const game:TapeGame=games.get(key)??{sport:r.sport,eventId:r.event_id,start:new Date(r.commence_time).toISOString(),
       away:r.away_team,home:r.home_team,points:[]};
     const ml=moneyline(r),line=homeSpread(r);
+    const minutesToStart=(Date.parse(game.start)-new Date(r.captured_at).getTime())/minute;
     game.points.push({...ml,books:new Set(r.bookmakers.map((b:any)=>b.key)).size,
-      checkpoint:r.checkpoint,capturedAt:new Date(r.captured_at).toISOString(),minutesToStart:Number(r.minutes_to_start),
+      checkpoint:r.checkpoint,label:tapeLabel(r.checkpoint,minutesToStart),
+      capturedAt:new Date(r.captured_at).toISOString(),minutesToStart:Math.round(minutesToStart*10)/10,
       homeSpread:line?.line??null});
     games.set(key,game);
   }
-  return Array.from(games.values());
+  const result=Array.from(games.values()).filter(g=>etDay(Date.parse(g.start))===day);
+  for(const g of result)g.points.reverse();
+  return result.sort((a,b)=>a.start.localeCompare(b.start)||a.eventId.localeCompare(b.eventId));
 }
