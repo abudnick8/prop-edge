@@ -13,10 +13,13 @@ import {
   formatPct,
   formatPf,
   formatRecord,
+  formatRuleText,
   formatScore,
   formatStamp,
+  formatSurprise,
   gradedCount,
   groupBracketRounds,
+  plainSurpriseType,
   progressPct,
   resolveIdeaName,
   stageTone,
@@ -244,7 +247,7 @@ function IdeaCard({
 
       <div className="sh-rule-box">
         <span className="sh-rule-label">Rule in plain words</span>
-        <p>{idea.ruleText}</p>
+        <p>{formatRuleText(idea.ruleText)}</p>
         {idea.reason && <small className="sh-rule-reason">Status note: {idea.reason}</small>}
         {idea.evidenceLine && <small className="sh-rule-reason">{idea.evidenceLine}</small>}
       </div>
@@ -611,7 +614,7 @@ export function StrategyHunt({ sport, isOwner }: StrategyHuntProps) {
           </p>
         )}
 
-        <div className="sh-funnel" role="group" aria-label="Idea counts by stage">
+        <div className="sh-funnel" role="group" aria-label="Total ideas and counts by stage">
           {FUNNEL_STAGES.map(({ key, fallbackKey, label }) => (
             <div key={key} className="sh-funnel-item">
               <span>{label}</span>
@@ -635,11 +638,15 @@ export function StrategyHunt({ sport, isOwner }: StrategyHuntProps) {
               <p className="sh-empty-inline">No surprises logged overnight.</p>
             ) : (
               <ul className="sh-list">
-                {morningSurprises.map((s, i) => (
-                  <li key={s.day + s.type + i}>
-                    <b>{s.type}</b> ({s.day}): expected {s.expected}, actual {s.actual}. {s.evidence}
-                  </li>
-                ))}
+                {morningSurprises.map((s, i) => {
+                  const f = formatSurprise(s);
+                  return (
+                    <li key={s.day + s.type + i} title={f.detail || undefined}>
+                      <b>{f.title}.</b> {f.sentence}{" "}
+                      <small className="sh-muted">({f.dateLabel})</small>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
@@ -827,18 +834,22 @@ export function StrategyHunt({ sport, isOwner }: StrategyHuntProps) {
               <p className="sh-empty-inline">No surprises recorded yet.</p>
             ) : (
               <ul className="sh-surprise-list">
-                {surprises.map((s, i) => (
-                  <li key={`${s.day}-${s.type}-${i}`} className="sh-surprise-item">
-                    <div className="sh-surprise-head">
-                      <b>{s.type}</b>
-                      <small>{s.day}</small>
-                    </div>
-                    <p>
-                      Expected {s.expected}. Actual: <b>{s.actual}</b>.
-                    </p>
-                    <small className="sh-muted">{s.evidence}</small>
-                  </li>
-                ))}
+                {surprises.map((s, i) => {
+                  const f = formatSurprise(s);
+                  return (
+                    <li
+                      key={`${s.day}-${s.type}-${i}`}
+                      className="sh-surprise-item"
+                      title={f.detail || undefined}
+                    >
+                      <div className="sh-surprise-head">
+                        <b>{f.title}</b>
+                        <small>{f.dateLabel}</small>
+                      </div>
+                      <p>{f.sentence}</p>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
@@ -851,7 +862,7 @@ export function StrategyHunt({ sport, isOwner }: StrategyHuntProps) {
               <ul className="sh-pattern-list">
                 {patterns.map((p, i) => (
                   <li key={`${p.type}-${i}`} className="sh-pattern-item">
-                    <b>{p.type}</b>
+                    <b>{plainSurpriseType(p.type)}</b>
                     <strong className="sh-chip">{p.count} times</strong>
                   </li>
                 ))}
