@@ -7,20 +7,26 @@ const dash="–";
 const price=(x:number|null)=>x==null?dash:x>0?"+"+x:String(x);
 const pct=(x:number|null)=>x==null?dash:(x*100).toFixed(1)+"%";
 const pp=(x:number|null)=>x==null?dash:price(Number(x.toFixed(2)))+" pts";
-const labels:Record<string,string>={t24:"24h",t6:"6h",t1:"1h",morning:"Morning",early:"Early",close:"Close"};
 const clock=new Intl.DateTimeFormat("en-US",{hour:"numeric",minute:"2-digit",timeZone:"America/New_York"});
+function PriceGrid({points}:{points:TapeGame["points"]}){
+  return <div className="pt-prices">{points.map((p,i)=><div key={i} title={clock.format(new Date(p.capturedAt))+" ET"}>
+    <small>{p.label} · {p.books} books</small>
+    <b>{price(p.away)} / {price(p.home)}</b>
+    <small>{p.homePct==null?dash:p.homePct.toFixed(1)+"%"} · {price(p.homeSpread)}</small>
+  </div>)}</div>;
+}
 function Prices({game:g}:{game:TapeGame}){
   const priced=g.points.filter(p=>p.homePct!=null);
   const first=priced[0],last=priced[priced.length-1];
   const move=priced.length<2||first.homePct==null||last.homePct==null?null:last.homePct-first.homePct;
   return <div className="ciq-learn pt-game">
     <div><b>{g.away} @ {g.home}</b><br/><small>{g.sport.toUpperCase()} · {clock.format(new Date(g.start))} ET</small></div>
-    <small>Home move {move!=null&&labels[first.checkpoint]+" to "+labels[last.checkpoint]+" "}<Reading id={"pt-"+g.eventId} value={pp(move)}>{pp(move)}</Reading></small>
-    <div className="pt-prices">{g.points.map((p,i)=><div key={i} title={clock.format(new Date(p.capturedAt))+" ET"}>
-      <small>{labels[p.checkpoint]} · {p.books} books</small>
-      <b>{price(p.away)} / {price(p.home)}</b>
-      <small>{p.homePct==null?dash:p.homePct.toFixed(1)+"%"} · {price(p.homeSpread)}</small>
-    </div>)}</div>
+    <small>Home move {move!=null&&first.label+" to "+last.label+" "}<Reading id={"pt-"+g.eventId} value={pp(move)}>{pp(move)}</Reading></small>
+    <PriceGrid points={g.points.slice(-6)}/>
+    {g.points.length>6&&<details className="w-full min-w-0">
+      <summary>Show {g.points.length-6} earlier prices</summary>
+      <PriceGrid points={g.points.slice(0,-6)}/>
+    </details>}
   </div>;
 }
 function Study({r}:{r:PaperReport}){
@@ -58,7 +64,7 @@ export function PregameTests({sport}:{sport:string}){
       {["Today","Tomorrow"].map(d=><button key={d} type="button" aria-pressed={selected===d} onClick={()=>setSelected(d)}>{d}</button>)}
     </div>
     <small>{selected} ET · The Odds API · Away / home moneylines, home chance without the bookmaker margin and home spread.</small>
-    {tape.data?.games.map(g=><Prices key={g.sport+g.eventId+g.start} game={g}/>)}
+    {tape.data?.games.map(g=><Prices key={g.sport+g.eventId} game={g}/>)}
     {!tape.data?.games.length&&<p>{tape.isError?"Price tape unavailable.":tape.isLoading?"Loading prices...":
       "No saved prices yet. Points fill in as games approach and only when free credits allow."}</p>}
     <div className="pt-grid">{paper.data?.rules.map(r=><Study r={r} key={r.rule}/>)}</div>

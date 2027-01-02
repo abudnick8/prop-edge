@@ -77,7 +77,7 @@ export function paperStats(grades:(Grade&{clv:number|null})[]){
   return {record,n,target:300,averageClv:values.length?values.reduce((a,b)=>a+b,0)/values.length:null,
     status:n>=200&&record.roi!=null&&record.roi< -0.05?"Retire":n>=300?"Review":"Collecting"};
 }
-export type TapePoint={checkpoint:string;capturedAt:string;minutesToStart:number;books:number;
+export type TapePoint={checkpoint:string;label:string;capturedAt:string;minutesToStart:number;books:number;
   home:number|null;away:number|null;homePct:number|null;homeSpread:number|null};
 export type TapeGame={eventId:string;sport:string;home:string;away:string;start:string;points:TapePoint[]};
 export type PaperRow={id:string;away:string;home:string;start:string;side:Side;line:number|null;price:number;
