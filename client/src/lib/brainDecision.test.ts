@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {decideBoard,previewAction} from "./brainDecision";
+import {decideBoard,previewAction,showTimingNote} from "./brainDecision";
 import {classify} from "../../../shared/bet-entry";
 const now=Date.parse("2026-12-24T20:00:00Z"),asOf=new Date(now).toISOString();
 const start=new Date(now+60000).toISOString();
@@ -10,6 +10,15 @@ const b:any={id:"x",permanentId:"fixed",gameTime:start,sport:"NHL",pick:"Jets",g
 const check={id:"fx",sport:"NHL",start,pick:"Jets",status:"SIGNAL",matches:["goalies"],
   reason:"Tracked",price:"-140",book:"Book",matchup:"Jets @ Stars"};
 const project=(bet=b,rows:any[]=[],time=now,at=asOf)=>decideBoard({bets:[bet],asOf:at},{rows},{sports:{}},{games:[check],at:asOf},time);
+test("timing advice is only for upcoming, active non-prop BET cards",()=>{
+  assert.equal(showTimingNote(b,"BET",false,now),true);
+  for(const action of ["PASS","AVOID","WATCH ONLY","SWITCH","PAPER ONLY"])
+    assert.equal(showTimingNote(b,action,false,now),false);
+  assert.equal(showTimingNote(b,"BET",true,now),false);
+  assert.equal(showTimingNote(b,"BET",false,Date.parse(start)),false);
+  for(const changes of [{gameTime:null},{grade:{kind:"prop"}},{status:{state:"started"}}])
+    assert.equal(showTimingNote({...b,...changes},"BET",false,now),false);
+});
 test("capture matches the Brain's BET, WATCH and PASS decisions without a price cap",()=>{
   for(const [changes,bucket] of [[{},"recommended"],[{tier:"Lean"},"emerging"],
     [{source:"Daily Minimum"},"pass"],[{sport:"NBA"},"emerging"],[{sport:"NFL"},"emerging"],

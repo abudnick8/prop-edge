@@ -6,6 +6,7 @@ import "./coverage.css";
 import {Reading,SignalStrip} from "./SignalMotion";
 import {LockedResult} from "./LockedResult";
 import {MatchupReview} from "./MatchupReview";
+import {PregameTests} from "./PregameTests";
 
 export function useCoverage(enabled:boolean){
   return useQuery<Coverage>({queryKey:["/api/brain/coverage"],enabled,retry:1,
@@ -118,7 +119,7 @@ export function CoveragePanel({data,failed,sport,now,learning}:{
         <h3>{s.sport}</h3><small>{s.saved} saved · {s.passed} passes · {s.revisions} revisions</small>
         <b>Priced passes: {s.pass_won} won · {s.pass_lost} lost · {s.pass_push} pushed · {s.pass_units.toFixed(2)} units</b>
         <span>All priced sides: {s.won} won · {s.lost} lost · {s.push} pushed · {s.units.toFixed(2)} units</span>
-      </div>)}</>:<>
+      </div>)}<PregameTests sport={sport}/></>:<>
       <details className="ciq-feeds"><summary>Feed status · {data.feeds.filter(f=>f.state==="ok").length} of {data.feeds.length} ready · {unmatched.reduce((a,[,v])=>a+v,0)} unmatched</summary>
         <p>{data.feeds.map(f=>f.name+": "+(f.state==="ok"?f.count:f.state)).join(" · ")}</p>
         {!!unmatched.length&&<p>Excluded: {unmatched.map(([k,v])=>k+" "+v).join(", ")}</p>}

@@ -23,6 +23,7 @@
 import type { Express, Request, Response } from "express";
 import axios from "axios";
 import { db } from "./db";
+import {afterSnapshots,registerPregame,setupPregame} from "./pregame-paper";
 import { requireOwner } from "./middleware";
 import { anV2Games } from "./an-board";
 import { scoreGame, matchAnGame, anSplits, crossCheckAn, type Snap, type GameScore, type AnCheck } from "./sharp-score";
@@ -316,7 +317,9 @@ export function reportedRemaining(): number | null { return lastRemaining; }
  */
 export async function callOddsApi(query: Query,
   due: { planKey: string; sport: SnapSport; kind: string; targetStart: string | null; markets: string[] },
-  now: number, allow: (cost: number) => Promise<boolean>): Promise<string> {
+  now: number, allow: (cost: number) => Promise<boolean>,
+  tapeSink?:(row:SnapshotRow,received:number)=>Promise<boolean>): Promise<string> {
+  if((due.kind==="tape")!==!!tapeSink)return "error";
   const cost = due.markets.length;
   if (!(await allow(cost))) return "budget";
   // Claim first so a restart or overlapping tick can't spend credits twice.
@@ -349,6 +352,10 @@ export async function callOddsApi(query: Query,
     for (const r of rows) {
       // One bad row must not lose the rest of a call that already spent credits.
       try {
+      if(tapeSink){
+        if(await tapeSink(r,received))stored++;
+        continue;
+      }
       await query(
         `INSERT INTO odds_api_snapshots (plan_key,sport,event_id,commence_time,home_team,away_team,captured_at,minutes_to_start,is_close,bookmakers)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) ON CONFLICT DO NOTHING`,
@@ -381,11 +388,13 @@ async function takenKeys(query: Query, now: number): Promise<Set<string>> {
 export async function tick(query: Query = db.query, now = Date.now()) {
   lastTick = new Date(now).toISOString();
   const taken = await takenKeys(query, now);
+  const nflCloses:string[]=[];
   for (const sport of Object.keys(SPORT_PLANS) as SnapSport[]) {
     try {
       const events = await getEvents(sport, now);
       for (const due of dueSnapshots(sport, events, now, taken)) {
         const result = await runSnapshot(query, due, now);
+        if(result==="ok"&&sport==="nfl"&&due.kind==="close")nflCloses.push(due.planKey);
         console.log(`[odds-snapshots] ${due.planKey} -> ${result}`);
       }
     } catch {
@@ -396,6 +405,7 @@ export async function tick(query: Query = db.query, now = Date.now()) {
     const due=earlyNBA(eventsCache.get("nba")?.events??[],now,taken,await usedThisMonth(query,now),lastRemaining);
     if(due)await callOddsApi(query,due,now,async()=>!!earlyNBA(eventsCache.get("nba")?.events??[],now,taken,await usedThisMonth(query,now),lastRemaining));
   }
+  await afterSnapshots(query,now,taken,eventsCache,nflCloses).catch(()=>console.warn("[pregame] tick unavailable"));
 }
 // Read the existing free schedule cache only. MLB is capture-only; the
 // pregame-v1 prediction and grading jobs must not see baseball fixtures.
@@ -417,11 +427,13 @@ export function trialSchedule(now:number){
 
 export function startOddsSnapshots() {
   if (!snapshotsEnabled()) {
+    if(process.env.DATABASE_URL)setupPregame(true);
     console.log("[odds-snapshots] disabled (needs ODDS_API_KEY and DATABASE_URL)");
     return;
   }
   (async () => {
     for (const sql of snapshotDDL) await db.query(sql);
+    setupPregame(false);
     const run = () => tick().catch(() => { lastError = "tick failed"; });
     setTimeout(run, 30_000);
     setInterval(run, MIN);
@@ -430,6 +442,7 @@ export function startOddsSnapshots() {
 }
 
 export function registerOddsSnapshotRoutes(app: Express) {
+  registerPregame(app);
   // Owner-only until the Sharp Score (PR B) is reviewed.
   app.get("/api/odds-snapshots/status", requireOwner, async (_req: Request, res: Response) => {
     const now = Date.now();

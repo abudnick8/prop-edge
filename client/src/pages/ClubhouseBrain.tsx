@@ -7,7 +7,7 @@ import {flowGroups,actions,type Action} from "@/lib/flowGroups";
 import {previewAction} from "@/lib/brainDecision";
 import type {dayBoard} from "@/lib/gameDay";
 import {NeuralMap,regions} from "@/components/NeuralMap";
-import {TierChip} from "@/components/EdgeCard";
+import {TierChip,TimingNote} from "@/components/EdgeCard";
 import {BrainBaseball} from "@/components/BrainBaseball";
 import {Explorer,Inspector} from "@/components/BrainExplorer";
 import {available,type Flag} from "@/lib/brainDirectory";
@@ -232,6 +232,7 @@ function Flow({inputs,feed,rows,locked,checks,stale,open,loading,hasBoard}:{
           {r.replacement&&<strong>Switch to {r.replacement}</strong>}
           <p>{r.reason==="Price fails the entry check"?"The saved price did not clear the entry check.":r.reason}</p>
           {b.status?.state!=="recommended"&&b.status?.text&&<p>{b.status.text}</p>}
+          <TimingNote bet={b} action={action}/>
           <MatchupReview matchup={b.matchupReview} decision={b.matchupDecision} isProp={b.grade?.kind==="prop"} />
           <details><summary>Why this decision?<ChevronDown size={16}/></summary>
             <strong>{r.strategy}{displayGroup(r)==="lean"?" · Lean Play":""}</strong>

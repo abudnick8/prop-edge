@@ -28,6 +28,10 @@ export function matchFinal(events:any[],kick:string,first:string,second:string,o
 }
 // ESPN's public web feed is also used by End Zone on Railway.
 const espn="https://site.web.api.espn.com/apis/site/v2/sports/";
+// Explicit ESPN-only boundary for studies that must not use fallback feeds.
+export function espnScoreboard(sport:string,day:string){
+  return json(espn+paths[sport]+"/scoreboard?dates="+day.replaceAll("-","")+"&limit=100");
+}
 export function anFinalEvents(games:any[], day:string) {
   return games.filter(g=>g.id!=null && Number.isFinite(Date.parse(g.start_time)) &&
     new Date(g.start_time).toLocaleDateString("en-CA",{timeZone:"America/New_York"}).replaceAll("-","")===day).map(g=>{
@@ -42,7 +46,7 @@ export function anFinalEvents(games:any[], day:string) {
 export async function finalGame(sport:string,kick:string,first:string,second:string,ordered=true,teamFallback=true,strictTime=false) {
   const d=new Date(kick); if(!paths[sport] || !Number.isFinite(+d) || +d>Date.now()) return null;
   const day=d.toLocaleDateString("en-CA",{timeZone:"America/New_York"}).replaceAll("-","");
-  const data=await json(espn+paths[sport]+"/scoreboard?dates="+day+"&limit=100");
+  const data=await espnScoreboard(sport,day);
   if(data?.events?.length) return matchFinal(data.events,kick,first,second,ordered,strictTime);
   if(!teamFallback) return null;
   const board=await json("https://api.actionnetwork.com/web/v2/scoreboard/"+sport.toLowerCase()+"?bookIds=15&date="+day+"&periods=event");
