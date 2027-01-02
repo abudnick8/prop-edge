@@ -5,7 +5,7 @@ import {evaluate,matches,ruleText,validateIdeas,type Idea,type Reading} from "./
 
 const raw=JSON.parse(readFileSync(new URL("../server/data/hunt-ideas.json",import.meta.url),"utf8"));
 const seeds=validateIdeas(raw);
-const nba=seeds.ideas.find(i=>i.id==="NBA_SHARP_GAP_T6")!;
+const nba:Idea={...seeds.ideas.find(i=>i.id==="NBA_SHARP_GAP_T6")!,status:"forward_study"};
 const hour=3600000,start=Date.parse("2027-07-05T02:00:00Z"),at=start-6*hour;
 const shop=["draftkings","fanduel","betmgm","williamhill_us","betrivers"];
 const ml=(key:string,h:number,a=-h)=>({key,markets:[{key:"h2h",outcomes:[
@@ -28,13 +28,16 @@ test("shipped NBA, NHL and NFL seeds are valid, frozen forward-only sharp ideas"
     const i=seeds.ideas.find(x=>x.id===sport.toUpperCase()+"_SHARP_GAP_"+entry.toUpperCase());
     assert.ok(i);
     assert.deepEqual([i.sport,i.entry,i.pick,i.market,i.status,i.lane,i.evidence],
-      [sport,entry,"sharp_side","moneyline","forward_study","forward",null]);
+      [sport,entry,"sharp_side","moneyline",sport==="nhl"?"forward_study":"rejected","forward",null]);
+    assert.match(i.evidenceLine!,/^Backtest, .+ units.*\. (Failed|Did not pass)\./);
     assert.deepEqual(i.settings,{minGap:1,minBooks:5,checkpoint:hours});
     assert.ok(Number.isFinite(Date.parse(i.premortem.savedAt)));
     assert.deepEqual(i.premortem.warnings.map(w=>"check" in w?w.check:null),["clv40","clusters60","volume30"]);
     const r=reading({sport,checkpoint:entry,captured_at:new Date(start-hours*hour)});
-    assert.equal(evaluate(i,r,[])?.side,"home");
-    assert.equal(evaluate(i,{...r,bookmakers:standard.slice(0,4)},[]),null);
+    assert.equal(evaluate(i,r,[])?.side??null,sport==="nhl"?"home":null);
+    const open:Idea={...i,status:"forward_study"};
+    assert.equal(evaluate(open,r,[])?.side,"home");
+    assert.equal(evaluate(open,{...r,bookmakers:standard.slice(0,4)},[]),null);
     assert.match(ruleText(i),/sharp minus retail chance \(points\) >= 1 and books >= 5/);
   }
 });

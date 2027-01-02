@@ -36,7 +36,10 @@ export const rejectedFamilies=[
   "NBA efficiency and NHL shot quality models","MLB starter and bullpen models","Luck regression and combined models",
   "NBA and NFL prop thresholds","Favorite and underdog price bands","Moneyline against spread and total mismatch (NFL)",
   "National-TV underdog against a popular favorite (MLB, NHL)","NBA underdog when books disagree at the close",
-  "NBA early-tip underdog","NBA home team against a road team on its third game in four nights"
+  "NBA early-tip underdog","NBA home team against a road team on its third game in four nights",
+  "Best retail price above Pinnacle's fair price","Best retail price above the all-book fair price",
+  "Offshore books rating a team above retail","Favorites at 70% or higher","Underdogs at 35% or lower","Home underdogs",
+  "Following or fading Pinnacle's same-day move","Rested team against a back-to-back opponent, hours before the start (NBA, NHL)"
 ];
 export const ideaKey=(a:{id:string;version:number})=>a.id+":"+a.version;
 export const hardStop=()=>process.env.HUNT_ENABLED==="false"||process.env.HUNT_STOP==="true";
