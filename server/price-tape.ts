@@ -1,4 +1,4 @@
-import {budgetAllows,callOddsApi,etDay,monthlyCap,reportedRemaining,usedThisMonth,
+import {budgetAllows,callOddsApi,etDay,monthKey,monthlyCap,reportedRemaining,usedThisMonth,
   type ApiEvent,type SnapshotRow,type SnapSport} from "./odds-snapshots";
 import {homeSpread,moneyline,type TapeGame} from "../shared/pregame-paper";
 
@@ -54,8 +54,18 @@ export const tapeDDL=`CREATE TABLE IF NOT EXISTS price_tape (
   minutes_to_start numeric NOT NULL,checkpoint text NOT NULL,bookmakers jsonb NOT NULL,
   UNIQUE(plan_key,event_id),CHECK(captured_at<commence_time))`;
 
+// Tape only: never seed the shared in-memory value from storage. The first
+// successful request refreshes it normally from the live response header.
+export async function tapeRemaining(q:Query,now:number):Promise<number|null>{
+  const live=reportedRemaining();
+  if(live!==null)return live;
+  const {rows}=await q(`SELECT requests_remaining FROM odds_api_calls
+    WHERE month=$1 AND status='ok' ORDER BY claimed_at DESC,plan_key DESC LIMIT 1`,[monthKey(now)]);
+  const saved=rows[0]?.requests_remaining;
+  return Number.isInteger(saved)&&saved>=0?saved:null;
+}
 export async function runTape(q:Query,schedule:Schedule,now:number,taken:Set<string>){
-  if(process.env.PREGAME_TAPE_ENABLED==="false"||reportedRemaining()==null)return;
+  if(process.env.PREGAME_TAPE_ENABLED==="false")return;
   const due=tapeDue(schedule,now,taken);
   if(!due)return;
   const save=async(r:SnapshotRow,received:number)=>{
@@ -69,7 +79,7 @@ export async function runTape(q:Query,schedule:Schedule,now:number,taken:Set<str
     return !!rows.length;
   };
   const status=await callOddsApi(q,due,now,async cost=>
-    tapeBudget(now,cost,await usedThisMonth(q,now),reportedRemaining()),save);
+    tapeBudget(now,cost,await usedThisMonth(q,now),await tapeRemaining(q,now)),save);
   if(status==="ok")return due;
 }
 
