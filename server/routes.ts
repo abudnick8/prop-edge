@@ -23425,6 +23425,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
           gameTime: c.gameTime ?? null, grade: g,
           loggedAt: prev?.loggedAt ?? new Date().toISOString(), lastSeenAt: new Date().toISOString(), result: "pending",
           ...(boardState ? { boardStatus: boardState } : {}),
+          ...(!prev&&c.entryAction ? { entryAction:c.entryAction } : {}),
           ...(c.privateTracking ? { privateTracking: true } : {}),
         };
         if (!prev) added++;
@@ -23559,7 +23560,9 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
   setTimeout(() => { gradeBestBets().catch(() => {}); }, 10_000);
 
   function bbTrackRecord() {
-    const everything = uniqueWeeklyRows(Object.values(bbLog)).filter(e=>!e.dropped);
+    const entries=Object.values(bbLog);
+    const firstEntryAt=entries.filter((e:any)=>e.entryAction&&e.loggedAt).map((e:any)=>e.loggedAt).sort()[0];
+    const everything = uniqueWeeklyRows(entries).filter(e=>!e.dropped);
     const isGraded = (e: any) => e.result === "won" || e.result === "lost" || e.result === "push";
     // Per-source records (plan item 7) count every logged card, including private Tracking ones,
     // so a Tracking group can earn its way back. Public tier records leave private cards out.
@@ -23601,7 +23604,7 @@ Answer their question exactly as asked. Include specific bet titles, confidence 
     }
     const sources = Array.from(new Set(graded.map(e => e.source)));
     const bySource = sources.map(s => ({ label: s, ...rec(graded.filter(e => e.source === s && within(e, 30))) }));
-    return { target: BB_TARGET, goal: GOAL_PCT, v2: v2Enabled(), byTier, shownByTier, shownFromOtherTier, demote, bySource, byCategory, goals, pending: all.filter(e => e.result === "pending"&&countedPick(e)).length, total: split.headline, split, updatedAt: new Date().toISOString() };
+    return { firstEntryAt, target: BB_TARGET, goal: GOAL_PCT, v2: v2Enabled(), byTier, shownByTier, shownFromOtherTier, demote, bySource, byCategory, goals, pending: all.filter(e => e.result === "pending"&&countedPick(e)).length, total: split.headline, split, updatedAt: new Date().toISOString() };
   }
   app.get("/api/best-bets/track-record", (_req: Request, res: Response) => res.json(bbTrackRecord()));
   app.get("/api/best-bets/log", optionalAuth, (req: Request, res: Response) => {

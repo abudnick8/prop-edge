@@ -22,6 +22,9 @@ export const TRACKING_TIER_LABEL = "Tracking";
 
 import {matchupLookup,reviewMatchup,supportedSport,type MatchupEvidence} from "./matchup";
 export interface BestBet extends MatchupEvidence {
+  /** Frozen Brain classification at first capture, absent on legacy cards. */
+  entryAction?:import("./bet-entry").Bucket;
+  watchOnly?:boolean;
   riskUnits?:number;
   reviewPR?:number;
   mlQuote?: {id:string;book:string;updated:string;checked:string;price:number;limit:number};
@@ -327,9 +330,13 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
         if (sn && !/sharp15|contrarian-sharp20/.test(h.id) && !reasons.includes(sn)) reasons.push(sn);
         const howTo = betInstruction(g, market, side);
         const record = s ? `Archive ${s.w}-${s.l} · ${s.units >= 0 ? "+" : ""}${s.units.toFixed(1)}u · ${s.roi >= 0 ? "+" : ""}${s.roi.toFixed(1)}% ROI (unverified closes)` : undefined;
+        // Negative long-run holdouts. A second signal on the same ticket
+        // cannot lift this restriction, regardless of match order.
+        const watchOnly=h.id==="nhl-puck-follow75"||h.id==="nfl-ml-fav80";
         const pregameVerified = s?.pregame?.passed === true;
         const dup = out.find(o => o.source === "Verified Strategy" && o.matchup === matchup && o.pick === cb.pick);
         if (dup) {
+          if(watchOnly)dup.watchOnly=true;
           dup.reasons = Array.from(new Set([...dup.reasons, ...reasons])); dup.score = Math.max(dup.score, s?.roi ?? 0); dup.pregameVerified = dup.pregameVerified || pregameVerified;
           if (s && strongEligible(s.pregame) && !strongEligible(strategyOf.get(dup.id)?.pregame)) strategyOf.set(dup.id, s);
           continue;
@@ -337,6 +344,7 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
         if (s) strategyOf.set(`vs-${g.id}-${h.id}`, s);
         out.push({
           id: `vs-${g.id}-${h.id}`, tier: "Verified", sport, source: "Verified Strategy",
+          ...(watchOnly?{watchOnly:true}:{}),
           pick: cb.pick, odds: cb.odds, matchup, gameTime: g.gameTime,
           record, reasons, howTo, link: "/line-movement", score: s?.roi ?? 0, pregameVerified,
           grade: { kind: "team", gameId: g.id, market, side, line: market === "total" ? g.total?.current : market === "spread" && typeof g.spread?.current === "number" ? g.spread.current * (side === "home" ? -1 : 1) : null },
@@ -421,12 +429,11 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
       });
     }
 
-    // 5. Daily minimum — never fewer than 2 plays on a day with games.
+    // 5. Daily minimum: fill empty slots for observation, never force a play.
     //    Backtest (Dec 2025–Dec 2026) fill order on short days:
     //      a) next Beat the Streak pick (slot 2 hits 66%)
     //      b) +1.5 puck / run line underdog with ≥50% of tickets, dog ML +150 or shorter
     //      c) heaviest moneyline favorite (−150 or shorter)
-    //    Non-MLB short days: b→c went 61-18 (77%), +0.6u. Always shown as Lean.
     const MIN_PLAYS = 2;
     if (!strictMoneylines && out.length < MIN_PLAYS) {
       const used = new Set(out.map(b => b.matchup));
@@ -437,10 +444,10 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
         if (out.length >= MIN_PLAYS) break;
         const hp = Math.round(b.hitProbability ?? 0);
         out.push({
-          id: `bts-${b.playerId ?? b.name}`, tier: "Lean", sport: "MLB", source: "Daily Minimum",
+          id: `bts-${b.playerId ?? b.name}`, tier: "Tracking", watchOnly:true, sport: "MLB", source: "Daily Minimum",
           pick: `${b.name} 1+ Hit`, matchup: b.team, edge: { model: hp, label: "Next BTS pick" },
           record: btsRec ? `BTS record ${btsRec}` : undefined,
-          reasons: ["Added so the board has at least 2 plays today. Next-best Beat the Streak pick (slot 2 has hit 66%)."],
+          reasons: ["Watch only. Next Beat the Streak candidate, not a recommended bet."],
           link: "/bts", score: hp,
           grade: { kind: "bts", playerId: b.playerId ?? null, name: b.name },
         });
@@ -456,11 +463,10 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
         const odds = isSpread ? (c.side === "away" ? g.spread?.awayOdds : g.spread?.homeOdds) : (c.side === "away" ? g.moneyline?.awayCurrent : g.moneyline?.homeCurrent);
         const lineTxt = String(g.sport ?? "").toLowerCase() === "mlb" ? "Run Line" : "Puck Line";
         out.push({
-          id: `min-${g.id}-${c.market}-${c.side}`, tier: "Lean", sport: String(g.sport ?? "").toUpperCase(), source: "Daily Minimum",
+          id: `min-${g.id}-${c.market}-${c.side}`, tier: "Tracking", watchOnly:true, sport: String(g.sport ?? "").toUpperCase(), source: "Daily Minimum",
           pick: isSpread ? `${team} +${Math.abs(Number(line ?? 1.5))} ${lineTxt}` : `${team} ML`,
           odds: typeof odds === "number" ? fmtOdds(odds) : undefined, matchup, gameTime: g.gameTime,
-          reasons: [c.why, "Added so the board has at least 2 plays today. Lower confidence than strategy and Strong picks."],
-          howTo: betInstruction(g, c.market, c.side),
+          reasons: [c.why, "Watch only. Not a recommended bet."],
           link: "/line-movement", score: c.rank,
           grade: { kind: "team", gameId: g.id, market: c.market, side: c.side, line: isSpread ? line : null },
         });
@@ -470,6 +476,13 @@ export function buildBestBets({fade, lm, pow, props, bts, btsStreak, btsAnalytic
     // Auto-demotion: a tier running under the 70% target (and losing units) over 30 days drops one level.
     const tr = track;
     for (const b of out) {
+      if(b.watchOnly){
+        b.tier=b.rawTier="Tracking";
+        b.displayTier=b.source==="Verified Strategy"?TRACKING_LABEL:TRACKING_TIER_LABEL;
+        b.pregameVerified=false;
+        b.howTo=undefined;
+        continue;
+      }
       b.rawTier = b.tier;
       if (tr?.demote?.[b.tier]) {
         const d30 = tr.byTier?.[b.tier]?.d30;

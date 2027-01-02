@@ -1,4 +1,5 @@
 import { conflict, CONFLICT, gameFor } from "./signal-conflict";
+import {supportedSport} from "./matchup";
 import { TIER_ORDER, fmtOdds, propsRecordText, type BestBet } from "./best-bets-board";
 import { PULL_TEXT } from "./best-bets-v2";
 import { PROP_RULE_REASONS, propRowVerdict, sameGame } from "./nfl-prop-rules";
@@ -78,7 +79,7 @@ export function notActionable(b: BestBet, data: Record<string, any>, now: number
 
 /** Whether a held card that left the ranked list still qualifies, independent of rank. */
 export function stillQualifies(o: HeldOriginal, data: Record<string, any>): { ok: boolean; reason?: string; switchTo?: string; now?: string } {
-  if(data.reviewRequired&&["NBA","NFL"].includes(o.sport.toUpperCase()))return {ok:false,reason:"no reviewed price for this market"};
+  if(data.reviewRequired&&supportedSport(o.sport.toUpperCase()))return {ok:false,reason:"no reviewed price for this market"};
   const kind = kindOf(o);
   if (kind === "prop") {
     const rows: any[] = (data.props?.rows ?? []).filter((r: any) => r.playerName === o.athlete && r.market === o.market);
@@ -87,7 +88,9 @@ export function stillQualifies(o: HeldOriginal, data: Record<string, any>): { ok
     // single, market+side eligible. Game-level rules (one per game, same game) apply to new cards only.
     const sides = data.propsGraded?.byMarketSide ?? null;
     const same = rows.find(r => String(r.pickSide).toLowerCase() === o.side);
-    const verdict = (r: any) => propRowVerdict(r === same && r.priceAmerican == null ? { ...r, priceAmerican: o.priceAmerican } : r, sides);
+    // The TD hold applies to new entries, not a previously issued ticket.
+    const verdict = (r: any) => propRowVerdict(r === same && r.priceAmerican == null ? { ...r, priceAmerican: o.priceAmerican } : r, sides,
+      r===same&&o.market==="Anytime TD"&&o.card?.entryAction===undefined);
     const now = same && same.line !== o.line ? `Now ${same.line} (was ${o.line})` : undefined;
     if (same && verdict(same).ok) return { ok: true, now };
     const other = rows.find(r => String(r.pickSide).toLowerCase() !== o.side && verdict(r).ok);
@@ -136,7 +139,7 @@ function savedTerms(b:BestBet,o:HeldOriginal):BestBet{
   const original=o.card?.reasons?.filter(related)??[];
   const reasons=terms.reasons===o.card?.reasons?terms.reasons:
     [...terms.reasons.filter(s=>!related(s)),...original];
-  return {...terms,reasons,matchupReview:o.card?.matchupReview,matchupDecision:o.card?.matchupDecision};
+  return {...terms,reasons,entryAction:o.card?.entryAction,matchupReview:o.card?.matchupReview,matchupDecision:o.card?.matchupDecision};
 }
 
 // A permanent ID deliberately survives a line move. Keep the original model
@@ -226,7 +229,8 @@ export function lockBoard(current: CurrentCard[], held: HeldOriginal[], data: Re
         status.switchTo = c.bet.pick; status.text = statusText(status);
       }
       const cur = byId.get(o.id);
-      const base: BestBet = cur ? cur.bet : o.card ?? { id: `held-${o.id}`, tier: "Lean", sport: o.sport, source: o.source as BestBet["source"],
+      // A watch-only change must neither rewrite an older card nor lift a saved hold.
+      const base: BestBet = cur && !(o.card&&(cur.bet.watchOnly||o.card.watchOnly)) ? cur.bet : o.card ?? { id: `held-${o.id}`, tier: "Lean", sport: o.sport, source: o.source as BestBet["source"],
         pick: o.pick, matchup: o.matchup ?? undefined, reasons: [], link: "/best-bets", score: 0 };
       // The Tracking rule (shared/best-bets-v2.ts) applies to new cards only. A card saved under an
       // earlier tier keeps that tier while it is held.

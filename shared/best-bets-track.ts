@@ -57,8 +57,9 @@ export function startBucket(e: { boardStatus?: string | null }): StartBucket {
  *  - noPrice: recommended at start but no saved price (graded at an assumed -110), not in the headline.
  *    noPriceCount counts every graded bet without a saved price, in any bucket.
  */
-export function countedPick(e:{tier?:string;boardStatus?:string|null;odds?:unknown}){
-  return e.tier!=="Tracking"&&startBucket(e)==="recommended"&&hasSavedPrice(e.odds);
+export function countedPick(e:{tier?:string;boardStatus?:string|null;odds?:unknown;entryAction?:string}){
+  return (e.entryAction===undefined||e.entryAction==="recommended")&&
+    e.tier!=="Tracking"&&startBucket(e)==="recommended"&&hasSavedPrice(e.odds);
 }
 export function headlineSplit<T extends TrackEntry & { boardStatus?: string | null }>(graded: T[], units: (odds: any, result: string) => number) {
   const by = (b: StartBucket) => graded.filter(e => startBucket(e) === b);
@@ -66,7 +67,8 @@ export function headlineSplit<T extends TrackEntry & { boardStatus?: string | nu
   return {
     headline: tierRecord(rec.filter(countedPick), units),
     trackingOnly: tierRecord(rec.filter(e=>e.tier==="Tracking"&&hasSavedPrice(e.odds)),units),
-    notRecommended: tierRecord(by("not_recommended"), units),
+    notRecommended: tierRecord([...by("not_recommended"),
+      ...rec.filter(e=>e.tier!=="Tracking"&&hasSavedPrice(e.odds)&&!countedPick(e))], units),
     switched: tierRecord(by("switched"), units),
     noStatus: tierRecord(by("no_status"), units),
     noPrice: tierRecord(rec.filter(e => !hasSavedPrice(e.odds)), units),
@@ -83,7 +85,7 @@ const any = (r: TierRec) => r.w + r.l + r.p > 0;
 export function splitLines(s: Omit<HeadlineSplit, "all"|"trackingOnly"> & { all?: TierRec;trackingOnly?:TierRec }): { headline: string; lines: string[] } {
   const lines: string[] = [];
   if(s.trackingOnly&&any(s.trackingOnly))lines.push(`Tracking only: ${wlp(s.trackingOnly)}, ${un(s.trackingOnly)}, not counted`);
-  if (any(s.notRecommended)) lines.push(`Not recommended at start: ${wlp(s.notRecommended)}, ${un(s.notRecommended)}, not counted`);
+  if (any(s.notRecommended)) lines.push(`Not recommended at entry or start: ${wlp(s.notRecommended)}, ${un(s.notRecommended)}, not counted`);
   if (any(s.switched)) lines.push(`Switched sides before start: ${wlp(s.switched)}, ${un(s.switched)}, not counted`);
   if (any(s.noStatus)) lines.push(`Start status not saved: ${wlp(s.noStatus)}, ${un(s.noStatus)}, not counted`);
   if (s.noPriceCount) lines.push(`No saved price: ${s.noPriceCount} graded, not counted`);

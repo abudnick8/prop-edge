@@ -188,7 +188,8 @@ export function passText(pc: PriceCheck): string {
 // ─── Stakes (item 6 and the Tracking note) ─────────────────────────────────
 
 export interface Stake { units: number; note: string | null }
-export function stakeFor(c: { tier?: string; odds?: unknown }, v2: boolean): Stake {
+export function stakeFor(c: { tier?: string; odds?: unknown; watchOnly?:boolean }, v2: boolean): Stake {
+  if(c.watchOnly)return {units:0,note:"Watch only. No stake."};
   const price = americanOf(c.odds);
   if (v2 && price != null && price <= HEAVY_PRICE) return { units: HEAVY_STAKE, note: "Parlay leg or 0.25u" };
   if (c.tier === "Tracking") return { units: TRACKING_STAKE, note: "Tracking: 0.5u max" };

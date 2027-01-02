@@ -31,7 +31,8 @@ export const PROP_TRACKING_PASS = "this market and side is in Tracking until it 
 
 /** Held in Tracking whatever the record says. Its old 175-128 record counted line moves as separate results.
  *  Lifting a hold is a reviewed code change, not automatic. */
-export const PROP_HELD_TRACKING: readonly string[] = ["Rec Yds O/U|Over"];
+export const PROP_HELD_TRACKING: readonly string[] = ["Rec Yds O/U|Over","Anytime TD|Over","Anytime TD|Under"];
+export const TD_HELD_PASS = "Anytime TD is in Tracking, not a recommended single";
 export const PROP_HELD_PASS = "receiving-yard Overs are in Tracking while their record is recounted";
 
 /** Market and side keys that may reach the board before they have priced records. */
@@ -132,8 +133,8 @@ export function propSideFailed(rec: Pick<PropSideRec, "w" | "l" | "pct" | "units
   return rec.priced >= PROP_MIN_GRADED && (rec.units ?? 0) <= 0;
 }
 
-export function propSideEligible(key: string, sides: Record<string, PropSideRec> | PropSideRec[] | null | undefined): boolean {
-  if (PROP_HELD_TRACKING.includes(key)) return false;
+export function propSideEligible(key: string, sides: Record<string, PropSideRec> | PropSideRec[] | null | undefined, legacyTD=false): boolean {
+  if (PROP_HELD_TRACKING.includes(key)&&!(legacyTD&&key.startsWith("Anytime TD|"))) return false;
   const map: Record<string, PropSideRec> = Array.isArray(sides) ? Object.fromEntries(sides.map(s => [s.key, s])) : sides ?? {};
   const rec = map[key];
   if ((PROP_DEFAULT_ELIGIBLE as readonly string[]).includes(key)) return !propSideFailed(rec);
@@ -152,15 +153,16 @@ export function propEV(r: { modelPct?: unknown; priceAmerican?: unknown }): numb
 
 export interface PropVerdict { ok: boolean; reason?: string; key: string }
 /** Row-level rules (edge, TD price, market and side). Game-level rules are applied by selectBoardProps. */
-export function propRowVerdict(r: any, sides?: Record<string, PropSideRec> | PropSideRec[] | null): PropVerdict {
+export function propRowVerdict(r: any, sides?: Record<string, PropSideRec> | PropSideRec[] | null, legacyTD=false): PropVerdict {
   const key = propSideKey(r.market, r.pickSide);
   const e = Number(r.edge ?? 0);
   if (e > PROP_MAX_EDGE) return { ok: false, reason: PROP_EDGE_PASS, key };
   if (!(e >= PROP_MIN_EDGE)) return { ok: false, reason: `edge fell to ${e.toFixed(1)}%, under 5%`, key };
   const price = americanOf(r.priceAmerican);
   if (r.market === "Anytime TD" && price != null && price > TD_MAX_SINGLE_PRICE) return { ok: false, reason: PROP_TD_PASS, key };
-  if (PROP_HELD_TRACKING.includes(key)) return { ok: false, reason: PROP_HELD_PASS, key };
-  if (!propSideEligible(key, sides)) return { ok: false, reason: PROP_TRACKING_PASS, key };
+  if (r.market==="Anytime TD"&&!legacyTD) return { ok:false,reason:TD_HELD_PASS,key };
+  if (r.market!=="Anytime TD"&&PROP_HELD_TRACKING.includes(key)) return { ok: false, reason: PROP_HELD_PASS, key };
+  if (!propSideEligible(key, sides,legacyTD)) return { ok: false, reason: PROP_TRACKING_PASS, key };
   return { ok: true, key };
 }
 
@@ -271,4 +273,4 @@ export function seasonAverage(log: Array<{ date: string; stats: Record<string, n
 }
 
 /** Reasons that use the plan's pull wording on a held card (see statusText in shared/board-lock.ts). */
-export const PROP_RULE_REASONS: ReadonlySet<string> = new Set([PROP_EDGE_PASS, PROP_TD_PASS, PROP_TRACKING_PASS, PROP_HELD_PASS]);
+export const PROP_RULE_REASONS: ReadonlySet<string> = new Set([PROP_EDGE_PASS, PROP_TD_PASS, PROP_TRACKING_PASS, PROP_HELD_PASS,TD_HELD_PASS]);

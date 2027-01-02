@@ -48,6 +48,19 @@ test("the gated builder never manufactures a daily favorite or converts a minus 
     assert.equal(buildBestBets({lm:[x]},true).filter(b=>b.grade?.market==="ml").length,0);
   }
 });
+test("active policy closes NHL and MLB bypasses without promoting held Tracking cards",()=>{
+  for(const sport of ["NHL","MLB"]){
+    const b={...base[0],sport,tier:"Tracking" as const,permanentId:"fixed",
+      status:{state:"recommended" as const,text:"",since:iso(now)}};
+    assert.deepEqual(qualify([b],policy,now),[]);
+    assert.deepEqual(qualify([{...b,grade:{market:"spread"}}],policy,now),[]);
+    const [held]=labelLocked([b],now);
+    assert.equal(held.status?.state,"not_recommended");
+    assert.equal(held.permanentId,b.permanentId);
+    assert.equal(held.tier,"Tracking");
+    assert.match(held.howTo!,/PASS.*HOLD/);
+  }
+});
 test("weekly prices are rechecked, duplicate sides collapse and opposite sides fail closed",()=>{
   const picks=qualify([...base,...base],policy,now);
   assert.equal(picks.length,1);assert.equal(picks[0].odds,"-160");assert.match(picks[0].howTo!,/BET Green Bay Packers ML at -160 with DraftKings. Limit/);
@@ -85,9 +98,13 @@ test("after a price expires the saved card and grade survive, with explicit PASS
     const first=await publishBoard(data,store,states,now,undefined,policy);
     const id=first.bets[0].permanentId!;
     assert.ok(id);assert.equal((await store.get(id))!.priceSource,"DraftKings");
+    const entry=(await store.get(id))!.card!.entryAction;
+    assert.ok(entry);
+    assert.equal(first.logged[0].entryAction,entry);
     const {bets}=await publishBoard(data,store,states,now+11*minute,undefined,policy);
     assert.equal(bets.length,1);assert.equal(bets[0].permanentId,id);assert.equal(bets[0].odds,"-160");
     assert.equal(bets[0].status?.state,"not_recommended");assert.match(bets[0].status!.text,/PASS.*HOLD/);
     assert.equal((await store.get(id))!.priceAmerican,-160);
+    assert.equal(bets[0].entryAction,entry);
   }finally{await rm(dir,{recursive:true,force:true});}
 });

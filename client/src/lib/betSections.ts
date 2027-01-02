@@ -3,7 +3,8 @@ import {americanOf} from "../../../shared/best-bets-v2";
 import {strategyName} from "./strategyNames";
 export type Check={id:string;sport:string;start:string;pick:string;price:string;status:string;pendingVerification?:boolean;
   reason:string;matches:string[];matchup:string;result?:string|null;book:string};
-export type Bucket="recommended"|"emerging"|"pass";
+import {classify,type Bucket} from "../../../shared/bet-entry";
+export type {Bucket};
 export type Entry={key:string;bucket:Bucket;strategy:string;reason:string;start:string;bet?:BestBet;check?:Check;replacement?:string;priceOnly?:boolean};
 // A model lean is a display group, never a new entry decision. A failed
 // price can appear here only when it was the sole blocker on a saved lean.
@@ -21,42 +22,6 @@ export function recent(stamp:string|undefined,now:number){
   const t=Date.parse(stamp??"");
   return t<=now+5000&&now-t<=180000;
 }
-// The quote may come from the reviewed moneyline pipeline instead of the generic
-// price card. Never reuse a held offer beyond the server's freshness windows.
-function reviewedQuote(b:BestBet,now:number){
-  const q=b.mlQuote;
-  if(!q||!b.reviewPR||!q.id||!q.book||!b.howTo||b.grade?.market!=="ml")return false;
-  const checked=Date.parse(q.checked),updated=Date.parse(q.updated);
-  return updated<=checked&&checked<=now&&now-checked<=600000&&now-updated<=1800000&&
-    americanOf(q.price)!==null&&americanOf(q.limit)!==null&&q.price>=q.limit;
-}
-
-function classify(b:BestBet,now:number,boardOK:boolean,decision:string):Pick<Entry,"bucket"|"reason"|"replacement"|"priceOnly">{
-  const pass=(reason:string)=>({bucket:"pass" as const,reason});
-  if(!boardOK)return pass("Board refresh pending");
-  if(decision==="SWITCH")return {...pass("Review the replacement below"),replacement:b.status?.switchTo};
-  if(b.status?.state!=="recommended")return pass(b.status?.reason||"Original signal is not active");
-  if(b.tier==="Unverified"||b.source==="Daily Minimum")return pass("Unverified model estimate");
-  if(!b.permanentId||!(Date.parse(b.gameTime??"")>now))return pass("No confirmed pregame record");
-  if(b.priceGate==="PASS"||b.priceCheck?.verdict==="PASS")
-    return {...pass("Price fails the entry check"),priceOnly:!b.status.now&&!b.mlQuote&&b.priceGate!=="PASS"};
-  const approved=b.pregameVerified===true||!!b.reviewPR;
-  const cleared=approved&&decision==="BET";
-  if(b.mlQuote){
-    if(!cleared||!reviewedQuote(b,now))return pass("Reviewed quote no longer available");
-    return {bucket:"recommended",reason:"Current reviewed offer"};
-  }
-  const price=b.priceCheck;
-  if(b.status.now)return pass("Terms changed. A new price check is required");
-  const saved=americanOf(b.odds);
-  if(saved===null||price?.assumedPrice||price?.verdict!=="BET"||price.price!==saved)
-    return pass("No verified entry price");
-  if(cleared)return {bucket:"recommended",reason:"Validated at the saved price"};
-  if(price.margin==null||!Number.isFinite(price.margin)||price.margin<=0)return pass("No positive price margin");
-  return {bucket:"emerging",reason:(price.hitBasis==="model"?"Model":"Historical rate")+" +"+
-    price.margin.toFixed(1)+" pts vs. break-even at the saved price. Awaiting validation."};
-}
-
 // The two sources have independent authority. A research PASS is not a
 // withdrawal of an issued ticket; a paper match cannot reopen one either.
 export function sections(bets:BestBet[],checks:Check[],now:number,boardOK:boolean,checksOK:boolean,action:(b:BestBet)=>string){
