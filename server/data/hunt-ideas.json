@@ -1,0 +1,176 @@
+[
+  {
+    "id": "NBA_SHARP_GAP_T6",
+    "version": 1,
+    "name": "NBA: side Pinnacle rates higher, 6 hours out",
+    "description": "Track the NBA team Pinnacle rates higher than retail, at the median retail moneyline.",
+    "sport": "nba",
+    "market": "moneyline",
+    "entry": "t6",
+    "pick": "sharp_side",
+    "settings": {
+      "minGap": 1,
+      "minBooks": 5,
+      "checkpoint": 6
+    },
+    "when": [
+      {
+        "feature": "sharpGap",
+        "op": ">=",
+        "value": 1
+      },
+      {
+        "feature": "books",
+        "op": ">=",
+        "value": 5
+      }
+    ],
+    "pause": [],
+    "lane": "forward",
+    "premortem": {
+      "savedAt": "2027-01-02T01:42:16Z",
+      "likelyLoss": "The gap is not information. Pinnacle and retail books build their margin differently, so a 1-point gap is mostly math, and the retail price is already fair. After the cost of 2 cents per bet the rule bleeds slowly.",
+      "worstLoss": "The gap appears when Pinnacle is reacting to injury or lineup news that retail books have already priced, or the reverse. The rule then buys the wrong side at a stale price, and the losses come in clusters on the same nights.",
+      "warnings": [
+        {
+          "text": "Average closing-line value is zero or negative.",
+          "quickCheck": "After 40 graded bets, average CLV at the saved price.",
+          "rejectIf": "avg CLV <= 0 after 40 bets",
+          "check": "clv40"
+        },
+        {
+          "text": "Losses cluster and the price moves against the pick after entry.",
+          "quickCheck": "After 60 graded bets, share of bets where the close moved 2+ cents against the pick, and the max drawdown at the 2-cent-worse price.",
+          "rejectIf": "more than 35% of bets moved 2+ cents against, or drawdown over 12 units, after 60 bets",
+          "check": "clusters60"
+        },
+        {
+          "text": "Too few bets to ever judge.",
+          "quickCheck": "Count entries on the first 30 observed game days in season.",
+          "rejectIf": "fewer than 15 entries in the first 30 days the sport is in season",
+          "check": "volume30"
+        }
+      ]
+    },
+    "evidence": null,
+    "status": "forward_study",
+    "reason": "Collecting new paper results only.",
+    "evidenceLine": "No backtest exists. Free history with Pinnacle prices by time of day is not available, so this can only be judged going forward."
+  },
+  {
+    "id": "NHL_SHARP_GAP_T1",
+    "version": 1,
+    "name": "NHL: side Pinnacle rates higher, 1 hour out",
+    "description": "Track the NHL team Pinnacle rates higher than retail, at the median retail moneyline.",
+    "sport": "nhl",
+    "market": "moneyline",
+    "entry": "t1",
+    "pick": "sharp_side",
+    "settings": {
+      "minGap": 1,
+      "minBooks": 5,
+      "checkpoint": 1
+    },
+    "when": [
+      {
+        "feature": "sharpGap",
+        "op": ">=",
+        "value": 1
+      },
+      {
+        "feature": "books",
+        "op": ">=",
+        "value": 5
+      }
+    ],
+    "pause": [],
+    "lane": "forward",
+    "premortem": {
+      "savedAt": "2027-01-02T01:42:16Z",
+      "likelyLoss": "The gap is not information. Pinnacle and retail books build their margin differently, so a 1-point gap is mostly math, and the retail price is already fair. After the cost of 2 cents per bet the rule bleeds slowly.",
+      "worstLoss": "The gap appears when Pinnacle is reacting to injury or lineup news that retail books have already priced, or the reverse. The rule then buys the wrong side at a stale price, and the losses come in clusters on the same nights.",
+      "warnings": [
+        {
+          "text": "Average closing-line value is zero or negative.",
+          "quickCheck": "After 40 graded bets, average CLV at the saved price.",
+          "rejectIf": "avg CLV <= 0 after 40 bets",
+          "check": "clv40"
+        },
+        {
+          "text": "Losses cluster and the price moves against the pick after entry.",
+          "quickCheck": "After 60 graded bets, share of bets where the close moved 2+ cents against the pick, and the max drawdown at the 2-cent-worse price.",
+          "rejectIf": "more than 35% of bets moved 2+ cents against, or drawdown over 12 units, after 60 bets",
+          "check": "clusters60"
+        },
+        {
+          "text": "Too few bets to ever judge.",
+          "quickCheck": "Count entries on the first 30 observed game days in season.",
+          "rejectIf": "fewer than 15 entries in the first 30 days the sport is in season",
+          "check": "volume30"
+        }
+      ]
+    },
+    "evidence": null,
+    "status": "forward_study",
+    "reason": "Collecting new paper results only.",
+    "evidenceLine": "No backtest exists. Free history with Pinnacle prices by time of day is not available, so this can only be judged going forward."
+  },
+  {
+    "id": "NFL_SHARP_GAP_T24",
+    "version": 1,
+    "name": "NFL: side Pinnacle rates higher, 24 hours out",
+    "description": "Track the NFL team Pinnacle rates higher than retail, at the median retail moneyline. The regular season is ending, so this study will mostly wait for September.",
+    "sport": "nfl",
+    "market": "moneyline",
+    "entry": "t24",
+    "pick": "sharp_side",
+    "settings": {
+      "minGap": 1,
+      "minBooks": 5,
+      "checkpoint": 24
+    },
+    "when": [
+      {
+        "feature": "sharpGap",
+        "op": ">=",
+        "value": 1
+      },
+      {
+        "feature": "books",
+        "op": ">=",
+        "value": 5
+      }
+    ],
+    "pause": [],
+    "lane": "forward",
+    "premortem": {
+      "savedAt": "2027-01-02T01:42:16Z",
+      "likelyLoss": "The gap is not information. Pinnacle and retail books build their margin differently, so a 1-point gap is mostly math, and the retail price is already fair. After the cost of 2 cents per bet the rule bleeds slowly.",
+      "worstLoss": "The gap appears when Pinnacle is reacting to injury or lineup news that retail books have already priced, or the reverse. The rule then buys the wrong side at a stale price, and the losses come in clusters on the same nights.",
+      "warnings": [
+        {
+          "text": "Average closing-line value is zero or negative.",
+          "quickCheck": "After 40 graded bets, average CLV at the saved price.",
+          "rejectIf": "avg CLV <= 0 after 40 bets",
+          "check": "clv40"
+        },
+        {
+          "text": "Losses cluster and the price moves against the pick after entry.",
+          "quickCheck": "After 60 graded bets, share of bets where the close moved 2+ cents against the pick, and the max drawdown at the 2-cent-worse price.",
+          "rejectIf": "more than 35% of bets moved 2+ cents against, or drawdown over 12 units, after 60 bets",
+          "check": "clusters60"
+        },
+        {
+          "text": "Too few bets to ever judge.",
+          "quickCheck": "Count entries on the first 30 observed game days in season.",
+          "rejectIf": "fewer than 15 entries in the first 30 days the sport is in season",
+          "check": "volume30"
+        }
+      ]
+    },
+    "evidence": null,
+    "status": "forward_study",
+    "reason": "Collecting new paper results only.",
+    "evidenceLine": "No backtest exists. Free history with Pinnacle prices by time of day is not available, so this can only be judged going forward."
+  }
+]

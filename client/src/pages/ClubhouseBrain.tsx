@@ -1,6 +1,7 @@
 import {LockedResult} from "@/components/LockedResult";
 import {useState} from "react";
-import {useQuery} from "@tanstack/react-query";
+import {useQuery,useQueryClient} from "@tanstack/react-query";
+import {StrategyHunt} from "@/components/StrategyHunt";
 import {Link} from "wouter";
 import {BrainCircuit,RefreshCw,ArrowUpRight,Database,ChevronDown,History,FlaskConical} from "lucide-react";
 import {flowGroups,actions,type Action} from "@/lib/flowGroups";
@@ -282,9 +283,11 @@ export default function ClubhouseBrain({flags}:{flags:Flag[]|null}){
       }
     });
   }
+  const queryClient=useQueryClient();
   const [active,choose]=useState(0),[sport,setSport]=useState("All");
   const [section,setSection]=useState("Game scan");
-  const scanVisible=view==="Flow"&&section!=="Official picks";
+  const huntVisible=view==="Flow"&&section==="Strategy hunt";
+  const scanVisible=view==="Flow"&&(section==="Game scan"||section==="Learning");
   const coverage=useCoverage(scanVisible);
   const {board,paper,log,scores,now,rows:allRows,cards,boardOK,checksOK,isLoading}=useBrainBoard();
   const day=gameDay(now);
@@ -299,8 +302,8 @@ export default function ClubhouseBrain({flags}:{flags:Flag[]|null}){
   const rules=(study?.rules??[]).filter(inSport);
   const checks=(study?.games??[]).filter(g=>inSport(g)&&!g.result&&Date.parse(g.start)>now);
   const counts=[games.length,rows.filter(r=>r.bet).length,rules.length,saved.length].map((n,i)=>feeds[i].data?n:null);
-  const busy=scanVisible?coverage.isFetching:feeds.some(f=>f.isFetching);
-  const refresh=()=>{if(scanVisible)void coverage.refetch();else feeds.forEach(f=>void f.refetch());};
+  const busy=huntVisible?queryClient.isFetching({queryKey:["/api/hunt"]})>0:scanVisible?coverage.isFetching:feeds.some(f=>f.isFetching);
+  const refresh=()=>{if(huntVisible)void queryClient.invalidateQueries({queryKey:["/api/hunt"]});else if(scanVisible)void coverage.refetch();else feeds.forEach(f=>void f.refetch());};
   const delayed=q.isError||(active===1&&!boardOK)||(active===2&&stale)||now-q.dataUpdatedAt>180000;
   const Region=regions[active].icon;
   return <main className="cb-brain">
@@ -319,9 +322,10 @@ export default function ClubhouseBrain({flags}:{flags:Flag[]|null}){
     {(map||view==="Flow")&&<div className="cb-tabs" role="group" aria-label="League">{["All","NFL","NBA","NHL","MLB"].map(s=>
       <button key={s} aria-pressed={sport===s} onClick={()=>setSport(s)}>{s}</button>)}</div>}
     {view==="Flow"&&<div className="cb-tabs" role="group" aria-label="Flow views">
-      {["Game scan","Official picks","Learning"].map(s=><button style={{textTransform:"none"}} key={s}
+      {["Game scan","Official picks","Learning","Strategy hunt"].map(s=><button style={{textTransform:"none"}} key={s}
         aria-pressed={section===s} onClick={()=>setSection(s)}>{s}</button>)}</div>}
-    {scanVisible?<CoveragePanel data={coverage.data} failed={coverage.isError} sport={sport} now={now} learning={section==="Learning"}/>:
+    {huntVisible?<StrategyHunt sport={sport} isOwner={isOwner}/>:
+    scanVisible?<CoveragePanel data={coverage.data} failed={coverage.isError} sport={sport} now={now} learning={section==="Learning"}/>:
     view==="Flow"?<Flow key={sport} inputs={board.data?.inputs} feed={{asOf:board.data?.asOf,fresh:boardOK,busy,refresh}}
       loading={isLoading} hasBoard={!!board.data} rows={rows} checks={checks} stale={stale}
       locked={cards.filter(c=>inSport(c.p))} open={i=>{choose(i);open("Map")}}/>:<div className="cb-layout">

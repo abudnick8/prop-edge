@@ -20,6 +20,22 @@ export const db = {
   },
 };
 
+// A dedicated transaction for the paper ledger. Serialize candidate and owner
+// decisions across workers without locking the existing snapshot or pick tables.
+export async function huntTransaction<T>(work:(query:typeof db.query)=>Promise<T>){
+  const client=await pool.connect();
+  try{
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(747401, 1)");
+    const result=await work((text,values)=>client.query(text,values));
+    await client.query("COMMIT");
+    return result;
+  }catch(error){
+    await client.query("ROLLBACK");
+    throw error;
+  }finally{client.release()}
+}
+
 // ── Auto-migrations ── run on every boot, all idempotent ────────────────────
 async function runMigrations() {
   try {

@@ -8,6 +8,8 @@ type Checkpoint="t1"|"t6"|"morning"|"t24";
 type Plan={sport:SnapSport;kind:"tape";checkpoint:Checkpoint;targetStart:string;planKey:string;markets:string[]};
 const minute=60000;
 const priority:Checkpoint[]=["t1","t6","morning","t24"];
+const required=["nhl:t1","nba:t6","nba:morning","nfl:t24"];
+const optional=(p:Plan)=>!required.includes(p.sport+":"+p.checkpoint);
 export function tapeDue(schedule:Schedule,now:number,taken:Set<string>):Plan|null{
   const due:Plan[]=[];
   const clock=new Date(now).toLocaleTimeString("en-GB",{timeZone:"America/New_York",hour:"2-digit",minute:"2-digit"});
@@ -40,12 +42,14 @@ export function tapeDue(schedule:Schedule,now:number,taken:Set<string>):Plan|nul
         if(left>=m&&left<=m+10)add(key,main);
     }
   }
-  return due.sort((a,b)=>priority.indexOf(a.checkpoint)-priority.indexOf(b.checkpoint)||
+  return due.sort((a,b)=>Number(optional(a))-Number(optional(b))||
+    priority.indexOf(a.checkpoint)-priority.indexOf(b.checkpoint)||
     a.targetStart.localeCompare(b.targetStart))[0]??null;
 }
-export function tapeBudget(now:number,cost:number,used:number,remaining:number|null,cap=monthlyCap()){
+export function tapeBudget(now:number,cost:number,used:number,remaining:number|null,cap=monthlyCap(),isOptional=false){
   const d=new Date(now),days=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()-d.getUTCDate()+1;
-  return remaining!=null&&budgetAllows(cost+days*12+24,used,Math.min(cap,450),remaining);
+  // One extra day of NBA morning + t6, NHL t1 and a two-credit NFL t24.
+  return remaining!=null&&budgetAllows(cost+days*12+24+(isOptional?5:0),used,Math.min(cap,450),remaining);
 }
 export const tapeDDL=`CREATE TABLE IF NOT EXISTS price_tape (
   id bigserial PRIMARY KEY, plan_key text NOT NULL REFERENCES odds_api_calls(plan_key),
@@ -79,7 +83,7 @@ export async function runTape(q:Query,schedule:Schedule,now:number,taken:Set<str
     return !!rows.length;
   };
   const status=await callOddsApi(q,due,now,async cost=>
-    tapeBudget(now,cost,await usedThisMonth(q,now),await tapeRemaining(q,now)),save);
+    tapeBudget(now,cost,await usedThisMonth(q,now),await tapeRemaining(q,now),monthlyCap(),optional(due)),save);
   if(status==="ok")return due;
 }
 

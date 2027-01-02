@@ -4,13 +4,14 @@ import {db} from "./db";
 import {espnScoreboard,matchFinal} from "./final-settlement";
 import {etDay,snapshotDDL,type SnapSport,type ApiEvent} from "./odds-snapshots";
 import {runTape,tapeDDL,tapeGames,type Query} from "./price-tape";
+import {onHuntPlans,setupHunt,registerHunt} from "./strategy-hunt";
 import {lateMove,moneyline,notRunning,paperGrade,paperStats,restedTeam,tests,
   type Entry,type Rule,type PaperReport} from "../shared/pregame-paper";
 
 const version=1;
 const enabled=()=>process.env.PREGAME_PAPER_ENABLED!=="false";
 const iso=(t:string|Date)=>new Date(t).toISOString();
-export const paperId=(rule:Rule,sport:string,event:string,v=version)=>
+export const paperId=(rule:string,sport:string,event:string,v=version)=>
   "pp_"+createHash("sha256").update(JSON.stringify([rule,v,sport,event])).digest("hex");
 export const pregameDDL=[
   tapeDDL,
@@ -38,7 +39,7 @@ export const pregameDDL=[
   END $$`)
 ];
 
-const key=(s:string)=>s.toLowerCase().replace(/^la /,"los angeles ").replace(/[^a-z0-9]/g,"");
+export const key=(s:string)=>s.toLowerCase().replace(/^la /,"los angeles ").replace(/[^a-z0-9]/g,"");
 const team=(e:any,side:string)=>e.competitions?.[0]?.competitors?.find((t:any)=>t.homeAway===side)?.team?.displayName;
 const state=(e:any)=>e.competitions?.[0]?.status?.type??e.status?.type;
 const cancelled=(e:any)=>/^STATUS_(POSTPONED|CANCELLED|CANCELED)$/.test(state(e)?.name);
@@ -92,41 +93,66 @@ export async function capturePaper(q:Query,planKey:string,read=espnScoreboard){
   }
 }
 
-export async function gradePaper(q:Query,read=espnScoreboard){
-  if(!enabled())return;
-  const {rows}=await q(`SELECT p.*,c.bookmakers FROM pregame_paper p
-    LEFT JOIN LATERAL (SELECT bookmakers FROM odds_api_snapshots s
+async function huntReference(q:Query,r:any){
+  const cols="sport,event_id,home_team,away_team,commence_time,captured_at,bookmakers";
+  const {rows}=await q(`SELECT * FROM (
+      SELECT ${cols},'tape t1' AS source FROM price_tape WHERE checkpoint='t1'
+      UNION ALL SELECT ${cols},'snapshot' FROM odds_api_snapshots
+    ) h WHERE sport=$1 AND event_id=$2 AND home_team=$3 AND away_team=$4
+    AND commence_time BETWEEN $5::timestamptz-interval '3 hours' AND $5::timestamptz+interval '3 hours'
+    AND captured_at>$6 AND captured_at>=$5::timestamptz-interval '90 minutes' AND captured_at<$5
+    ORDER BY captured_at DESC`,[r.sport,r.event_id,r.home,r.away,r.start_at,r.entry_captured_at]);
+  for(const x of rows){
+    const ml=moneyline(x);
+    if(ml.homePct==null)continue;
+    const minutes=Math.round((+new Date(r.start_at)- +new Date(x.captured_at))/60000);
+    const when=minutes>=55&&minutes<=70?"about 1 hour":minutes+" minutes";
+    return {ml,clvSource:x.source,clvAt:iso(x.captured_at),clvNote:"CLV to the last reading, "+when+" out"};
+  }
+}
+export async function gradePaper(q:Query,read=espnScoreboard,hunt=false){
+  if(!hunt&&!enabled())return;
+  const {rows}=await q(`SELECT p.*,c.bookmakers,c.captured_at AS close_at FROM pregame_paper p
+    LEFT JOIN LATERAL (SELECT bookmakers,captured_at FROM odds_api_snapshots s
       WHERE s.sport=p.sport AND s.event_id=p.event_id AND s.is_close
       AND s.commence_time BETWEEN p.start_at - interval '3 hours' AND p.start_at + interval '3 hours'
-      AND s.home_team=p.home AND s.away_team=p.away AND s.captured_at>p.entry_captured_at
+      AND s.home_team=p.home AND s.away_team=p.away AND (s.captured_at>p.entry_captured_at OR ($1 AND s.captured_at=p.entry_captured_at))
       AND EXISTS(SELECT 1 FROM jsonb_array_elements(s.bookmakers) b,jsonb_array_elements(b->'markets') m WHERE m->>'key'='h2h')
-      ORDER BY captured_at DESC LIMIT 1) c ON p.sport='nba'
-    WHERE p.start_at<=clock_timestamp() AND NOT EXISTS(SELECT 1 FROM pregame_paper_grades g WHERE g.id=p.id)`);
+      ORDER BY captured_at DESC LIMIT 1) c ON p.line IS NULL
+    WHERE p.start_at<=clock_timestamp() AND COALESCE(p.inputs->>'hunt'='true',false)=$1
+    AND NOT EXISTS(SELECT 1 FROM pregame_paper_grades g WHERE g.id=p.id)`,[hunt]);
   for(const r of rows){
     const start=iso(r.start_at),day=etDay(Date.parse(start));
     const events=(await read(r.sport.toUpperCase(),day))?.events;
     if(!Array.isArray(events))continue;
     const matches=events.filter(e=>team(e,"away")&&team(e,"home")&&key(team(e,"away"))===key(r.away)&&
       key(team(e,"home"))===key(r.home)&&etDay(Date.parse(e.date))===day);
-    if(matches.length!==1)continue;
-    const score=cancelled(matches[0])?"void":matchFinal(matches,start,r.away,r.home,true,true);
+    const candidates=hunt&&matches.length>1?matches.filter(e=>Math.abs(Date.parse(e.date)-Date.parse(start))<=900000):matches;
+    if(candidates.length!==1)continue;
+    const score=cancelled(candidates[0])?"void":matchFinal(candidates,start,r.away,r.home,true,true);
     if(!score||score!=="void"&&(![score.home,score.away].every(s=>Number.isInteger(s)&&s>=0)||
-      r.sport==="nba"&&score.home===score.away))continue;
-    const grade=paperGrade(r,score);
-    const ml=r.bookmakers?moneyline({...r,away_team:r.away,home_team:r.home}):null;
+      r.sport!=="nfl"&&score.home===score.away))continue;
+    const grade=hunt&&r.line==null&&score!=="void"&&score.home===score.away?{outcome:"PUSH",units:0}:
+      paperGrade(r.line==null?r:{...r,rule:"NFL_LATE_MOVE"},score);
+    const close=r.bookmakers?moneyline({...r,away_team:r.away,home_team:r.home}):null;
+    const fallback=hunt&&r.line==null&&score!=="void"&&close?.homePct==null&&Number.isFinite(r.inputs.entryPct)
+      ?await huntReference(q,r):undefined;
+    const ml=fallback?.ml??close;
     const pct=ml?.homePct==null?null:r.side==="home"?ml.homePct:100-ml.homePct;
     const clv=score!=="void"&&pct!=null&&Number.isFinite(r.inputs.entryPct)?pct-r.inputs.entryPct:null;
+    const final=score==="void"?null:!hunt||clv==null?score:{...score,clvSource:fallback?.clvSource??"close",
+      clvAt:fallback?.clvAt??iso(r.close_at),clvNote:fallback?.clvNote??"CLV to the close"};
     await q(`INSERT INTO pregame_paper_grades(id,outcome,units,final_score,close_line,close_price,clv)
       VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7) ON CONFLICT DO NOTHING`,
-      [r.id,grade.outcome,grade.units,score==="void"?null:JSON.stringify(score),r.line,
-        r.sport==="nfl"?r.price:r.side==="home"?ml?.home:ml?.away,clv]);
+      [r.id,grade.outcome,grade.units,final?JSON.stringify(final):null,r.line,
+        r.line!=null&&r.checkpoint==="close"?r.price:r.side==="home"?ml?.home:ml?.away,clv]);
   }
 }
 
 export async function paperReport(q:Query){
   const {rows}=await q(`SELECT p.id,p.rule,p.away,p.home,p.start_at,p.side,p.line,p.price,p.books,p.entry_captured_at,
     p.checkpoint,g.outcome,g.units,g.clv FROM pregame_paper p LEFT JOIN pregame_paper_grades g USING(id)
-    WHERE p.version=$1 ORDER BY p.entry_captured_at DESC,p.id`,[version]);
+    WHERE p.version=$1 AND p.rule IN ('NBA_VS_B2B','NFL_LATE_MOVE') ORDER BY p.entry_captured_at DESC,p.id`,[version]);
   const rules:PaperReport[]=(Object.keys(tests) as Rule[]).map(rule=>{
     const list=rows.filter(r=>r.rule===rule);
     return {rule,...tests[rule],...paperStats(list.filter(r=>r.outcome)),clvNote:rule==="NFL_LATE_MOVE"?"Logged at the close":null,
@@ -138,12 +164,14 @@ export async function paperReport(q:Query){
 }
 
 let ready=false;
-export async function afterSnapshots(q:Query,now:number,taken:Set<string>,cache:Map<SnapSport,{ts:number;events:ApiEvent[]}>,plans:string[]){
+export async function afterSnapshots(q:Query,now:number,taken:Set<string>,cache:Map<SnapSport,{ts:number;events:ApiEvent[]}>,plans:string[],huntPlans:string[]=[]){
   if(!ready)return;
   const schedule=Object.fromEntries(Array.from(cache).filter(([,x])=>now-x.ts<3600000).map(([s,x])=>[s,x.events]));
   const tape=await runTape(q,schedule,now,taken).catch(()=>{console.warn("[pregame] tape unavailable")});
   if(tape?.checkpoint==="morning")plans.push(tape.planKey);
   for(const plan of plans)await capturePaper(q,plan).catch(()=>console.warn("[pregame] entry unavailable"));
+  if(tape)huntPlans.push(tape.planKey);
+  if(huntPlans.length)await onHuntPlans(q,huntPlans).catch(()=>console.warn("[hunt] capture unavailable"));
 }
 export function setupPregame(ensureSnapshots:boolean){
   const q=db.query;
@@ -151,6 +179,7 @@ export function setupPregame(ensureSnapshots:boolean){
     if(ensureSnapshots)for(const sql of snapshotDDL)await q(sql);
     for(const sql of pregameDDL)await q(sql);
     ready=true;
+    void setupHunt(q).catch(()=>console.warn("[hunt] setup unavailable"));
     if(enabled()){
       const grade=()=>gradePaper(q).catch(()=>console.warn("[pregame] grading delayed"));
       setTimeout(grade,60000).unref();
@@ -160,6 +189,7 @@ export function setupPregame(ensureSnapshots:boolean){
 }
 export function registerPregame(app:Express){
   const q=db.query;
+  registerHunt(app);
   app.get("/api/pregame/tape",async(req,res)=>{
     const day=String(req.query.day??etDay(Date.now())),sport=String(req.query.sport||"all").toLowerCase();
     if(!["nba","nfl","mlb","nhl","all"].includes(sport)||!/^\d{4}-\d\d-\d\d$/.test(day)||
