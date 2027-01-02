@@ -1,143 +1,7 @@
-// Local mirror of shared/hunt-api.ts until backup_engineer pushes it;
-// all field names and nullability match the exact GET /api/hunt and POST /api/hunt/event contract.
-
-export interface HuntMetrics {
-  bets: number;
-  w: number;
-  l: number;
-  p: number;
-  winPct: number | null;
-  returnPct: number | null;
-  pf: number | null;
-  maxDrawdown: number;
-  drawdownPct: number;
-  averageClv: number | null;
-  units: number;
-}
-
-export interface HuntWarning {
-  text: string;
-  quickCheck?: string;
-  rejectIf?: string;
-  assessment?: string;
-}
-
-export interface HuntPremortem {
-  savedAt: string;
-  likelyLoss: string;
-  worstLoss: string;
-  warnings: HuntWarning[];
-}
-
-export interface HuntEvidenceSample {
-  bets: number;
-  w: number;
-  l: number;
-  pf: number | null;
-  maxDrawdown: number;
-  returnPct: number;
-}
-
-export interface HuntEvidence {
-  source: string;
-  range: string;
-  research: HuntEvidenceSample;
-  hidden: HuntEvidenceSample;
-  attempts: number;
-  gates: { name: string; pass: boolean }[];
-}
-
-export interface HuntEntry {
-  id: string;
-  play: string;
-  start: string;
-  result: string | null;
-  tier: "Tracking";
-  stake: 0;
-}
-
-export interface HuntIdeaView {
-  id: string;
-  version: number;
-  name: string;
-  sport: string;
-  description: string;
-  stage: string;
-  ruleText: string;
-  reason: string;
-  premortem: HuntPremortem;
-  evidence: HuntEvidence | null;
-  evidenceLine?: string;
-  saved: HuntMetrics;
-  worse: HuntMetrics;
-  riskPct: number;
-  account: number;
-  blocked: number;
-  canApprove: boolean;
-  canFund: boolean;
-  approved: boolean;
-  entries: HuntEntry[];
-}
-
-export interface HuntBracketMatch {
-  left: string | null;
-  right: string | null;
-  winner: string | null;
-  round: string;
-  leftScore: number | null;
-  rightScore: number | null;
-}
-
-export interface HuntBracket {
-  startDay: string;
-  day: number;
-  round: string;
-  matches: HuntBracketMatch[];
-  finalists: string[];
-}
-
-export interface HuntSurprise {
-  day: string;
-  type: string;
-  expected: string;
-  actual: string;
-  evidence: string;
-}
-
-export interface HuntPattern {
-  type: string;
-  count: number;
-}
-
-export interface HuntMorning {
-  surprises: HuntSurprise[];
-  news: string[];
-  paused: string[];
-  decisions: string[];
-}
-
-export interface HuntFunnel {
-  Inbox: number;
-  Premortem: number;
-  Test: number;
-  Ticket: number;
-  Tournament: number;
-  Funded: number;
-}
-
-export interface HuntReport {
-  stopped: boolean;
-  hardStop: boolean;
-  funnel: Record<string, number>;
-  ideas: HuntIdeaView[];
-  canStart: boolean;
-  bracket: HuntBracket | null;
-  surprises: HuntSurprise[];
-  patterns: HuntPattern[];
-  morning: HuntMorning;
-  rejectedFamilies: string[];
-  invalid: string[];
-}
+import type {HuntMetrics,HuntBracket,HuntIdeaView} from "../../../shared/hunt-api";
+export type {HuntMetrics,HuntBracket,HuntIdeaView,HuntReport} from "../../../shared/hunt-api";
+export type HuntBracketMatch=HuntBracket["matches"][number];
+type HuntEntry=HuntIdeaView["entries"][number];
 
 export type HuntAction = "approve_ticket" | "fund" | "stop" | "resume" | "start_tournament";
 
@@ -274,7 +138,7 @@ export function entryBadgeState(result: HuntEntry["result"]): "LEAN" | "PASS" | 
 
 export function entryBadgeLabel(result: HuntEntry["result"]): string {
   const up = (result || "").toUpperCase();
-  if (up === "WIN" || up === "LOSS" || up === "PUSH") return up;
+  if (up === "WIN" || up === "LOSS" || up === "PUSH" || up === "VOID") return up;
   return "Pending";
 }
 
@@ -307,6 +171,6 @@ export function buildHuntEventBody(
 
 export function resolveIdeaName(idOrName: string | null, ideas: HuntIdeaView[]): string {
   if (!idOrName) return "Open slot";
-  const match = ideas.find((x) => x.id === idOrName);
+  const match = ideas.find((x) => x.id === idOrName || x.id+":"+x.version===idOrName);
   return match ? match.name : idOrName;
 }

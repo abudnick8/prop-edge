@@ -16,7 +16,7 @@ const schema=z.object({
   entry:z.enum(["t24","t6","t1","morning","close"]),pick:z.enum(["home","away","favorite","underdog","sharp_side"]),
   settings:z.record(num).refine(s=>Object.keys(s).length<=3).default({}),
   when:z.array(condition),pause:z.array(condition),lane:z.enum(["backtest","forward"]),
-  premortem:z.object({savedAt:z.string().datetime({offset:true}),likelyLoss:text,worstLoss:text,
+  premortem:z.object({savedAt:z.string().datetime({offset:true}).refine(v=>Number.isFinite(Date.parse(v))),likelyLoss:text,worstLoss:text,
     warnings:z.array(z.union([condition.extend({text}),z.object({text,quickCheck:text,rejectIf:text,
       check:z.enum(["clv40","clusters60","volume30"])}).strict()]))}).strict(),
   evidence:evidence.nullable(),evidenceLine:text.optional(),
@@ -29,7 +29,7 @@ export type Features=Record<z.infer<typeof features>,number|null>;
 export function validateIdeas(raw:unknown){
   const invalid:string[]=[],ideas:Idea[]=[];
   if(!Array.isArray(raw))return {ideas,invalid:["Expected a list of ideas"]};
-  for(const [i,x] of raw.entries()){
+  for(const [i,x] of Array.from(raw.entries())){
     const result=schema.safeParse(x);
     if(!result.success){invalid.push("Idea "+(i+1)+": "+result.error.issues[0].path.join(".")+" "+result.error.issues[0].message);continue}
     if(["NFL_LATE_MOVE","NBA_VS_B2B"].includes(x.id)||raw.filter(r=>r?.id===x.id).length!==1){
@@ -65,7 +65,7 @@ function differences(row:Reading){
 }
 export function evaluate(idea:Idea,r:Reading,history:Reading[],played?:Record<Side,boolean>){
   const start=+r.commence_time,at=+r.captured_at;
-  if(idea.status==="rejected"||idea.entry!==r.checkpoint||idea.sport!==r.sport||!(start>at)||Date.parse(idea.premortem.savedAt)>at)return null;
+  if(idea.status==="rejected"||idea.entry!==r.checkpoint||idea.sport!==r.sport||!(start>at)||!(Date.parse(idea.premortem.savedAt)<=at))return null;
   const ml=moneyline(r),h=ml.homePct,{gap,dispersion}=differences(r);
   let side:Side;
   if(idea.pick==="sharp_side"){

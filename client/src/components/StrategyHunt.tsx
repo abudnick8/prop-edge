@@ -30,8 +30,6 @@ import {
 export interface StrategyHuntProps {
   sport: string;
   isOwner: boolean;
-  /** Optional override for deterministic local QA screenshots with sample data. */
-  sampleReport?: HuntReport;
 }
 
 interface PendingConfirm {
@@ -427,7 +425,7 @@ function IdeaCard({
   );
 }
 
-export function StrategyHunt({ sport, isOwner, sampleReport }: StrategyHuntProps) {
+export function StrategyHunt({ sport, isOwner }: StrategyHuntProps) {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<PendingConfirm | null>(null);
   const [busy, setBusy] = useState(false);
@@ -437,12 +435,12 @@ export function StrategyHunt({ sport, isOwner, sampleReport }: StrategyHuntProps
   const query = useQuery<HuntReport>({
     queryKey: ["/api/hunt"],
     queryFn: fetchHuntReport,
-    enabled: !sampleReport,
+    refetchInterval: 60000,
     retry: 1,
     refetchOnWindowFocus: false,
   });
 
-  const data = sampleReport ?? query.data;
+  const data = query.data;
 
   async function executePending() {
     if (!pending) return;
@@ -461,7 +459,7 @@ export function StrategyHunt({ sport, isOwner, sampleReport }: StrategyHuntProps
     }
   }
 
-  if (!sampleReport && query.isLoading) {
+  if (query.isLoading) {
     return (
       <section className="sh-root" aria-label="Strategy hunt" aria-busy="true">
         <div className="sh-card sh-state" role="status">
@@ -472,7 +470,7 @@ export function StrategyHunt({ sport, isOwner, sampleReport }: StrategyHuntProps
     );
   }
 
-  if (!sampleReport && (query.isError || !data)) {
+  if (query.isError || !data) {
     return (
       <section className="sh-root" aria-label="Strategy hunt">
         <div className="sh-card sh-state sh-error" role="alert">
@@ -529,7 +527,7 @@ export function StrategyHunt({ sport, isOwner, sampleReport }: StrategyHuntProps
             </div>
           </div>
 
-          {isOwner && (
+          {isOwner && !data.hardStop && (
             <div className="sh-btn-row" role="group" aria-label="Hunt run controls">
               {statusStopped ? (
                 <button
@@ -570,7 +568,7 @@ export function StrategyHunt({ sport, isOwner, sampleReport }: StrategyHuntProps
           )}
         </div>
 
-        {pending && (pending.key === "global-stop" || pending.key === "global-resume") && (
+        {isOwner && !data.hardStop && pending && (pending.key === "global-stop" || pending.key === "global-resume") && (
           <ConfirmBar
             pending={pending}
             busy={busy}
@@ -673,7 +671,7 @@ export function StrategyHunt({ sport, isOwner, sampleReport }: StrategyHuntProps
             <h2 id="sh-bracket-heading">Tournament bracket</h2>
             {hasBracket && data.bracket && (
               <small>
-                Started {data.bracket.startDay} · Day {data.bracket.day} · Round: <b>{data.bracket.round}</b>
+                {data.bracket.day===0?"Starts":"Started"} {data.bracket.startDay} · Day {data.bracket.day} · Round: <b>{data.bracket.round}</b>
               </small>
             )}
           </div>
@@ -697,7 +695,7 @@ export function StrategyHunt({ sport, isOwner, sampleReport }: StrategyHuntProps
           )}
         </div>
 
-        {pending && pending.key === "global-start-tournament" && (
+        {isOwner && pending && pending.key === "global-start-tournament" && (
           <ConfirmBar
             pending={pending}
             busy={busy}

@@ -24,22 +24,23 @@ export function results(bets:Settlement[],stress=false):HuntMetrics{
   return {bets:n,w,l,p:n-w-l,winPct:w+l?100*w/(w+l):null,returnPct:n?100*units/n:null,pf:l?gross/l:null,
     maxDrawdown,drawdownPct,units,averageClv:clv.length?sum(clv)/clv.length:null};
 }
-const pfAtLeast=(r:HuntMetrics,n:number)=>r.pf==null?r.units>0:r.pf>=n;
+const eps=1e-9;
+const pfAtLeast=(r:HuntMetrics,n:number)=>r.pf==null?r.units>eps:r.pf>=n-eps;
 export function accountState(bets:Settlement[],today:string,winner=false){
   const record=results(bets);
   let account=10000,opening=account,dayLocked=false;
   for(const b of bets){
     account+=b.stake*b.units;
     if(b.gradedDay!==today)opening=account;
-    else if(account<=opening*0.985)dayLocked=true;
+    else if(account<=opening*0.985+eps)dayLocked=true;
   }
   const days=bets.length?(Date.parse(today)-Date.parse(bets[0].day))/86400000:0;
   let riskPct=winner?0.3:0.2;
   if(bets.length>=70)riskPct=0.4;
-  if(bets.length>=110&&days>=60&&pfAtLeast(record,1.4)&&record.drawdownPct<=4)riskPct=0.5;
-  if(bets.length>=20&&sum(bets.slice(-20).map(b=>b.units))<0)riskPct=Math.min(0.3,riskPct);
+  if(bets.length>=110&&days>=60&&pfAtLeast(record,1.4)&&record.drawdownPct<=4+eps)riskPct=0.5;
+  if(bets.length>=20&&sum(bets.slice(-20).map(b=>b.units))< -eps)riskPct=Math.min(0.3,riskPct);
   const stake=Math.floor(account*riskPct+1e-8)/100;
-  return {account,stake,riskPct,dayLocked,permanent:record.drawdownPct>=6};
+  return {account,stake,riskPct,dayLocked,permanent:record.drawdownPct>=6-eps};
 }
 export function riskBlock(state:ReturnType<typeof accountState>,open:Open[],sameGame:Open[],stopped:boolean){
   if(stopped)return "Engine stopped";
@@ -59,31 +60,33 @@ export function forwardGate(bets:Settlement[]){
   if(sorted.length<split+30)return null;
   let end=split+30;
   while(end<sorted.length&&sorted[end-1].day===sorted[end].day)end++;
-  const research=sorted.slice(0,split),hidden=sorted.slice(split,end);
+  const research=bets.filter(b=>b.day<sorted[split].day);
+  const hidden=bets.filter(b=>b.day>=sorted[split].day&&b.day<=sorted[end-1].day);
   const a=results(research,true),b=results(hidden,true);
   const trimmed=sum(research.map(worseUnits).sort((x,y)=>y-x).slice(5));
   const gates=[{name:"Research profit factor at least 1.3",pass:pfAtLeast(a,1.3)},
     {name:"Later profit factor at least 1.3",pass:pfAtLeast(b,1.3)},
-    {name:"Research drawdown at most 8%",pass:a.drawdownPct<=8},
-    {name:"Later drawdown at most 8%",pass:b.drawdownPct<=8},
-    {name:"Research positive without five best wins",pass:trimmed>0}];
+    {name:"Research drawdown at most 8%",pass:a.drawdownPct<=8+eps},
+    {name:"Later drawdown at most 8%",pass:b.drawdownPct<=8+eps},
+    {name:"Research positive without five best wins",pass:trimmed>eps}];
   return {research:a,hidden:b,gates,pass:gates.every(g=>g.pass)};
 }
 
 export function assessWarnings(idea:Idea,bets:Settlement[],gameDays:string[],entryDays:string[]){
+  const days=Array.from(new Set(gameDays)).sort().slice(0,30);
   return idea.premortem.warnings.map(w=>{
     if(!("check" in w))return w;
     let failed:boolean|null=null;
     if(w.check==="clv40"&&bets.length>=40){
       const sample=bets.slice(0,40);
-      if(sample.every(b=>b.clv!=null))failed=results(sample).averageClv!<=0;
+      if(sample.every(b=>b.clv!=null))failed=results(sample).averageClv!<=eps;
     }
     if(w.check==="clusters60"&&bets.length>=60){
       const sample=bets.slice(0,60);
-      if(results(sample,true).maxDrawdown>12||sample.filter(b=>b.clv!=null&&b.clv<=-2).length>21)failed=true;
+      if(results(sample,true).maxDrawdown>12+eps||sample.filter(b=>b.clv!=null&&b.clv<=-2+eps).length>21)failed=true;
       else if(sample.every(b=>b.clv!=null))failed=false;
     }
-    if(w.check==="volume30"&&gameDays.length>=30)failed=entryDays.filter(d=>gameDays.slice(0,30).includes(d)).length<15;
+    if(w.check==="volume30"&&days.length>=30)failed=entryDays.filter(d=>days.includes(d)).length<15;
     return {...w,assessment:failed==null?"Not yet assessed":failed?"Rejected":"Passed"};
   });
 }

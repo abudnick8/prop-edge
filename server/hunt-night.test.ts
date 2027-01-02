@@ -90,13 +90,15 @@ test("Central schedule survives DST, missing a minute, an empty review and a res
 });
 
 test("Postgres: atomic claims, immutable nightly evidence, four-week window and saved Sunday patterns",
-  {skip:!process.env.TEST_DATABASE_URL},async()=>{
-    const db=new Client({connectionString:process.env.TEST_DATABASE_URL});
-    await db.connect();
+  {skip:!process.env.TEST_DATABASE_URL&&!process.env.COVERAGE_TEST_PGLITE},async()=>{
+    const local=process.env.COVERAGE_TEST_PGLITE;
+    const db=local?new (await import(local)).PGlite():new Client({connectionString:process.env.TEST_DATABASE_URL});
+    if(!local)await db.connect();
     const q:Query=(sql,args)=>db.query(sql,args);
     try{
       await q("BEGIN");
-      await q("CREATE SCHEMA night_test; SET LOCAL search_path TO night_test");
+      await q("CREATE SCHEMA night_test");
+      await q("SET LOCAL search_path TO night_test");
       await q(`CREATE FUNCTION pregame_no_change() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN RAISE EXCEPTION 'insert-only'; END $$`);
       await q(`CREATE TABLE price_tape(sport text,event_id text,commence_time timestamptz,captured_at timestamptz,
@@ -139,6 +141,6 @@ test("Postgres: atomic claims, immutable nightly evidence, four-week window and 
       }
     }finally{
       await q("ROLLBACK");
-      await db.end();
+      if(local)await db.close();else await db.end();
     }
   });

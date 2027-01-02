@@ -388,12 +388,13 @@ async function takenKeys(query: Query, now: number): Promise<Set<string>> {
 export async function tick(query: Query = db.query, now = Date.now()) {
   lastTick = new Date(now).toISOString();
   const taken = await takenKeys(query, now);
-  const nflCloses:string[]=[];
+  const nflCloses:string[]=[],huntPlans:string[]=[];
   for (const sport of Object.keys(SPORT_PLANS) as SnapSport[]) {
     try {
       const events = await getEvents(sport, now);
       for (const due of dueSnapshots(sport, events, now, taken)) {
         const result = await runSnapshot(query, due, now);
+        if(result==="ok")huntPlans.push(due.planKey);
         if(result==="ok"&&sport==="nfl"&&due.kind==="close")nflCloses.push(due.planKey);
         console.log(`[odds-snapshots] ${due.planKey} -> ${result}`);
       }
@@ -403,9 +404,9 @@ export async function tick(query: Query = db.query, now = Date.now()) {
   }
   if(process.env.ML_TRIAL_ENABLED!=="false"&&lastRemaining!==null){
     const due=earlyNBA(eventsCache.get("nba")?.events??[],now,taken,await usedThisMonth(query,now),lastRemaining);
-    if(due)await callOddsApi(query,due,now,async()=>!!earlyNBA(eventsCache.get("nba")?.events??[],now,taken,await usedThisMonth(query,now),lastRemaining));
+    if(due&&await callOddsApi(query,due,now,async()=>!!earlyNBA(eventsCache.get("nba")?.events??[],now,taken,await usedThisMonth(query,now),lastRemaining))==="ok")huntPlans.push(due.planKey);
   }
-  await afterSnapshots(query,now,taken,eventsCache,nflCloses).catch(()=>console.warn("[pregame] tick unavailable"));
+  await afterSnapshots(query,now,taken,eventsCache,nflCloses,huntPlans).catch(()=>console.warn("[pregame] tick unavailable"));
 }
 // Read the existing free schedule cache only. MLB is capture-only; the
 // pregame-v1 prediction and grading jobs must not see baseball fixtures.
